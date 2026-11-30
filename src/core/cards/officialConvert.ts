@@ -164,6 +164,15 @@ function forbiddenSealCount(text: string): number | undefined {
 /** 禁断の鼓動の面で、エンジンが処理する決まった文（開始時の封印・離れない・禁断解放） */
 const FORBIDDEN_RULE_LINES = [/^この(?:鼓動|フィールド)は、?ゲーム開始時、?封印を\d+つ付けてバトルゾーンに置く。?$/, /^この(?:鼓動|フィールド)はバトルゾーンを離れない。?$/, /^禁断解放/];
 
+/** 表面の能力テキストのうち、文の読み取りに回す行（禁断の鼓動の決まった文はエンジンが処理するので除く） */
+export function mainFaceText(card: Pick<CardDefinition, 'text' | 'forbidden'>): string {
+  if (!card.forbidden) return card.text;
+  return card.text
+    .split('\n')
+    .filter((l) => !FORBIDDEN_RULE_LINES.some((re) => re.test(l.normalize('NFKC').trim())))
+    .join('\n');
+}
+
 /** 城（G城）：実行したら表向きでシールド化され、表向きでシールドゾーンにある間だけ能力が働く */
 export function isCastle(card: Pick<CardDefinition, 'typeLabel'>): boolean {
   return !!card.typeLabel?.includes('城');
@@ -208,13 +217,7 @@ export function applyParsedEffects(card: CardDefinition): CardDefinition {
   if (card.type === 'spell' && card.typeLabel?.includes('タマシード') && !card.typeLabel.includes('クリーチャー')) card = { ...card, type: 'tamaseed', power: undefined };
   // 禁断の鼓動：決まった文はエンジンが処理し、裏側（禁断クリーチャー）の能力も読む
   const isForbidden = !!card.forbidden;
-  const mainText = isForbidden
-    ? card.text
-        .split('\n')
-        .filter((l) => !FORBIDDEN_RULE_LINES.some((re) => re.test(l.normalize('NFKC').trim())))
-        .join('\n')
-    : card.text;
-  const main = parseAbilityText(mainText, faceKind(card));
+  const main = parseAbilityText(mainFaceText(card), faceKind(card));
   const fParsed = card.forbidden ? parseAbilityText(card.forbidden.creature.text, 'creature') : undefined;
   const forbidden: ForbiddenSide | undefined = card.forbidden
     ? {

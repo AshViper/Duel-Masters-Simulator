@@ -9,7 +9,7 @@ import { nextRandom } from '../engine/rng';
 import { createGame } from '../engine/setup';
 import type { Action, GameState, PlayerId } from '../engine/types';
 import { SAMPLE_CARDS } from '../testing/fixtureCards';
-import { applyParsedEffects, convertOfficialCard } from './officialConvert';
+import { applyParsedEffects, convertOfficialCard, mainFaceText } from './officialConvert';
 import { buildRegistry } from './registry';
 import { parseAbilityText } from './textParser';
 import type { ZoneName } from './types';
@@ -733,6 +733,10 @@ describe('禁断の鼓動の読み取り', () => {
     expect(x).toMatchObject({ name: '伝説の禁断 ドキンダムX', power: 99999, keywords: { breaker: 3, untargetableBySpellCost: 4, loseIfNotInBattle: true } });
     expect(x.abilities).toEqual([{ when: 'onUnleash', effects: [{ type: 'seal', target: { owner: 'opponent', zone: 'battle', count: 'all' } }] }]);
     expect(KINDAN.support).toBe('full');
+  });
+
+  it('手動の能力の一覧に、エンジンが処理する鼓動の決まった文を出さない', () => {
+    expect(parseAbilityText(mainFaceText(KINDAN), 'other').manualLines).toEqual([]);
   });
 
   it('以前の版でツインパクトとして保存したカードを直す', () => {

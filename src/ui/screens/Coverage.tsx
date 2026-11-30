@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { faceKind } from '../../core/cards/officialConvert';
+import { faceKind, mainFaceText } from '../../core/cards/officialConvert';
 import { diagnoseManualLine, parseAbilityText, type ManualDiagnosis } from '../../core/cards/textParser';
 import type { CardDefinition } from '../../core/cards/types';
 import { useApp } from '../../store/appStore';
@@ -36,7 +36,11 @@ function collectRows(cards: CardDefinition[]): Row[] {
     map.set(key, row);
   };
   for (const c of cards) {
-    const faces: [string, 'creature' | 'spell' | 'other'][] = [[c.text, faceKind(c)], ...(c.twin ? [[c.twin.text, 'spell'] as [string, 'spell']] : [])];
+    const faces: [string, 'creature' | 'spell' | 'other'][] = [
+      [mainFaceText(c), faceKind(c)],
+      ...(c.twin ? [[c.twin.text, 'spell'] as [string, 'spell']] : []),
+      ...(c.forbidden ? [[c.forbidden.creature.text, 'creature'] as [string, 'creature']] : []),
+    ];
     for (const [text, kind] of faces) for (const line of new Set(parseAbilityText(text, kind).manualLines)) add(line, kind, c);
     for (const t of manualEffectTexts(c, new Set())) add(t, faceKind(c), c);
     if (c.twin) for (const t of manualEffectTexts(c.twin, new Set())) add(t, 'spell', c);
