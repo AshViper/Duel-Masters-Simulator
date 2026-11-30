@@ -2641,7 +2641,14 @@ export class Ctx {
         s.lastChosen = picked;
         return false;
       }
-      case 'optional':
+      case 'optional': {
+        // 「〜を1体選び、〜に戻してもよい」：選ぶ画面で0体（戻さない）も選べるようにする（確認を挟むと「はい」の後に取り消せない）
+        const only = e.effects.length === 1 && !e.otherwise ? e.effects[0] : undefined;
+        if (only?.type === 'move' && only.target.zone === 'battle' && typeof only.target.count === 'number' && !only.target.iids && !only.target.ref && only.target.chooser !== 'owner') {
+          this.insertFront(...this.effectTasks(controller, source, [{ ...only, target: { ...only.target, upTo: true } }]));
+          return false;
+        }
+      }
         this.insertFront({ kind: 'confirmOptional', controller, source, effects: e.effects, ...(e.otherwise ? { otherwise: e.otherwise } : {}) });
         return false;
       case 'opponentMay':

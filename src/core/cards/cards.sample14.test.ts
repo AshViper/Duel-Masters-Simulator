@@ -103,6 +103,14 @@ describe('例文14', () => {
       expect(s.cards[opp].zone).toBe(back ? 'hand' : 'battle');
     }
   });
+  it('見せたカードが火でも、手札に戻すのは「してもよい」（断れば戻さない）', () => {
+    let s = newGame();
+    const opp = put(s, 1, C.water.id, 'battle');
+    const [t] = stack(s, 0, [C.fire.id]);
+    s = play(s, C.reveal.id, 1, (c) => (c.includes(t) ? [t] : c.includes(opp) ? [] : undefined), true);
+    expect(s.cards[t].zone).toBe('hand');
+    expect(s.cards[opp].zone).toBe('battle');
+  });
   it('シールドを1つ見て、表向き・裏向きを入れ替えられる。使わなければそのまま', () => {
     let s = newGame();
     const sh = s.players[1].zones.shield[0];
