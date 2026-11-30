@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { chooseAction } from '../ai/cpu';
 import { DEFAULT_FORMAT, validateDeck } from '../deck/rules';
 import { applyAction, Ctx } from '../engine/engine';
-import { battleCards, canAttackWith, def, isIgnored, keywords, power, targetCandidates } from '../engine/queries';
+import { battleCards, canAttackWith, def, evalCondition, isIgnored, isUntargetable, keywords, power, targetCandidates } from '../engine/queries';
 import { nextRandom } from '../engine/rng';
 import { createGame } from '../engine/setup';
 import type { Action, GameState, PlayerId } from '../engine/types';
@@ -1379,5 +1379,186 @@ it('最後の封印が外れると禁断爆発し、相手のクリーチャー�
   expect(s.cards[k].forbiddenCores).toBe(2);
   expect(s.players[0].zones.shield).toHaveLength(shields - 1);
   expect(s.gameOverReason).toBeNull();
+});
+});
+
+// ════════════════════════ 禁断のデフォルトデッキのカード ════════════════════════
+describe('forbiddenDecks', () => {
+// DMPD-15 火光レッドゾーン・DMBD-21 終焉 で手動だったカード（文は公式のまま）
+const base = { packName: '(T 1/1)', imageUrl: '', rarity: 'C', mana: '1', illustrator: '', flavor: '' };
+type F = { name: string; type?: string; civ?: string; cost?: string; power?: string; race?: string; abilities: string[] };
+const face = (f: F) => ({ ...base, name: f.name, type: f.type ?? 'クリーチャー', civilization: f.civ ?? '闇', cost: f.cost ?? '1', power: f.power ?? '1000', race: f.race ?? 'テスト', abilities: f.abilities });
+const card = (id: string, ...faces: F[]) => convertOfficialCard({ id, detailUrl: '', faces: faces.map(face) });
+const BOGAI = card('fd-bogai', { name: '絶対の畏れ 防鎧', civ: '光', cost: '3', power: '3500', race: 'メタリカ', abilities: ['相手が自身のマナゾーンにあるカードの枚数よりコストが大きいクリーチャーをバトルゾーンに出した時、相手はそれを山札の一番下に置く。'] });
+const DEADTRON = card('fd-dead', { name: '終断のデッドトロン', cost: '8', power: '8000', race: 'ソニック・コマンド', abilities: ['相手がマナゾーンのカードをタップせずにクリーチャーを出した時、相手は自身のクリーチャーを１体破壊する。'] });
+const BLACKOUT = card('fd-bo', { name: 'ZEROの侵略 ブラックアウト', cost: '6', power: '7000', race: 'ソニック・コマンド/侵略者ZERO', abilities: ['W・ブレイカー', '侵略ZERO：相手のターンの終わりに、そのターン相手がコストを支払わずにクリーチャーをバトルゾーンに出していたら、このクリーチャーを自分の手札からバトルゾーンに出してもよい。'] });
+const HANZO = card('fd-hanzo', { name: '威牙の幻ハンゾウ', cost: '7', power: '5000', race: 'デーモン・コマンド/シノビ', abilities: ['このクリーチャーが破壊される時、自分のマナゾーンに闇のカードが１枚でもあれば、かわりに自分のシールドを１枚墓地に置いてもよい。'] });
+const BASARA = card('fd-basara', { name: '超次元バサラ・ホール', type: '呪文', civ: '闇/火', cost: '6', power: '', abilities: ['自分の闇または火のコマンドがあり、この呪文が自分のシールドゾーンにあれば、この呪文に「S・トリガー」を与える」', '相手のクリーチャーを１体選ぶ。相手はそれに封印を１つ付ける。'] });
+const RZX = card(
+  'fd-rzx',
+  { name: '時空の禁断 レッドゾーンX', type: '進化サイキック・クリーチャー', cost: '8', power: '11000', race: 'ソニック・コマンド/侵略者/イニシャルズX', abilities: ['進化：闇のクリーチャー１体の上に置く。', 'P侵略：自分の闇の、コスト５以上の、サイキックではないコマンドが攻撃する時、自分の超次元ゾーンにあるこのクリーチャーをその上に置いてもよい。', 'W・ブレイカー', 'このクリーチャーを、進化ではないクリーチャーの上に置いた時、自分の手札を１枚捨てる。その後、相手のクリーチャーを１体選ぶ。このターン、そのクリーチャーのパワーを－9000 する。'] },
+  { name: '終焉の覚醒者 レッドゾーンBSR', type: 'サイキック・クリーチャー', cost: '12', power: '15000', race: 'ソニック・コマンド', abilities: ['T・ブレイカー'] },
+);
+const BLACKX = card(
+  'fd-bx',
+  { name: '時空の鼓動 ブラックX', type: 'サイキック・クリーチャー', civ: '闇/火', cost: '9', power: '9999', race: '禁断ソニック・コマンド/イニシャルズX', abilities: ['ブロッカー', 'コスト５以下の呪文またはコスト５以下のクリーチャーの能力によって、相手がクリーチャーを選ぶ時、このクリーチャーは選べない。（ただし、このクリーチャーを攻撃またはブロックしてもよい）', '自分のターンのはじめに、相手の封印があれば、このクリーチャーをコストの大きいほうに裏返す。'] },
+  { name: '黒断の覚醒者 ドキンダムBLACK', type: 'サイキック・クリーチャー', civ: '闇/火', cost: '99', power: '99999', race: '禁断ソニック・コマンド', abilities: ['T・ブレイカー'] },
+);
+const STAR = card(
+  'fd-ss',
+  { name: 'STARSCREAM -ALT MODE-', type: 'サイキック・クリーチャー', civ: '闇/火', cost: '4', power: '4000', race: 'ソニック・コマンド/エイリアン', abilities: ['スピードアタッカー'] },
+  { name: 'STARSCREAM -BOT MODE-', type: 'サイキック・クリーチャー', civ: '闇/火', cost: '6', power: '6000', race: 'ソニック・コマンド/エイリアン', abilities: ['W・ブレイカー', 'このクリーチャーが攻撃された時、このクリーチャーを 《STARSCREAM -ALT MODE-》側に裏返し、アンタップしてもよい。そうしたら、攻撃を中止する。'] },
+);
+const DIAS = card(
+  'fd-dias',
+  { name: '時空の封殺ディアス Ζ', type: 'サイキック・クリーチャー', cost: '8', power: '7000', race: 'デーモン・コマンド', abilities: ['覚醒-自分のターンの終わりに、そのターン、相手のクリーチャーが３体以上バトルゾーンを離れていた場合、このクリーチャーをコストの大きいほうに裏返す。'] },
+  { name: '殲滅の覚醒者ディアボロス Ζ', type: 'サイキック・クリーチャー', cost: '16', power: '18000', race: 'デーモン・コマンド', abilities: ['Q・ブレイカー', '解除(このクリーチャーがバトルゾーンを離れる時、バトルゾーンを離れるかわりに、コストの小さいほうに裏返す)'] },
+);
+const C = {
+  big: card('fd-big', { name: '闇の大型コマンド', cost: '6', power: '6000', race: 'ソニック・コマンド', abilities: [] }),
+  five: card('fd-five', { name: 'コスト5', civ: '自然', cost: '5', power: '5000', abilities: [] }),
+  cheat: card('fd-cheat', { name: '踏み倒し', type: '呪文', civ: '自然', cost: '1', power: '', abilities: ['自分の手札からクリーチャーを１体、バトルゾーンに出す。'] }),
+  kill: card('fd-kill', { name: '除去', type: '呪文', civ: '火', cost: '1', power: '', abilities: ['相手のクリーチャーを1体選び、破壊する。'] }),
+};
+const ALL = [BOGAI, DEADTRON, BLACKOUT, HANZO, BASARA, RZX, BLACKX, STAR, DIAS, ...Object.values(C)];
+const reg = buildRegistry([...SAMPLE_CARDS, ...ALL]);
+const filler = Array.from({ length: 40 }, () => 'S01-043');
+function put(s: GameState, player: PlayerId, cardId: string, zone: ZoneName): string {
+  const iid = `t${s.nextIid++}`;
+  s.cards[iid] = { iid, cardId, owner: player, zone: 'deck', tapped: false, enteredTurn: 0, powerModTurn: 0, under: [], faceUp: false };
+  s.players[player].zones.deck.unshift(iid);
+  new Ctx(s, reg).moveCard(iid, zone);
+  s.cards[iid].enteredTurn = 0;
+  return iid;
+}
+function act(s: GameState, a: Action): GameState {
+  const r = applyAction(s, a, reg);
+  if (r.error) throw new Error(r.error);
+  return r.state;
+}
+/** 入力待ちにすべて答える（確認ははい、選択は先頭から、選択肢は pick 番目） */
+function settle(s: GameState, pick = 0): GameState {
+  for (let i = 0; i < 30 && s.pending; i++) {
+    const p = s.pending;
+    if (p.kind === 'chooseMode') s = act(s, { type: 'RESPOND', player: p.player, selected: [String(pick)] });
+    else if (p.kind === 'selectCards') s = act(s, { type: 'RESPOND', player: p.player, selected: p.candidates.slice(0, Math.max(1, p.min)) });
+    else s = act(s, { type: 'RESPOND', player: p.player, selected: [], accept: true });
+  }
+  return s;
+}
+const newGame = () => createGame({ players: [{ name: 'A', deck: filler }, { name: 'B', deck: filler }], seed: 3, firstPlayer: 0 }, reg);
+/** 相手（1）のターンにする */
+const toOpponentTurn = (s: GameState) => settle(act(s, { type: 'END_TURN', player: 0 }));
+/** 相手が手札のコスト5のクリーチャーを、呪文でコストを支払わずに出す（マナは1枚） */
+function opponentCheats(s: GameState): { s: GameState; five: string } {
+  const five = put(s, 1, C.five.id, 'hand');
+  const spell = put(s, 1, C.cheat.id, 'hand');
+  put(s, 1, 'S01-041', 'mana');
+  s = act(s, { type: 'PLAY_CARD', player: 1, iid: spell });
+  // 手札のほかのクリーチャーではなく、用意したコスト5を出す
+  if (s.pending?.kind === 'selectCards' && s.pending.candidates.includes(five)) s = act(s, { type: 'RESPOND', player: 1, selected: [five] });
+  return { s: settle(s), five };
+}
+
+it('読み取り：13枚とも全自動', () => {
+  for (const c of [BOGAI, DEADTRON, BLACKOUT, HANZO, BASARA, RZX, BLACKX, STAR, DIAS]) expect([c.name, c.support]).toEqual([c.name, 'full']);
+  expect(BASARA.shieldTriggerIf).toBeDefined();
+  expect(RZX.attackSwap).toMatchObject({ kind: 'invasion', zones: ['hyperspatial'] });
+  expect(BLACKX.keywords).toMatchObject({ untargetableBySpellCost: 5, untargetableByCreatureCost: 5 });
+});
+
+it('防鎧：相手がマナの枚数よりコストの大きいクリーチャーを出すと、山札の一番下に置かせる', () => {
+  let s = newGame();
+  put(s, 0, BOGAI.id, 'battle');
+  s = toOpponentTurn(s);
+  const r = opponentCheats(s);
+  s = r.s;
+  expect(s.cards[r.five].zone).toBe('deck');
+  expect(s.players[1].zones.deck[0]).toBe(r.five); // 山札の一番下（配列の先頭。一番上は末尾）
+});
+
+it('デッドトロン：相手がマナをタップせずにクリーチャーを出すと、相手は自身のクリーチャーを1体破壊する', () => {
+  let s = newGame();
+  put(s, 0, DEADTRON.id, 'battle');
+  s = toOpponentTurn(s);
+  const r = opponentCheats(s);
+  s = r.s;
+  expect(s.cards[r.five].zone).toBe('graveyard');
+});
+
+it('ブラックアウト（侵略ZERO）：相手がコストを支払わずに出したターンの終わりに、手札から出せる', () => {
+  let s = newGame();
+  const bo = put(s, 0, BLACKOUT.id, 'hand');
+  s = toOpponentTurn(s);
+  s = opponentCheats(s).s;
+  expect(s.cards[bo].zone).toBe('hand');
+  s = settle(act(s, { type: 'END_TURN', player: 1 }));
+  expect(s.cards[bo].zone).toBe('battle');
+});
+
+it('ハンゾウ：破壊される時、闇のマナがあれば、かわりにシールドを1つ墓地に置いてとどまる', () => {
+  let s = newGame();
+  const hz = put(s, 0, HANZO.id, 'battle');
+  put(s, 0, 'S01-021', 'mana');
+  const shields = s.players[0].zones.shield.length;
+  s = toOpponentTurn(s);
+  const kill = put(s, 1, C.kill.id, 'hand');
+  put(s, 1, 'S01-031', 'mana');
+  s = settle(act(s, { type: 'PLAY_CARD', player: 1, iid: kill }));
+  expect(s.cards[hz].zone).toBe('battle');
+  expect(s.players[0].zones.shield).toHaveLength(shields - 1);
+});
+
+it('レッドゾーンX（P侵略）：闇のコスト5以上のコマンドが攻撃する時、超次元ゾーンから重ね、手札を1枚捨てて相手を-9000', () => {
+  let s = newGame();
+  const big = put(s, 0, C.big.id, 'battle');
+  const rzx = put(s, 0, RZX.id, 'hyperspatial');
+  const opp = put(s, 1, C.five.id, 'battle');
+  const hand = s.players[0].zones.hand.length;
+  s = act(s, { type: 'ATTACK', player: 0, attacker: big, target: { kind: 'player' } });
+  expect(s.pending?.kind).toBe('selectCards');
+  expect((s.pending as { candidates: string[] }).candidates).toContain(rzx);
+  s = act(s, { type: 'RESPOND', player: 0, selected: [rzx] });
+  s = settle(s);
+  expect(s.cards[rzx].zone).toBe('battle');
+  expect(s.cards[rzx].under).toContain(big);
+  expect(s.players[0].zones.hand.length).toBe(hand - 1);
+  expect(s.cards[opp].zone).toBe('graveyard');
+});
+
+it('ブラックX：コスト5以下のクリーチャーの能力では選ばれない。相手の封印があれば裏返る', () => {
+  const s = newGame();
+  const bx = put(s, 0, BLACKX.id, 'battle');
+  expect(isUntargetable(s, reg, bx, undefined, 5)).toBe(true);
+  expect(isUntargetable(s, reg, bx, undefined, 6)).toBe(false);
+  expect(isUntargetable(s, reg, bx, 5)).toBe(true);
+  const flip = def(s, reg, bx).abilities!.find((a) => a.when === 'onTurnStart')!;
+  expect(evalCondition(s, reg, 0, flip.condition!)).toBe(false);
+  const o = put(s, 1, C.five.id, 'battle');
+  new Ctx(s, reg).sealCard(o);
+  expect(evalCondition(s, reg, 0, flip.condition!)).toBe(true);
+});
+
+it('STARSCREAM -BOT MODE-：攻撃された時、表に裏返してアンタップし、攻撃を中止できる', () => {
+  let s = newGame();
+  const ss = put(s, 0, STAR.id, 'battle');
+  s.cards[ss].flipped = true;
+  s.cards[ss].tapped = true;
+  s = toOpponentTurn(s);
+  const atk = put(s, 1, C.five.id, 'battle');
+  s = settle(act(s, { type: 'ATTACK', player: 1, attacker: atk, target: { kind: 'creature', iid: ss } }));
+  expect(s.cards[ss].zone).toBe('battle');
+  expect(s.cards[ss].flipped).toBeFalsy();
+  expect(s.cards[ss].tapped).toBe(false);
+  expect(s.cards[atk].zone).toBe('battle');
+});
+
+it('ディアス Z：自分のターンの終わりに、相手のクリーチャーが3体以上離れていたら裏返る。裏は解除で離れない', () => {
+  let s = newGame();
+  const dz = put(s, 0, DIAS.id, 'battle');
+  s.players[1].leftBattleThisTurn = 3;
+  s = settle(act(s, { type: 'END_TURN', player: 0 }));
+  expect(s.cards[dz].flipped).toBe(true);
+  expect(def(s, reg, dz).replacements).toEqual([{ event: 'leaveBattle', subject: 'self', instead: 'unflip' }]);
 });
 });

@@ -4134,6 +4134,14 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
   }
   // 「自分の墓地に呪文が2枚以上あれば、自分のシールドゾーンにあるこの呪文に「S・トリガー」を与える」
   // 「革命2：自分のシールドが2つ以下なら、自分のシールドゾーンから手札に加えるこのクリーチャーに「S・トリガー」を与える」も同じ（手札に加える時に調べる）
+  // 「自分の闇または火のコマンドがあり、この呪文が自分のシールドゾーンにあれば、この呪文に「S・トリガー」を与える」（公式の文は末尾に余分な「」」が付くことがある）
+  const stIf2 = t.match(/^(.+)があり、この(?:呪文|クリーチャー|カード)が自分のシールドゾーンにあれば、この(?:呪文|クリーチャー|カード)に「S・トリガー」を与える」?。?$/);
+  if (stIf2) {
+    const c = splitCondition(`${stIf2[1]}があれば、x`);
+    if (!c.condition || c.body !== 'x') return false;
+    out.shieldTriggerIf = c.condition;
+    return true;
+  }
   const stIf = t.match(/^(.+)、自分のシールドゾーン(?:にある|から手札に加える)この(?:呪文|クリーチャー|カード)に「S・トリガー」を与える。?$/);
   if (stIf) {
     const c = splitCondition(`${stIf[1]}、x`);
@@ -4317,8 +4325,17 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
     out.attackSwap = { kind: 'invasion', filter, zones: from.zones, ...(from.cardOnly ? { battleCardOnly: true } : {}) };
     return true;
   }
+  // P侵略：「自分の闇の、コスト5以上の、サイキックではないコマンドが攻撃する時、自分の超次元ゾーンにあるこのクリーチャーをその上に置いてもよい」
+  const pInv = t.match(/^P侵略[:：](?:自分の)?(.+?)が攻撃する時、自分の超次元ゾーンにあるこのクリーチャーをその上に(?:置|重ね)いてもよい。?$/) ?? t.match(/^P侵略[:：](?:自分の)?(.+?)が攻撃する時、自分の超次元ゾーンにあるこのクリーチャーをその上に重ねてもよい。?$/);
+  if (pInv && kind === 'creature') {
+    const nonPsychic = /サイキックではない/.test(pInv[1]);
+    const filter = parseSwapCondition(pInv[1].replace(/、/g, '').replace(/サイキックではない/, ''));
+    if (!filter) return false;
+    out.attackSwap = { kind: 'invasion', filter: nonPsychic ? { ...filter, not: { typeLabelIncludes: 'サイキック' } } : filter, zones: ['hyperspatial'] };
+    return true;
+  }
   // ウルトラ・セイバー：「名前に《ボルメテウス》とあるクリーチャー」が離れる時、かわりにこのクリーチャーを破壊してもよい
-  const us = t.match(/^ウルトラ・セイバー[:：]名前に《([^》]+)》とあるクリーチャー。?$/);
+  const us =t.match(/^ウルトラ・セイバー[:：]名前に《([^》]+)》とあるクリーチャー。?$/);
   if (us && kind === 'creature') {
     out.replacements.push({ event: 'leaveBattle', subject: 'otherOwn', filter: { nameIncludes: us[1] }, instead: 'destroySelf', optional: true });
     return true;
@@ -4493,7 +4510,7 @@ const ALT_PLAYS: { re: RegExp; kinds: ('creature' | 'spell')[]; build: (m: RegEx
     kinds: ['creature', 'spell'],
     build: (m) => {
       const zoneOf: Record<string, Quantity['zone']> = { クリーチャー: 'battle', シールド: 'shield', 手札: 'hand', マナゾーンのカード: 'mana', 墓地のカード: 'graveyard' };
-      const items = [...m[1].matchAll(/(クリーチャー|シールド|手札|マナゾーンのカード|墓地のカード)(\d+)/g)].map((x) => ({ zone: zoneOf[x[1]] as Exclude<Quantity['zone'], 'under' | 'deck'>, count: n(x[2]) }));
+      const items = [...m[1].matchAll(/(クリーチャー|シールド|手札|マナゾーンのカード|墓地のカード)(\d+)/g)].map((x) => ({ zone: zoneOf[x[1]] as Exclude<Quantity['zone'], 'under' | 'deck' | 'seal'>, count: n(x[2]) }));
       const to: MoveDest = m[2] === '下' ? 'deckBottom' : 'deckTop';
       return {
         name: `${m[1]}を山札の${m[2]}に置く`,

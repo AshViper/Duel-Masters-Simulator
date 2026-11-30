@@ -186,7 +186,8 @@ export interface Quantity {
   /** any: 両方のプレイヤー */
   who: 'self' | 'opponent' | 'any';
   /** under: 効果の発生源（このクリーチャー）の下にあるカード */
-  zone: 'battle' | 'mana' | 'shield' | 'graveyard' | 'hand' | 'deck' | 'under';
+  /** seal: 封印（そのプレイヤーのカードに付いている封印） */
+  zone: 'battle' | 'mana' | 'shield' | 'graveyard' | 'hand' | 'deck' | 'under' | 'seal';
   /** zone のほかに合わせて数えるゾーン（「バトルゾーンまたはマナゾーンに自分のジョーカーズが4枚以上」「ジョーカーズとマナゾーンにあるジョーカーズ・カードが合計7つ以上」） */
   extraZones?: Array<'battle' | 'mana' | 'shield' | 'graveyard' | 'hand' | 'deck'>;
   filter?: CardFilter;
@@ -199,6 +200,8 @@ export interface Quantity {
 }
 
 export type Condition =
+  /** このターンに、そのプレイヤーのクリーチャーが min 体以上バトルゾーンを離れた */
+  | { type: 'leftBattleThisTurn'; who: 'self' | 'opponent'; min: number }
   /** rightPlus: 右辺に足す数（「相手のクリーチャーが自分より4体以上多く」） */
   | { type: 'compare'; left: Quantity; op: '>' | '>=' | '<' | '<=' | '=='; right: Quantity | number; rightPlus?: number }
   /** 直前に選んだ（動かした）カードが、すべて異なる名前 */
@@ -507,6 +510,8 @@ export type EffectDef =
    * to: back は裏面（コストの大きいほう・クリーチャー側）、front は表面、toggle はいまと反対の面。untap: 裏返した後アンタップする
    */
   | { type: 'flipSelf'; to: 'back' | 'front' | 'toggle'; untap?: boolean }
+  /** 攻撃を中止する（ブロック・バトル・ブレイクをしない。攻撃の終わりは行う） */
+  | { type: 'cancelAttack' }
   /** このクリーチャーの一番上のカードを破壊する（下のカードがクリーチャーとして残る） */
   | { type: 'destroyTopCard' }
   /**
@@ -703,6 +708,8 @@ export interface TriggeredAbility {
   movedTo?: ZoneName;
   /** onOtherSummon：召喚以外の方法（効果など）で出た時だけ（「相手が召喚以外の方法でクリーチャーを出した時」） */
   byEffect?: boolean;
+  /** onOtherSummon：マナゾーンのカードをタップせずに（コストを支払わずに）出た時だけ（「相手がマナゾーンのカードをタップせずにクリーチャーを出した時」） */
+  freeEntryOnly?: boolean;
   /** onSummon：進化ではないクリーチャーの上に置いた（進化した）時だけ */
   evolvedOnNonEvolution?: boolean;
   /** Dスイッチ：ゲーム中に一度だけ（使ったら二度と聞かない） */
@@ -872,9 +879,10 @@ export interface ReplacementAbility {
   /** faceUpShieldToGrave: かわりにいずれかのシールドゾーンにある表向きのカードを1枚、持ち主の墓地に置く */
   /** avertCost: かわりに自分の表向きのカードを count 枚破壊するか、自分のシールドを shieldAlt 個墓地に置く（CRY-S-MAX進化） */
   /** payCards: かわりに自分のカードを動かす（pay。「かわりにカードを3枚、自分のマナゾーンから墓地に置いてもよい」） */
+  /** shieldToGrave: かわりに自分のシールドを count 枚（既定1）墓地に置く（「かわりに自分のシールドを1枚墓地に置いてもよい」） */
   /** forbiddenCores: かわりに禁断コアを2枚このカードの下に置き、自分のシールドを1つ墓地に置く（《終焉の禁断 ドルマゲドンX》） */
   /** destroyOwn: かわりに自分の（filter に合う）カードを1つ破壊する。このクリーチャー自身も選べる（event: lose。「かわりに自分のハンターを1つ破壊してもよい」） */
-  instead: 'toHand' | 'toMana' | 'toShield' | 'toDeckBottom' | 'toDeckTop' | 'destroySelf' | 'stay' | 'escape' | 'shedUnder' | 'seal' | 'destroyOther' | 'shedTop' | 'unflip' | 'faceUpShieldToGrave' | 'avertCost' | 'underToDeckBottom' | 'payCards' | 'destroyOwn' | 'forbiddenCores';
+  instead: 'toHand' | 'toMana' | 'toShield' | 'toDeckBottom' | 'toDeckTop' | 'destroySelf' | 'stay' | 'escape' | 'shedUnder' | 'seal' | 'destroyOther' | 'shedTop' | 'unflip' | 'faceUpShieldToGrave' | 'avertCost' | 'underToDeckBottom' | 'payCards' | 'destroyOwn' | 'forbiddenCores' | 'shieldToGrave';
   pay?: { from: 'mana' | 'hand' | 'graveyard' | 'deckTop'; count: number; filter?: CardFilter; to: 'graveyard' | 'deckBottom' | 'deckShuffle' };
   /** 各ターンに1度だけ */
   oncePerTurn?: boolean;
@@ -987,6 +995,10 @@ export interface Keywords {
   lockOpponentSeals?: boolean;
   /** このクリーチャーに封印を付けることはできない */
   cannotBeSealed?: boolean;
+  /** コストN以下のクリーチャーの能力によって、相手がクリーチャーを選ぶ時、このクリーチャーは選べない（呪文は untargetableBySpellCost） */
+  untargetableByCreatureCost?: number;
+  /** 【B・ソウル】（それ自体は効果のない目印。ほかのカードが参照する） */
+  bSoul?: boolean;
   /** 出たターンに攻撃できない（スピードアタッカー・マッハファイターがあっても） */
   noAttackOnEnterTurn?: boolean;
   /** ターンのはじめ以外ではアンタップしない（効果でアンタップされない） */
@@ -1107,7 +1119,7 @@ export interface AttackSwap {
   kind: 'invasion' | 'revolution' | 'attackChance';
   filter: CardFilter;
   /** S級侵略：手札のほかに使えるゾーン（[不死]は墓地、[原始]はマナゾーン、[宇宙]・[轟速]はバトルゾーンなど） */
-  zones?: Array<'graveyard' | 'mana' | 'battle'>;
+  zones?: Array<'graveyard' | 'mana' | 'battle' | 'hyperspatial'>;
   /** S級侵略：バトルゾーンから重ねる時、このカードだけを移す（[宇宙]。指定がなければ下のカードごと移す） */
   battleCardOnly?: boolean;
 }

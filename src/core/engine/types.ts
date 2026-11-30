@@ -106,6 +106,8 @@ export interface PlayerState {
   playedThisTurn?: string[];
   /** このターンに、このプレイヤーのクリーチャーがコストを支払わずに出た数 */
   freeEntriesThisTurn?: number;
+  /** このターンに、このプレイヤーのクリーチャーがバトルゾーンを離れた数 */
+  leftBattleThisTurn?: number;
   /** このターンにマナゾーンのカードをタップせずに唱えた呪文の数 */
   freeSpellsThisTurn?: number;
   /** このターンに、このプレイヤーのクリーチャーが攻撃した回数 */

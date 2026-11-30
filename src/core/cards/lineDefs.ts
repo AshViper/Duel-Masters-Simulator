@@ -1134,6 +1134,133 @@ export const BUILT_IN_LINE_DEFS: LineDefs = {
       },
     ],
   },
+
+  // ───── 禁断デッキ（DMPD-15 火光レッドゾーン・DMBD-21 終焉）─────
+  '相手が自身のマナゾーンにあるカードの枚数よりコストが大きいクリーチャーをバトルゾーンに出した時、相手はそれを山札の一番下に置く。': {
+    note: '絶対の畏れ 防鎧',
+    abilities: [{ when: 'onOtherSummon', who: 'opponent', filter: { costAboveOwnerMana: true }, effects: [{ type: 'move', target: { owner: 'opponent', zone: 'battle', count: 'all', ref: 'event' }, to: 'deckBottom' }] }],
+  },
+  '相手が、自身のマナゾーンにあるカードの枚数よりコストの大きいクリーチャーをバトルゾーンに出した時、相手はそのクリーチャーを自身の山札の一番下に置く。': {
+    note: '制御の翼 オリオティス',
+    abilities: [{ when: 'onOtherSummon', who: 'opponent', filter: { costAboveOwnerMana: true }, effects: [{ type: 'move', target: { owner: 'opponent', zone: 'battle', count: 'all', ref: 'event' }, to: 'deckBottom' }] }],
+  },
+  'このクリーチャーをバトルゾーンに出した時、次の自分のターンのはじめまで、バトルゾーンにある自分のクリーチャー1体は「ブロッカー」を得る。': {
+    note: '光牙忍ハヤブサマル',
+    abilities: [{ when: 'onSummon', effects: [{ type: 'grantKeyword', target: { owner: 'self', zone: 'battle', count: 1 }, keywords: { blocker: true }, untilNextTurn: true }] }],
+  },
+  '相手がマナゾーンのカードをタップせずにクリーチャーを出した時、相手は自身のクリーチャーを1体破壊する。': {
+    note: 'D2V3 終断のデッドトロン',
+    abilities: [{ when: 'onOtherSummon', who: 'opponent', freeEntryOnly: true, effects: [{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, chooser: 'owner' } }] }],
+  },
+  '侵略ZERO：相手のターンの終わりに、そのターン相手がコストを支払わずにクリーチャーをバトルゾーンに出していたら、このクリーチャーを自分の手札からバトルゾーンに出してもよい。': {
+    note: 'ZEROの侵略 ブラックアウト（手札にある間の誘発）',
+    handTriggers: [{ when: 'opponentTurnEnd', condition: { type: 'enteredFreeThisTurn', who: 'opponent' } }],
+  },
+  'このクリーチャーが破壊される時、自分のマナゾーンに闇のカードが1枚でもあれば、かわりに自分のシールドを1枚墓地に置いてもよい。': {
+    note: '威牙の幻ハンゾウ',
+    replacements: [
+      { event: 'destroyed', subject: 'self', instead: 'shieldToGrave', optional: true, condition: { type: 'compare', left: { who: 'self', zone: 'mana', filter: { civilization: 'darkness' } }, op: '>=', right: 1 } },
+    ],
+  },
+  'このクリーチャーを、進化ではないクリーチャーの上に置いた時、自分の手札を1枚捨てる。その後、相手のクリーチャーを1体選ぶ。このターン、そのクリーチャーのパワーを-9000する。': {
+    note: '時空の禁断 レッドゾーンX（P侵略で重ねた時）',
+    abilities: [
+      {
+        when: 'onSummon',
+        evolvedOnNonEvolution: true,
+        effects: [
+          { type: 'move', target: { owner: 'self', zone: 'hand', count: 1 }, to: 'graveyard' },
+          { type: 'powerMod', target: { owner: 'opponent', zone: 'battle', count: 1 }, amount: -9000 },
+        ],
+      },
+    ],
+  },
+  '【B・ソウル】': { note: '時空の凶兵ブラック・ガンヴィートなど（それ自体は効果のない目印）', keywords: { bSoul: true } },
+  'このクリーチャーをバトルゾーンに出した時、相手のタップされているクリーチャーを1体破壊する。': {
+    note: '時空の凶兵ブラック・ガンヴィート',
+    abilities: [{ when: 'onSummon', effects: [{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { tapped: true } } }] }],
+  },
+  'このクリーチャーが攻撃する時、相手は、自身の手札を1枚選んで捨て、その後、自身のクリーチャーを1体選んで破壊する。': {
+    note: '凶刀の覚醒者ダークネス・ガンヴィート',
+    abilities: [
+      {
+        when: 'onAttack',
+        effects: [
+          { type: 'move', target: { owner: 'opponent', zone: 'hand', count: 1, chooser: 'owner' }, to: 'graveyard' },
+          { type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, chooser: 'owner' } },
+        ],
+      },
+    ],
+  },
+  '殲滅返霊4(このクリーチャーが攻撃する時、自分または相手の墓地からカードを4枚選んでもよい。あるいは両方の墓地からカードを4枚ずつ選んでもよい。選んだカードを好きな順序で持ち主の山札の一番下に置く。こうした選んだカード4枚につき、このクリーチャーの能力を使う) 相手は、バトルゾーンまたは手札から自身のカードを1枚選び、山札の一番下に置く。': {
+    note: '時空の封殺ディアス Z（自分の墓地の4枚・相手の墓地の4枚を、それぞれ使うか聞く）',
+    abilities: (['self', 'opponent'] as const).map((who) => ({
+      when: 'onAttack' as const,
+      optional: true,
+      condition: { type: 'compare' as const, left: { who, zone: 'graveyard' as const }, op: '>=' as const, right: 4 },
+      effects: [
+        { type: 'move' as const, target: { owner: who, zone: 'graveyard' as const, count: 4 }, to: 'deckBottom' as const },
+        { type: 'move' as const, target: { owner: 'opponent' as const, zone: 'battle' as const, extraZones: ['hand' as const], count: 1, chooser: 'owner' as const }, to: 'deckBottom' as const },
+      ],
+    })),
+  },
+  '覚醒-自分のターンの終わりに、そのターン、相手のクリーチャーが3体以上バトルゾーンを離れていた場合、このクリーチャーをコストの大きいほうに裏返す。': {
+    note: '時空の封殺ディアス Z',
+    abilities: [{ when: 'onTurnEnd', condition: { type: 'leftBattleThisTurn', who: 'opponent', min: 3 }, effects: [{ type: 'flipSelf', to: 'back' }] }],
+  },
+  '解除(このクリーチャーがバトルゾーンを離れる時、バトルゾーンを離れるかわりに、コストの小さいほうに裏返す)': {
+    note: '殲滅の覚醒者ディアボロス Z など',
+    replacements: [{ event: 'leaveBattle', subject: 'self', instead: 'unflip' }],
+  },
+  '覚醒-各ターンのはじめに、バトルゾーンに自分のコスト6以上の、エンジェル・コマンドまたはデーモン・コマンドが2体以上あれば、このクリーチャーをコストの大きいほうに裏返す。': {
+    note: '時空の霊魔シュヴァル',
+    abilities: [
+      {
+        when: 'onTurnStart',
+        who: 'any',
+        condition: { type: 'compare', left: { who: 'self', zone: 'battle', filter: { minCost: 6, anyOf: [{ race: 'エンジェル・コマンド' }, { race: 'デーモン・コマンド' }] } }, op: '>=', right: 2 },
+        effects: [{ type: 'flipSelf', to: 'back' }],
+      },
+    ],
+  },
+  '相手がクリーチャーをバトルゾーンに出した時、自分の山札の上から1枚目を裏向きにし、新しいシールドとして自分のシールドゾーンに加えてもよい。': {
+    note: '霊魔の覚醒者シューヴェルト',
+    abilities: [{ when: 'onOtherSummon', who: 'opponent', optional: true, effects: [{ type: 'addShieldFromDeck', count: 1 }] }],
+  },
+  '相手が呪文を唱えた時、このクリーチャーは相手のシールドを1枚ブレイクする。': {
+    note: '霊魔の覚醒者シューヴェルト',
+    abilities: [{ when: 'onSpellCast', who: 'opponent', effects: [{ type: 'breakShields', count: 1 }] }],
+  },
+  'コスト5以下の呪文またはコスト5以下のクリーチャーの能力によって、相手がクリーチャーを選ぶ時、このクリーチャーは選べない。(ただし、このクリーチャーを攻撃またはブロックしてもよい)': {
+    note: '時空の鼓動 ブラックX',
+    keywords: { untargetableBySpellCost: 5, untargetableByCreatureCost: 5 },
+  },
+  '自分のターンのはじめに、相手の封印があれば、このクリーチャーをコストの大きいほうに裏返す。': {
+    note: '時空の鼓動 ブラックX（「相手の封印」は相手のカードに付いている封印）',
+    abilities: [{ when: 'onTurnStart', condition: { type: 'compare', left: { who: 'opponent', zone: 'seal' }, op: '>=', right: 1 }, effects: [{ type: 'flipSelf', to: 'back' }] }],
+  },
+  'このクリーチャーが攻撃する時、相手の封印があれば、闇または火のコマンドを1体、自分の墓地からコストを支払わずに召喚する。': {
+    note: '黒断の覚醒者 ドキンダムBLACK',
+    abilities: [
+      {
+        when: 'onAttack',
+        condition: { type: 'compare', left: { who: 'opponent', zone: 'seal' }, op: '>=', right: 1 },
+        effects: [{ type: 'playFree', target: { owner: 'self', zone: 'graveyard', count: 1, filter: { civilizations: ['darkness', 'fire'], race: 'コマンド', cardType: 'creature' } } }],
+      },
+    ],
+  },
+  'コスト5以下の呪文またはコスト5以下のクリーチャーの能力によって、相手がクリーチャーを選ぶ時、名前に《禁断》とある自分のクリーチャーは選べない。': {
+    note: '黒断の覚醒者 ドキンダムBLACK',
+    statics: [{ type: 'grantKeyword', keywords: { untargetableBySpellCost: 5, untargetableByCreatureCost: 5 }, appliesTo: { owner: 'self', filter: { nameIncludes: '禁断' } } }],
+  },
+  'このクリーチャーが攻撃する時、相手とガチンコ・ジャッジする。自分が勝ったら、このクリーチャーを《STARSCREAM -BOT MODE-》側に裏返す。': {
+    note: 'STARSCREAM -ALT MODE-',
+    abilities: [{ when: 'onAttack', effects: [{ type: 'gachinko', then: [{ type: 'flipSelf', to: 'back' }] }] }],
+  },
+  'このクリーチャーが攻撃された時、このクリーチャーを《STARSCREAM -ALT MODE-》側に裏返し、アンタップしてもよい。そうしたら、攻撃を中止する。': {
+    note: 'STARSCREAM -BOT MODE-',
+    abilities: [{ when: 'onAttacked', optional: true, effects: [{ type: 'flipSelf', to: 'front', untap: true }, { type: 'cancelAttack' }] }],
+  },
 };
 
 /** 利用者が設定画面から取り込んだ定義（アプリに入っている定義より優先する） */

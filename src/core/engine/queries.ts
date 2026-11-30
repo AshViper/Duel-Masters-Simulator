@@ -639,11 +639,12 @@ function justDiving(state: GameState, inst: CardInstance): boolean {
 }
 
 /** 相手に選ばれないか */
-export function isUntargetable(state: GameState, reg: CardRegistry, iid: string, spellCost?: number): boolean {
+export function isUntargetable(state: GameState, reg: CardRegistry, iid: string, spellCost?: number, creatureCost?: number): boolean {
   const inst = state.cards[iid];
   if (!inst || inst.zone !== 'battle') return false;
   const kw = keywords(state, reg, iid);
   if (spellCost !== undefined && kw.untargetableBySpellCost !== undefined && spellCost <= kw.untargetableBySpellCost) return true;
+  if (creatureCost !== undefined && kw.untargetableByCreatureCost !== undefined && creatureCost <= kw.untargetableByCreatureCost) return true;
   return !!kw.untargetable || (!!kw.justDiver && justDiving(state, inst));
 }
 
@@ -1092,6 +1093,8 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
     }
     case 'didNot':
       return !state.lastDid;
+    case 'leftBattleThisTurn':
+      return (state.players[c.who === 'self' ? controller : other(controller)].leftBattleThisTurn ?? 0) >= c.min;
     case 'enteredFreeThisTurn':
       return (state.players[c.who === 'self' ? controller : other(controller)].freeEntriesThisTurn ?? 0) > 0;
     case 'nthAttackThisTurn':
@@ -1426,7 +1429,7 @@ export function attackSwapCandidates(state: GameState, reg: CardRegistry, player
   const out = z.hand.filter(ok);
   // S級侵略：攻撃する時にそのゾーンにあったカードだけ（攻撃時の能力で置かれたカードは使えない）
   const eligible = state.combat ? (state.combat.sClassEligible ?? []) : undefined;
-  for (const zone of ['graveyard', 'mana', 'battle'] as const) {
+  for (const zone of ['graveyard', 'mana', 'battle', 'hyperspatial'] as const) {
     for (const iid of z[zone]) {
       const sw = def(state, reg, iid).attackSwap;
       if (sw?.kind !== 'invasion' || !sw.zones?.includes(zone) || iid === attacker) continue;
@@ -1442,5 +1445,5 @@ export function attackSwapCandidates(state: GameState, reg: CardRegistry, player
 /** S級侵略で手札以外から使える可能性のあるカード（攻撃する時点で記録する） */
 export function sClassCards(state: GameState, reg: CardRegistry, player: PlayerId): string[] {
   const z = state.players[player].zones;
-  return (['graveyard', 'mana', 'battle'] as const).flatMap((zone) => z[zone].filter((iid) => def(state, reg, iid).attackSwap?.zones?.includes(zone)));
+  return (['graveyard', 'mana', 'battle', 'hyperspatial'] as const).flatMap((zone) => z[zone].filter((iid) => def(state, reg, iid).attackSwap?.zones?.includes(zone)));
 }
