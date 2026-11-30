@@ -872,8 +872,9 @@ export interface ReplacementAbility {
   /** faceUpShieldToGrave: かわりにいずれかのシールドゾーンにある表向きのカードを1枚、持ち主の墓地に置く */
   /** avertCost: かわりに自分の表向きのカードを count 枚破壊するか、自分のシールドを shieldAlt 個墓地に置く（CRY-S-MAX進化） */
   /** payCards: かわりに自分のカードを動かす（pay。「かわりにカードを3枚、自分のマナゾーンから墓地に置いてもよい」） */
+  /** forbiddenCores: かわりに禁断コアを2枚このカードの下に置き、自分のシールドを1つ墓地に置く（《終焉の禁断 ドルマゲドンX》） */
   /** destroyOwn: かわりに自分の（filter に合う）カードを1つ破壊する。このクリーチャー自身も選べる（event: lose。「かわりに自分のハンターを1つ破壊してもよい」） */
-  instead: 'toHand' | 'toMana' | 'toShield' | 'toDeckBottom' | 'toDeckTop' | 'destroySelf' | 'stay' | 'escape' | 'shedUnder' | 'seal' | 'destroyOther' | 'shedTop' | 'unflip' | 'faceUpShieldToGrave' | 'avertCost' | 'underToDeckBottom' | 'payCards' | 'destroyOwn';
+  instead: 'toHand' | 'toMana' | 'toShield' | 'toDeckBottom' | 'toDeckTop' | 'destroySelf' | 'stay' | 'escape' | 'shedUnder' | 'seal' | 'destroyOther' | 'shedTop' | 'unflip' | 'faceUpShieldToGrave' | 'avertCost' | 'underToDeckBottom' | 'payCards' | 'destroyOwn' | 'forbiddenCores';
   pay?: { from: 'mana' | 'hand' | 'graveyard' | 'deckTop'; count: number; filter?: CardFilter; to: 'graveyard' | 'deckBottom' | 'deckShuffle' };
   /** 各ターンに1度だけ */
   oncePerTurn?: boolean;
@@ -982,6 +983,10 @@ export interface Keywords {
   untargetableBySpellCost?: number;
   /** このカードがバトルゾーン以外のゾーンにあれば、持ち主はゲームに負ける */
   loseIfNotInBattle?: boolean;
+  /** 相手は自身のクリーチャーに付いている封印を墓地に置けない（《終焉の禁断 ドルマゲドンX》） */
+  lockOpponentSeals?: boolean;
+  /** このクリーチャーに封印を付けることはできない */
+  cannotBeSealed?: boolean;
   /** 出たターンに攻撃できない（スピードアタッカー・マッハファイターがあっても） */
   noAttackOnEnterTurn?: boolean;
   /** ターンのはじめ以外ではアンタップしない（効果でアンタップされない） */
@@ -1076,6 +1081,12 @@ export interface Keywords {
 export interface ForbiddenSide {
   /** ゲーム開始時に付ける封印の数 */
   seals: number;
+  /**
+   * 最終禁断フィールド（FORBIDDEN STAR）：四隅に封印を1つずつ付ける。corners[i] は i 番目の封印（隅）が外された時の効果
+   * （最後の隅は禁断爆発だけで効果なし）。自分の封印は各ターン1つだけ、unseal の条件に合うコマンドを召喚した時にしか外せない。
+   * 裏返る前は、自分はコマンド・イニシャルズ・名前に《禁断》とあるクリーチャーでしか攻撃できない
+   */
+  final?: { corners: EffectDef[][]; /** 隅ごとの効果の文（選ぶ時に表示する） */ labels: string[]; unseal: { civilizations: Civilization[]; minCost: number } };
   creature: Pick<CardDefinition, 'name' | 'cost' | 'civilizations' | 'races' | 'power' | 'text' | 'typeLabel' | 'keywords' | 'abilities' | 'statics' | 'replacements'>;
 }
 

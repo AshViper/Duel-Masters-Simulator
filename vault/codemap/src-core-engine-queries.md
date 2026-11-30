@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-11-30
 ---
-# src/core/engine/queries.ts（1442行）
+# src/core/engine/queries.ts（1447行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -81,39 +81,39 @@ generated: 2026-11-30
 - L911 **export** fn `isSummoningSick`
 - L920 **export** fn `canAttackWith`
 - L924 fn `canAttackWithImpl`
-- L938 **export** fn `attackTargets`
-- L942 fn `attackTargetsImpl`
-- L979 **export** fn `blockersFor`
-- L1004 **export** fn `targetCandidates`
-- L1031 **export** fn `countQuantity`
-- L1049 **export** fn `evalCondition`
-- L1188 fn `simpleSpec`
-- L1193 **export** fn `multiEvolveSpec`
-- L1198 **export** fn `evolveSourceCandidates`
-- L1211 **export** fn `validEvolveSources`
-- L1221 **export** fn `defaultEvolveSources`
-- L1234 **export** fn `evolutionBases`
-- L1250 fn `matchesEvolvesFrom`
-- L1259 **export** fn `canBeEvolutionSource`
-- L1272 **export** fn `choosePayment`
-- L1279 **export** fn `untappedPaySources`
-- L1287 **export** fn `payMana`
-- L1312 fn `assignCivs`
-- L1330 **export** fn `altCost`
-- L1345 **export** fn `altPayment`
-- L1350 **export** fn `altUsable`
-- L1364 **export** fn `canPlayAlt`
-- L1372 **export** fn `fushigiCandidates`
-- L1376 **export** fn `canPlay`
-- L1380 fn `canPlayImpl`
-- L1400 **export** fn `untappedManaCount`
-- L1404 **export** fn `isIdle`
-- L1408 **export** fn `instancesIn`
-- L1413 **export** fn `attackSwapCandidates`
-- L1438 **export** fn `sClassCards`
+- L943 **export** fn `attackTargets`
+- L947 fn `attackTargetsImpl`
+- L984 **export** fn `blockersFor`
+- L1009 **export** fn `targetCandidates`
+- L1036 **export** fn `countQuantity`
+- L1054 **export** fn `evalCondition`
+- L1193 fn `simpleSpec`
+- L1198 **export** fn `multiEvolveSpec`
+- L1203 **export** fn `evolveSourceCandidates`
+- L1216 **export** fn `validEvolveSources`
+- L1226 **export** fn `defaultEvolveSources`
+- L1239 **export** fn `evolutionBases`
+- L1255 fn `matchesEvolvesFrom`
+- L1264 **export** fn `canBeEvolutionSource`
+- L1277 **export** fn `choosePayment`
+- L1284 **export** fn `untappedPaySources`
+- L1292 **export** fn `payMana`
+- L1317 fn `assignCivs`
+- L1335 **export** fn `altCost`
+- L1350 **export** fn `altPayment`
+- L1355 **export** fn `altUsable`
+- L1369 **export** fn `canPlayAlt`
+- L1377 **export** fn `fushigiCandidates`
+- L1381 **export** fn `canPlay`
+- L1385 fn `canPlayImpl`
+- L1405 **export** fn `untappedManaCount`
+- L1409 **export** fn `isIdle`
+- L1413 **export** fn `instancesIn`
+- L1418 **export** fn `attackSwapCandidates`
+- L1443 **export** fn `sClassCards`
 
 ## switch の case（`ラベル:行`）
 
 ### evalCondition
-not:1051 · and:1053 · or:1055 · compare:1057 · attackedThisTurn:1062 · selfIsEvolution:1064 · summonedThisTurn:1070 · castThisTurn:1072 · turnTally:1074 · chosenDistinctNames:1084 · didNot:1088 · enteredFreeThisTurn:1090 · nthAttackThisTurn:1092 · enteredNamedThisTurn:1094 · firstAttackThisTurn:1096 · crossed:1098 · entry:1102 · godLinked:1111 · shieldForce:1113 · selfPower:1117 · selfAttacking:1122 · civsInBattle:1124 · gearAttached:1136 · selfTapped:1140 · wonBattleThisTurn:1142 · selfEnteredThisTurn:1144 · attackedWithPower:1146 · subjectEnteredFree:1150 · enteredThisTurn:1152 · underCount:1156 · opponentTurn:1158 · inExtraTurn:1160 · shieldsBrokenThisTurn:1162 · playedFreeThisTurn:1164 · enteredByRevolution:1168 · usedThisTurn:1170 · chosenMatches:1172 · firstTapThisTurn:1176
+not:1056 · and:1058 · or:1060 · compare:1062 · attackedThisTurn:1067 · selfIsEvolution:1069 · summonedThisTurn:1075 · castThisTurn:1077 · turnTally:1079 · chosenDistinctNames:1089 · didNot:1093 · enteredFreeThisTurn:1095 · nthAttackThisTurn:1097 · enteredNamedThisTurn:1099 · firstAttackThisTurn:1101 · crossed:1103 · entry:1107 · godLinked:1116 · shieldForce:1118 · selfPower:1122 · selfAttacking:1127 · civsInBattle:1129 · gearAttached:1141 · selfTapped:1145 · wonBattleThisTurn:1147 · selfEnteredThisTurn:1149 · attackedWithPower:1151 · subjectEnteredFree:1155 · enteredThisTurn:1157 · underCount:1161 · opponentTurn:1163 · inExtraTurn:1165 · shieldsBrokenThisTurn:1167 · playedFreeThisTurn:1169 · enteredByRevolution:1173 · usedThisTurn:1175 · chosenMatches:1177 · firstTapThisTurn:1181
 

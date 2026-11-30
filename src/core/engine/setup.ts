@@ -85,6 +85,8 @@ export function createGame(opts: NewGameOptions, reg: CardRegistry): GameState {
     for (const iid of forbidden) {
       const n = reg[state.cards[iid].cardId].forbidden!.seals;
       for (let i = 0; i < n; i++) ctx.sealCard(iid, true);
+      // 最終禁断フィールド：封印は四隅に1つずつ
+      if (reg[state.cards[iid].cardId].forbidden!.final) state.cards[iid].cornerSeals = [...(state.cards[iid].seals ?? [])];
       ctx.log(`${reg[state.cards[iid].cardId].name} を封印${state.cards[iid].seals?.length ?? 0}つ付けてバトルゾーンに置いた`, p);
     }
     for (let i = 0; i < config.initialShields; i++) {

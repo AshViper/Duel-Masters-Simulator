@@ -1230,3 +1230,154 @@ describe('エレメント（クリーチャー以外のバトルゾーンのカ�
     expect(s.cards[seed].zone).toBe('battle');
   });
 });
+
+// ════════════════════════ 最終禁断フィールド ════════════════════════
+describe('forbiddenStar', () => {
+// FORBIDDEN STAR ～世界最後の日～ / 終焉の禁断 ドルマゲドンX（公式 dmr23-ffl01 と同じ内容）
+const STAR = convertOfficialCard({
+  id: 'dmr23-ffl01',
+  detailUrl: '',
+  faces: [
+    {
+      name: 'FORBIDDEN STAR ～世界最後の日～', packName: '(DMR23 FFL1/FFL1)', imageUrl: '', type: '最終禁断フィールド', civilization: '闇/火', rarity: '', power: '', cost: '', mana: '-', race: '', illustrator: '', flavor: '',
+      abilities: [
+        'この最終禁断フィールドは、ゲーム開始時、四隅に封印を１つずつ付けてリンクしたフィールドとしてバトルゾーンに置く。（カードを封印するには、自分の山札の上から１枚目を裏向きのままそのカードの上に置く）',
+        'バトルゾーンにある自分の封印は、各ターン１つだけ、闇または火のコスト５以上のコマンドを召喚または「侵略ZERO」を使ってバトルゾーンに出すことによってのみ、外すことができる。（外した封印は墓地に置く）',
+        '自分は、コマンド、イニシャルズ、あるいは名前に《禁断》とあるクリーチャーでしか攻撃できない。',
+        'この最終禁断フィールドはバトルゾーンを離れない。',
+        'このカードから封印が外された時、そのターン、自分のクリーチャー１体に「パワーアタッカー+2222」を与える。',
+        'このカードから封印が外された時、相手のパワー1111以下のクリーチャーを１体、破壊する。',
+        'このカードから封印が外された時、そのターン、自分のクリーチャー１体に「スレイヤー」を与える。',
+        '禁断爆発：このカードから封印が外された時、この最終禁断フィールドに封印が１つもなければ、裏返し、１体のクリーチャーとして合体させる。',
+      ],
+    },
+    {
+      name: '終焉の禁断 ドルマゲドンX', packName: '(DMR23 FFL1/FFL1)', imageUrl: '', type: '最終禁断クリーチャー', civilization: '闇/火', rarity: '', power: '999999', cost: '999', mana: '-', race: '', illustrator: '', flavor: '',
+      abilities: [
+        'T・ブレイカー',
+        'このクリーチャーが禁断爆発した時、相手は自身のクリーチャーすべてに封印を１つ付ける。（クリーチャーが封印されている間、両プレイヤーはそのクリーチャーを無視する）',
+        '相手は自身のクリーチャーに付いている封印を墓地に置けない。',
+        'このクリーチャーに封印を付けることはできない。',
+        'このクリーチャーがバトルゾーンを離れる時、かわりにこのクリーチャーの禁断コアを２枚、このカードの下に置いてもよい。そうしたら、自分のシールドを１つ墓地に置く。',
+        'このカードがバトルゾーン以外のゾーンにあれば、クリーチャーをすべて破壊し、自分はゲームに負ける。',
+      ],
+    },
+  ],
+});
+const base = { packName: '(T 1/1)', imageUrl: '', rarity: 'C', mana: '1', illustrator: '', flavor: '' };
+const mk = (id: string, name: string, abilities: string[], o: { type?: string; power?: string; race?: string; cost?: string; civ?: string } = {}) =>
+  convertOfficialCard({ id, detailUrl: '', faces: [{ ...base, name, civilization: o.civ ?? '火', type: o.type ?? 'クリーチャー', power: o.power ?? '3000', race: o.race ?? 'テスト', cost: o.cost ?? '1', abilities }] });
+const C = {
+  big: mk('fs-1', '火の大型コマンド', [], { race: 'ドラゴン・コマンド', power: '6000', cost: '5' }),
+  small: mk('fs-2', '火の小型コマンド', [], { race: 'コマンド', power: '1000', cost: '1' }),
+  plain: mk('fs-3', 'ふつう', [], { power: '1000' }),
+  kill: mk('fs-4', '除去', ['相手のクリーチャーを1体選び、破壊する。'], { type: '呪文', power: '', cost: '1' }),
+};
+const reg = buildRegistry([...SAMPLE_CARDS, STAR, ...Object.values(C)]);
+const filler = Array.from({ length: 40 }, () => 'S01-043');
+function put(s: GameState, player: PlayerId, cardId: string, zone: ZoneName): string {
+  const iid = `t${s.nextIid++}`;
+  s.cards[iid] = { iid, cardId, owner: player, zone: 'deck', tapped: false, enteredTurn: 0, powerModTurn: 0, under: [], faceUp: false };
+  s.players[player].zones.deck.unshift(iid);
+  new Ctx(s, reg).moveCard(iid, zone);
+  s.cards[iid].enteredTurn = 0;
+  return iid;
+}
+function act(s: GameState, a: Action): GameState {
+  const r = applyAction(s, a, reg);
+  if (r.error) throw new Error(r.error);
+  return r.state;
+}
+/** 入力待ちに答える（chooseMode は pick 番目、確認ははい、選択は先頭から） */
+function answer(s: GameState, pick = 0): GameState {
+  const p = s.pending!;
+  if (p.kind === 'chooseMode') return act(s, { type: 'RESPOND', player: p.player, selected: [String(pick)] });
+  if (p.kind === 'selectCards') return act(s, { type: 'RESPOND', player: p.player, selected: p.candidates.slice(0, Math.max(1, p.min)) });
+  return act(s, { type: 'RESPOND', player: p.player, selected: [], accept: true });
+}
+const newGame = () => createGame({ players: [{ name: 'A', deck: [STAR.id, ...filler] }, { name: 'B', deck: filler }], seed: 7, firstPlayer: 0 }, reg);
+const star = (s: GameState) => s.players[0].zones.battle.find((i) => s.cards[i].cardId === STAR.id)!;
+function summonBig(s: GameState): GameState {
+  const big = put(s, 0, C.big.id, 'hand');
+  for (let i = 0; i < 5; i++) put(s, 0, 'S01-031', 'mana');
+  return act(s, { type: 'PLAY_CARD', player: 0, iid: big });
+}
+
+it('読み取り：四隅の効果・封印を外す条件・ドルマゲドンXの能力がすべて自動', () => {
+  const f = STAR.forbidden!;
+  expect(f.seals).toBe(4);
+  expect(f.final?.unseal).toEqual({ civilizations: ['darkness', 'fire'], minCost: 5 });
+  expect(f.final?.corners.map((c) => c.map((e) => e.type))).toEqual([['grantKeyword'], ['destroy'], ['grantKeyword'], []]);
+  expect(f.creature.keywords).toMatchObject({ breaker: 3, lockOpponentSeals: true, cannotBeSealed: true, loseIfNotInBattle: true });
+  expect(f.creature.abilities).toEqual([{ when: 'onUnleash', effects: [{ type: 'seal', target: { owner: 'opponent', zone: 'battle', count: 'all' } }] }]);
+  expect(f.creature.replacements).toEqual([{ event: 'leaveBattle', subject: 'self', instead: 'forbiddenCores', optional: true }]);
+  expect(STAR.support).toBe('full');
+  expect(parseAbilityText(mainFaceText(STAR), 'other').manualLines).toEqual([]);
+});
+
+it('デッキの40枚には数えない', () => {
+  expect(validateDeck({ cards: { [STAR.id]: 1, 'S01-043': 40 } }, { ...DEFAULT_FORMAT, maxCopies: 99 }, reg).filter((x) => x.message.includes('40枚'))).toEqual([]);
+});
+
+it('開始時に四隅に封印を付けて置き、コマンド・名前に禁断のクリーチャーでしか攻撃できない', () => {
+  const s = newGame();
+  const k = star(s);
+  expect(s.cards[k].seals).toHaveLength(4);
+  expect(s.cards[k].cornerSeals).toEqual(s.cards[k].seals);
+  expect(isIgnored(s, reg, k)).toBe(true);
+  const plain = put(s, 0, C.plain.id, 'battle');
+  const cmd = put(s, 0, C.small.id, 'battle');
+  expect(canAttackWith(s, reg, 0, plain)).toBe(false);
+  expect(canAttackWith(s, reg, 0, cmd)).toBe(true);
+});
+
+it('コスト5以上の闇か火のコマンドを召喚すると、選んだ隅の封印が外れてその効果が働く。各ターン1つだけ', () => {
+  let s = newGame();
+  const k = star(s);
+  const opp = put(s, 1, C.plain.id, 'battle');
+  // コスト1のコマンドでは外れない
+  const small = put(s, 0, C.small.id, 'hand');
+  put(s, 0, 'S01-031', 'mana');
+  s = act(s, { type: 'PLAY_CARD', player: 0, iid: small });
+  expect(s.cards[k].seals).toHaveLength(4);
+  s = summonBig(s);
+  expect(s.pending?.kind).toBe('chooseMode');
+  expect((s.pending as { options: string[] }).options).toHaveLength(4);
+  s = answer(s, 1); // 相手のパワー1111以下を破壊する隅
+  while (s.pending) s = answer(s);
+  expect(s.cards[k].seals).toHaveLength(3);
+  expect(s.cards[k].cornerSeals?.[1]).toBeNull();
+  expect(s.cards[opp].zone).toBe('graveyard');
+  // 同じターンの2体目では外れない
+  s = summonBig(s);
+  while (s.pending) s = answer(s);
+  expect(s.cards[k].seals).toHaveLength(3);
+});
+
+it('最後の封印が外れると禁断爆発し、相手のクリーチャーを封印する。離れる時は禁断コア2枚とシールド1つでとどまる', () => {
+  let s = newGame();
+  const k = star(s);
+  const opp = put(s, 1, C.plain.id, 'battle');
+  const ctx = new Ctx(s, reg);
+  for (const c of s.cards[k].cornerSeals!.slice(0, 3)) ctx.moveCard(c!, 'graveyard');
+  s.waiting = undefined;
+  s = summonBig(s);
+  while (s.pending) s = answer(s);
+  expect(s.cards[k].flipped).toBe(true);
+  expect(def(s, reg, k).name).toBe('終焉の禁断 ドルマゲドンX');
+  expect(s.cards[k].forbiddenCores).toBe(4);
+  expect(s.cards[opp].seals).toHaveLength(1);
+  // 相手のターン：除去されても禁断コアで残る
+  s = act(s, { type: 'END_TURN', player: 0 });
+  while (s.pending) s = answer(s);
+  const kill = put(s, 1, C.kill.id, 'hand');
+  put(s, 1, 'S01-031', 'mana');
+  const shields = s.players[0].zones.shield.length;
+  s = act(s, { type: 'PLAY_CARD', player: 1, iid: kill });
+  while (s.pending) s = answer(s);
+  expect(s.cards[k].zone).toBe('battle');
+  expect(s.cards[k].forbiddenCores).toBe(2);
+  expect(s.players[0].zones.shield).toHaveLength(shields - 1);
+  expect(s.gameOverReason).toBeNull();
+});
+});

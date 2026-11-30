@@ -144,6 +144,7 @@ const INSTEAD_LABEL: Record<ReplacementAbility['instead'], string> = {
   avertCost: '表向きのカードを破壊するか、シールドを墓地に置く',
   underToDeckBottom: '下に重ねたカードを山札の下に置く',
   destroyOwn: '自分のカードを1つ破壊する',
+  forbiddenCores: '禁断コアを2枚このカードの下に置き、自分のシールドを1つ墓地に置く',
 };
 
 /** 効果の中の「誘発の原因になったカード」（ref: 'event'）を、実際のカードに決める */
@@ -1487,7 +1488,7 @@ export class Ctx {
         return this.execLeave(task);
 
       case 'commandUnseal':
-        return this.execCommandUnseal(task.player, task.command);
+        return this.execCommandUnseal(task);
 
       case 'attackSwap':
         return this.execAttackSwap(task.player);
@@ -2042,13 +2043,21 @@ export class Ctx {
   // ───────────────────────── 封印・禁断解放 ─────────────────────────
 
   /** コマンドが出た時：その持ち主は、コマンドと同じ文明を持つ自身のカードから封印を1つ墓地に置く */
-  private execCommandUnseal(player: PlayerId, command: string): boolean {
+  private execCommandUnseal(task: Extract<Task, { kind: 'commandUnseal' }>): boolean {
     const s = this.s;
-    const civs = s.cards[command] ? def(s, this.reg, command).civilizations : [];
-    const candidates = s.players[player].zones.battle.filter((iid) => s.cards[iid].seals?.length && def(s, this.reg, iid).civilizations.some((c) => civs.includes(c)));
-    if (candidates.length === 0) return false;
-    let pick = candidates[0];
-    if (candidates.length > 1) {
+    const { player, command } = task;
+    const cd = s.cards[command] ? def(s, this.reg, command) : undefined;
+    const civs = cd?.civilizations ?? [];
+    // 最終禁断フィールド：自分の封印は各ターン1つだけ、条件に合うコマンドの召喚でしか外せない（封印の文明は問わない）
+    const final = this.finalField(player);
+    if (final) {
+      const u = this.reg[s.cards[final].cardId].forbidden!.final!.unseal;
+      if (!task.summoned || !cd || cd.cost < u.minCost || !civs.some((c) => u.civilizations.includes(c)) || (s.usedThisTurn ?? []).includes(`unseal:${player}`)) return false;
+    }
+    const candidates = s.players[player].zones.battle.filter((iid) => s.cards[iid].seals?.length && (final || def(s, this.reg, iid).civilizations.some((c) => civs.includes(c))));
+    if (candidates.length === 0 || this.sealsLocked(player)) return false;
+    let pick = task.pick ?? candidates[0];
+    if (!task.pick && candidates.length > 1) {
       const r = this.takeResponse();
       if (!r) {
         s.pending = {
@@ -2064,17 +2073,54 @@ export class Ctx {
       }
       pick = r.selected?.[0] ?? pick;
     }
+    task.pick = pick;
     const seals = s.cards[pick].seals!;
-    const seal = seals[seals.length - 1];
+    let seal = seals[seals.length - 1];
+    // 最終禁断フィールドは、どの隅の封印を外すか選ぶ（隅ごとに「封印が外された時」の効果が違う）
+    const corners = s.cards[pick].cornerSeals;
+    if (corners) {
+      const left = corners.map((x, k) => (x ? k : -1)).filter((k) => k >= 0);
+      const final_ = this.reg[s.cards[pick].cardId].forbidden!.final!;
+      const label = (k: number) => (final_.labels[k] || '禁断爆発の隅（効果なし）');
+      let k = left[0];
+      if (left.length > 1) {
+        const r = this.takeResponse();
+        if (!r) {
+          s.pending = { kind: 'chooseMode', player, source: pick, prompt: `${this.name(pick)}：外す封印（隅）を選んでください`, options: left.map(label) };
+          return true;
+        }
+        k = left[Number(r.selected?.[0])] ?? k;
+      }
+      seal = corners[k]!;
+    }
+    if (final) (s.usedThisTurn ??= []).push(`unseal:${player}`);
     this.log(`${this.name(command)}（コマンド）が出たので、${this.name(pick)} の封印を1つ墓地に置く（残り${seals.length - 1}）`, player);
     this.moveCard(seal, 'graveyard');
     return false;
+  }
+
+  /** 裏返る前の最終禁断フィールド（自分のバトルゾーンにあれば） */
+  private finalField(player: PlayerId): string | undefined {
+    const s = this.s;
+    return s.players[player].zones.battle.find((b) => !s.cards[b].flipped && !!this.reg[s.cards[b].cardId]?.forbidden?.final);
+  }
+
+  /** 相手の《終焉の禁断 ドルマゲドンX》：player は自身のクリーチャーに付いている封印を墓地に置けない */
+  private sealsLocked(player: PlayerId): boolean {
+    const s = this.s;
+    const lock = s.players[other(player)].zones.battle.find((b) => !isIgnored(s, this.reg, b) && keywords(s, this.reg, b).lockOpponentSeals);
+    if (lock) this.log(`${this.name(lock)} の能力により、封印を墓地に置けない`, player);
+    return !!lock;
   }
 
   /** カードに封印を1つ付ける（持ち主の山札の上から1枚目を裏向きで重ねる） */
   sealCard(iid: string, silent = false): boolean {
     const s = this.s;
     const inst = s.cards[iid];
+    if (inst.zone === 'battle' && keywords(s, this.reg, iid).cannotBeSealed) {
+      if (!silent) this.log(`${this.name(iid)} に封印は付けられない`, inst.owner);
+      return false;
+    }
     const top = this.topOfDeck(inst.owner);
     if (!top) {
       if (!silent) this.log(`山札がないため ${this.name(iid)} に封印を付けられない`, inst.owner);
@@ -2093,7 +2139,14 @@ export class Ctx {
     if (!inst || inst.zone !== 'battle' || inst.seals?.length) return;
     delete inst.seals;
     const d = this.reg[inst.cardId];
-    if (d?.forbidden && !inst.flipped) {
+    if (d?.forbidden?.final && !inst.flipped) {
+      // 禁断爆発：四隅（禁断コア）と1体のクリーチャーとして合体する
+      inst.flipped = true;
+      inst.forbiddenCores = 4;
+      delete inst.cornerSeals;
+      this.log(`${d.name} の封印がすべてなくなった。禁断爆発！ ${d.forbidden.creature.name} に裏返る`, inst.owner);
+      this.triggerFrom(holder, 'onUnleash');
+    } else if (d?.forbidden && !inst.flipped) {
       inst.flipped = true;
       this.log(`${d.name} の封印がすべてなくなった。禁断解放！ ${d.forbidden.creature.name} に裏返る`, inst.owner);
       this.triggerFrom(holder, 'onUnleash');
@@ -2314,6 +2367,16 @@ export class Ctx {
         case 'destroySelf':
           this.insertFront({ kind: 'leave', iid: source, to: 'graveyard', cause: 'destroy', replaced: [...replaced, key] });
           return false;
+        case 'forbiddenCores': {
+          // かわりに禁断コアを2枚このカードの下に置き（禁断コアではなくなる）、自分のシールドを1つ墓地に置く
+          const shields = s.players[owner].zones.shield;
+          s.cards[source].forbiddenCores = (s.cards[source].forbiddenCores ?? 0) - 2;
+          const sh = shields[shields.length - 1];
+          this.removeFromShield(sh);
+          this.moveCard(sh, 'graveyard');
+          this.log(`${this.name(source)}：禁断コアを2枚下に置き（残り${s.cards[source].forbiddenCores}枚）、シールドを1つ墓地に置いて、バトルゾーンにとどまった`, owner);
+          return false;
+        }
         case 'faceUpShieldToGrave': {
           // かわりに、いずれかのシールドゾーンにある表向きのカードを1枚、持ち主の墓地に置く
           const cands = this.faceUpShields();
@@ -2477,6 +2540,7 @@ export class Ctx {
         // 真・エスケープ・マナ武装：シールドが足りなければ置換しない
         if (ab.instead === 'escape' && s.players[s.cards[src].owner].zones.shield.length < (ab.count ?? 1)) continue;
         if (ab.instead === 'faceUpShieldToGrave' && !this.faceUpShields().length) continue;
+        if (ab.instead === 'forbiddenCores' && ((s.cards[src].forbiddenCores ?? 0) < 2 || !s.players[s.cards[src].owner].zones.shield.length)) continue;
         if (ab.oncePerTurn && (s.usedThisTurn ?? []).includes(`rep:${key}`)) continue;
         if (ab.instead === 'payCards' && ab.pay && this.payCandidates(s.cards[src].owner, ab.pay, src).length < ab.pay.count) continue;
         out.push({ source: src, ability: ab, key });
@@ -4317,6 +4381,12 @@ export class Ctx {
     const src = s.cards[source];
     // Dスイッチ：上下逆さまにする（ゲーム中に一度）
     if (src && this.reg[src.cardId]?.abilities?.some((a) => a.dSwitch)) src.dSwitched = true;
+    if (this.sealsLocked(controller)) return false;
+    const final = this.finalField(controller);
+    if (final) {
+      this.log(`${this.name(final)} の能力により、コマンドの召喚でしか封印を外せない`, controller);
+      return false;
+    }
     const holders = s.players[controller].zones.battle.filter((b) => s.cards[b].seals?.length);
     if (!holders.length) {
       this.log(`${this.name(source)}：封印の付いたカードがありません`, controller);
@@ -4620,7 +4690,7 @@ export class Ctx {
         // コマンドが出たら、その持ち主は同じ文明の自身のカードから封印を1つ外す
         if (s.cards[e.iid] && def(s, this.reg, e.iid).races.some((r) => r.includes('コマンド'))) {
           const owner = s.cards[e.iid].owner;
-          if (s.players[owner].zones.battle.some((b) => s.cards[b].seals?.length)) this.addTrigger(owner, e.iid, [{ kind: 'commandUnseal', player: owner, command: e.iid }]);
+          if (s.players[owner].zones.battle.some((b) => s.cards[b].seals?.length)) this.addTrigger(owner, e.iid, [{ kind: 'commandUnseal', player: owner, command: e.iid, ...(e.summoned ? { summoned: true } : {}) }]);
         }
         // 相手の《ブラキオ龍樹》：相手のクリーチャーが出て、その相手のクリーチャーの能力がトリガーする時、かわりにトリガーしない
         const suppressed = activeStatics(s, this.reg).some((a) => a.static.type === 'suppressEnterTriggers' && !a.static.destroySelf && !a.static.subjectOnly && a.controller === other(e.player));
@@ -4948,6 +5018,8 @@ export class Ctx {
     if (from === 'battle' && to !== 'battle') {
       delete inst.seals;
       delete inst.flipped;
+      delete inst.cornerSeals;
+      delete inst.forbiddenCores;
     }
     // 封印が外れたら、付いていたカードから取り除く
     let sealHolder: string | undefined;
@@ -4958,6 +5030,14 @@ export class Ctx {
         if (k >= 0) {
           list!.splice(k, 1);
           sealHolder = b;
+          // 最終禁断フィールド：外れた隅の「このカードから封印が外された時」
+          const corners = s.cards[b].cornerSeals;
+          const c = corners?.indexOf(iid) ?? -1;
+          if (c >= 0) {
+            corners![c] = null;
+            const effs = this.reg[s.cards[b].cardId].forbidden?.final?.corners[c] ?? [];
+            if (effs.length) this.addTrigger(s.cards[b].owner, b, this.effectTasks(s.cards[b].owner, b, effs));
+          }
           break;
         }
       }

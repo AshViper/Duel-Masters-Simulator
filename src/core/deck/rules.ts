@@ -43,10 +43,16 @@ export function hyperspatialCount(deck: Pick<Deck, 'cards'>, registry: CardRegis
   return Object.entries(deck.cards).reduce((a, [id, n]) => a + (registry[id]?.psychic ? n : 0), 0);
 }
 
+/** 最終禁断フィールド（FORBIDDEN STAR）の枚数。デッキの40枚には数えない（ゲーム開始時にバトルゾーンに置く5枚組） */
+export function finalForbiddenCount(deck: Pick<Deck, 'cards'>, registry: CardRegistry): number {
+  return Object.entries(deck.cards).reduce((a, [id, n]) => a + (registry[id]?.forbidden?.final ? n : 0), 0);
+}
+
 /** 一覧に出す枚数の表記（「40枚」「40枚＋超次元3枚」） */
 export function deckCountLabel(deck: Pick<Deck, 'cards'>, registry: CardRegistry): string {
   const hyper = hyperspatialCount(deck, registry);
-  return `${deckCount(deck) - hyper}枚${hyper ? `＋超次元${hyper}枚` : ''}`;
+  const star = finalForbiddenCount(deck, registry);
+  return `${deckCount(deck) - hyper - star}枚${hyper ? `＋超次元${hyper}枚` : ''}${star ? `＋最終禁断${star}枚` : ''}`;
 }
 
 export function deckCount(deck: Pick<Deck, 'cards'>): number {
@@ -73,8 +79,10 @@ export function validateDeck(deck: Pick<Deck, 'cards'>, format: DeckFormat, regi
   const issues: DeckIssue[] = [];
   // サイキック・クリーチャーは山札ではなく超次元ゾーンに入れる（8枚まで）
   const hyper = hyperspatialCount(deck, registry);
-  const total = deckCount(deck) - hyper;
+  const star = finalForbiddenCount(deck, registry);
+  const total = deckCount(deck) - hyper - star;
   if (total !== format.deckSize) issues.push({ level: 'error', message: `デッキは${format.deckSize}枚にしてください（現在${total}枚${hyper ? `・超次元ゾーン${hyper}枚は別` : ''}）` });
+  if (star > 1) issues.push({ level: 'error', message: `最終禁断フィールドは1枚までです（現在${star}枚）` });
   if (hyper > HYPERSPATIAL_MAX) issues.push({ level: 'error', message: `超次元ゾーンのカードは${HYPERSPATIAL_MAX}枚までです（現在${hyper}枚）` });
   for (const [id, n] of Object.entries(deck.cards)) {
     const card = registry[id];

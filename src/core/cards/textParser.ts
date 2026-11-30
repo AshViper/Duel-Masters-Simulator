@@ -332,7 +332,9 @@ const KEYWORD_LINES: [string | string[] | RegExp, Keywords | ((m: RegExpMatchArr
   ['自分の山札の最後の1枚を引く時、ゲームに負けるかわりに勝つ', { winOnLastDraw: true }],
   ['ジャストダイバー', { justDiver: true }],
   [/^コスト(\d+)以下の呪文(?:の効果)?によって、相手がクリーチャーを選ぶ時、このクリーチャーは選べない$/, (m) => ({ untargetableBySpellCost: Number(m[1]) })],
-  ['このカードがバトルゾーン以外のゾーンにあれば、自分はゲームに負ける', { loseIfNotInBattle: true }],
+  [['このカードがバトルゾーン以外のゾーンにあれば、自分はゲームに負ける', 'このカードがバトルゾーン以外のゾーンにあれば、クリーチャーをすべて破壊し、自分はゲームに負ける'], { loseIfNotInBattle: true }],
+  ['相手は自身のクリーチャーに付いている封印を墓地に置けない', { lockOpponentSeals: true }],
+  ['このクリーチャーに封印を付けることはできない', { cannotBeSealed: true }],
   ['G・ストライク', { gStrike: true }],
   ['このクリーチャーはブロックできない', { cannotBlock: true }],
   ['このクリーチャーは攻撃されない', { cannotBeAttacked: true }],
@@ -473,7 +475,7 @@ const EVENTS: { re: RegExp; self?: TriggerEvent; other?: TriggerEvent; ownInclud
   { re: /^(?:龍解|覚醒)した時/, self: 'onAwaken' },
   { re: /^相手プレイヤーを攻撃してブロックされなかった時/, self: 'onUnblocked' },
   { re: /^EXライフシールドを失った時/, self: 'onExLifeLeft' },
-  { re: /^禁断解放した時/, self: 'onUnleash' },
+  { re: /^禁断(?:解放|爆発)した時/, self: 'onUnleash' },
   { re: /^バトルに勝った時/, self: 'onBattleWin', other: 'onOtherBattleWin' },
   { re: /^タップした時/, self: 'onTap', other: 'onOtherTap' },
   { re: /^攻撃された時/, self: 'onAttacked' },
@@ -4760,6 +4762,7 @@ function parseReplacement(t: string): ReplacementAbility | null {
       ...(condition ? { condition } : {}),
     };
   }
+  if (/^このクリーチャーが(?:バトルゾーンを)?離れる時、かわりにこのクリーチャーの禁断コアを2枚、このカードの下に置いてもよい。そうしたら、自分のシールドを1つ墓地に置く$/.test(t)) return { event: 'leaveBattle', subject: 'self', instead: 'forbiddenCores', optional: true };
   const seal = t.match(/^自分の(他の)?(.*?)クリーチャーが(破壊される|バトルゾーンを離れる|離れる)時、かわりに(?:そのクリーチャーに)?封印を(?:1つ)?付ける$/);
   if (seal) {
     const filter: CardFilter = {};

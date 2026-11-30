@@ -927,6 +927,11 @@ function canAttackWithImpl(state: GameState, reg: CardRegistry, player: PlayerId
   if (!battleCards(state, reg, player).includes(iid)) return false;
   const kw = keywords(state, reg, iid);
   if (kw.cannotAttack) return false;
+  // 裏返る前の最終禁断フィールド：自分はコマンド・イニシャルズ・名前に《禁断》とあるクリーチャーでしか攻撃できない
+  if (state.players[player].zones.battle.some((b) => !state.cards[b].flipped && !!reg[state.cards[b].cardId]?.forbidden?.final)) {
+    const d = def(state, reg, iid);
+    if (!d.races.some((r) => r.includes('コマンド') || r.includes('イニシャルズ')) && !d.name.includes('禁断')) return false;
+  }
   // 「相手は各ターン1度しか、クリーチャーで攻撃できない」
   if (playLimitReached(state, reg, player, 'attack')) return false;
   // 「出たターンに攻撃できない」：スピードアタッカー・マッハファイターがあっても

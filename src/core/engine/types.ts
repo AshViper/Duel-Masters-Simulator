@@ -42,6 +42,10 @@ export interface CardInstance {
   seals?: string[];
   /** 禁断の鼓動がクリーチャー側に裏返った（禁断解放した）／サイキック・クリーチャーが裏返った（覚醒リンク） */
   flipped?: boolean;
+  /** 最終禁断フィールドの四隅の封印（隅ごと。外れた隅は null） */
+  cornerSeals?: (string | null)[];
+  /** 禁断爆発したクリーチャーの禁断コアの残り枚数 */
+  forbiddenCores?: number;
   /** 最後に攻撃したターン（「そのターンこのクリーチャーが攻撃していたら」） */
   attackedTurn?: number;
   /** 進化ではないクリーチャーの上に置いて（進化して）出た */
@@ -226,7 +230,7 @@ export type Task =
   /** リンク解除：表に戻ったセルのうち1枚を選んで超次元ゾーンに戻す */
   | { kind: 'linkRelease'; player: PlayerId; name: string; cells: string[]; destroyed: boolean }
   /** コマンドが出た時、その持ち主は同じ文明を持つ自身のカードから封印を1つ墓地に置く */
-  | { kind: 'commandUnseal'; player: PlayerId; command: string }
+  | { kind: 'commandUnseal'; player: PlayerId; command: string; summoned?: boolean; /** 封印を外すカード（選んだ後） */ pick?: string }
   /** 攻撃の終わり */
   | { kind: 'attackEnd'; attacker: string; broke?: boolean }
   /** 侵略・革命チェンジを使うか聞く */

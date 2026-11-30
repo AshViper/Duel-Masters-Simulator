@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-11-30
 ---
-# src/core/cards/officialConvert.ts（341行）
+# src/core/cards/officialConvert.ts（384行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -23,11 +23,13 @@ generated: 2026-11-30
 - L149 **export** fn `splitTwinName`
 - L154 fn `isForbiddenLabel`
 - L159 fn `forbiddenSealCount`
-- L168 **export** fn `isCastle`
-- L172 **export** fn `faceKind`
-- L186 **export** fn `applyParsedEffects`
-- L316 type `AbilitySet`
-- L317 fn `hasAny`
-- L321 fn `compact`
-- L331 fn `twinKeywords`
+- L182 fn `finalForbidden`
+- L205 **export** fn `mainFaceText`
+- L214 **export** fn `isCastle`
+- L218 **export** fn `faceKind`
+- L232 **export** fn `applyParsedEffects`
+- L359 type `AbilitySet`
+- L360 fn `hasAny`
+- L364 fn `compact`
+- L374 fn `twinKeywords`
 

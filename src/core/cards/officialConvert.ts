@@ -157,12 +157,49 @@ function isForbiddenLabel(label: string | undefined): boolean {
 
 /** 「この鼓動は、ゲーム開始時、封印を6つ付けてバトルゾーンに置く」の封印の数 */
 function forbiddenSealCount(text: string): number | undefined {
-  const m = text.normalize('NFKC').match(/ゲーム開始時、?封印を(\d+)つ付けてバトルゾーンに置く/);
-  return m ? Number(m[1]) : undefined;
+  const t = text.normalize('NFKC');
+  const m = t.match(/ゲーム開始時、?封印を(\d+)つ付けてバトルゾーンに置く/);
+  if (m) return Number(m[1]);
+  // 最終禁断フィールド：「ゲーム開始時、四隅に封印を1つずつ付けて…」
+  return /ゲーム開始時、?四隅に封印を1つずつ付けて/.test(t) ? 4 : undefined;
 }
 
-/** 禁断の鼓動の面で、エンジンが処理する決まった文（開始時の封印・離れない・禁断解放） */
-const FORBIDDEN_RULE_LINES = [/^この(?:鼓動|フィールド)は、?ゲーム開始時、?封印を\d+つ付けてバトルゾーンに置く。?$/, /^この(?:鼓動|フィールド)はバトルゾーンを離れない。?$/, /^禁断解放/];
+/** 禁断の鼓動・最終禁断フィールドの面で、エンジンが処理する決まった文（開始時の封印・離れない・禁断解放・禁断爆発など） */
+const FORBIDDEN_RULE_LINES = [
+  /^この(?:鼓動|フィールド)は、?ゲーム開始時、?封印を\d+つ付けてバトルゾーンに置く。?$/,
+  /^この(?:鼓動|(?:最終禁断)?フィールド)はバトルゾーンを離れない。?$/,
+  /^禁断解放/,
+  /^この最終禁断フィールドは、?ゲーム開始時、?四隅に封印を1つずつ付けて/,
+  /^バトルゾーンにある自分の封印は、?各ターン1つだけ、/,
+  /^自分は、?コマンド、イニシャルズ、あるいは名前に《禁断》とあるクリーチャーでしか攻撃できない。?$/,
+  /^このカードから封印が外された時、/,
+  /^禁断爆発[:：]/,
+];
+
+const CIV_WORD: Record<string, Civilization> = { 光: 'light', 水: 'water', 闇: 'darkness', 火: 'fire', 自然: 'nature' };
+
+/** 最終禁断フィールド：四隅の「封印が外された時」の効果と、封印を外せるコマンドの条件。読めない隅は手動 */
+function finalForbidden(text: string): NonNullable<ForbiddenSide['final']> | undefined {
+  const lines = text.split('\n').map((l) => l.normalize('NFKC').trim());
+  const un = lines.map((l) => l.match(/^バトルゾーンにある自分の封印は、?各ターン1つだけ、(.+?)のコスト(\d+)以上のコマンドを召喚/)).find(Boolean);
+  if (!un) return undefined;
+  const corners: EffectDef[][] = [];
+  const labels: string[] = [];
+  for (const l of lines) {
+    const m = l.match(/^このカードから封印が外された時、(.+)$/);
+    if (!m) continue;
+    labels.push(m[1]);
+    const p = parseAbilityText(`このクリーチャーが出た時、${m[1]}`, 'creature');
+    corners.push(p.abilities.length === 1 && !p.manualLines.length ? p.abilities[0].effects : [{ type: 'manual', text: l }]);
+  }
+  // 残りの隅（禁断爆発）は効果なし
+  while (corners.length < 4) {
+    corners.push([]);
+    labels.push('');
+  }
+  const civilizations = un[1].split(/または|、|・/).map((w) => CIV_WORD[w.trim()]).filter((c): c is Civilization => !!c);
+  return { corners, labels, unseal: { civilizations, minCost: Number(un[2]) } };
+}
 
 /** 表面の能力テキストのうち、文の読み取りに回す行（禁断の鼓動の決まった文はエンジンが処理するので除く） */
 export function mainFaceText(card: Pick<CardDefinition, 'text' | 'forbidden'>): string {
@@ -219,9 +256,11 @@ export function applyParsedEffects(card: CardDefinition): CardDefinition {
   const isForbidden = !!card.forbidden;
   const main = parseAbilityText(mainFaceText(card), faceKind(card));
   const fParsed = card.forbidden ? parseAbilityText(card.forbidden.creature.text, 'creature') : undefined;
+  const finalSide = card.forbidden ? finalForbidden(card.text) : undefined;
   const forbidden: ForbiddenSide | undefined = card.forbidden
     ? {
         seals: card.forbidden.seals || (forbiddenSealCount(card.text) ?? 0),
+        ...(finalSide ? { final: finalSide } : {}),
         creature: {
           ...card.forbidden.creature,
           keywords: Object.keys(fParsed!.keywords).length ? fParsed!.keywords : undefined,
@@ -267,6 +306,7 @@ export function applyParsedEffects(card: CardDefinition): CardDefinition {
     (twinParsed ? twinParsed.manualLines.length + manualEffectCount(twinParsed.abilities) : 0) +
     (hyperParsed ? hyperParsed.manualLines.length + manualEffectCount(hyperParsed.abilities) : 0) +
     (fParsed ? fParsed.manualLines.length + manualEffectCount(fParsed.abilities) : 0) +
+    (finalSide ? manualEffectCount(finalSide.corners.map((effects) => ({ when: 'onSummon' as const, effects }))) : 0) +
     (pParsed ? pParsed.manualLines.length + manualEffectCount(pParsed.abilities) : 0);
   const auto =
     (isForbidden ? 1 : 0) +
