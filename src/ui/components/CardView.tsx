@@ -1,4 +1,4 @@
-import { useContext, type CSSProperties, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useContext, useState, type CSSProperties, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { CARD_TYPE_LABEL, CIV_LABEL, type CardDefinition, type Civilization } from '../../core/cards/types';
 import { useCachedImage } from '../../db/imageCache';
 import { LookOwnerContext, useCardLooks } from '../cardLooks';
@@ -66,6 +66,9 @@ export function CardView({ card, faceDown, tapped, size = 'md', power, cost, sel
   // 最終禁断（5枚が十字に並んだカード）は、カードのない白い部分を透過して、四角い枠なしで描く
   const { url: cachedImg, cut: shaped } = useCutoutImage(rawImg, !faceDown && !!card?.typeLabel?.includes('最終禁断'));
   const foil = look?.foil && look.foil !== 'none' ? <span className={'foil-layer foil-' + look.foil} aria-hidden /> : null;
+  // 横長の画像（D2フィールドなど）。詳細では横長の枠で描く（styles.css .landscape）
+  const [wideUrl, setWideUrl] = useState<string | null>(null);
+  const landscape = !!cachedImg && wideUrl === cachedImg;
   if (faceDown || !card) {
     return (
       <div className={cls + ' face-down'} onClick={onClick} onContextMenu={onContextMenu} onPointerDown={onPointerDown} data-drop={dropId} title={title} data-testid={testId}>
@@ -80,8 +83,8 @@ export function CardView({ card, faceDown, tapped, size = 'md', power, cost, sel
     const powerChanged = power !== undefined && card.power !== undefined && power !== card.power;
     const costChanged = cost !== undefined && cost !== card.cost;
     return (
-      <div className={cls + ' has-image' + (shaped ? ' shaped' : '')} style={shaped ? ({ ...style, '--shape': `url("${cachedImg}")` } as CSSProperties) : style} onClick={onClick} onContextMenu={onContextMenu} onMouseEnter={onHover && (() => onHover(true))} onMouseLeave={onHover && (() => onHover(false))} draggable={draggable} onDragStart={onDragStart} onPointerDown={onPointerDown} data-drop={dropId} title={title ?? card.name} data-testid={testId}>
-        <img className="card-full-img" src={cachedImg} alt={card.name} draggable={false} />
+      <div className={cls + ' has-image' + (shaped ? ' shaped' : '') + (landscape ? ' landscape' : '')} style={shaped ? ({ ...style, '--shape': `url("${cachedImg}")` } as CSSProperties) : style} onClick={onClick} onContextMenu={onContextMenu} onMouseEnter={onHover && (() => onHover(true))} onMouseLeave={onHover && (() => onHover(false))} draggable={draggable} onDragStart={onDragStart} onPointerDown={onPointerDown} data-drop={dropId} title={title ?? card.name} data-testid={testId}>
+        <img className="card-full-img" src={cachedImg} alt={card.name} draggable={false} onLoad={(e) => setWideUrl(e.currentTarget.naturalWidth > e.currentTarget.naturalHeight ? cachedImg : null)} />
         {costChanged && <span className={'img-badge img-cost ' + (cost! < card.cost ? 'down' : 'up')}>{cost}</span>}
         {powerChanged && <span className={'img-badge img-power ' + (power! > card.power! ? 'up' : 'down')}>{power}</span>}
         {foil}

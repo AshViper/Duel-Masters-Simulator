@@ -350,6 +350,9 @@ button.stat-num:disabled { opacity: 1; }
 /* カードの画像と、裏面のあるカードの表裏切り替えボタン */
 .detail-face { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: none; }
 .card-info .detail-face { align-self: stretch; }
+/* 横長の画像のカード（D2フィールドなど）は、詳細では横長の枠で全体を見せる */
+.detail-face .card.landscape { width: calc(var(--w) * 88 / 63); aspect-ratio: 88 / 63; }
+.card-info .detail-face .card.landscape { width: 100%; }
 .face-toggle { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 14px; border-radius: 999px; font-weight: 700; cursor: pointer; }
 .face-toggle small { font-size: 10px; font-weight: 400; opacity: 0.7; }
 .card-info .detail-info h2 { font-size: 16px; margin: 0 0 6px; }
