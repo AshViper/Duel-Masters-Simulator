@@ -822,7 +822,8 @@ export type StaticAbility = (
   /** そのプレイヤーは「S・トリガー」を使えない（「このクリーチャーがタップしていれば、相手は「S・トリガー」を使えない」は condition: selfTapped） */
   | { type: 'noShieldTrigger'; who: 'self' | 'opponent' | 'both' }
   /** そのプレイヤーのバトルゾーンのクリーチャーが元から持つ能力をすべて無視する（「このターン、相手のクリーチャーの能力すべてを無視する」） */
-  | { type: 'ignoreAbilities'; who: 'self' | 'opponent' }
+  /** filter: 条件に合うものだけ。elements: クリーチャー以外のエレメントも（「その数字と同じコストの相手のエレメントの能力を無視し」） */
+  | { type: 'ignoreAbilities'; who: 'self' | 'opponent'; filter?: CardFilter; elements?: boolean }
   /**
    * そのプレイヤーは条件に合うカードを使えない（呪文を唱える・タマシードやクロスギアなどを使う。コストを支払わずに使う時も）。
    * nonCreature: クリーチャーではないカードだけ（「相手はコスト5以下の、クリーチャーではないカードを使えない」。ツインパクトは使う面で見る）

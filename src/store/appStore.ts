@@ -25,7 +25,7 @@ export function setBattleCards(cards: CardDefinition[] | null): void {
 import { DEFAULT_FORMAT, type Deck, type DeckFormat } from '../core/deck/rules';
 import { db } from '../db/db';
 
-export type Screen = 'home' | 'decks' | 'builder' | 'library' | 'setup' | 'battle' | 'settings' | 'history' | 'official' | 'online';
+export type Screen = 'home' | 'decks' | 'builder' | 'library' | 'coverage' | 'setup' | 'battle' | 'settings' | 'history' | 'official' | 'online';
 
 export interface Settings {
   cpuDelayMs: number;

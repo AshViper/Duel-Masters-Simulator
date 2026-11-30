@@ -442,8 +442,13 @@ function activeStaticsImpl(state: GameState, reg: CardRegistry): ActiveStatic[] 
  */
 export function abilitiesIgnored(state: GameState, reg: CardRegistry, iid: string): boolean {
   const inst = state.cards[iid];
-  if (!inst || inst.zone !== 'battle' || !state.turnStatics?.length || !isCreatureType(def(state, reg, iid).type)) return false;
-  return state.turnStatics.some((t) => t.static.type === 'ignoreAbilities' && (t.static.who === 'self') === (t.controller === inst.owner));
+  if (!inst || inst.zone !== 'battle' || !state.turnStatics?.length) return false;
+  const creature = isCreatureType(def(state, reg, iid).type);
+  return state.turnStatics.some((t) => {
+    const st = t.static;
+    if (st.type !== 'ignoreAbilities' || (st.who === 'self') !== (t.controller === inst.owner) || (!creature && !st.elements)) return false;
+    return !st.filter || matchFilter(state, reg, iid, st.filter, t.source, true);
+  });
 }
 
 /** そのプレイヤーが「S・トリガー」を使えないなら、その効果の発生源を返す */
@@ -1336,7 +1341,8 @@ export function attackSwapCandidates(state: GameState, reg: CardRegistry, player
   const z = state.players[player].zones;
   const ok = (iid: string) => {
     const sw = def(state, reg, iid).attackSwap;
-    return !!sw && matchFilter(state, reg, attacker, sw.filter, undefined, true);
+    if (!sw || (sw.kind === 'revolution' && state.combat?.revolutionUsed)) return false;
+    return matchFilter(state, reg, attacker, sw.filter, undefined, true);
   };
   const out = z.hand.filter(ok);
   // S級侵略：攻撃する時にそのゾーンにあったカードだけ（攻撃時の能力で置かれたカードは使えない）

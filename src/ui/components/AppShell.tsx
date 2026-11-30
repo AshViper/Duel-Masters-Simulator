@@ -7,6 +7,7 @@ const NAV: { screen: Screen; icon: string; label: string; also?: Screen[] }[] = 
   { screen: 'home', icon: '◆', label: 'ホーム' },
   { screen: 'decks', icon: '▤', label: 'デッキ', also: ['builder'] },
   { screen: 'library', icon: '❖', label: '図鑑' },
+  { screen: 'coverage', icon: '⚠', label: '未対応' },
   { screen: 'official', icon: '⌕', label: '公式検索' },
   { screen: 'setup', icon: '⚔', label: '対戦' },
   { screen: 'online', icon: '⇄', label: 'オンライン' },

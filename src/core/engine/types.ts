@@ -284,6 +284,8 @@ export interface CombatState {
   ninjaUsed?: PlayerId[];
   /** 侵略・革命チェンジなどを先に使っている間は、待っている「攻撃する時」の能力を解決しない */
   swapFirst?: boolean;
+  /** この攻撃中にすでに革命チェンジを使った（1回の攻撃につき1回まで） */
+  revolutionUsed?: boolean;
   /** この攻撃中に使った「〜を使っていなければ」の能力（「プレイヤー:能力名」） */
   usedKeys?: string[];
   attacker: string;

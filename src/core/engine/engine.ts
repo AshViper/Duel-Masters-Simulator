@@ -1878,6 +1878,7 @@ export class Ctx {
       this.playFree(player, pick, isCreatureType(d.type) ? 'creature' : 'spell');
     } else if (d.attackSwap?.kind === 'revolution') {
       // 革命チェンジ：攻撃中のクリーチャーを手札に戻し、このクリーチャーを出して攻撃を続ける
+      c.revolutionUsed = true;
       this.log(`革命チェンジ！ ${this.name(old)} を手札に戻し、${d.name} を出す`, player);
       this.emit({ type: 'CARD_PLAYED', player, iid: pick });
       this.insertFront(

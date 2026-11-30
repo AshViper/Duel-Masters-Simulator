@@ -5,6 +5,7 @@ import { BattleScreen } from './screens/Battle';
 import { BattleSetupScreen } from './screens/BattleSetup';
 import { DeckBuilderScreen } from './screens/DeckBuilder';
 import { LibraryScreen } from './screens/Library';
+import { CoverageScreen } from './screens/Coverage';
 import { OfficialSearchScreen } from './screens/OfficialSearch';
 import { OnlineScreen } from './screens/Online';
 import { DeckListScreen, HistoryScreen, HomeScreen, SettingsScreen } from './screens/Menus';
@@ -70,6 +71,8 @@ function CurrentScreen() {
       return <DeckBuilderScreen key={editingDeckId ?? ''} />;
     case 'library':
       return <LibraryScreen />;
+    case 'coverage':
+      return <CoverageScreen />;
     case 'setup':
       return <BattleSetupScreen />;
     case 'battle':

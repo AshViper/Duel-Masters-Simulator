@@ -73,6 +73,8 @@ const C = {
   topBottom: spell('m-46', ['自分の山札の上から２枚を見る。その後、それらを好きな順序で山札の上または下に置く。']),
   shuffleLook: spell('m-47', ['自分の山札をシャッフルし、上から３枚を表向きにする。その中からクリーチャーを１体出し、残りを好きな順序で山札の下に置く。']),
   numberBounce: mk('m-90', ['このクリーチャーがバトルゾーンに出た時、数字を１つ選ぶ。その数字と同じコストを持つ相手のクリーチャーをすべて、持ち主の手札に戻す。']),
+  numberIgnore: spell('m-91b', ['カードを１枚引き、その後、数字を１つ選ぶ。次の自分のターンのはじめまで、その数字と同じコストの相手のエレメントの能力を無視し、相手はその数字と同じコストの呪文を唱えられない。']),
+  blocker5: mk('m-91c', ['ブロッカー'], { cost: '5' }),
   numberLock: spell('m-91', ['数字を１つ選ぶ。次の自分のターンのはじめまで、相手はその数字と同じコストを持つクリーチャーと呪文を召喚したり唱えたりできない。']),
   tapOrCast: spell('m-92', ['次のうちいずれかひとつを選ぶ。\n▶相手のクリーチャーをすべてタップする。\n▶カードを１枚引く。その後、光または水のコスト５以下の呪文を１枚、コストを支払わずに自分の手札から唱えてもよい。']),
   spell5: mk('m-93', [], { type: '呪文', power: '', cost: '5' }),
@@ -644,6 +646,21 @@ describe('数字を選ぶ・次のうちいずれかを選ぶ・出た時の能�
     expect(playRestriction(s, reg, 1, sp)).toBeTruthy();
     expect(playRestriction(s, reg, 1, c1)).toBeNull();
     expect(playRestriction(s, reg, 0, put(s, 0, C.cost5.id, 'hand'))).toBeNull();
+  });
+
+  it('「数字を1つ選ぶ。その数字と同じコストの相手のエレメントの能力を無視し、相手はその数字と同じコストの呪文を唱えられない」', () => {
+    let s = newGame();
+    expect(C.numberIgnore.support).toBe('full');
+    const b5 = put(s, 1, C.blocker5.id, 'battle');
+    const mine = put(s, 0, C.blocker5.id, 'battle');
+    const hand = Object.values(s.cards).filter((c) => c.owner === 0 && c.zone === 'hand').length;
+    s = cast(s, C.numberIgnore.id).s;
+    s = act(s, { type: 'RESPOND', player: 0, selected: ['5'] });
+    expect(Object.values(s.cards).filter((c) => c.owner === 0 && c.zone === 'hand').length).toBe(hand + 1);
+    expect(keywords(s, reg, b5).blocker).toBeFalsy();
+    expect(keywords(s, reg, mine).blocker).toBe(true);
+    expect(playRestriction(s, reg, 1, put(s, 1, C.spell5.id, 'hand'))).toBeTruthy();
+    expect(playRestriction(s, reg, 1, put(s, 1, C.cost5.id, 'hand'))).toBeNull();
   });
 
   it('「次のうちいずれかひとつを選ぶ。▶すべてタップ ▶1枚引いて光または水のコスト5以下の呪文を唱えてもよい」', () => {
