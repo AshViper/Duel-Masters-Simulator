@@ -50,6 +50,7 @@ import {
   useBlocked,
   isCrossGear,
   isAura,
+  payMana,
   isGrCard,
   multiEvolveSpec,
   validEvolveSources,
@@ -889,6 +890,7 @@ export class Ctx {
           if (ht.condition && !evalCondition(s, this.reg, player, ht.condition, false, h)) continue;
           if (ht.oncePerAttack && s.combat?.ninjaUsed?.includes(player)) continue;
           if (ht.onceKey && s.combat?.usedKeys?.includes(`${player}:${ht.onceKey}`)) continue;
+          if (ht.payMana && !payMana(s, this.reg, player, ht.payMana.amount, ht.payMana.civs ?? [])) continue;
           if (ht.afterAttack) {
             // 攻撃の後：その攻撃の「攻撃の終わり」のあとに、出す処理を積む
             s.afterAttackPlays = [...(s.afterAttackPlays ?? []), { player, iid: h }];
@@ -902,7 +904,8 @@ export class Ctx {
           }
           // 革命0トリガー：手札から見せて、このカードの効果を使ってもよい
           if (ht.effects) {
-            this.addTrigger(player, h, this.effectTasks(player, h, [{ type: 'optional', effects: ht.effects, cutIn: '革命0トリガー' }]));
+            const cutIn = ht.cutIn ?? '革命0トリガー';
+            this.addTrigger(player, h, this.effectTasks(player, h, [{ type: 'optional', effects: ht.effects, ...(cutIn ? { cutIn } : {}) }]));
             continue;
           }
           this.addTrigger(
@@ -2860,7 +2863,15 @@ export class Ctx {
         return false;
       }
       case 'repeat': {
-        const total = e.per === 'chosen' ? (e.n ?? (s.lastChosen ?? []).length) : countQuantity(s, this.reg, controller, e.per, false, source);
+        const host = s.cards[source]?.equippedTo;
+        const total =
+          e.per === 'chosen'
+            ? (e.n ?? (s.lastChosen ?? []).length)
+            : e.per === 'hostAuras'
+              ? host && s.cards[host]?.zone === 'battle'
+                ? s.players[s.cards[host].owner].zones.battle.filter((b) => s.cards[b].equippedTo === host && isAura(this.reg[s.cards[b].cardId])).length
+                : 0
+              : countQuantity(s, this.reg, controller, e.per, false, source);
         const times = Math.floor(total / e.unit);
         if (times <= 0) return false;
         // 引く枚数・選ぶ数は掛け算にし、それ以外の効果は回数だけくり返す
@@ -3145,6 +3156,12 @@ export class Ctx {
         if (inst?.zone === 'mana' && (e.action === 'hand' || e.action === 'toHand')) {
           this.moveCard(source, 'hand');
           this.log(`${this.name(source)} をマナゾーンから手札に戻した`, controller);
+          return false;
+        }
+        // 「手札にあるこのカードを捨てる」
+        if (inst?.zone === 'hand' && e.action === 'graveyard') {
+          this.moveCard(source, 'graveyard');
+          this.log(`${this.name(source)} を手札から捨てた`, controller);
           return false;
         }
         if (inst?.zone !== 'battle') return false;
@@ -3523,6 +3540,16 @@ export class Ctx {
         this.emit({ type: 'CUT_IN', player: controller, iid: e.iid, label: 'ニンジャ・チェンジ' });
         this.emit({ type: 'CARD_PLAYED', player: controller, iid: e.iid });
         this.insertFront({ kind: 'leave', iid: pick, to: 'hand', cause: 'effect' }, { kind: 'enterBattle', player: controller, iid: e.iid, ...(s.cards[pick].tapped ? { tapped: true } : {}) });
+        return false;
+      }
+      case 'payMana': {
+        const pay = payMana(s, this.reg, controller, e.amount, e.civs ?? []);
+        if (!pay) {
+          this.log(`${this.name(source)}：${e.amount}マナを支払えない`, controller);
+          return false;
+        }
+        for (const m of pay) s.cards[m].tapped = true;
+        this.log(`${this.name(source)}：マナを${e.amount}枚タップして支払った`, controller);
         return false;
       }
       case 'grSummon': {
@@ -4120,6 +4147,8 @@ export class Ctx {
           const host = s.cards[source];
           if (t && t.kind === 'enterBattle' && /ウエポン/.test(def(s, this.reg, iid).typeLabel ?? '') && host?.zone === 'battle' && isCreatureType(def(s, this.reg, source).type)) t = { ...t, equipTo: source };
           if (t && t.kind === 'enterBattle' && e.endOfTurn) t = { ...t, endOfTurn: e.endOfTurn };
+          // 「〜からこのクリーチャーに付ける」：オーラを効果の発生源に付けて出す
+          if (t && t.kind === 'enterBattle' && e.attachToSource && host?.zone === 'battle') t = { ...t, equipTo: source };
           return t && e.grant && t.kind === 'enterBattle' ? { ...t, grant: { ...e.grant, by: controller } } : t;
         }
         case 'under':

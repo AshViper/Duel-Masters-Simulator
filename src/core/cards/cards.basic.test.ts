@@ -100,9 +100,9 @@ describe('能力テキストの読み取り', () => {
   });
 
   it('読めない文は手動。誘発のタイミングが分かればその時にログで知らせる', () => {
-    const p = creature('このクリーチャーがバトルゾーンに出た時、相手のクリーチャーを1体選ぶ。相手はそれを超次元ゾーンに置く。');
+    const p = creature('このクリーチャーがバトルゾーンに出た時、相手のクリーチャーを1体選ぶ。相手はそれを超GRゾーンに置く。');
     expect(p.manualLines).toHaveLength(1);
-    expect(p.abilities).toEqual([{ when: 'onSummon', effects: [{ type: 'manual', text: expect.stringContaining('超次元') }] }]);
+    expect(p.abilities).toEqual([{ when: 'onSummon', effects: [{ type: 'manual', text: expect.stringContaining('超GR') }] }]);
     // 能力語つきの文は読まない
     expect(creature('鬼タイム：自分と相手のシールドの数が合計６つ以下で、自分のターンなら、このクリーチャーは破壊されない。').manualLines).toHaveLength(1);
     // 一部だけ読める文は、読めた所まで自動処理し、残りだけを手動にする（前の文が読めない時に後ろの文だけを実行することはしない）

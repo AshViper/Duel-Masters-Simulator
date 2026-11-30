@@ -1150,6 +1150,12 @@ function parseSentenceByRegex(s: string): EffectDef[] | null {
   const ref = parseRefSentence(s);
   if (ref) return ref;
   if (s === '数字を1つ選ぶ') return [{ type: 'chooseNumber' }];
+  // 「コスト4以下のオーラを1つ、自分の墓地からこのクリーチャーに付ける」（《リンネ 丙-三式》）
+  if ((m = s.match(/^(?:コスト(\d+)以下の)?オーラを1つ、自分の(墓地|マナゾーン|手札)からこのクリーチャーに付ける$/)))
+    return [{ type: 'move', target: { owner: 'self', zone: ZONE_WORD[m[2]], count: 1, filter: { typeLabelIncludes: 'オーラ', ...(m[1] ? { maxCost: n(m[1]) } : {}) } }, to: 'battle', attachToSource: true }];
+  // 「相手は、自身のエレメント1つか自身の手札を1枚選び、墓地に置く」：相手が選ぶ
+  if (/^相手は、?自身のエレメント1つか自身の手札を1枚選び、(?:持ち主の)?墓地に置く$/.test(s))
+    return [{ type: 'move', target: { owner: 'opponent', zone: 'battle', element: true, extraZones: ['hand'], count: 1, chooser: 'owner' }, to: 'graveyard' }];
   // GR召喚：「GR召喚する」「GR召喚を3回する」
   if ((m = s.match(/^GR召喚(?:を(\d+)回)?する$/))) return [{ type: 'grSummon', count: m[1] ? n(m[1]) : 1 }];
   // シールド・プラス：「自分の山札の上から1枚を裏向きで自分のシールド1つの下に置く」「5枚まで、裏向きのまま、自分のシールドいずれか1枚の下に置く」「自分の各シールドの下に置く」
@@ -3881,6 +3887,15 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
     out.abilities.push({ ...ab[0], when: 'onOtherAttack', who: 'any', filter: { cardType: 'creature', sameRaceAsEquipped: true } });
     return true;
   }
+  // 《大偽我罪 ド・ラグオンザーク》「これを付けたクリーチャーの攻撃の終わりに、そのクリーチャーに付いているオーラ1つにつき、〜」
+  //（normalizeText で「〜の攻撃の終わりに」は「〜が攻撃を終えた時」になっている）
+  const hostEnd = t.match(/^これを付けたクリーチャーが攻撃を終えた時、そのクリーチャーに付いているオーラ1つにつき、(.+?)。?$/);
+  if (hostEnd && kind === 'creature') {
+    const g = parseBody(hostEnd[1], []);
+    if (!g || g.some((x) => x.optional) || g.some((x) => x.effects.some((e) => e.type === 'manual'))) return false;
+    out.abilities.push({ when: 'onAttackEnd', viaEquip: true, effects: [{ type: 'repeat', per: 'hostAuras', unit: 1, effects: g.flatMap((x) => x.effects) }] });
+    return true;
+  }
   // 「これを装備したクリーチャーに〜／が〜時、〜」（ドラグハート・ウエポン）：「このクリーチャー」の文として読み、装備先にかかる形にする
   const eq = t.match(/^これを(?:装備|クロス|付け)したクリーチャー(?!と同じ種族)(.+)$/) ?? t.match(/^これを付けたクリーチャー(?!と同じ種族)(.+)$/);
   if (eq && kind === 'creature') {
@@ -3952,6 +3967,21 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
       setRaces(filter, rem[2]);
     }
     (out.handTriggers ??= []).push({ when: 'opponentAttackOrBlock', oncePerAttack: true, ninjaChange: filter });
+    return true;
+  }
+  // 《幽忍 ハンゾウ》「自分のターンのはじめに、[dd02]支払って、手札にあるこのカードを捨ててもよい。そうしたら、〜」：手札にある間の誘発
+  const payDiscard = t.match(/^自分のターンのはじめに、\[([a-z]+)(\d+)\]支払って、手札にあるこのカードを捨ててもよい。そうしたら、(.+?)。?$/);
+  if (payDiscard) {
+    const g = parseBody(payDiscard[3], []);
+    if (!g || g.some((x) => x.optional) || g.some((x) => x.effects.some((e) => e.type === 'manual'))) return false;
+    const mark = parseMark(payDiscard[1], payDiscard[2]);
+    const pay = { amount: mark.cost, ...(mark.civilizations.length ? { civs: mark.civilizations } : {}) };
+    (out.handTriggers ??= []).push({
+      when: 'ownTurnStart',
+      cutIn: '',
+      payMana: pay,
+      effects: [{ type: 'payMana', ...pay }, { type: 'selfAction', action: 'graveyard' }, ...g.flatMap((x) => x.effects)],
+    });
     return true;
   }
   // 革命0トリガー：「クリーチャーが自分を攻撃する時、自分のシールドが1枚もなければ、このクリーチャーを手札から見せてもよい。そうしたら、〜」

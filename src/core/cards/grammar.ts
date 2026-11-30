@@ -629,8 +629,8 @@ function parseVerbPhrase(c: Cur, target: TargetSpec | 'self', ctx: Ctx): VerbPhr
       if (c.verb('タップする', ['te'])) tapped = true;
       if (!c.verb(['置く', '加える', '戻す', '出す'])) return null;
       const optional = endMay(c);
-      // 超次元ゾーンへ置けるのはサイキック・ドラグハートなど（このクリーチャー自身）だけ。ほかは読まずに textParser の専用の読み取りに任せる
-      if (dest.to === 'hyperspatial' && target !== 'self') return null;
+      // 超次元ゾーンへ置く：このクリーチャー自身か、バトルゾーンのクリーチャー（《NIGHTMAREの逆転撃》）。ほかは読まずに textParser の専用の読み取りに任せる
+      if (dest.to === 'hyperspatial' && target !== 'self' && target.zone !== 'battle') return null;
       const to: MoveDest = dest.to === 'shield' && faceUp ? 'shieldTop' : dest.to;
       const tap = tapped ? { tapped: true } : {};
       if (target === 'self') {

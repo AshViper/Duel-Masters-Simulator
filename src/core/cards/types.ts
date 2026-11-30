@@ -322,7 +322,7 @@ export type EffectDef =
   /** endOfTurn: バトルゾーンに出したクリーチャーを、このターンの終わりに破壊する／山札の下に置く／山札の下に置いて1枚引く（「このターンの終わりに、それらを山札の下に置き、〜1体につき、カードを1枚引く」） */
   /** deckPos: to が deckTop の時、持ち主の山札の上から何枚目の位置に置くか。sideways: 横向きに刺す（《Q.Q.QX.》） */
   /** endOfTurn: deckBottomIfAttacked は「そのターン中に攻撃したら、ターンの終わりに山札の下に置く」（《邪幽 ジャガイスト》） */
-  | { type: 'move'; target: TargetSpec; to: MoveDest; tapped?: boolean; faceUp?: boolean; grant?: { keywords: Keywords; untilNextTurn?: boolean }; withGears?: boolean; endOfTurn?: EndOfTurnLeave; deckPos?: number; sideways?: boolean }
+  | { type: 'move'; target: TargetSpec; to: MoveDest; tapped?: boolean; faceUp?: boolean; grant?: { keywords: Keywords; untilNextTurn?: boolean }; withGears?: boolean; endOfTurn?: EndOfTurnLeave; deckPos?: number; sideways?: boolean; /** バトルゾーンに出すオーラを、効果の発生源（このクリーチャー）に付ける（「〜からこのクリーチャーに付ける」） */ attachToSource?: boolean }
   /**
    * 選んだクロスギアを、コストを支払わずにクロスする。to: self はこのクリーチャーに、choose は自分のクリーチャーを1つずつ選んで。
    * iids: エンジン内部用（クロス先を聞いているクロスギア）
@@ -590,7 +590,10 @@ export type EffectDef =
    * 「〜1体につき、〜する」：数えた数だけ effects を行う（引く枚数・選ぶ数は掛け算にする）。
    * per: 'chosen' は直前の効果で選んだ（動かした）カードの数（「こうして破壊したクリーチャー1体につき」）。n: エンジン内部用
    */
-  | { type: 'repeat'; per: Quantity | 'chosen'; unit: number; effects: EffectDef[]; n?: number }
+  /** per 'hostAuras'：発生源のオーラを付けたクリーチャーに付いているオーラの数（「そのクリーチャーに付いているオーラ1つにつき」） */
+  | { type: 'repeat'; per: Quantity | 'chosen' | 'hostAuras'; unit: number; effects: EffectDef[]; n?: number }
+  /** マナを支払う（タップする）。払えなければ何もしない（「[dd02]支払って」） */
+  | { type: 'payMana'; amount: number; civs?: Civilization[] }
   | { type: 'manual'; text: string };
 
 export const TRIGGER_EVENTS = [
@@ -1217,6 +1220,10 @@ export interface HandTrigger {
   effects?: EffectDef[];
   /** ニンジャ・チェンジ：手札にあるこのクリーチャーと、自分のバトルゾーンの（この条件に合う）クリーチャー1体を入れ替えてもよい */
   ninjaChange?: CardFilter;
+  /** effects を使う時のカットインの文字（省略時は「革命0トリガー」。空文字なら出さない） */
+  cutIn?: string;
+  /** 使う時に支払うマナ。払えない時は使えない（《幽忍 ハンゾウ》「[dd02]支払って、手札にあるこのカードを捨ててもよい」） */
+  payMana?: { amount: number; civs?: Civilization[] };
 }
 
 /**
