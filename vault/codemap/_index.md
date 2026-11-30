@@ -23,7 +23,7 @@ generated: 2026-11-30
 | `src/core/cards/cards.sample11.test.ts` | 303 | 例文11の読み取り / 例文11の動作 | [[codemap/src-core-cards-cards.sample11.test\|地図]] |
 | `src/core/cards/cards.sample12.test.ts` | 308 | 例文12の読み取り / 例文12の動作 | [[codemap/src-core-cards-cards.sample12.test\|地図]] |
 | `src/core/cards/cards.sample13.test.ts` | 463 | 例文13の読み取り / 例文13の動作 | [[codemap/src-core-cards-cards.sample13.test\|地図]] |
-| `src/core/cards/cards.sample14.test.ts` | 125 | 例文14 |  |
+| `src/core/cards/cards.sample14.test.ts` | 166 | 例文14 |  |
 | `src/core/cards/cards.sample7.test.ts` | 137 | 例文7の読み取り / 例文7の動作 |  |
 | `src/core/cards/cards.sample8.test.ts` | 127 | 例文8の読み取り / 例文8の動作 |  |
 | `src/core/cards/cards.sample9.test.ts` | 221 | 例文9の読み取り / 例文9の動作 |  |
@@ -38,10 +38,10 @@ generated: 2026-11-30
 | `src/core/cards/effects.ts` | 52 | 移動先ごとの情報。新しい移動先を足す時はここと MoveDest に1行足すだけで、 |  |
 | `src/core/cards/grammar.ts` | 2552 | 能力テキストの構文解析：字句解析（lexer.ts）で分けた語の並びを、誘発・条件・目的語・動詞の部品として読み、効果定義を組み立てる。 | [[codemap/src-core-cards-grammar\|地図]] |
 | `src/core/cards/lexer.ts` | 472 | 能力テキストの字句解析：カードの能力の文を「語」に分け、語ごとに品詞（種類）と意味を付ける。 | [[codemap/src-core-cards-lexer\|地図]] |
-| `src/core/cards/lineDefs.ts` | 1051 | 能力の文ごとの効果定義。 | [[codemap/src-core-cards-lineDefs\|地図]] |
+| `src/core/cards/lineDefs.ts` | 1061 | 能力の文ごとの効果定義。 | [[codemap/src-core-cards-lineDefs\|地図]] |
 | `src/core/cards/officialConvert.ts` | 334 | 公式カード検索の詳細（OfficialCardDetail）を、デッキ構築・対戦で使うカード定義に変換する。 | [[codemap/src-core-cards-officialConvert\|地図]] |
 | `src/core/cards/registry.ts` | 82 | カードIDからカード定義を引く辞書。エンジン・UI 共通で使う。 |  |
-| `src/core/cards/textParser.ts` | 4809 | 公式カードの能力テキスト（日本語）を、エンジンが処理できる効果定義に変換する。 | [[codemap/src-core-cards-textParser\|地図]] |
+| `src/core/cards/textParser.ts` | 4820 | 公式カードの能力テキスト（日本語）を、エンジンが処理できる効果定義に変換する。 | [[codemap/src-core-cards-textParser\|地図]] |
 | `src/core/cards/types.ts` | 1316 | カードの基本情報（カードデータ）の型定義。 | [[codemap/src-core-cards-types\|地図]] |
 | `src/core/deck/deckText.test.ts` | 106 | parseDeckText / カード名の照合 / deckToText |  |
 | `src/core/deck/deckText.ts` | 193 | AI やメモで書いたデッキリスト（表・箇条書き）のテキストから「カード名と枚数」を読み取る。 |  |

@@ -240,7 +240,9 @@ export function normalizeText(s: string): string {
     // 「バトルゾーンにある、コスト7以下のカードを1枚選び」：どちらのプレイヤーのものでも
     .replace(/^バトルゾーンにある、?([^、。]*?)カードを(\d+)(?:枚|つ)選び/, '$1エレメントを$2つ選び')
     // 「水のコスト3以下の、クリーチャーではないカードを1枚、コストを支払わずに使ってもよい」：場所の書いていないものは手札から
-    .replace(/(を1(?:枚|体|つ)、)コストを支払わずに(使|唱え|召喚し)/g, '$1自分の手札からコストを支払わずに$2')
+    // 「その中から、〜を1枚、コストを支払わずに唱えてもよい」は直前に置いたカードの中からなので手札にしない
+    .replace(/(を1(?:枚|体|つ)、)コストを支払わずに(使|唱え|召喚し)/g, (m0, a: string, b: string, at: number, all: string) =>
+      /その中から[^。]*$/.test(all.slice(0, at)) ? m0 : `${a}自分の手札からコストを支払わずに${b}`)
     .replace(/各プレイヤーは、?それぞれ(\d+)枚ずつ自身の手札を選び/g, '各プレイヤーは自身の手札を$1枚ずつ選び')
     .replace(/カードをさらに(\d+)枚引/g, 'カードを$1枚引')
     // 「相手のシールドが2枚以下ならば」＝「相手のシールドが2つ以下なら」
@@ -1888,6 +1890,15 @@ function parseBody(body: string, options: string[], allowPartial = false): Group
       const after = am ? (am[1].startsWith('山札') ? ('deckBottom' as const) : ('hand' as const)) : null;
       if (after) i++;
       pushGroup(groups, false, [{ type: 'playFromHandFree', ...(Object.keys(filter).length ? { filter } : {}), zones, ...(after ? { spellAfter: after } : {}) }], chain);
+      continue;
+    }
+    // 「山札の上から5枚を墓地に置く。その中から、コスト6以下の呪文を1枚、コストを支払わずに唱えてもよい」：直前に置いたカードの中から
+    const freeRef = i > 0 ? s.match(/^その中から、?(.*?)(呪文|クリーチャー|カード)を1(?:枚|体|つ)、?コストを支払わずに(?:唱える|召喚する|使う|実行する|(唱え|召喚し|使っ|実行し)てもよい)$/) : null;
+    if (freeRef) {
+      const filter: CardFilter = freeRef[2] === 'カード' ? {} : { cardType: freeRef[2] === '呪文' ? 'spell' : 'creature' };
+      if (!parseMods(freeRef[1], filter)) return null;
+      const target: TargetSpec = { owner: 'self', zone: 'graveyard', count: 1, ref: 'chosen', refPick: true, anyZone: true, ...(freeRef[3] ? { upTo: true } : {}), ...(Object.keys(filter).length ? { filter } : {}) };
+      pushGroup(groups, false, [{ type: 'playFree', target }], chain);
       continue;
     }
     // 「自分と相手のクリーチャーを1体ずつ選んでもよい。その2体をバトルさせる」

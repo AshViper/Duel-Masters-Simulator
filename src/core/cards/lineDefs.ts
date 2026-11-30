@@ -60,6 +60,16 @@ const chosenInOppGrave = { owner: 'opponent' as const, zone: 'graveyard' as cons
 
 /** アプリに入っている定義。新しい定義はここに足す */
 export const BUILT_IN_LINE_DEFS: LineDefs = {
+  'このクリーチャーの攻撃の終わりに、自分のマナゾーンにあるカードの枚数よりコストが小さい、進化ではないクリーチャーを1体、自分のマナゾーンから出してもよい。': {
+    note: '轟腕のR ダグラジャパニカン',
+    abilities: [
+      {
+        when: 'onAttackEnd',
+        optional: true,
+        effects: [{ type: 'move', target: { owner: 'self', zone: 'mana', count: 1, filter: { cardType: 'creature', nonEvolution: true, costBelowCount: { who: 'self', zone: 'mana' } } }, to: 'battle' }],
+      },
+    ],
+  },
   'シールドを1つ見る。そのシールドに含まれるカードを1枚、表向きまたは裏向きにしてもよい。': {
     note: '表向き・裏向きを選ぶ＝今の向きを裏返すか、そのままにする',
     abilities: [

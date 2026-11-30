@@ -23,6 +23,12 @@ const C = {
   fire: mk('s14-5', 'ほのお', [], { civ: '火', cost: '6', power: '6000' }),
   water: mk('s14-6', 'みず', [], { civ: '水', cost: '2', power: '2000' }),
   dark: mk('s14-8', 'やみ', [], { civ: '闇' }),
+  dagura: mk('s14-9', 'だぐら', ['このクリーチャーの攻撃の終わりに、自分のマナゾーンにあるカードの枚数よりコストが小さい、進化ではないクリーチャーを１体、自分のマナゾーンから出してもよい。'], { power: '9000' }),
+  roma2: mk('s14-10', 'ろまのふ2', ['このクリーチャーが出た時、自分の山札の上から５枚を墓地に置く。その中から、コスト６以下の呪文を１枚、コストを支払わずに唱えてもよい。']),
+  c3: mk('s14-11', 'こすと3', [], { cost: '3' }),
+  c4: mk('s14-12', 'こすと4', [], { cost: '4' }),
+  draw6: mk('s14-13', 'ひく6', ['カードを２枚引く。'], { type: '呪文', power: '', race: '', cost: '6' }),
+  draw7: mk('s14-14', 'ひく7', ['カードを２枚引く。'], { type: '呪文', power: '', race: '', cost: '7' }),
   big7: mk('s14-7', 'おおきい', [], { civ: '火', cost: '7', power: '9000' }),
 };
 const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(C)]);
@@ -53,6 +59,7 @@ function settle(s: GameState, accept = true, pick?: Pick): GameState {
   for (let i = 0; i < 30 && s.pending; i++) {
     const p = s.pending as { kind: string; player: PlayerId; candidates?: string[]; min?: number };
     if (p.kind === 'selectCards') s = act(s, { type: 'RESPOND', player: p.player, selected: pick?.(p.candidates ?? []) ?? (p.candidates ?? []).slice(0, Math.max(p.min ?? 1, 1)) });
+    else if (p.kind === 'block') s = act(s, { type: 'RESPOND', player: p.player, selected: [] });
     else if (p.kind === 'chooseMode') s = act(s, { type: 'RESPOND', player: p.player, selected: ['0'] });
     else s = act(s, { type: 'RESPOND', player: p.player, accept });
   }
@@ -72,7 +79,7 @@ function play(s: GameState, cardId: string, mana = 1, pick?: Pick, accept = true
 
 describe('例文14', () => {
   it('4枚とも自動の効果になる', () => {
-    for (const c of [C.manaDraw, C.reveal, C.flip, C.revive]) expect([c.id, c.support]).toEqual([c.id, 'full']);
+    for (const c of [C.manaDraw, C.reveal, C.flip, C.revive, C.dagura, C.roma2]) expect([c.id, c.support]).toEqual([c.id, 'full']);
   });
   it('山札の上をマナへ置き、マナが5枚以下なら1枚引く。6枚以上なら引かない', () => {
     let s = newGame();
@@ -120,5 +127,39 @@ describe('例文14', () => {
     expect(cands).not.toContain(big);
     expect(s.cards[f].zone).toBe('battle');
     expect(s.cards[opp].zone).toBe('graveyard');
+  });
+
+  it('ダグラジャパニカン：攻撃の終わりに、マナの枚数よりコストが小さい進化ではないクリーチャーをマナから出せる', () => {
+    let s = newGame();
+    const a = put(s, 0, C.dagura.id, 'battle');
+    const c3 = put(s, 0, C.c3.id, 'mana');
+    const c4 = put(s, 0, C.c4.id, 'mana');
+    put(s, 0, C.dark.id, 'mana');
+    put(s, 0, C.dark.id, 'mana');
+    const t = put(s, 1, C.water.id, 'battle');
+    s.cards[t].tapped = true;
+    s.phase = 'attack';
+    let cands: string[] = [];
+    s = settle(act(s, { type: 'ATTACK', player: 0, attacker: a, target: { kind: 'creature', iid: t } }), true, (c) => {
+      if (c.includes(c3)) cands = c;
+      return undefined;
+    });
+    expect(cands).not.toContain(c4);
+    expect(s.cards[c3].zone).toBe('battle');
+    expect(s.cards[c4].zone).toBe('mana');
+  });
+  it('ロマノフII世：墓地に置いた5枚の中からコスト6以下の呪文を唱えられる。前からの墓地やコスト7は選べない', () => {
+    let s = newGame();
+    put(s, 0, C.draw6.id, 'graveyard');
+    const [, d6] = stack(s, 0, [C.draw7.id, C.draw6.id]);
+    let cands: string[] = [];
+    const h = s.players[0].zones.hand.length;
+    s = play(s, C.roma2.id, 1, (c) => {
+      if (c.includes(d6)) cands = c;
+      return undefined;
+    });
+    expect(cands).toEqual([d6]);
+    expect(s.cards[d6].zone).toBe('graveyard');
+    expect(s.players[0].zones.hand.length).toBe(h + 2);
   });
 });
