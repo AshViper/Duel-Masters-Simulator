@@ -3379,6 +3379,12 @@ export class Ctx {
         else if (e.lose) this.insertFront(...this.effectTasks(controller, source, e.lose));
         return false;
       }
+      case 'flipShieldFace':
+        return this.withTargets(controller, source, e.target, '表向き・裏向きを入れ替える', false, (iid) => {
+          if (s.cards[iid]?.zone !== 'shield') return;
+          s.cards[iid].faceUp = !s.cards[iid].faceUp;
+          this.log(`シールドを${s.cards[iid].faceUp ? '表向き' : '裏向き'}にした`, controller);
+        });
       case 'conditional': {
         const ok = evalCondition(s, this.reg, controller, e.condition, false, source);
         this.insertFront(...this.effectTasks(controller, source, ok ? e.then : (e.else ?? [])));

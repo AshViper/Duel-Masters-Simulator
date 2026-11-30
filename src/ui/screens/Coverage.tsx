@@ -8,20 +8,38 @@ import { Header } from '../components/AppShell';
 
 type Row = { diag: ManualDiagnosis; cards: CardDefinition[] };
 
-/** 手動の能力の行を集めて、文のどこで読めなくなったかを診断する（同じ行は束ねる） */
+/** カード定義の中の手動の効果（{ type: 'manual' }）の文 */
+function manualEffectTexts(v: unknown, out: Set<string>): Set<string> {
+  if (Array.isArray(v)) v.forEach((x) => manualEffectTexts(x, out));
+  else if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    if (o.type === 'manual' && typeof o.text === 'string') out.add(o.text);
+    for (const [k, x] of Object.entries(o)) if (k !== 'twin' && k !== 'text') manualEffectTexts(x, out);
+  }
+  return out;
+}
+
+/** 選択肢（▶）の行は除く */
+const isChoice = (line: string) => line.includes('▶');
+
+/**
+ * 手動操作のある能力の行を集めて、文のどこで読めなくなったかを診断する（同じ行は束ねる）。
+ * 読み取りで手動になった行と、カード定義に入っている手動の効果の両方。選択肢の行は除く
+ */
 function collectRows(cards: CardDefinition[]): Row[] {
   const map = new Map<string, Row>();
+  const add = (line: string, kind: 'creature' | 'spell' | 'other', c: CardDefinition) => {
+    if (isChoice(line)) return;
+    const key = `${kind}|${line}`;
+    const row = map.get(key) ?? { diag: diagnoseManualLine(line, kind), cards: [] };
+    if (!row.cards.includes(c)) row.cards.push(c);
+    map.set(key, row);
+  };
   for (const c of cards) {
-    if (c.support === 'full') continue;
     const faces: [string, 'creature' | 'spell' | 'other'][] = [[c.text, faceKind(c)], ...(c.twin ? [[c.twin.text, 'spell'] as [string, 'spell']] : [])];
-    for (const [text, kind] of faces) {
-      for (const line of new Set(parseAbilityText(text, kind).manualLines)) {
-        const key = `${kind}|${line}`;
-        const row = map.get(key) ?? { diag: diagnoseManualLine(line, kind), cards: [] };
-        if (!row.cards.includes(c)) row.cards.push(c);
-        map.set(key, row);
-      }
-    }
+    for (const [text, kind] of faces) for (const line of new Set(parseAbilityText(text, kind).manualLines)) add(line, kind, c);
+    for (const t of manualEffectTexts(c, new Set())) add(t, faceKind(c), c);
+    if (c.twin) for (const t of manualEffectTexts(c.twin, new Set())) add(t, 'spell', c);
   }
   return [...map.values()].sort((a, b) => b.cards.length - a.cards.length || a.diag.line.localeCompare(b.diag.line, 'ja'));
 }
@@ -48,11 +66,11 @@ export function CoverageScreen() {
     return n;
   }, [rows]);
   const shown = rows.filter((r) => (filter === 'all' || kindOf(r.diag) === filter) && (!q || r.diag.line.includes(q) || r.cards.some((c) => c.name.includes(q))));
-  const manualCards = cards.filter((c) => c.support !== 'full').length;
+  const manualCards = useMemo(() => new Set(rows.flatMap((r) => r.cards.map((c) => c.id))).size, [rows]);
 
   return (
     <div className="screen">
-      <Header title="未対応の能力" sub={<span className="muted">手動処理のカード {manualCards}枚・能力の文 {rows.length}種類</span>} />
+      <Header title="未対応の能力" sub={<span className="muted">手動操作のあるカード {manualCards}枚（選択を除く）・能力の文 {rows.length}種類</span>} />
       <div className="cov-bar">
         {FILTERS.map((f) => (
           <button key={f.id} className={'tiny' + (filter === f.id ? ' primary' : '')} onClick={() => setFilter(f.id)}>

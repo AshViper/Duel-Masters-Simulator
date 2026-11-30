@@ -421,6 +421,8 @@ export type EffectDef =
   | { type: 'winGame' }
   /** Dスイッチ：このD2フィールドを上下逆さまにする（ゲーム中に一度） */
   | { type: 'dSwitchFlip' }
+  /** シールドの表向き・裏向きを入れ替える（「そのシールドに含まれるカードを1枚、表向きまたは裏向きにしてもよい」は optional で包む） */
+  | { type: 'flipShieldFace'; target: TargetSpec }
   /** 手札・墓地にあるこのカードの「ゾーンからの誘発」（zoneGates の gate 番目）を処理する */
   | { type: 'zoneGate'; gate: number }
   /** 「ゲーム中で一度」の能力を使ったことを記録する */

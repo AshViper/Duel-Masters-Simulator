@@ -221,3 +221,4 @@ tags: [decisions]
 - textParser の parseSentence は正規表現に当たらない文を grammar（parseSentenceByGrammar）で読む（2026-11-30）。正規表現を消しても、選択肢・補足説明など textParser の中から呼ばれる文が読めなくならないようにするため。grammar → textParser（sentenceFallback）は正規表現だけにして往復させない
 - 「〜をコストを支払わずに実行してもよい」：「実行する」は「使う」と同じ（総合ルールでカードを「使う」＝クリーチャーは召喚・呪文は唱える等）。grammar の playV に足し、手札1枚だけなら playFromHandFree、手札＋マナなど複数ゾーンは playFree（2026-11-30、ドギラダンテ刈）
 - 「プレイヤーを1人選んでもよい。そのプレイヤーは自身の墓地をシャッフルし、山札の下に置く」：「でもよい」は能力全体の任意（使わなければ誰の墓地も動かない）として graveToDeckBottom(choose) を optional で包む。墓地0枚のプレイヤーも選べる（コクーン・ツェッペリン）
+- 「そのシールドに含まれるカードを1枚、表向きまたは裏向きにしてもよい」：どちらかを選ぶ＝今の向きを入れ替えるか、そのままにする、と同じなので `flipShieldFace`（入れ替え）を optional で包む。見るシールドは自分・相手どちらでもよい（owner: any）（2026-11-30）

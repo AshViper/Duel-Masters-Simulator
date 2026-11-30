@@ -60,6 +60,31 @@ const chosenInOppGrave = { owner: 'opponent' as const, zone: 'graveyard' as cons
 
 /** アプリに入っている定義。新しい定義はここに足す */
 export const BUILT_IN_LINE_DEFS: LineDefs = {
+  'シールドを1つ見る。そのシールドに含まれるカードを1枚、表向きまたは裏向きにしてもよい。': {
+    note: '表向き・裏向きを選ぶ＝今の向きを裏返すか、そのままにする',
+    abilities: [
+      {
+        when: 'onCast',
+        effects: [
+          { type: 'choose', target: { owner: 'any', zone: 'shield', count: 1 }, reveal: true },
+          { type: 'optional', effects: [{ type: 'flipShieldFace', target: { owner: 'any', zone: 'shield', count: 'all', ref: 'chosen' } }] },
+        ],
+      },
+    ],
+  },
+  '自分の山札の上から4枚を墓地に置く。その中から、闇または火のコスト6以下の進化ではないクリーチャーを1体選び、バトルゾーンに出す。その後、相手のクリーチャーを1体選んでもよい。その2体をバトルさせる。': {
+    note: '墓地に置いた4枚から出し、出したクリーチャーと相手のクリーチャーをバトル',
+    abilities: [
+      {
+        when: 'onCast',
+        effects: [
+          { type: 'deckTopTo', count: 4, to: 'graveyard' },
+          { type: 'move', target: { ...fromChosen({ maxCost: 6 }), upTo: false, filter: { civilizations: ['darkness', 'fire'], maxCost: 6, nonEvolution: true, cardType: 'creature' } }, to: 'battle' },
+          { type: 'optional', effects: [{ type: 'fight', target: { owner: 'opponent', zone: 'battle', count: 1 }, fighter: 'chosen' }] },
+        ],
+      },
+    ],
+  },
   '各ターン、このクリーチャーの最初の攻撃の終わりに、このクリーチャーをアンタップし、一番上のカードを破壊する。': {
     note: '覇帝なき侵略 レッドゾーンF',
     abilities: [{ when: 'onAttackEnd', oncePerTurn: true, effects: [{ type: 'selfAction', action: 'untap' }, { type: 'destroyTopCard' }] }],

@@ -262,6 +262,9 @@ export function normalizeText(s: string): string {
     // 「山札の上から10枚を表向きにし、その中から〜」「4枚を見て、そのうちの〜」は2つの文として読む
     .replace(/(山札(?:の上|を、?上)から\d+枚(?:目まで)?を)見て、(?=その)/g, '$1見る。')
     .replace(/表向きにし、(?=その(?:中|うち|\d+体))/g, '表向きにする。')
+    // 「マナゾーンのカードが5枚以下であれば」＝「〜以下なら」。「こうして見せたカードが〜なら」＝「それが〜なら」
+    .replace(/(\d+(?:枚|体|つ)(?:以下|以上))であれば、/g, '$1なら、')
+    .replace(/こうして見せたカードが((?:光|水|闇|火|自然)(?:または(?:光|水|闇|火|自然))*)なら、/g, 'それが$1のカードなら、')
     // 「山札の上から、相手の人数と同じ枚数、見る」：このアプリは2人対戦なので相手は1人
     .replace(/山札の上から、?相手の人数と同じ枚数(?:を)?、?(見る|表向きにする)/g, '山札の上から1枚を$1')
     // 「相手のマナゾーンにあるカードの枚数よりコストが大きい相手のクリーチャー」：持ち主のマナの枚数と比べる修飾語にまとめる
@@ -3659,10 +3662,12 @@ function splitCondition(body: string): { body: string | null; condition?: Condit
       return { body: m[6], condition: m[5] === 'なければ' ? { type: 'not', condition: cond } : cond };
     }
   }
-  m = body.match(/^(自分|相手)の手札が(\d+)枚(以上|以下)(なら|あれば|でなければ)、(.+)$/);
+  // 「自分の手札が3枚以下なら」「自分のマナゾーンのカードが5枚以下なら」
+  m = body.match(/^(自分|相手)の(手札|(?:マナゾーン|墓地)(?:のカード|にカード))が(\d+)枚(以上|以下)(なら|あれば|でなければ)、(.+)$/);
   if (m) {
-    const cond: Condition = { type: 'compare', left: { who: who(m[1]), zone: 'hand' }, op: m[3] === '以下' ? '<=' : '>=', right: n(m[2]) };
-    return { body: m[5], condition: m[4] === 'でなければ' ? { type: 'not', condition: cond } : cond };
+    const zone = m[2] === '手札' ? 'hand' : m[2].startsWith('マナ') ? 'mana' : 'graveyard';
+    const cond: Condition = { type: 'compare', left: { who: who(m[1]), zone }, op: m[4] === '以下' ? '<=' : '>=', right: n(m[3]) };
+    return { body: m[6], condition: m[5] === 'でなければ' ? { type: 'not', condition: cond } : cond };
   }
   return { body };
 }
