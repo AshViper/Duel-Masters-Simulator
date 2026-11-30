@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-11-30
 ---
-# コード地図（119ファイル）
+# コード地図（121ファイル）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -106,13 +106,15 @@ generated: 2026-11-30
 | `src/ui/components/BridgeImport.tsx` | 55 | ブックマークレット（またはユーザースクリプトの「DMシミュへ保存」）を押したページ（公式の検索結果・カード詳細）に出ていたカードを、自動で保存する。 |  |
 | `src/ui/components/CardDetail.tsx` | 201 | manualLines, Modal, backFace, CardDetail, CardInfoPanel |  |
 | `src/ui/components/CardFilter.tsx` | 62 | カード検索フォーム（デッキ構築・図鑑で共用）。2列にまとめて縦に伸ばさない |  |
-| `src/ui/components/CardView.tsx` | 122 | CIV_COLOR, civGradient, CardSize, CardView |  |
+| `src/ui/components/CardView.tsx` | 125 | CIV_COLOR, civGradient, CardSize, CardView |  |
 | `src/ui/components/DeckPicker.tsx` | 94 | デッキの代表カード（指定したカード、なければコストが一番高いカード）と文明ごとの枚数 |  |
 | `src/ui/components/DeckTextImport.tsx` | 241 | DeckTextImport |  |
 | `src/ui/components/OfficialBridgePanel.tsx` | 87 | 中継サーバーのない版（GitHub Pages）で、公式サイトとつなぐ手順とブックマークレットを出す。 |  |
 | `src/ui/components/OfficialPicker.tsx` | 170 | OfficialPicker |  |
 | `src/ui/components/ProxyPrintDialog.tsx` | 77 | ProxyPrintDialog |  |
 | `src/ui/components/SleevePicker.tsx` | 70 | スリーブの見本1枚 |  |
+| `src/ui/cutoutImage.test.ts` | 36 | cutoutWhite |  |
+| `src/ui/cutoutImage.ts` | 93 | 形が四角でないカード（最終禁断：5枚が十字に並んだ画像）の、カードのない部分を透過する。 |  |
 | `src/ui/officialApi.ts` | 45 | 公式カード検索の中継（/dm-api/*）を呼ぶ小さなヘルパー |  |
 | `src/ui/officialBridge.ts` | 259 | 中継サーバーのない環境（GitHub Pages 版）で公式カード検索を使うための「ブリッジ」。 | [[codemap/src-ui-officialBridge\|地図]] |
 | `src/ui/proxyPrint.ts` | 204 | デッキからプロキシ印刷用の A4 PDF を作る。 |  |

@@ -857,3 +857,14 @@
   .fx-unleash-rays, .fx-unleash-crack, .fx-unleash-flash, .fx-unleash-ring, .fx-unleash-cores, .fx-unleash-face.front, .fx-unleash-kanji::before, .fx-unleash-kanji::after { display: none; }
   .fx-unleash-face.back { position: relative; transform: none; }
 }
+
+/* 最終禁断（形が四角でないカード）：四角い box-shadow のかわりに、絵の形に沿った光（drop-shadow）にする */
+.battle-screen .card.shaped.forbidden-sealed { box-shadow: none; filter: saturate(0.55) brightness(0.72) drop-shadow(0 0 8px rgba(196, 30, 58, 0.6)); animation: fxHeartbeatShaped 2.4s ease-in-out infinite; }
+.battle-screen .card.shaped.forbidden-unleashed { box-shadow: none; animation: fxUnleashedAuraShaped 3s ease-in-out infinite; }
+.fx-unleash-face.back .card.shaped, .fx-unleash-face.front .card.shaped { box-shadow: none; filter: drop-shadow(0 0 18px var(--c1)) drop-shadow(0 0 40px color-mix(in srgb, var(--c1) 60%, transparent)); }
+.fx-spot .card.shaped, .fx-ghost .card.shaped, .fx-fly .card.shaped { box-shadow: none; }
+@keyframes fxHeartbeatShaped { 0%, 24%, 100% { filter: saturate(0.55) brightness(0.72) drop-shadow(0 0 6px rgba(196, 30, 58, 0.45)); } 12%, 36% { filter: saturate(0.55) brightness(0.72) drop-shadow(0 0 12px rgba(255, 40, 70, 0.75)); } }
+@keyframes fxUnleashedAuraShaped { 0%, 100% { filter: drop-shadow(0 0 6px rgba(255, 40, 70, 0.7)) drop-shadow(0 0 14px rgba(120, 0, 40, 0.5)); } 50% { filter: drop-shadow(0 0 10px rgba(255, 77, 109, 0.9)) drop-shadow(0 0 22px rgba(160, 0, 50, 0.65)); } }
+@media (prefers-reduced-motion: reduce) {
+  .battle-screen .card.shaped.forbidden-sealed, .battle-screen .card.shaped.forbidden-unleashed { animation: none !important; }
+}

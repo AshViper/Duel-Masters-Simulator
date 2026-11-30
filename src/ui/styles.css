@@ -725,3 +725,9 @@ a.bookmarklet, .official a.bookmarklet { display: inline-block; padding: 2px 10p
 .cov-tag { padding: 1px 6px; border-radius: 10px; background: rgba(255, 255, 255, 0.08); }
 .cov-tag.warn { background: rgba(240, 180, 60, 0.2); }
 .cov-cards { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+
+/* 形が四角でないカード（最終禁断。CardView が白い部分を透過した時）：四角い枠・影をやめ、絵の形に沿った影にする。
+   重ねる模様（封印の鎖・暗くする縞など）は絵の形で切り抜く（--shape は透過した画像） */
+.card.shaped { background: transparent; box-shadow: none; filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.7)); }
+.card.shaped .card-full-img { border-radius: 0; }
+.card.shaped::before, .card.shaped::after { -webkit-mask: var(--shape) center / 100% 100% no-repeat; mask: var(--shape) center / 100% 100% no-repeat; }

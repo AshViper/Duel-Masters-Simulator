@@ -2,6 +2,7 @@ import { useContext, type CSSProperties, type DragEvent, type MouseEvent, type P
 import { CARD_TYPE_LABEL, CIV_LABEL, type CardDefinition, type Civilization } from '../../core/cards/types';
 import { useCachedImage } from '../../db/imageCache';
 import { LookOwnerContext, useCardLooks } from '../cardLooks';
+import { useCutoutImage } from '../cutoutImage';
 
 export const CIV_COLOR: Record<Civilization, string> = {
   light: '#f4d35e',
@@ -61,7 +62,9 @@ export function CardView({ card, faceDown, tapped, size = 'md', power, cost, sel
   const chosenImg = useCachedImage(faceDown ? undefined : look?.art);
   const ownImg = useCachedImage(faceDown ? undefined : card?.imageRef);
   // 選んだ画像が消えていたら本来の画像に戻す
-  const cachedImg = chosenImg ?? ownImg;
+  const rawImg = chosenImg ?? ownImg;
+  // 最終禁断（5枚が十字に並んだカード）は、カードのない白い部分を透過して、四角い枠なしで描く
+  const { url: cachedImg, cut: shaped } = useCutoutImage(rawImg, !faceDown && !!card?.typeLabel?.includes('最終禁断'));
   const foil = look?.foil && look.foil !== 'none' ? <span className={'foil-layer foil-' + look.foil} aria-hidden /> : null;
   if (faceDown || !card) {
     return (
@@ -77,7 +80,7 @@ export function CardView({ card, faceDown, tapped, size = 'md', power, cost, sel
     const powerChanged = power !== undefined && card.power !== undefined && power !== card.power;
     const costChanged = cost !== undefined && cost !== card.cost;
     return (
-      <div className={cls + ' has-image'} style={style} onClick={onClick} onContextMenu={onContextMenu} onMouseEnter={onHover && (() => onHover(true))} onMouseLeave={onHover && (() => onHover(false))} draggable={draggable} onDragStart={onDragStart} onPointerDown={onPointerDown} data-drop={dropId} title={title ?? card.name} data-testid={testId}>
+      <div className={cls + ' has-image' + (shaped ? ' shaped' : '')} style={shaped ? ({ ...style, '--shape': `url("${cachedImg}")` } as CSSProperties) : style} onClick={onClick} onContextMenu={onContextMenu} onMouseEnter={onHover && (() => onHover(true))} onMouseLeave={onHover && (() => onHover(false))} draggable={draggable} onDragStart={onDragStart} onPointerDown={onPointerDown} data-drop={dropId} title={title ?? card.name} data-testid={testId}>
         <img className="card-full-img" src={cachedImg} alt={card.name} draggable={false} />
         {costChanged && <span className={'img-badge img-cost ' + (cost! < card.cost ? 'down' : 'up')}>{cost}</span>}
         {powerChanged && <span className={'img-badge img-power ' + (power! > card.power! ? 'up' : 'down')}>{power}</span>}
