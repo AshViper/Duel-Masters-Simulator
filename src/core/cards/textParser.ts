@@ -1472,6 +1472,15 @@ function parseSentenceByRegex(s: string): EffectDef[] | null {
   }
   if ((m = s.match(/^自分の山札の上から(\d+)枚(?:目)?(?:まで)?を?、?(タップして)?(?:自分の)?マナゾーンに(タップして)?置く$/)))
     return [{ type: 'deckTopTo', count: n(m[1]), to: 'mana', ...(m[2] || m[3] ? { tapped: true } : {}) }];
+  // 「このターン、自分のクリーチャー1体は相手プレイヤーを攻撃できる」：選んだ1体は、このターン出たばかりでも相手プレイヤーを攻撃できる
+  if ((m = s.match(/^このターン、自分のクリーチャー(\d+)体は相手プレイヤーを攻撃できる$/)))
+    return [{ type: 'grantKeyword', target: { owner: 'self', zone: 'battle', count: n(m[1]) }, keywords: { attackPlayersOnEnterTurn: true } }];
+  // 「相手のクリーチャーを1体選ぶ。このターン、そのクリーチャーの能力をすべて無視する」（normalizeText で「〜選び、このターン、その能力〜」になる）
+  if ((m = s.match(/^(自分|相手)のクリーチャーを(\d+)体選び、このターン、その(?:クリーチャーの)?能力を(?:すべて)?無視する$/)))
+    return [
+      { type: 'choose', target: { owner: m[1] === '自分' ? 'self' : 'opponent', zone: 'battle', count: n(m[2]) } },
+      { type: 'turnStatic', static: { type: 'ignoreAbilities', who: m[1] === '自分' ? 'self' : 'opponent', chosenOnly: true } },
+    ];
   // 「相手は自身の山札の上から1枚をシールド化してもよい」「相手はカードを1枚引いてもよい」：相手が選んで行う
   if ((m = s.match(/^相手は、?(.+(?:て|で)もよい)$/))) {
     const so = stripOptional(m[1].replace(/自身の/g, '自分の'));

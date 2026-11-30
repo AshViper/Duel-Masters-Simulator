@@ -836,7 +836,8 @@ export type StaticAbility = (
   | { type: 'noShieldTrigger'; who: 'self' | 'opponent' | 'both' }
   /** そのプレイヤーのバトルゾーンのクリーチャーが元から持つ能力をすべて無視する（「このターン、相手のクリーチャーの能力すべてを無視する」） */
   /** filter: 条件に合うものだけ。elements: クリーチャー以外のエレメントも（「その数字と同じコストの相手のエレメントの能力を無視し」） */
-  | { type: 'ignoreAbilities'; who: 'self' | 'opponent'; filter?: CardFilter; elements?: boolean }
+  /** chosenOnly: turnStatic で使い、直前に選んだカードだけ（iids はエンジン内部用） */
+  | { type: 'ignoreAbilities'; who: 'self' | 'opponent'; filter?: CardFilter; elements?: boolean; chosenOnly?: boolean; iids?: string[] }
   /**
    * そのプレイヤーは条件に合うカードを使えない（呪文を唱える・タマシードやクロスギアなどを使う。コストを支払わずに使う時も）。
    * nonCreature: クリーチャーではないカードだけ（「相手はコスト5以下の、クリーチャーではないカードを使えない」。ツインパクトは使う面で見る）

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, Ctx } from '../engine/engine';
+import { attackTargets, keywords } from '../engine/queries';
 import { createGame } from '../engine/setup';
 import type { Action, GameState, PlayerId } from '../engine/types';
 import { SAMPLE_CARDS } from '../testing/fixtureCards';
@@ -32,6 +33,8 @@ const C = {
   nspell: spell('s16-18', 'カードを1枚引く。'),
   saga2: mk('s16-19', '絶望神サガ', ['このクリーチャーが出た時、または自分のターンのはじめに、カードを1枚引き、自分の手札を1枚捨てる。その後、自分の墓地にクリーチャーが3体以上あれば、コスト5以下のゴッドまたはコスト5以下のオリジンを1体、自分の墓地から出してもよい。そうしたら、このクリーチャーを破壊する。'], { civ: '水/闇', race: 'ゴッド/オリジン', cost: '3' }),
   god: mk('s16-20', 'ごっど', [], { race: 'ゴッド', cost: '5' }),
+  twice: mk('s16-21', 'にかい', ['次の中から２回選ぶ。（同じものを選んでもよい）\n▶バトルゾーンにある、コスト３以下のカードを１枚選び、持ち主の山札の下に置く。\n▶このターン、自分のクリーチャー１体は相手プレイヤーを攻撃できる。\n▶相手のクリーチャーを１体選ぶ。このターン、そのクリーチャーの能力をすべて無視する。'], { type: '呪文', power: '', race: '' }),
+  blk: mk('s16-22', 'ぶろっかー', ['ブロッカー'], { cost: '6' }),
   c2: mk('s16-9', 'こすと2', [], { cost: '2' }),
   c3: mk('s16-10', 'こすと3', [], { cost: '3' }),
   water: mk('s16-11', 'みず', [], { civ: '水' }),
@@ -170,5 +173,27 @@ describe('例文16', () => {
     expect(yes.s.players[0].zones.graveyard.some((x) => yes.s.cards[x].cardId === C.saga2.id)).toBe(true);
     const no = run(2);
     expect(no.s.cards[no.g].zone).toBe('graveyard');
+  });
+  it('次の中から2回選ぶ：出たばかりのクリーチャーが相手プレイヤーを攻撃でき、選んだ相手のクリーチャーの能力を無視する', () => {
+    expect(C.twice.support).toBe('full');
+    const eff = C.twice.abilities?.[0].effects[0] as { type: string; times?: number; options: unknown[] };
+    expect(eff).toEqual(expect.objectContaining({ type: 'chooseOne', times: 2 }));
+    expect(eff.options).toHaveLength(3);
+    let s = newGame();
+    const b = put(s, 1, C.blk.id, 'battle');
+    const mine = put(s, 0, C.c2.id, 'battle');
+    s.cards[mine].enteredTurn = s.turn;
+    for (let i = 0; i < 2; i++) put(s, 0, C.dark.id, 'mana');
+    const iid = put(s, 0, C.twice.id, 'hand');
+    s = act(s, { type: 'PLAY_CARD', player: 0, iid });
+    const modes = ['1', '2'];
+    for (let i = 0; i < 20 && s.pending; i++) {
+      const p = s.pending as { kind: string; player: PlayerId; candidates?: string[] };
+      if (p.kind === 'chooseMode') s = act(s, { type: 'RESPOND', player: p.player, selected: [modes.shift() ?? '1'] });
+      else if (p.kind === 'selectCards') s = act(s, { type: 'RESPOND', player: p.player, selected: (p.candidates ?? []).slice(0, 1) });
+      else s = act(s, { type: 'RESPOND', player: p.player, accept: true });
+    }
+    expect(attackTargets(s, reg, 0, mine).some((t) => t.kind === 'player')).toBe(true);
+    expect(keywords(s, reg, b).blocker).toBeFalsy();
   });
 });

@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-11-30
 ---
-# src/core/cards/textParser.ts（4844行）
+# src/core/cards/textParser.ts（4857行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -13,74 +13,74 @@ generated: 2026-11-30
 - L29 **export** interface `ParsedAbilities`
 - L80 **export** const `INFINITE_POWER`
 - L85 **export** fn `normalizeText`
-- L282 **export** fn `lineDefKey`
-- L289 fn `findLineDef`
-- L299 fn `stripIcons`
-- L304 fn `normalizeKeepSpace`
-- L434 **export** fn `applyKeywordLine`
-- L494 type `ParsedTrigger`
-- L518 fn `parseOtherTrigger`
-- L549 fn `parseTrigger`
-- L644 fn `stripOptional`
-- L671 fn `parseMods`
-- L753 fn `civList`
-- L757 fn `setRaces`
-- L772 fn `parseObject`
-- L840 type `Zone`
-- L841 type `VerbRule`
-- L887 fn `parseSelfVerb`
-- L905 fn `parseTargeted`
-- L949 fn `parseGrant`
-- L971 fn `parseSubject`
-- L1002 fn `refTarget`
-- L1008 fn `refAnyZone`
-- L1014 fn `choosesCards`
-- L1022 fn `parseRefSentence`
-- L1101 fn `parseSentence`
-- L1105 fn `parseSentenceByRegex`
-- L1594 fn `splitClauses`
-- L1611 interface `Group`
-- L1617 fn `flattenGroups`
-- L1622 fn `hasRealEffect`
-- L1632 fn `parseBothCondition`
-- L1664 fn `parseBody`
-- L2106 fn `pushGroup`
-- L2115 fn `parseLook`
-- L2251 fn `parseLookMulti`
-- L2315 fn `parseRevealAll`
-- L2334 fn `parseRevealIf`
-- L2361 fn `parsePickWhat`
-- L2421 fn `parsePer`
-- L2446 fn `parseSelfCost`
-- L2460 fn `parseStatic`
-- L2796 fn `parseFromReminder`
-- L2851 fn `mergeParsed`
-- L2863 fn `parseGateTrigger`
-- L2886 fn `parseZoneGate`
-- L2909 fn `parseGrantFrame`
-- L2918 **export** fn `splitAbilityLines`
-- L2971 **export** fn `parseAbilityText`
-- L3243 fn `parseOverloadBody`
-- L3261 fn `readByGrammar`
-- L3279 **export** type `ManualDiagnosis`
-- L3298 **export** fn `diagnoseManualLine`
-- L3329 fn `cardInfoOf`
-- L3334 fn `auditGrammar`
-- L3365 fn `mergeGrammar`
-- L3375 type `Snapshot`
-- L3376 fn `snapshot`
-- L3380 fn `restore`
-- L3393 fn `parseAwakenLink`
-- L3401 fn `splitCondition`
-- L3707 fn `parseLine`
-- L4419 fn `isUnsafe`
-- L4424 fn `selfKeywordStatic`
-- L4438 fn `parseMark`
-- L4526 fn `parseAltPlay`
-- L4588 fn `evolveFilter`
-- L4611 fn `parseEvolveSpec`
-- L4655 fn `sClassZones`
-- L4671 fn `parseSwapCondition`
-- L4715 fn `parseReplacement`
-- L4827 **export** fn `explainManual`
+- L284 **export** fn `lineDefKey`
+- L291 fn `findLineDef`
+- L301 fn `stripIcons`
+- L306 fn `normalizeKeepSpace`
+- L436 **export** fn `applyKeywordLine`
+- L496 type `ParsedTrigger`
+- L520 fn `parseOtherTrigger`
+- L551 fn `parseTrigger`
+- L646 fn `stripOptional`
+- L673 fn `parseMods`
+- L755 fn `civList`
+- L759 fn `setRaces`
+- L774 fn `parseObject`
+- L842 type `Zone`
+- L843 type `VerbRule`
+- L889 fn `parseSelfVerb`
+- L907 fn `parseTargeted`
+- L951 fn `parseGrant`
+- L973 fn `parseSubject`
+- L1004 fn `refTarget`
+- L1010 fn `refAnyZone`
+- L1016 fn `choosesCards`
+- L1024 fn `parseRefSentence`
+- L1103 fn `parseSentence`
+- L1107 fn `parseSentenceByRegex`
+- L1605 fn `splitClauses`
+- L1622 interface `Group`
+- L1628 fn `flattenGroups`
+- L1633 fn `hasRealEffect`
+- L1643 fn `parseBothCondition`
+- L1675 fn `parseBody`
+- L2117 fn `pushGroup`
+- L2126 fn `parseLook`
+- L2262 fn `parseLookMulti`
+- L2326 fn `parseRevealAll`
+- L2345 fn `parseRevealIf`
+- L2372 fn `parsePickWhat`
+- L2432 fn `parsePer`
+- L2457 fn `parseSelfCost`
+- L2471 fn `parseStatic`
+- L2807 fn `parseFromReminder`
+- L2862 fn `mergeParsed`
+- L2874 fn `parseGateTrigger`
+- L2897 fn `parseZoneGate`
+- L2920 fn `parseGrantFrame`
+- L2929 **export** fn `splitAbilityLines`
+- L2982 **export** fn `parseAbilityText`
+- L3254 fn `parseOverloadBody`
+- L3272 fn `readByGrammar`
+- L3290 **export** type `ManualDiagnosis`
+- L3309 **export** fn `diagnoseManualLine`
+- L3340 fn `cardInfoOf`
+- L3345 fn `auditGrammar`
+- L3376 fn `mergeGrammar`
+- L3386 type `Snapshot`
+- L3387 fn `snapshot`
+- L3391 fn `restore`
+- L3404 fn `parseAwakenLink`
+- L3412 fn `splitCondition`
+- L3720 fn `parseLine`
+- L4432 fn `isUnsafe`
+- L4437 fn `selfKeywordStatic`
+- L4451 fn `parseMark`
+- L4539 fn `parseAltPlay`
+- L4601 fn `evolveFilter`
+- L4624 fn `parseEvolveSpec`
+- L4668 fn `sClassZones`
+- L4684 fn `parseSwapCondition`
+- L4728 fn `parseReplacement`
+- L4840 **export** fn `explainManual`
 

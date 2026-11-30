@@ -472,7 +472,9 @@ export function abilitiesIgnored(state: GameState, reg: CardRegistry, iid: strin
   const creature = isCreatureType(def(state, reg, iid).type);
   return state.turnStatics.some((t) => {
     const st = t.static;
-    if (st.type !== 'ignoreAbilities' || (st.who === 'self') !== (t.controller === inst.owner) || (!creature && !st.elements)) return false;
+    if (st.type !== 'ignoreAbilities') return false;
+    if (st.iids) return st.iids.includes(iid);
+    if ((st.who === 'self') !== (t.controller === inst.owner) || (!creature && !st.elements)) return false;
     return !st.filter || matchFilter(state, reg, iid, st.filter, t.source, true);
   });
 }

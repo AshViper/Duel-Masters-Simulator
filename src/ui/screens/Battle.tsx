@@ -668,10 +668,10 @@ export function BattleScreen() {
           <Modal onClose={() => setSidePick(null)}>
             <h3>どちらの面を使いますか？</h3>
             <div className="row center">
-              <button className="primary" onClick={() => { setSidePick(null); play(sidePick); }} data-testid="side-main">
+              <button className="primary" onClick={() => { setSidePick(null); play(sidePick); }} disabled={!canPlay(g, registry, owner, sidePick)} data-testid="side-main">
                 {sd.name}（{sd.type === 'spell' ? '唱える' : '召喚する'}・コスト{effectiveCost(g, registry, owner, sidePick, 'main')}）
               </button>
-              <button className="primary" onClick={() => { setSidePick(null); act({ type: 'PLAY_CARD', player: owner, iid: sidePick, side: 'twin' }); }} data-testid="side-twin">
+              <button className="primary" onClick={() => { setSidePick(null); act({ type: 'PLAY_CARD', player: owner, iid: sidePick, side: 'twin' }); }} disabled={!canPlay(g, registry, owner, sidePick, 'twin')} data-testid="side-twin">
                 {sd.twin?.name}（唱える・コスト{effectiveCost(g, registry, owner, sidePick, 'twin')}）
               </button>
             </div>
@@ -1070,6 +1070,8 @@ function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl
     // 山札・相手に選ばせる自分のカードの中身は、選ぶ本人（効果で見ている人）に見せる
     const hidden = (iid: string) => {
       const c = g.cards[iid];
+      // reveal: 効果で中身を見て選ぶ（「相手の手札を見て」など）
+      if (p.reveal && canControl(p.player)) return false;
       if (c.zone === 'deck') return !canControl(p.player);
       return (c.zone === 'shield' && !c.faceUp) || (c.zone === 'hand' && !canControl(c.owner));
     };

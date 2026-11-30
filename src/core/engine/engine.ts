@@ -3055,7 +3055,7 @@ export class Ctx {
         const num = s.chosenNumber ?? -1;
         const bound = JSON.parse(JSON.stringify(e.static).split('"costIsChosenNumber":true').join(`"minCost":${num},"maxCost":${num}`)) as StaticAbility;
         // 「そのクリーチャーを〜から召喚してもよい」：選んだカードをこの時点で決める
-        if (bound.type === 'summonFromZone' && bound.chosenOnly) bound.iids = [...(s.lastChosen ?? [])];
+        if ((bound.type === 'summonFromZone' || bound.type === 'ignoreAbilities') && bound.chosenOnly) bound.iids = [...(s.lastChosen ?? [])];
         s.turnStatics.push({
           controller,
           source,
@@ -4386,7 +4386,8 @@ export class Ctx {
     const spellCost = srcDef ? (srcDef.type === 'spell' ? srcDef.cost : srcDef.twin?.cost) : undefined;
     const candidates = targetCandidates(s, this.reg, controller, spec, source).filter(
       (c) =>
-        (c !== source || spec.zone !== 'hand') &&
+        // 解決中の呪文（手札にある）は、手札を含む選択（extraZones も）の候補にしない。「それ」などで決まった相手は除外しない
+        (c !== source || s.cards[c].zone !== 'hand' || !!spec.ref || !!spec.iids) &&
         (!spec.minCostOwnerMana || def(s, this.reg, c).cost >= s.players[s.cards[c].owner].zones.mana.length) &&
         // 「相手に選ばれない」クリーチャーは、相手が選ぶ効果の候補にしない（「すべて」は選ばないので対象になる）
         !(spec.count !== 'all' && spec.chooser !== 'owner' && s.cards[c].owner !== controller && isUntargetable(s, this.reg, c, spellCost)),
