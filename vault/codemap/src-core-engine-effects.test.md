@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-11-30
 ---
-# src/core/engine/effects.test.ts（398行）
+# src/core/engine/effects.test.ts（410行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -14,5 +14,5 @@ generated: 2026-11-30
 - L122 置換効果
 - L168 誘発タイミング
 - L240 ツインパクト
-- L266 その他の効果
-- L374 CPU 同士で新しいカードを使った対戦
+- L278 その他の効果
+- L386 CPU 同士で新しいカードを使った対戦

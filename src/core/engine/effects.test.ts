@@ -7,7 +7,7 @@ import type { ZoneName } from '../cards/types';
 import { expandDeck } from '../deck/rules';
 import { applyAction, Ctx } from './engine';
 import { getLegalActions } from './legal';
-import { canPlay, effectiveCost, keywords, power } from './queries';
+import { canPlay, effectiveCost, keywords, matchFilter, power } from './queries';
 import { nextRandom } from './rng';
 import { createGame } from './setup';
 import type { Action, GameState, PlayerId } from './types';
@@ -260,6 +260,18 @@ describe('ツインパクト', () => {
     expect(s.pending).toMatchObject({ kind: 'confirm', player: 1 });
     s = act(s, { type: 'RESPOND', player: 1, accept: true });
     expect(s.cards[a].zone).toBe('hand');
+  });
+
+  it('バトルゾーン以外では、クリーチャーとしても呪文としても参照される', () => {
+    const s = newGame();
+    const tw = put(s, 0, 'S02-010', 'hand');
+    const d = reg['S02-010'];
+    expect(matchFilter(s, reg, tw, { cardType: 'creature' })).toBe(true);
+    expect(matchFilter(s, reg, tw, { cardType: 'spell' })).toBe(true);
+    expect(matchFilter(s, reg, tw, { cardType: 'spell', maxCost: d.twin!.cost })).toBe(true);
+    expect(matchFilter(s, reg, tw, { cardType: 'spell', maxCost: d.twin!.cost - 1 })).toBe(false);
+    const bz = put(s, 0, 'S02-010', 'battle');
+    expect(matchFilter(s, reg, bz, { cardType: 'spell' })).toBe(false);
   });
 });
 

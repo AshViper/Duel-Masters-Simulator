@@ -274,8 +274,17 @@ function payCivs(state: GameState, reg: CardRegistry, m: string, allCivs: boolea
 
 export function matchFilter(state: GameState, reg: CardRegistry, iid: string, f: CardFilter | undefined, source?: string, noPower = false): boolean {
   if (!f) return true;
-  const inst = state.cards[iid];
   const d = def(state, reg, iid);
+  if (matchFilterImpl(state, reg, iid, f, source, noPower, d)) return true;
+  // ツインパクト：バトルゾーン以外では、クリーチャー側と呪文側のどちらかが合えば合う
+  if (!d.twin || state.cards[iid].zone === 'battle') return false;
+  const t = d.twin;
+  const spellSide: CardDefinition = { ...d, name: t.name, cost: t.cost, civilizations: t.civilizations, type: 'spell', races: [], power: undefined, keywords: t.keywords, abilities: t.abilities, typeLabel: undefined };
+  return matchFilterImpl(state, reg, iid, f, source, noPower, spellSide);
+}
+
+function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: CardFilter, source: string | undefined, noPower: boolean, d: CardDefinition): boolean {
+  const inst = state.cards[iid];
   if (f.excludeSelf && iid === source) return false;
   if (f.not && matchFilter(state, reg, iid, f.not, source, noPower)) return false;
   if (f.anyOf && !f.anyOf.some((x) => matchFilter(state, reg, iid, x, source, noPower))) return false;
