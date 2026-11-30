@@ -11,7 +11,8 @@ import { SAMPLE_CARDS } from '../testing/fixtureCards';
 import { conjugate, formatTokens, type Token, tokenize, unknownStats } from './lexer';
 import { convertOfficialCard } from './officialConvert';
 import { buildRegistry } from './registry';
-import { parseAbilityText } from './textParser';
+import { getSentenceFallback, parseByGrammar, setSentenceFallback } from './grammar';
+import { applyKeywordLine, parseAbilityText } from './textParser';
 import type { Condition, ZoneName } from './types';
 
 // ════════════════════════ lexer.test.ts ════════════════════════
@@ -317,7 +318,7 @@ describe('読み取り（textParser で手動だった文）', () => {
         type: 'optional',
         effects: [
           { type: 'move', target: { owner: 'any', zone: 'battle', count: 'all', ref: 'chosen', anyZone: true }, to: 'graveyard' },
-          { type: 'deckTopTo', count: 1, who: 'chosenOwner', to: 'shield' },
+          { type: 'ifChosen', then: [{ type: 'deckTopTo', count: 1, who: 'chosenOwner', to: 'shield' }] },
         ],
       },
     ]);
@@ -527,6 +528,216 @@ function runTask(s: GameState, task: GameState['queue'][number]): GameState {
 }
 const newGame = () => createGame({ players: [{ name: 'A', deck: filler }, { name: 'B', deck: filler }], seed: 5, firstPlayer: 0 }, reg);
 const zone = (s: GameState, p: PlayerId, z: 'hand' | 'graveyard' | 'shield' | 'mana' | 'battle' | 'deck') => s.players[p].zones[z].length;
+
+describe('grammar だけで読む（textParser と同じ結果になる形）', () => {
+  const gr = (t: string) => parseByGrammar(t, 'creature', applyKeywordLine)?.abilities;
+  it('「〜があれば、」：ゾーンにカードがある条件', () => {
+    expect(gr('このクリーチャーが出た時、自分の墓地にドラゴンがなければ、カードを1枚引く。')?.[0].condition).toEqual({
+      type: 'not',
+      condition: { type: 'compare', left: { who: 'self', zone: 'graveyard', filter: { race: 'ドラゴン', cardType: 'creature' } }, op: '>=', right: 1 },
+    });
+  });
+  it('選んだクリーチャーとこのクリーチャーをバトルさせる', () => {
+    expect(gr('このクリーチャーが出た時、相手のクリーチャーを1体選んでもよい。その選んだクリーチャーとこのクリーチャーをバトルさせる。')).toEqual([
+      { when: 'onSummon', effects: [{ type: 'fight', target: { owner: 'opponent', zone: 'battle', count: 1 } }], optional: true },
+    ]);
+  });
+  it('選んだクリーチャーに期間つきの制限', () => {
+    expect(parseByGrammar('相手のクリーチャーを1体選ぶ。次の自分のターンのはじめまで、そのクリーチャーは攻撃もブロックもできない。', 'spell', applyKeywordLine)?.abilities[0].effects).toEqual([
+      { type: 'grantKeyword', target: { owner: 'opponent', zone: 'battle', count: 1 }, keywords: { cannotAttack: true, cannotBlock: true }, untilNextTurn: true },
+    ]);
+  });
+  it('自分自身の出来事の誘発', () => {
+    expect(gr('このクリーチャーが破壊された時、カードを1枚引く。')?.[0].when).toBe('onDestroyed');
+    expect(gr('このクリーチャーがバトルに勝った時、カードを1枚引く。')?.[0].when).toBe('onBattleWin');
+  });
+  it('「〜時または〜時、」：誘発ごとに同じ効果の能力を作る（2つ目からは主語を補う）', () => {
+    const draw = [{ type: 'draw', count: 1 }];
+    expect(gr('このクリーチャーが出た時または自分のターンの終わりに、カードを１枚引いてもよい。')).toEqual([
+      { when: 'onSummon', effects: draw, optional: true },
+      { when: 'onTurnEnd', effects: draw, optional: true },
+    ]);
+    expect(gr('このクリーチャーが攻撃された時または相手に選ばれた時、カードを1枚引く。')).toEqual([
+      { when: 'onAttacked', effects: draw },
+      { when: 'onTargeted', effects: draw },
+    ]);
+    // 「召喚によって」は1つ目の誘発だけの条件
+    expect(gr('このクリーチャーが召喚によって出た時または攻撃する時、カードを１枚引く。')).toEqual([
+      { when: 'onSummon', effects: draw, condition: { type: 'entry', self: true, summoned: true } },
+      { when: 'onAttack', effects: draw },
+    ]);
+  });
+  it('他のクリーチャーが主語の誘発（「自分の〜が出た時」は自分自身も含む）', () => {
+    const draw = [{ type: 'draw', count: 1 }];
+    expect(gr('自分の他のドラゴンが破壊された時、カードを1枚引く。')).toEqual([
+      { when: 'onOtherDestroyed', effects: draw, who: 'self', filter: { excludeSelf: true, race: 'ドラゴン' } },
+    ]);
+    expect(gr('自分のパワー5000以上のクリーチャーが出た時、カードを１枚引く。')).toEqual([
+      { when: 'onSummon', effects: draw, who: 'self', filter: { minPower: 5000 } },
+      { when: 'onOtherSummon', effects: draw, who: 'self', filter: { minPower: 5000 } },
+    ]);
+    // 「このクリーチャーまたは〜」：自分自身の誘発には他のクリーチャーの条件を付けない
+    expect(gr('このクリーチャーまたは自分のコスト6以上のクリーチャーが出た時、カードを1枚引く。')).toEqual([
+      { when: 'onSummon', effects: draw, who: 'self' },
+      { when: 'onOtherSummon', effects: draw, who: 'self', filter: { minCost: 6 } },
+    ]);
+  });
+  it('「各ターンに１度、」：誘発が2つなら onceKey で合わせて数える', () => {
+    const abs = gr('各ターンに１度、自分のデスパペットが出た時、カードを１枚引いてもよい。');
+    expect(abs?.map((a) => [a.when, a.oncePerTurn, a.onceKey])).toEqual([
+      ['onSummon', true, 'onSummon+onOtherSummon'],
+      ['onOtherSummon', true, 'onSummon+onOtherSummon'],
+    ]);
+  });
+  it('常在効果の文：与える・パワー・ブロックされない', () => {
+    const st = (t: string) => parseByGrammar(t, 'creature', applyKeywordLine)?.statics;
+    expect(st('自分の他の火のクリーチャーすべてに「スピードアタッカー」を与える。')?.[0]).toMatchObject({ type: 'grantKeyword', keywords: { speedAttacker: true }, appliesTo: { owner: 'self', excludeSelf: true, filter: { civilization: 'fire' } } });
+    expect(st('これを装備したクリーチャーのパワーを+2000する。')).toEqual([{ type: 'powerMod', amount: 2000, appliesTo: { owner: 'self', equipped: true } }]);
+    expect(st('自分のクリーチャーはブロックされない。')).toEqual([{ type: 'grantKeyword', keywords: { unblockable: true }, appliesTo: { owner: 'self' } }]);
+  });
+  it('数の条件・下にあるカード・ツインパクトと種族の名詞句', () => {
+    expect(gr('このクリーチャーが出た時、相手のシールドが２つ以下なら、カードを１枚引く。')?.[0].condition).toEqual({
+      type: 'compare', left: { who: 'opponent', zone: 'shield' }, op: '<=', right: 2,
+    });
+    expect(gr('このクリーチャーが出た時、自分のマナゾーンに火のカードが３枚以上あれば、カードを１枚引く。')?.[0].condition).toEqual({
+      type: 'compare', left: { who: 'self', zone: 'mana', filter: { civilization: 'fire' } }, op: '>=', right: 3,
+    });
+    expect(gr('このクリーチャーが攻撃する時、このクリーチャーの下にあるカードを1枚、墓地に置いてもよい。')).toEqual([
+      { when: 'onAttack', effects: [{ type: 'discardUnder', count: 1 }], optional: true },
+    ]);
+    const st = parseByGrammar('自分のツインパクト・クリーチャーすべてに「スピードアタッカー」を与える。', 'creature', applyKeywordLine)?.statics[0];
+    expect(st).toMatchObject({ appliesTo: { owner: 'self', filter: { twinpact: true } } });
+    const st2 = parseByGrammar('自分のジョーカーズまたはビートジョッキーすべてに「スピードアタッカー」を与える。', 'creature', applyKeywordLine)?.statics[0];
+    expect(st2).toMatchObject({ appliesTo: { owner: 'self', filter: { races: ['ジョーカーズ', 'ビートジョッキー'] } } });
+  });
+  it('進化・NEO進化・侵略：カード自体に付く情報（card）', () => {
+    const card = (t: string) => parseByGrammar(t, 'creature', applyKeywordLine)?.card;
+    expect(card('進化：自分の火のクリーチャー１体の上に置く。')).toEqual({ evolvesFrom: { civilization: 'fire' } });
+    expect(card('進化―自分の闇または火のクリーチャー１体の上に置く。')).toEqual({ evolvesFrom: { civilizations: ['darkness', 'fire'] } });
+    expect(card('NEO進化：光、水、または自然のクリーチャー１体の上に置いてもよい。')).toEqual({ neoEvolution: { civilizations: ['light', 'water', 'nature'] } });
+    expect(card('侵略―火のコマンド（自分の火のコマンドが攻撃する時、自分の手札にあるこのクリーチャーをその上に重ねてもよい）')).toEqual({
+      attackSwap: { kind: 'invasion', filter: { civilization: 'fire', race: 'コマンド' } },
+    });
+    // textParser も「闇または火」を文明として読む（以前は種族名「闇または火の」と読んでいた）
+    expect(parseAbilityText('進化―自分の闇または火のクリーチャー１体の上に置く。', 'creature').evolvesFrom).toEqual({ civilizations: ['darkness', 'fire'] });
+  });
+  it('コストの増減・呪文を唱えられない・パワーと与える・破壊される時の置換', () => {
+    const r = (t: string) => parseByGrammar(t, 'creature', applyKeywordLine);
+    expect(r('自分のマフィ・ギャングを召喚するコストを１少なくする。')?.statics).toEqual([
+      { type: 'costMod', amount: -1, appliesTo: { owner: 'self', filter: { race: 'マフィ・ギャング', cardType: 'creature' } } },
+    ]);
+    expect(r('自分のサムライ・カードを実行するコストを1少なくする。')?.statics).toEqual([{ type: 'costMod', amount: -1, appliesTo: { owner: 'self', filter: { race: 'サムライ' } } }]);
+    expect(r('自分のターン中、相手は光ではない呪文を唱えられない。')?.statics).toEqual([
+      { type: 'cannotCast', who: 'opponent', filter: { not: { civilization: 'light' } }, duringTurn: 'self' },
+    ]);
+    expect(r('自分の他のクリーチャーすべてのパワーを+5000し、「スピードアタッカー」と「パワード・ブレイカー」を与える。')?.statics).toEqual([
+      { type: 'powerMod', amount: 5000, appliesTo: { owner: 'self', excludeSelf: true } },
+      { type: 'grantKeyword', keywords: { speedAttacker: true, poweredBreaker: true }, appliesTo: { owner: 'self', excludeSelf: true } },
+    ]);
+    expect(r('このクリーチャーが破壊される時、墓地に置くかわりに自分の山札の一番下に置く。')?.replacements).toEqual([{ event: 'destroyed', subject: 'self', instead: 'toDeckBottom' }]);
+  });
+  it('山札を見る：「そのうちの1枚を〜加え、残りを〜」・選ぶのない「〜を1体、手札に加えてもよい」', () => {
+    const sp2 = (t: string) => parseByGrammar(t, 'spell', applyKeywordLine)?.abilities[0].effects;
+    expect(sp2('自分の山札の上から3枚を見る。そのうちの1枚を手札に加え、残りを好きな順序で山札の下に置く。')).toEqual([
+      { type: 'lookAtTop', count: 3, pickCount: 1, pickTo: 'hand', restTo: 'deckBottom', mustPick: true },
+    ]);
+    expect(sp2('自分の山札の上から４枚を表向きにする。その中から進化クリーチャーを１体、自分の手札に加えてもよい。残りを好きな順序で山札の一番下に置く。')).toEqual([
+      { type: 'lookAtTop', count: 4, pickCount: 1, pickFilter: { evolution: true, cardType: 'creature' }, pickTo: 'hand', restTo: 'deckBottom' },
+    ]);
+  });
+  it('効果の文の部品（textParser の parseSentence に任せずに読む）', () => {
+    const fx = (t: string) => {
+      const saved = getSentenceFallback();
+      setSentenceFallback(null);
+      try {
+        return parseByGrammar(t, 'spell', applyKeywordLine)?.abilities[0]?.effects;
+      } finally {
+        setSentenceFallback(saved);
+      }
+    };
+    expect(fx('相手の手札を1枚見ないで選び、捨てさせる。')).toEqual([{ type: 'discardRandom', count: 1 }]);
+    expect(fx('相手の手札を見てクリーチャーを1体選び、捨てさせる。')).toEqual([{ type: 'move', target: { owner: 'opponent', zone: 'hand', count: 1, filter: { cardType: 'creature' } }, to: 'graveyard' }]);
+    expect(fx('相手は自身の手札を1枚選んで捨てる。')).toEqual([{ type: 'move', target: { owner: 'opponent', zone: 'hand', count: 1, chooser: 'owner' }, to: 'graveyard' }]);
+    expect(fx('自分のエレメント1つにつき、カードを1枚引く。')).toEqual([{ type: 'repeat', per: { who: 'self', zone: 'battle', withPermanents: true }, unit: 1, effects: [{ type: 'draw', count: 1 }] }]);
+    expect(fx('相手の「ブロッカー」を持つクリーチャーを1体選び、破壊する。')).toEqual([{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { hasKeyword: 'blocker' } } }]);
+    expect(fx('コスト３以下の、サイキック以外のクリーチャーをすべて破壊する。')).toEqual([
+      { type: 'destroy', target: { owner: 'any', zone: 'battle', count: 'all', filter: { maxCost: 3, not: { typeLabelIncludes: 'サイキック' } } } },
+    ]);
+    expect(fx('このターン、相手はコスト7以下のクリーチャーを出せない。')).toEqual([{ type: 'turnStatic', static: { type: 'cannotEnter', who: 'opponent', filter: { maxCost: 7 } } }]);
+    expect(fx('相手のクリーチャーを1体選び、持ち主のマナゾーンにタップして置く。')).toEqual([{ type: 'move', target: { owner: 'opponent', zone: 'battle', count: 1 }, to: 'mana', tapped: true }]);
+    expect(fx('このクリーチャーよりパワーが小さい相手のクリーチャーをすべて破壊する。')).toEqual([
+      { type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 'all', filter: { relativeToSource: { stat: 'power', cmp: 'less' } } } },
+    ]);
+    expect(fx('相手の、パワーが一番小さいクリーチャーをすべて破壊する。')).toEqual([{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 'all', filter: { extremePower: 'lowest' } } }]);
+    expect(fx('ハンター・W・メクレイド10する。')).toEqual([
+      { type: 'lookAtTop', count: 6, pickCount: 2, pickFilter: { race: 'ハンター', maxCost: 10 }, pickTo: 'none', restTo: 'deckBottom' },
+      { type: 'playFree', target: { owner: 'self', zone: 'deck', count: 'all', ref: 'chosen', anyZone: true } },
+    ]);
+    expect(fx('自分の山札の一番下のカードを墓地に置く。')).toEqual([{ type: 'deckTopTo', count: 1, to: 'graveyard', fromBottom: true }]);
+    expect(fx('自分の墓地からカードを1枚、手札に戻す。')).toEqual([{ type: 'move', target: { owner: 'self', zone: 'graveyard', count: 1 }, to: 'hand' }]);
+    expect(fx('相手のクリーチャーを1体選んで破壊し、相手の手札を1枚見ないで選び、捨てさせる。')).toEqual([
+      { type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1 } },
+      { type: 'discardRandom', count: 1 },
+    ]);
+    expect(fx('次の自分のターンのはじめまで、相手のクリーチャーはすべて、攻撃もブロックもできない。')).toEqual([
+      { type: 'turnStatic', static: { type: 'grantKeyword', keywords: { cannotAttack: true, cannotBlock: true }, appliesTo: { owner: 'opponent' } }, untilNextTurn: true },
+    ]);
+    expect(fx('その攻撃の後、このクリーチャーをアンタップする。')).toEqual([{ type: 'afterAttack', effects: [{ type: 'selfAction', action: 'untap' }] }]);
+    expect(fx('クロスギアをクロスしているクリーチャーをすべて破壊する。')).toEqual([{ type: 'destroy', target: { owner: 'any', zone: 'battle', count: 'all', filter: { crossed: true } } }]);
+    expect(fx('コスト4以下のドラグハートを1枚、自分の超次元ゾーンからバトルゾーンに出す。')).toEqual([
+      { type: 'move', target: { owner: 'self', zone: 'hyperspatial', count: 1, filter: { maxCost: 4, typeLabelIncludes: 'ドラグハート' } }, to: 'battle' },
+    ]);
+    expect(fx('数字を1つ選ぶ。その数字と同じコストを持つ相手のクリーチャーをすべて、持ち主の手札に戻す。')).toEqual([
+      { type: 'chooseNumber' },
+      { type: 'move', target: { owner: 'opponent', zone: 'battle', count: 'all', filter: { costIsChosenNumber: true } }, to: 'hand' },
+    ]);
+    expect(fx('コストの合計が9以下になるように、相手のクリーチャーを2体まで選び、破壊する。')).toEqual([
+      { type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 2, upTo: true, maxTotalCost: 9 } },
+    ]);
+    expect(fx('パワーの合計がこのクリーチャーのパワー以下になるように相手のクリーチャーを好きな数選び、破壊する。')).toEqual([
+      { type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 99, upTo: true, maxTotalPowerOfSource: true } },
+    ]);
+    expect(fx('相手のクリーチャーを1体選び、相手はそれに封印を1つ付ける。')).toEqual([{ type: 'seal', target: { owner: 'opponent', zone: 'battle', count: 1 } }]);
+    expect(fx('このクリーチャーに含まれるカード1枚につき、相手のクリーチャーを1体選び、タップする。')).toEqual([
+      { type: 'repeat', per: { who: 'self', zone: 'under', includeSource: true }, unit: 1, effects: [{ type: 'tap', target: { owner: 'opponent', zone: 'battle', count: 1 } }] },
+    ]);
+    expect(fx('このターンに破壊された自分のエレメントをすべて、自分の墓地から出してもよい。')).toEqual([
+      { type: 'move', target: { owner: 'self', zone: 'graveyard', count: 'all', filter: { destroyedThisTurn: true, not: { cardType: 'spell' } } }, to: 'battle' },
+    ]);
+    expect(fx('次の自分のターンのはじめまで、自分はゲームに負けず、相手はゲームに勝てない。')).toEqual([{ type: 'turnStatic', static: { type: 'cannotLose', who: 'self' }, untilNextTurn: true }]);
+    expect(fx('各プレイヤーは自身のシールドゾーンにあるカードを3枚ずつ選び、残りを墓地に置く。')).toEqual([
+      { type: 'move', target: { owner: 'self', zone: 'shield', count: 'all', keep: 3 }, to: 'graveyard' },
+      { type: 'move', target: { owner: 'opponent', zone: 'shield', count: 'all', keep: 3, chooser: 'owner' }, to: 'graveyard' },
+    ]);
+    expect(fx('次の自分のターンのはじめまで、相手は各ターン1度しか、クリーチャーで攻撃もブロックもできない。')).toEqual([
+      { type: 'turnStatic', static: { type: 'playLimit', who: 'opponent', what: 'attack', max: 1 }, untilNextTurn: true },
+      { type: 'turnStatic', static: { type: 'playLimit', who: 'opponent', what: 'block', max: 1 }, untilNextTurn: true },
+    ]);
+    expect(fx('自分のマナゾーンと墓地からカードを最大1枚ずつ、このクリーチャーの下に置く。')).toEqual([
+      { type: 'move', target: { owner: 'self', zone: 'mana', count: 1, upTo: true }, to: 'under' },
+      { type: 'move', target: { owner: 'self', zone: 'graveyard', count: 1, upTo: true }, to: 'under' },
+    ]);
+    expect(fx('自分の墓地にあるカードすべてと、自分のマナゾーンにあるカードすべてを入れ替える。')).toEqual([{ type: 'swapGraveMana' }]);
+    expect(fx('次の相手のターン中、相手はパワー5000以下のクリーチャーを出せない。')).toEqual([
+      { type: 'turnStatic', static: { type: 'cannotEnter', who: 'opponent', filter: { maxPower: 5000 } }, untilNextTurn: true, onlyOpponentTurn: true },
+    ]);
+  });
+  it('textParser に任せた文でも「その」は誘発の原因を指す・自分自身を動かした後の「そうしたら」は包まない', () => {
+    expect(cr('相手のクリーチャーが攻撃する時、そのクリーチャーとこのクリーチャーを破壊する。').abilities[0].effects[0]).toEqual({
+      type: 'destroy',
+      target: { owner: 'any', zone: 'battle', count: 'all', ref: 'event' },
+    });
+    const r = cr('自分のターンのはじめに、このクリーチャーを自分の超次元ゾーンに置いてもよい。そうしたら、《再興王女プリン》ではないエイリアン・クリーチャーを１体、自分の超次元ゾーンから出す。');
+    expect(r.abilities[0].effects.map((e) => e.type)).toEqual(['selfAction', 'move']);
+    expect(r.abilities[0].optional).toBe(true);
+  });
+  it('「〜してもよい。そうしたら、〜」は実際に行った時だけ', () => {
+    expect(parseByGrammar('自分のクリーチャーを１体破壊してもよい。そうしたら、カードを２枚引く。', 'spell', applyKeywordLine)?.abilities[0].effects).toEqual([
+      { type: 'destroy', target: { owner: 'self', zone: 'battle', count: 1 } },
+      { type: 'ifChosen', then: [{ type: 'draw', count: 2 }] },
+    ]);
+  });
+});
 
 describe('エンジンで動く', () => {
   it('すべて自動処理になる', () => {

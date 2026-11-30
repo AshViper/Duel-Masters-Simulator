@@ -12,6 +12,7 @@
     "test:e2e": "playwright test",
     "typecheck": "tsc -p tsconfig.json",
     "codemap": "node scripts/codemap.mjs",
+    "grammar:audit": "node scripts/grammar-audit.mjs",
     "lexer:report": "vitest run src/core/cards/cards.newParser.test.ts"
   },
   "dependencies": {
@@ -27,6 +28,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "@vitest/coverage-v8": "^5.1.2",
     "fake-indexeddb": "^6.2.8",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",

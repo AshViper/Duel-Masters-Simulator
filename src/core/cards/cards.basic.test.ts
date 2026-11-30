@@ -69,7 +69,8 @@ describe('能力テキストの読み取り', () => {
       { when: 'onDestroyed', optional: true, effects: [{ type: 'move', to: 'battle', target: { owner: 'self', zone: 'graveyard', count: 1, filter: { maxCost: 5, cardType: 'creature' } } }] },
     ]);
     const c = creature('このクリーチャーがバトルゾーンに出た時、バトルゾーンに自分の水のクリーチャーがあれば、カードを1枚引く。');
-    expect(c.abilities[0].condition).toEqual({ type: 'compare', left: { who: 'self', zone: 'battle', filter: { civilization: 'water' } }, op: '>=', right: 1 });
+    // 語の組み立て（grammar）はクリーチャーであることも条件にする（バトルゾーンのタマシードなどは数えない）
+    expect(c.abilities[0].condition).toEqual({ type: 'compare', left: { who: 'self', zone: 'battle', filter: { civilization: 'water', cardType: 'creature' } }, op: '>=', right: 1 });
   });
 
   it('▶ の選択肢と、途中で改行された文', () => {
@@ -359,7 +360,7 @@ describe('部品の組み合わせで読む', () => {
     expect(sp('自分のマナゾーンにあるカードを好きな数、墓地に置く。').abilities[0].effects).toEqual([
       { type: 'move', to: 'graveyard', target: { owner: 'self', zone: 'mana', count: 99, upTo: true } },
     ]);
-    expect(sp('自分のドラゴンを1体選び、アンタップする。').abilities[0].effects).toEqual([{ type: 'untap', target: { owner: 'self', zone: 'battle', count: 1, filter: { race: 'ドラゴン' } } }]);
+    expect(sp('自分のドラゴンを1体選び、アンタップする。').abilities[0].effects).toEqual([{ type: 'untap', target: { owner: 'self', zone: 'battle', count: 1, filter: { race: 'ドラゴン', cardType: 'creature' } } }]);
     expect(sp('相手のクリーチャーを1体選び、持ち主のマナゾーンにタップして置く。').abilities[0].effects).toEqual([
       { type: 'move', to: 'mana', target: { owner: 'opponent', zone: 'battle', count: 1 }, tapped: true },
     ]);

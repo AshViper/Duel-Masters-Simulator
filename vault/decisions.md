@@ -217,3 +217,5 @@ tags: [decisions]
 - 「アタック・チャンス-ドラゴン・ゾンビ（補足）」：補足説明は読み取りの前に外れるので、「-」の後の種族名を読む（その種族のクリーチャーが攻撃する時、手札から唱える。アタック・チャンスR と違い墓地からは使えず、唱えた後は墓地へ）
 - 「相手のクリーチャーは、出たターン、攻撃できない」：読点のある書き方も、今の「出たターン攻撃できない」（`noAttackOnEnterTurn`）と同じ
 - 墓地進化V「闇のクリーチャーを2体墓地から選び〜」：「自分の」がなくても自分の墓地として読む
+- **能力の1行は grammar（語の組み立て）を先に読み、読めなかった行だけ textParser の正規表現に回す**（2026-11-30、作り替えの段階3）。grammar の結果が textParser と違う時は grammar を正とする（「バトルゾーンの水のクリーチャー」に cardType: creature を付ける・「召喚によって出た時」に召喚の条件を付ける など）。audit（GRAMMAR_AUDIT）の時だけ比べるために textParser を先にする
+- textParser の parseSentence は正規表現に当たらない文を grammar（parseSentenceByGrammar）で読む（2026-11-30）。正規表現を消しても、選択肢・補足説明など textParser の中から呼ばれる文が読めなくならないようにするため。grammar → textParser（sentenceFallback）は正規表現だけにして往復させない

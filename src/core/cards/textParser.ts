@@ -24,7 +24,7 @@ import type {
 } from './types';
 import { move } from './effects';
 import { allLineDefs, type LineDef } from './lineDefs';
-import { parseByGrammar, setSentenceFallback } from './grammar';
+import { diagnoseFirstSentence, parseByGrammar, parseSentenceByGrammar, probeGrammar, setSentenceFallback } from './grammar';
 
 export interface ParsedAbilities {
   keywords: Keywords;
@@ -645,7 +645,18 @@ function stripOptional(s: string): { text: string; optional: boolean } {
 }
 
 const n = (s: string) => Number(s);
-setSentenceFallback((x) => parseSentence(normalizeText(x)));
+// grammar から任される文は正規表現だけで読む（parseSentence は読めない時に grammar に戻すので、往復させない）
+setSentenceFallback((x, ref) => {
+  // 「その」「それ」の指す先（誘発の原因・選んだカード）を、この文を読む間だけ refCtx に入れる
+  const saved = { ...refCtx };
+  refCtx.event = ref.event;
+  refCtx.chosen = ref.chosen;
+  try {
+    return parseSentenceByRegex(normalizeText(x));
+  } finally {
+    Object.assign(refCtx, saved);
+  }
+});
 
 /** 対象の修飾語（「パワー3000以下の」「タップしている」など）を CardFilter にする。読めなければ null */
 function parseMods(mods: string, filter: CardFilter): boolean {
@@ -1077,7 +1088,12 @@ function parseRefSentence(s: string): EffectDef[] | null {
 }
 
 /** 1つの文を効果にする。読めなければ null */
+/** 効果の1文を読む。表の読み取り（正規表現）で読めなければ語の組み立て（grammar）で読む（正規表現を消しても、どこから呼ばれても読めるように） */
 function parseSentence(s: string): EffectDef[] | null {
+  return parseSentenceByRegex(s) ?? parseSentenceByGrammar(s, { chosen: !!refCtx.chosen, event: !!refCtx.event });
+}
+
+function parseSentenceByRegex(s: string): EffectDef[] | null {
   let m: RegExpMatchArray | null;
   s = s.replace(/^(一番パワーが(?:大きい|小さい)|このクリーチャーより(?:パワー|コスト)が(?:小さい|大きい)|(?:その捨てたカード|そのクリーチャー|それ)(?:と同じコストの|以下のコストの|と同じ文明を持つ、?))(相手|自分)の/, '$2の$1');
   s = s.replace(/^そのターン、/, 'このターン、');
@@ -1181,18 +1197,6 @@ function parseSentence(s: string): EffectDef[] | null {
   // Jビッグ1：「自分の他のジョーカーズの、Jビッグ1以外の、出た時にトリガーする能力を1つ使う」
   if (/^Jビッグ1する$/.test(s))
     return [{ type: 'useAbilityOf', target: { owner: 'self', zone: 'battle', count: 1, filter: { race: 'ジョーカーズ', excludeSelf: true, hasOnSummonAbility: true } }, when: 'onSummon', jbig: true }];
-  // 「下にあったカードをすべて墓地から手札に戻す」（このクリーチャーが破壊された時）
-  const formerAll = s.match(/^下にあったカードをすべて、?(?:自分の)?墓地から(?:自分の)?(手札に戻す|手札に加える|マナゾーンに置く)$/);
-  if (formerAll) return [{ type: 'move', target: { owner: 'self', zone: 'graveyard', count: 'all', filter: { wasUnderSource: true } }, to: formerAll[1].startsWith('マナ') ? 'mana' : 'hand' }];
-  // 「自分のマナゾーンと墓地からカードを最大1枚ずつ、このクリーチャーの下に置く」
-  const underEach = s.match(/^自分の(マナゾーン|墓地|手札)と(マナゾーン|墓地|手札)からカードを最大1枚ずつ、?このクリーチャーの下に置(く|いてもよい)$/);
-  if (underEach) {
-    const mv = (z: string): EffectDef => ({ type: 'move', target: { owner: 'self', zone: ZONE_WORD[z], count: 1, upTo: true }, to: 'under' });
-    return [mv(underEach[1]), mv(underEach[2])];
-  }
-  // 「自分の墓地にあるカードすべてと、自分のマナゾーンにあるカードすべてを入れ替える」
-  if (/^自分の墓地にあるカードすべてと、?自分のマナゾーンにあるカードすべてを入れ替え(?:る|てもよい)$/.test(s))
-    return /てもよい$/.test(s) ? [{ type: 'optional', effects: [{ type: 'swapGraveMana' }] }] : [{ type: 'swapGraveMana' }];
   // 「コストの合計が7以下になるよう、水のサイキック・クリーチャーを2体まで選び、自分の超次元ゾーンからバトルゾーンに出す」
   const psyTotal = s.match(/^コストの合計が(\d+)以下になるよう(?:に)?、(.*?)サイキック・クリーチャーを(\d+)体まで選び、自分の超次元ゾーンから(?:バトルゾーンに)?出す$/);
   if (psyTotal) {
@@ -1203,9 +1207,6 @@ function parseSentence(s: string): EffectDef[] | null {
   // 「このターン、このクリーチャーはブロックされず、このクリーチャーがシールドをブレイクする時、相手はそのシールドを手札に加えるかわりに自身の墓地に置く」
   if (/^このターン、このクリーチャーはブロックされず、このクリーチャーがシールドをブレイクする時、相手はそのシールドを手札に加えるかわりに(?:自身の|持ち主の)?墓地に置く$/.test(s))
     return [{ type: 'grantKeyword', target: 'self', keywords: { unblockable: true, shieldBurn: true } }];
-  // 「パワーの合計がこのクリーチャーのパワー以下になるように相手のクリーチャーを好きな数選び、破壊する」
-  if (/^パワーの合計がこのクリーチャーのパワー以下になるように、?相手のクリーチャーを好きな数選び、破壊する$/.test(s))
-    return [{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 99, upTo: true, maxTotalPowerOfSource: true } }];
   // 「そのクリーチャーを自分の墓地からこのクリーチャーの下に置く」（破壊されたクリーチャー）
   const toUnder = s.match(/^そのクリーチャーを(?:自分の)?墓地からこのクリーチャーの下に置(く|いてもよい)$/);
   if (toUnder) {
@@ -1391,12 +1392,6 @@ function parseSentence(s: string): EffectDef[] | null {
     const body = parseSentence(m[2].replace(/^(\d+)枚、カードを引く$/, 'カードを$1枚引く'));
     if (body && (chosen || p)) return [{ type: 'repeat', per: chosen ? 'chosen' : p!.per, unit: chosen ? 1 : p!.unit, effects: body }];
   }
-  // 「相手の手札を見て1枚選び、捨てさせる」：中身を見て選ぶ
-  if ((m = s.match(/^相手の手札を見て(?:その中から)?(\d+)枚(まで)?選び、捨てさせる$/)))
-    return [move({ owner: 'opponent', zone: 'hand', count: n(m[1]), ...(m[2] ? { upTo: true } : {}) }, 'graveyard')];
-  // 「相手の手札を見てクリーチャーを1体選び、捨てさせる」
-  if ((m = s.match(/^相手の手札を見て(?:その中から)?(クリーチャー|呪文)を(\d+)(?:体|枚)(まで)?選び、捨てさせる$/)))
-    return [move({ owner: 'opponent', zone: 'hand', count: n(m[2]), filter: { cardType: m[1] === '呪文' ? 'spell' : 'creature' }, ...(m[3] ? { upTo: true } : {}) }, 'graveyard')];
   // 「各プレイヤーは、バトルゾーン、手札、シールドゾーン、墓地にある自身のカードをすべて山札に加えてシャッフルする」
   if ((m = s.match(/^各プレイヤーは、?((?:(?:バトルゾーン|手札|シールドゾーン|マナゾーン|墓地)(?:、|と|および)?)+)にある自身のカードをすべて(?:自身の)?山札に(?:加えて|戻して)シャッフルする$/))) {
     const Z: Record<string, TargetSpec['zone']> = { バトルゾーン: 'battle', 手札: 'hand', シールドゾーン: 'shield', マナゾーン: 'mana', 墓地: 'graveyard' };
@@ -1432,12 +1427,8 @@ function parseSentence(s: string): EffectDef[] | null {
   }
   // 「自分の山札の上から1枚を見てもよい。それが手札の枚数以下のコストなら…」（parseBody で1文にまとめたもの）
   if (s === '山札の上を見て手札枚数以下なら使い、使わなければ手札に加える') return [{ type: 'peekTopUse' }];
-  // 「このクリーチャーに含まれるカードの枚数まで、自分の山札の上からマナゾーンに置く」（下のカードの数を上限に、好きな数）
-  if (/^このクリーチャーに含まれるカードの枚数まで、(?:自分の)?山札の上からマナゾーンに置く$/.test(s)) return [{ type: 'deckTopTo', count: 0, to: 'mana', countUnder: true, upTo: true }];
   // 「このクリーチャーの下にあるカードを好きな数、墓地に置く」（0枚から全部まで選ぶ）
   if (/^このクリーチャーの下にあるカードを好きな数、?(?:自分の)?墓地に置く$/.test(s)) return [{ type: 'discardUnder', count: 1, upTo: true }];
-  // ツインパクトの呪文側：「このカードを出す」
-  if (/^このカードを(?:バトルゾーンに)?出す$/.test(s)) return [{ type: 'putSelfIntoBattle' }];
   // 「このゲームに参加しているプレイヤー1人につき、カードを1枚引く」（2人対戦）
   if ((m = s.match(/^このゲームに参加しているプレイヤー1人につき、カードを(\d+)枚引く$/))) return [{ type: 'draw', count: 2 * n(m[1]) }];
   // 出た時の「アンタップする」：このクリーチャー
@@ -2452,6 +2443,20 @@ function parseStatic(t: string): StaticAbility[] | null {
   t = t.replace(/^(.+?)は、?すべて、?((?:「[^「」]+」と?)+)を得る$/, '$1すべてに$2を与える');
   // 「その数字と同じコストの相手のクリーチャーは〜」：持ち主より前に書かれた条件を後ろへ
   t = t.replace(/^((?:その|選んだ)数字と同じコストの)(相手|自分)の/, '$2の$1');
+  // 「Aの能力を無視し、相手は〜」：2つの常在効果
+  const ignAnd = t.match(/^(.+?の能力(?:すべて)?を無視)し、(.+)$/);
+  if (ignAnd) {
+    const a = parseStatic(ignAnd[1] + 'する');
+    const b = parseStatic(ignAnd[2]);
+    return a && b ? [...a, ...b] : null;
+  }
+  // 「相手の、その数字と同じコストのエレメントの能力を無視する」
+  const ign = t.match(/^(相手|自分)の、?(.*?)(エレメント|クリーチャー)の能力(?:すべて)?を無視する$/);
+  if (ign) {
+    const filter: CardFilter = {};
+    if (!parseMods(ign[2], filter)) return null;
+    return [{ type: 'ignoreAbilities', who: ign[1] === '自分' ? 'self' : 'opponent', ...(Object.keys(filter).length ? { filter } : {}), ...(ign[3] === 'エレメント' ? { elements: true } : {}) }];
+  }
   // 「相手はクリーチャーで攻撃できない」＝相手のクリーチャーは攻撃できない
   const noAtk = t.match(/^(相手|自分)はクリーチャーで攻撃できない$/);
   if (noAtk) return [{ type: 'grantKeyword', keywords: { cannotAttack: true }, appliesTo: { owner: noAtk[1] === '自分' ? 'self' : 'opponent' } }];
@@ -3167,6 +3172,18 @@ export function parseAbilityText(text: string, kind: 'creature' | 'spell' | 'oth
       continue;
     }
     const before = snapshot(result);
+    const cardBefore = auditFile ? cardInfoOf(result) : null;
+    // 語の組み立て（grammar.ts）を先に使う。読めなかった行だけ表の読み取り（parseLine）に回す（作り替えの段階3）。
+    // audit の時は比べるために表の読み取りを先にする
+    if (!auditFile) {
+      const g = readByGrammar(line, options, kind);
+      if (g) {
+        mergeGrammar(result, g);
+        if (soul && !parseLine(line, options, kind, soul)) parseFromReminder(line, options, kind, soul);
+        result.parsedLines.push([line, ...options.map((o) => `▶${o}`)].join('\n'));
+        continue;
+      }
+    }
     let ok = parseLine(line, options, kind, result);
     // 補足説明（カッコ書き）から読めたら、本文の読み取りが入れた手動処理（タイミングだけ分かったもの）を取り消す
     if (!ok) {
@@ -3188,6 +3205,8 @@ export function parseAbilityText(text: string, kind: 'creature' | 'spell' | 'oth
         ok = true;
       }
     }
+    // npm run grammar:audit：textParser が読めた行を grammar だけでも読めるか記録する（作り替えの進み具合を測る。ブラウザでは何もしない）
+    if (auditFile && cardBefore && ok && !partial) auditGrammar(auditFile, line, options, kind, result, before, cardBefore);
     if (soul && !parseLine(line, options, kind, soul)) parseFromReminder(line, options, kind, soul);
     (ok ? result.parsedLines : result.manualLines).push([line, ...options.map((o) => `▶${o}`)].join('\n'));
   }
@@ -3224,6 +3243,93 @@ function readByGrammar(line: string, options: string[], kind: 'creature' | 'spel
   return parseByGrammar(labeled, kind, applyKeywordLine);
 }
 
+/** 手動になった能力の1行の診断（どこまで読めて、どこで止まったか） */
+export type ManualDiagnosis = {
+  line: string;
+  /** 読めた文（前から） */
+  readText: string;
+  /** はじめて読めなくなった文のうち、途中まで読み進めた部分 */
+  partText: string;
+  /** 読み取りが止まった部分（その文の残り） */
+  stuckText: string;
+  /** 止まった文より後ろ（まだ確かめていない） */
+  restText: string;
+  /** 止まった所：誘発（「〜時、」・常在効果の言い方）か本文か。文としては読めた時は null */
+  stage: 'trigger' | 'body' | null;
+  /** 辞書にない語（種族名・カード名・新しい言い回しの候補） */
+  unknown: string[];
+  /** 文ごとの診断ができない時・文としては読めた時の説明 */
+  note?: string;
+};
+
+/** 手動処理の行（manualLines の1件）が、文のどこで読めなくなっているかを調べる */
+export function diagnoseManualLine(entry: string, kind: 'creature' | 'spell' | 'other'): ManualDiagnosis {
+  const [line, ...options] = entry.split('\n');
+  const base: ManualDiagnosis = { line: entry, readText: '', partText: '', stuckText: entry, restText: '', stage: null, unknown: [] };
+  if (options.length) return { ...base, note: '選択肢（▶）つきの能力は、選択肢ごとの読み取りに対応していない' };
+  if (kind === 'other') return { ...base, note: 'クリーチャー・呪文以外のカード（城・クロスギアなど）の能力は、文の読み取りに対応していない' };
+  const sents = line.split(/(?<=。)/).filter((x) => x.trim());
+  let i = 0;
+  while (i < sents.length && readByGrammar(sents.slice(0, i + 1).join(''), [], kind)) i++;
+  if (i >= sents.length) return { ...base, readText: line, stuckText: '', note: '文としては読めるが、エンジンで処理できない効果（または別の読み取りとの組み合わせ）のため手動になっている' };
+  const prefix = sents.slice(0, i + 1).join('');
+  const labeled = prefix.replace(/^(\s*[^、。:：\-−‐－–「」\s]{2,12})[-−‐－–](?=(?:この|自分の|相手の)[^。]*?時、)/, '$1：');
+  const pr = probeGrammar(labeled, kind, applyKeywordLine);
+  const badStart = prefix.length - sents[i].length;
+  const within = Math.min(sents[i].length, Math.max(0, pr.reachedEnd - badStart));
+  const stage = i === 0 ? diagnoseFirstSentence(sents[0].trim(), kind).stage : 'body';
+  return {
+    line: entry,
+    readText: line.slice(0, badStart),
+    partText: sents[i].slice(0, within),
+    stuckText: sents[i].slice(within),
+    restText: sents.slice(i + 1).join(''),
+    stage,
+    unknown: [...new Set(pr.unknown)],
+  };
+}
+
+/** grammar:audit の記録先（Node で環境変数 GRAMMAR_AUDIT があるときだけ） */
+const auditFile = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.GRAMMAR_AUDIT;
+
+/** 能力ではなくカード自体に付く読み取り結果（進化元・侵略など）。audit で行ごとの変化を比べる */
+const CARD_INFO_KEYS = ['evolvesFrom', 'neoEvolution', 'gZero', 'shieldTriggerIf', 'selfCost', 'hyper', 'attackSwap', 'condCost', 'summonFrom', 'evolveSpec', 'altPlays'] as const;
+function cardInfoOf(r: ParsedAbilities): Record<string, string> {
+  const rec = r as unknown as Record<string, unknown>;
+  return Object.fromEntries(CARD_INFO_KEYS.map((k) => [k, JSON.stringify(rec[k] ?? null)]));
+}
+
+function auditGrammar(file: string, line: string, options: string[], kind: 'creature' | 'spell' | 'other', result: ParsedAbilities, before: Snapshot, cardBefore: Record<string, string>): void {
+  const keywords = Object.fromEntries(Object.entries(result.keywords).filter(([k, v]) => JSON.stringify(before.keywords[k as keyof Keywords]) !== JSON.stringify(v)));
+  const now = cardInfoOf(result);
+  const card = Object.fromEntries(CARD_INFO_KEYS.filter((k) => now[k] !== cardBefore[k]).map((k) => [k, JSON.parse(now[k])]));
+  const tp = { keywords, abilities: result.abilities.slice(before.abilities), statics: result.statics.slice(before.statics), replacements: result.replacements.slice(before.replacements), card };
+  const g = readByGrammar(line, options, kind);
+  const gr = g && { keywords: g.keywords, abilities: g.abilities, statics: g.statics, replacements: g.replacements, card: { ...(g.selfCost ? { selfCost: g.selfCost } : {}), ...g.card } };
+  // キーの順番は比べない
+  const stable = (v: unknown): string =>
+    Array.isArray(v) ? `[${v.map(stable).join(',')}]` : v && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${k}:${stable((v as Record<string, unknown>)[k])}`).join(',')}}` : JSON.stringify(v);
+  const st = !g ? 'null' : stable(gr) === stable(tp) ? 'same' : 'diff';
+  // 読めない時：頭から1文ずつ足して、はじめて読めなくなる文（1文目なら誘発・条件を含む文）
+  let bad: string | undefined;
+  if (!g && !options.length) {
+    const sents = line.split(/(?<=。)/).filter((x) => x.trim());
+    for (let i = 1; i <= sents.length && !bad; i++) {
+      if (readByGrammar(sents.slice(0, i).join(''), [], kind)) continue;
+      const s = sents[i - 1].trim();
+      if (i > 1) bad = s;
+      else {
+        const d = diagnoseFirstSentence(s, kind === 'other' ? 'creature' : kind);
+        bad = d.stage === 'trigger' ? `[誘発] ${s}` : d.rest;
+      }
+    }
+  }
+  const rec = { st, kind, line, opt: options.length, ...(bad ? { bad } : {}), ...(st === 'diff' ? { tp, g: gr } : {}) };
+  // fs は Node でだけ使う（getBuiltinModule は Node 22 以降）
+  const proc = (globalThis as unknown as { process: { getBuiltinModule(m: 'fs'): { appendFileSync(f: string, s: string): void } } }).process;
+  proc.getBuiltinModule('fs').appendFileSync(file, JSON.stringify(rec) + '\n');
+}
+
 function mergeGrammar(out: ParsedAbilities, g: NonNullable<ReturnType<typeof parseByGrammar>>): void {
   if (g.selfCost) out.selfCost = g.selfCost;
   Object.assign(out.keywords, g.keywords);
@@ -3231,6 +3337,7 @@ function mergeGrammar(out: ParsedAbilities, g: NonNullable<ReturnType<typeof par
   out.statics.push(...g.statics);
   out.replacements.push(...g.replacements);
   if (g.handTriggers.length) (out.handTriggers ??= []).push(...g.handTriggers);
+  if (g.card) Object.assign(out, g.card);
 }
 
 type Snapshot = { keywords: Keywords; abilities: number; statics: number; replacements: number; handTriggers: number; altPlays: number };
@@ -4081,23 +4188,7 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
     out.replacements.push({ event: 'leaveBattle', subject: 'self', instead: 'shedUnder' });
     return true;
   }
-  // 進化元：「進化：自分の火のクリーチャー1体の上に置く」「進化：自分のドラゴン1体の上に置く」
-  // 短い書き方：「進化：闇のクリーチャー」「進化：ドラゴン」
-  // 「進化：自分の水、闇、または自然いずれかのクリーチャー1体の上に置く」：どれかの文明
-  const evoCivs = t.match(/^進化[:\-—―ー](?:自分の)?((?:光|水|闇|火|自然)(?:、(?:または)?(?:光|水|闇|火|自然))+)(?:いずれか)?の(?:クリーチャー)?1体の上に置く。?$/);
-  if (evoCivs) {
-    out.evolvesFrom = { civilizations: evoCivs[1].split(/、(?:または)?/).map((c) => CIV[c]) };
-    return true;
-  }
-  const evo =
-    t.match(/^進化[:\-—―ー](?:進化ではない、?)?(?:自分の)?(?:(光|水|闇|火|自然)の)?(.*?)1体の上に置く。?$/) ??
-    t.match(/^進化[:\-—―ー](?:自分の)?(?:(光|水|闇|火|自然)の)?([ァ-ヴー・一-鿿A-Za-z]+?)。?$/);
-  if (evo) {
-    const race = evo[2] === 'クリーチャー' ? undefined : evo[2].replace(/・?クリーチャー$/, '');
-    if (race === '') return false;
-    out.evolvesFrom = { ...(evo[1] ? { civilization: CIV[evo[1]] } : {}), ...(race ? { race } : {}) };
-    return true;
-  }
+  // 進化元（「進化：自分の火のクリーチャー1体の上に置く」など）は語の組み立て（grammar.ts の parseEvolveHead）で読む
   // ハイパー化：「ハイパー化：自分の他のクリーチャーを1体タップする」
   const hy = t.match(/^ハイパー化[:：]自分の(他の)?(.*?)クリーチャーを(\d+)体タップする。?$/);
   if (hy && kind === 'creature') {
