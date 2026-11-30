@@ -1332,6 +1332,29 @@ export class Ctx {
                 return false;
               }
             }
+            // Mデッキ進化：表向きにした中からクリーチャーを1体選んで重ねる。残りは墓地。クリーチャーがなければ手札に戻り、すべて墓地
+            if (task.evolveDeck.pickCreature) {
+              const revealed = sources;
+              const creatures = revealed.filter((x) => isCreatureType(def(s, this.reg, x).type));
+              if (!creatures.length) {
+                this.log(`山札の上から ${revealed.map((x) => this.name(x)).join('・') || 'なし'} を表向きにした。クリーチャーがないので、${this.name(task.iid)} は手札に戻る`, task.player);
+                for (const x of revealed) this.moveCard(x, 'graveyard');
+                if (inst.zone !== 'hand') this.moveCard(task.iid, 'hand');
+                return false;
+              }
+              let pick = creatures[0];
+              if (creatures.length > 1) {
+                const r = this.takeResponse();
+                if (!r) {
+                  s.pending = { kind: 'selectCards', player: task.player, source: task.iid, prompt: `${this.name(task.iid)}：表向きにした ${revealed.map((x) => this.name(x)).join('・')} の中から、重ねるクリーチャーを1体選んでください`, candidates: creatures, min: 1, max: 1, harmful: false };
+                  return true;
+                }
+                pick = r.selected?.[0] && creatures.includes(r.selected[0]) ? r.selected[0] : creatures[0];
+              }
+              this.log(`山札の上から ${revealed.map((x) => this.name(x)).join('・')} を表向きにし、${this.name(pick)} を選んだ`, task.player);
+              for (const x of revealed) if (x !== pick) this.moveCard(x, 'graveyard');
+              sources = [pick];
+            }
           }
           if (!sources.length) {
             this.log(`進化元がないため ${this.name(task.iid)} は出せなかった`, task.player);
@@ -2091,8 +2114,11 @@ export class Ctx {
     const s = this.s;
     const kind = this.reg[s.cards[iid].cardId]?.keywords?.gLink;
     if (!kind) return [];
+    const names = this.reg[s.cards[iid].cardId]?.keywords?.gLinkNames;
     return battleCards(s, this.reg, player).filter((h) => {
       if (h === iid) return false;
+      // 名前の指定があれば、その名前のクリーチャー（まだ同じ側にリンクしていないもの）にだけつながる
+      if (names) return names.includes(def(s, this.reg, h).name) && !(s.cards[h].godLinks ?? []).some((g) => this.reg[s.cards[g].cardId]?.keywords?.gLink === kind);
       const kinds = godLinkKinds(s, this.reg, h);
       if (!kinds.length || kinds.includes(kind)) return false;
       return kind === 'center' ? kinds.some((k) => k !== 'center') : kinds.some((k) => k === 'center' || k !== kind);
@@ -2490,7 +2516,7 @@ export class Ctx {
           }
           count = e.count - Number(r.selected?.[0] ?? 0);
         }
-        this.draw(controller, count);
+        this.draw(controller, count, e.noReplace);
         this.log(`カードを${count}枚引く`, controller);
         return false;
       }
@@ -4836,7 +4862,9 @@ export class Ctx {
     return deck[deck.length - 1];
   }
 
-  draw(player: PlayerId, n: number): void {
+  draw(player: PlayerId, n: number, noReplace = false): void {
+    // 「1枚のかわりに2枚引いてもよい。そうした場合、手札を1枚捨てる」：引いた1枚ごとに、もう1枚引いて1枚捨てるかを聞く（追加で引く分には効かない）
+    const dbl = noReplace ? undefined : activeStatics(this.s, this.reg).find((a) => a.static.type === 'drawTwoDiscard' && a.controller === player);
     for (let i = 0; i < n; i++) {
       const top = this.topOfDeck(player);
       if (!top) {
@@ -4854,6 +4882,7 @@ export class Ctx {
       if (this.s.gameOverReason !== null) return;
       this.s.players[player].drawnThisTurn = (this.s.players[player].drawnThisTurn ?? 0) + 1;
       this.emit({ type: 'CARD_DRAWN', player, iid: top });
+      if (dbl) this.addTrigger(player, dbl.source, [{ kind: 'confirmOptional', controller: player, source: dbl.source, effects: [{ type: 'draw', count: 1, noReplace: true }, { type: 'move', target: { owner: 'self', zone: 'hand', count: 1 }, to: 'graveyard' }] }]);
       // 山札の最後の1枚を引く時、負けるかわりに勝つ（シャコガイルなど）
       if (this.s.players[player].zones.deck.length === 0 && this.s.gameOverReason === null) {
         const winner = battleCards(this.s, this.reg, player).find((iid) => keywords(this.s, this.reg, iid).winOnLastDraw);

@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-11-30
 ---
-# src/core/engine/engine.test.ts（338行）
+# src/core/engine/engine.test.ts（354行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -12,6 +12,6 @@ generated: 2026-11-30
 - L83 ターン進行
 - L115 召喚・呪文
 - L186 攻撃
-- L266 勝敗
-- L281 手動処理
-- L300 CPU
+- L282 勝敗
+- L297 手動処理
+- L316 CPU

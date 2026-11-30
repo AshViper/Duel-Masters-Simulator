@@ -157,7 +157,7 @@ describe('SD1その6の読み取り', () => {
   });
   it('呪文のヨビニオン・革命チェンジの「または」', () => {
     expect(C.akuma.abilities?.[0]).toEqual(expect.objectContaining({ when: 'onCast', optional: true, effects: [expect.objectContaining({ type: 'revealUntil', filter: { relativeToSource: { stat: 'cost', cmp: 'less' }, cardType: 'creature' } })] }));
-    expect(C.shirofe.attackSwap).toEqual({ kind: 'revolution', filter: { anyOf: [{ minCost: 3, race: 'アーマード' }, { minCost: 3, race: 'メカ' }] } });
+    expect(C.shirofe.attackSwap).toEqual({ kind: 'revolution', filter: { minCost: 3, races: ['アーマード', 'メカ'] } });
   });
   it('クロスギアの4枚と武偉・弐天', () => {
     expect(C.bui.abilities?.[0]).toEqual({ when: 'onSummon', optional: true, effects: [{ type: 'playFromHandFree', filter: { typeLabelIncludes: 'クロスギア' } }] });

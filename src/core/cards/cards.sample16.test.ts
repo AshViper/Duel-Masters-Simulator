@@ -1,0 +1,153 @@
+import { describe, expect, it } from 'vitest';
+import { applyAction, Ctx } from '../engine/engine';
+import { createGame } from '../engine/setup';
+import type { Action, GameState, PlayerId } from '../engine/types';
+import { SAMPLE_CARDS } from '../testing/fixtureCards';
+import { convertOfficialCard } from './officialConvert';
+import { buildRegistry } from './registry';
+import type { ZoneName } from './types';
+
+// 例文16：墓地の枚数の「より少なければ」・どこからでも墓地に置かれた時・メテオバーンでマナから唱える・相手の手札を山札の下へ・両プレイヤーの墓地から唱える・それよりコストが1大きい
+
+const base = { packName: '(T 1/1)', imageUrl: '', rarity: 'C', mana: '1', illustrator: '', flavor: '' };
+type O = { civ?: string; type?: string; power?: string; cost?: string; race?: string };
+const mk = (id: string, name: string, abilities: string[], o: O = {}) =>
+  convertOfficialCard({ id, detailUrl: '', faces: [{ ...base, name, race: o.race ?? 'テスト', civilization: o.civ ?? '闇', type: o.type ?? 'クリーチャー', power: o.power ?? '1000', cost: o.cost ?? '1', abilities }] } as never);
+const spell = (id: string, text: string, cost = '1') => mk(id, id, [text], { type: '呪文', power: '', race: '', cost });
+
+const C = {
+  bruce: mk('s16-1', 'ぶるーす', ['自分の墓地にあるカードが13枚より少なければ、このクリーチャーは攻撃できない。']),
+  cube: mk('s16-2', 'きゅーぶ', ['このクリーチャーがどこからでも自分の墓地に置かれた時、自分のマナゾーンに水のカードが３枚以上あれば、バトルゾーンにあるクリーチャーを１体選び、持ち主の手札に戻してもよい。'], { civ: '水' }),
+  romanoff: mk('s16-3', 'ろまのふ', ['メテオバーン - このクリーチャーが攻撃する時、このクリーチャーの下にあるカードを１枚選び墓地に置いてもよい。そうした場合、火か闇のコスト６以下の呪文を１枚、コストを支払わずに自分のマナゾーンから唱える。']),
+  babylonia: mk('s16-4', 'ばびろにあ', ['このクリーチャーをバトルゾーンに出した時、相手の手札を見て、その中から１枚選ぶ。相手はそれを自分自身の山札の一番下に戻した後、カードを１枚引く。'], { civ: '水' }),
+  woz: mk('s16-5', 'うぉず', ['このクリーチャーがバトルゾーンに出た時、コスト３以下の呪文を合計２枚まで、両プレイヤーの墓地から選ぶ。それらをコストを支払わずに唱え、その後、持ち主の山札の一番下に置く。']),
+  feast: spell('s16-6', '自分のクリーチャーを1体破壊する。その後、それよりコストが1大きいクリーチャーを1体、自分の墓地からバトルゾーンに出す。'),
+  saga: mk('s16-7', 'さが', ['このクリーチャーが攻撃する時、自分の墓地にクリーチャーが3体以上あれば、コスト5以下のゴッドまたはコスト5以下のオリジンを1体、自分の墓地から出してもよい。そうしたら、このクリーチャーを破壊する。']),
+  draw: spell('s16-8', 'カードを1枚引く。'),
+  discard: spell('s16-13', '自分の手札をすべて捨てる。'),
+  mdeck: mk('s16-14', 'えむでっき', ['Mデッキ進化-自分の山札の上から３枚を表向きにする。その中からクリーチャーを１体選び、このクリーチャーをその上に重ねつつバトルゾーンに出す。表向きにした残りのカードを自分の墓地に置く。表向きにしたカードの中にクリーチャーが１枚もない場合、このクリーチャーを手札に戻し、表向きにしたカードをすべて墓地に置く。'], { type: '進化クリーチャー' }),
+  vbab: mk('s16-15', 'ばびろにあ2', ['自分がカードを１枚引く時、１枚のかわりに２枚引いてもよい。そうした場合、自分の手札を１枚捨てる。'], { civ: '水' }),
+  romR: mk('s16-16', '邪神R・ロマノフ', []),
+  glink: mk('s16-17', 'じゃしんM', ['G・リンク《邪神R・ロマノフ》または《邪神C・ロマノフ》の左横。']),
+  nspell: spell('s16-18', 'カードを1枚引く。'),
+  c2: mk('s16-9', 'こすと2', [], { cost: '2' }),
+  c3: mk('s16-10', 'こすと3', [], { cost: '3' }),
+  water: mk('s16-11', 'みず', [], { civ: '水' }),
+  dark: mk('s16-12', 'やみ', []),
+};
+const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(C)]);
+const filler = Array.from({ length: 40 }, () => 'S01-043');
+function put(s: GameState, player: PlayerId, cardId: string, zone: ZoneName): string {
+  const iid = `t${s.nextIid++}`;
+  s.cards[iid] = { iid, cardId, owner: player, zone: 'deck', tapped: false, enteredTurn: 0, powerModTurn: 0, under: [], faceUp: false };
+  s.players[player].zones.deck.unshift(iid);
+  new Ctx(s, reg).moveCard(iid, zone);
+  s.cards[iid].enteredTurn = 0;
+  return iid;
+}
+function act(s: GameState, a: Action): GameState {
+  const r = applyAction(s, a, reg);
+  if (r.error) throw new Error(r.error);
+  return r.state;
+}
+function settle(s: GameState, accept = true): GameState {
+  for (let i = 0; i < 30 && s.pending; i++) {
+    const p = s.pending as { kind: string; player: PlayerId; candidates?: string[]; min?: number; max?: number };
+    if (p.kind === 'selectCards') s = act(s, { type: 'RESPOND', player: p.player, selected: (p.candidates ?? []).slice(0, Math.max(p.min ?? 1, p.max ?? 1)) });
+    else if (p.kind === 'block') s = act(s, { type: 'RESPOND', player: p.player, selected: [] });
+    else s = act(s, { type: 'RESPOND', player: p.player, accept });
+  }
+  return s;
+}
+const newGame = () => {
+  const s = createGame({ players: [{ name: 'A', deck: filler }, { name: 'B', deck: filler }], seed: 7, firstPlayer: 0 }, reg);
+  s.phase = 'main';
+  return s;
+};
+function play(s: GameState, cardId: string, mana = 1, civ = C.dark.id): GameState {
+  for (let i = 0; i < mana; i++) put(s, 0, civ, 'mana');
+  const iid = put(s, 0, cardId, 'hand');
+  return settle(act(s, { type: 'PLAY_CARD', player: 0, iid }));
+}
+const noManual = (c: { support: string }) => expect(c.support).toBe('full');
+
+describe('例文16', () => {
+  it('すべて全自動で読める', () => {
+    for (const c of [C.bruce, C.cube, C.romanoff, C.babylonia, C.woz, C.feast, C.saga]) noManual(c);
+    expect(C.bruce.statics?.[0]).toEqual(expect.objectContaining({ condition: { type: 'compare', left: { who: 'self', zone: 'graveyard' }, op: '<=', right: 12 } }));
+    expect(C.cube.abilities?.[0]).toEqual(expect.objectContaining({ when: 'onSelfMoved', movedTo: 'graveyard' }));
+    expect(C.romanoff.abilities?.[0].effects).toEqual([
+      { type: 'discardUnder', count: 1 },
+      { type: 'ifChosen', then: [{ type: 'playFree', target: { owner: 'self', zone: 'mana', count: 1, filter: { civilizations: ['fire', 'darkness'], maxCost: 6, cardType: 'spell' } } }] },
+    ]);
+    expect(C.woz.abilities?.[0].effects[0]).toEqual(expect.objectContaining({ type: 'choose', target: expect.objectContaining({ owner: 'any', zone: 'graveyard', count: 2, upTo: true }) }));
+    expect(C.saga.abilities?.[0].effects[0]).toEqual(expect.objectContaining({ target: expect.objectContaining({ filter: { maxCost: 5, races: ['ゴッド', 'オリジン'], cardType: 'creature' } }) }));
+  });
+  it('相手の手札を1枚山札の一番下に置かせ、相手は1枚引く（ヴェール・バビロニア）', () => {
+    let s = newGame();
+    const before = [...s.players[1].zones.hand];
+    s = play(s, C.babylonia.id, 1, C.water.id);
+    expect(before).toContain(s.players[1].zones.deck[0]);
+    expect(s.players[1].zones.hand.length).toBe(before.length);
+  });
+  it('破壊したクリーチャーよりコストが1大きいクリーチャーを墓地から出す（蝕王の晩餐）', () => {
+    let s = newGame();
+    const g3 = put(s, 0, C.c3.id, 'graveyard');
+    put(s, 0, C.c2.id, 'battle');
+    s = play(s, C.feast.id);
+    expect(s.cards[g3].zone).toBe('battle');
+  });
+  it('両プレイヤーの墓地の呪文を唱え、山札の一番下に置く（ウォズレック）', () => {
+    let s = newGame();
+    const sp = put(s, 1, C.draw.id, 'graveyard');
+    const hand = s.players[0].zones.hand.length;
+    s = play(s, C.woz.id);
+    expect(s.players[0].zones.hand.length).toBe(hand + 1);
+    expect(s.cards[sp].zone).toBe('deck');
+    expect(s.players[1].zones.deck[0]).toBe(sp);
+  });
+  it('手札から捨てられても誘発する（どこからでも墓地に置かれた時）', () => {
+    let s = newGame();
+    for (let i = 0; i < 3; i++) put(s, 0, C.water.id, 'mana');
+    const t = put(s, 1, C.dark.id, 'battle');
+    put(s, 0, C.cube.id, 'hand');
+    s = play(s, C.discard.id);
+    expect(s.cards[t].zone).toBe('hand');
+  });
+  it('Mデッキ進化：3枚の中のクリーチャー1体に重ね、残りは墓地。クリーチャーがなければ手札に戻る', () => {
+    expect(C.mdeck.support).toBe('full');
+    let s = newGame();
+    put(s, 0, C.nspell.id, 'deck');
+    const cr = put(s, 0, C.c2.id, 'deck');
+    put(s, 0, C.nspell.id, 'deck');
+    const grave = s.players[0].zones.graveyard.length;
+    s = play(s, C.mdeck.id);
+    const m = s.players[0].zones.battle.find((x) => s.cards[x].cardId === C.mdeck.id)!;
+    expect(s.cards[m].under).toEqual([cr]);
+    expect(s.players[0].zones.graveyard.length).toBe(grave + 2);
+    s = newGame();
+    for (let i = 0; i < 3; i++) put(s, 0, C.nspell.id, 'deck');
+    s = play(s, C.mdeck.id);
+    expect(s.players[0].zones.hand.some((x) => s.cards[x].cardId === C.mdeck.id)).toBe(true);
+    expect(s.players[0].zones.graveyard.filter((x) => s.cards[x].cardId === C.nspell.id).length).toBe(3);
+  });
+  it('1枚のかわりに2枚引いてもよい。そうしたら1枚捨てる（ヴェール・バビロニア）', () => {
+    expect(C.vbab.support).toBe('full');
+    let s = newGame();
+    put(s, 0, C.vbab.id, 'battle');
+    const hand = s.players[0].zones.hand.length;
+    const grave = s.players[0].zones.graveyard.length;
+    s = play(s, C.nspell.id);
+    expect(s.players[0].zones.hand.length).toBe(hand + 1);
+    expect(s.players[0].zones.graveyard.length).toBe(grave + 2);
+    expect(s.players[0].drawnThisTurn).toBe(2);
+  });
+  it('名前を指定したG・リンク：その名前のクリーチャーにだけリンクする（邪神M・ロマノフ）', () => {
+    expect(C.glink.keywords?.gLinkNames).toEqual(['邪神R・ロマノフ', '邪神C・ロマノフ']);
+    let s = newGame();
+    const r = put(s, 0, C.romR.id, 'battle');
+    put(s, 0, C.c2.id, 'battle');
+    s = play(s, C.glink.id);
+    expect(s.cards[r].godLinks?.length).toBe(1);
+  });
+});

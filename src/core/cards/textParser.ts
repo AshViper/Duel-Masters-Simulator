@@ -422,6 +422,8 @@ const KEYWORD_LINES: [string | string[] | RegExp, Keywords | ((m: RegExpMatchArr
   [/^この呪文を唱えられなくする(?:効果|能力)を無視する$/, { ignoreCastLocksSelf: true }],
   // G・リンク：出す時、つながるゴッドにリンクしてもよい（補足説明の決まった文はエンジンが処理する）
   [/^(左|右|中央)G・リンク$/, (m) => ({ gLink: m[1] === '左' ? 'left' : m[1] === '右' ? 'right' : 'center' })],
+  // 「G・リンク《邪神R・ロマノフ》または《邪神C・ロマノフ》の左横」：名前を指定したクリーチャーの横にリンクする
+  [/^G・リンク((?:《[^《》]+》(?:または)?)+)の(左|右)横。?$/, (m) => ({ gLink: m[2] === '左' ? 'left' : 'right', gLinkNames: [...m[1].matchAll(/《([^《》]+)》/g)].map((x) => x[1]) })],
   [/^相手のターンにこのクリーチャーが(?:自分の)?手札から捨てられる時、墓地に置くかわりに(?:バトルゾーンに)?出してもよい$/, { discardToBattle: 'may' }],
   // ササゲールと同じ：「このクリーチャーを召喚する時、自分のクリーチャーを1体破壊してもよい。そうしたら、このクリーチャーの召喚コストを4少なくする」
   [/^このクリーチャーを召喚する時、自分のクリーチャーを1体破壊してもよい。そうしたら、このクリーチャーの召喚コストを(\d+)少なくする$/, (m) => ({ sasageru: Number(m[1]) })],
@@ -2610,6 +2612,8 @@ function parseStatic(t: string): StaticAbility[] | null {
     return out;
   }
   if (/^自分のターンに1枚目のカードを引く時、もう1枚余分に引いてもよい$/.test(t)) return [{ type: 'extraTurnDraw' }];
+  // 「自分がカードを1枚引く時、1枚のかわりに2枚引いてもよい。そうした場合、自分の手札を1枚捨てる」
+  if (/^自分がカードを1枚引く時、1枚のかわりに2枚引いてもよい。そう(?:した場合|したら)、自分の手札を1枚捨てる$/.test(t)) return [{ type: 'drawTwoDiscard' }];
   if (/^誰も、?(?:自分)?自身のマナゾーンの呪文カードをアンタップできない$/.test(t)) return [{ type: 'manaSpellsStayTapped' }];
   // 「エレメントが手札以外から出る時、かわりに持ち主の手札に戻す」
   if (/^(?:エレメント|クリーチャー)が、?手札以外(?:のどこ)?から(?:でも)?(?:バトルゾーンに)?出る時、かわりに(?:持ち主の)?手札に(?:戻す|加える)$/.test(t))
@@ -4619,6 +4623,9 @@ function parseEvolveSpec(t: string): { spec: EvolveSpec; star: boolean; gneo: bo
   let spec: EvolveSpec | null = null;
   if (new RegExp(`^自分の山札の上から1枚目を表向きにする。そのカードがクリーチャーなら、${OUT}。クリーチャー以外なら、このクリーチャーを自分の手札に戻す$`).test(body)) spec = { zones: [], count: 1, deckTop: { count: 1, creatureOnly: true } };
   else if ((m = body.match(/^このクリーチャーを、自分の山札の上から(\d+)枚の上に重ねつつ(?:バトルゾーンに)?出す$/))) spec = { zones: [], count: n(m[1]), deckTop: { count: n(m[1]) } };
+  // Mデッキ進化：山札の上から3枚を表向きにし、その中のクリーチャー1体に重ねる。残りは墓地。クリーチャーがなければ手札に戻り、すべて墓地
+  else if ((m = body.match(new RegExp(`^自分の山札の上から(\\d+)枚を表向きにする。その中からクリーチャーを1体選び、${OUT}。表向きにした残りのカードを(?:自分の)?墓地に置く。表向きにしたカードの中にクリーチャーが1枚もない場合、このクリーチャーを(?:自分の)?手札に戻し、表向きにしたカードをすべて(?:自分の)?墓地に置く$`))))
+    spec = { zones: [], count: 1, deckTop: { count: n(m[1]), pickCreature: true } };
   else if ((m = body.match(new RegExp(`^墓地、マナゾーン、バトルゾーンから自分の(.+?)を1(?:体|枚)ずつ選び、${OUT}$`)))) spec = make(['graveyard', 'mana', 'battle'], m[1], 3, { eachZone: true });
   else if ((m = body.match(new RegExp(`^自分の(.+?)を(\\d+)(?:体|枚)以上、墓地、マナゾーンまたはバトルゾーンから選び、${OUT}$`)))) spec = make(['graveyard', 'mana', 'battle'], m[1], n(m[2]), { atLeast: true });
   else if ((m = body.match(/^バトルゾーンまたは墓地の、?(.+?)(\d+)体の上に重ねつつ(?:バトルゾーンに)?出す$/))) spec = make(['battle', 'graveyard'], m[1], n(m[2]));

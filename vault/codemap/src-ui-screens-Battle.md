@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-11-30
 ---
-# src/ui/screens/Battle.tsx（1169行）
+# src/ui/screens/Battle.tsx（1188行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -10,9 +10,9 @@ generated: 2026-11-30
 
 - L24 interface `DragState`
 - L44 **export** fn `BattleScreen`
-- L734 fn `Inspector`
-- L888 fn `HoverPreview`
-- L922 fn `DragLayer`
-- L967 fn `DecisionPanel`
-- L1124 fn `ZoneViewer`
+- L753 fn `Inspector`
+- L907 fn `HoverPreview`
+- L941 fn `DragLayer`
+- L986 fn `DecisionPanel`
+- L1143 fn `ZoneViewer`
 

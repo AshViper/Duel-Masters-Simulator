@@ -293,7 +293,7 @@ export type MoveDest = 'hand' | 'mana' | 'graveyard' | 'shield' | 'deckTop' | 'd
 export type EffectDef =
   /** upTo: 0〜count 枚の範囲で引く枚数を選ぶ（「N枚まで引く」） */
   /** who: chosenOwner は直前に選んだカードの持ち主が引く（「その持ち主は、それを山札の下に置き、カードを1枚引く」） */
-  | { type: 'draw'; count: number; upTo?: boolean; who?: 'chosenOwner' }
+  | { type: 'draw'; count: number; upTo?: boolean; who?: 'chosenOwner'; noReplace?: boolean }
   | { type: 'addManaFromDeck'; count: number }
   | { type: 'addShieldFromDeck'; count: number }
   /** 山札の上から N 枚を指定ゾーンへ（墓地肥やし・マナ加速など） */
@@ -748,6 +748,8 @@ export type StaticAbility = (
   | { type: 'costMod'; amount: number; appliesTo: Applies; minCost?: number; firstPerTurn?: boolean; oncePerTurn?: boolean; perCount?: Quantity; handOnly?: boolean }
   /** 自分のターンに1枚目のカードを引く時、もう1枚余分に引いてもよい */
   | { type: 'extraTurnDraw' }
+  /** 「自分がカードを1枚引く時、1枚のかわりに2枚引いてもよい。そうした場合、自分の手札を1枚捨てる」 */
+  | { type: 'drawTwoDiscard' }
   /** 誰も、自身のマナゾーンの呪文カードをアンタップできない */
   | { type: 'manaSpellsStayTapped' }
   /** 相手のクリーチャーが出て、相手のクリーチャーの能力がトリガーする時、かわりにその能力はトリガーしない */
@@ -1047,6 +1049,8 @@ export interface Keywords {
   ignoreCastLocksSelf?: boolean;
   /** G・リンク：出す時、つながるゴッドにリンクしてもよい（左・右・中央） */
   gLink?: 'left' | 'right' | 'center';
+  /** 名前を指定したG・リンク：この名前のクリーチャーにだけリンクできる（「G・リンク《A》または《B》の左横」） */
+  gLinkNames?: string[];
   /** シールドをさらに N 枚ブレイクする（「このクリーチャーがリンクしていれば、シールドをさらに1枚ブレイクする」） */
   extraBreak?: number;
   /** 相手のターンに手札から捨てられる時、墓地に置くかわりにバトルゾーンに出す（may: 出してもよい） */
