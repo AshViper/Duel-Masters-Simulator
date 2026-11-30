@@ -7,7 +7,7 @@ import type { ZoneName } from '../cards/types';
 import { expandDeck } from '../deck/rules';
 import { applyAction, Ctx } from './engine';
 import { getLegalActions } from './legal';
-import { canPlay, effectiveCost, keywords, matchFilter, power } from './queries';
+import { canPlay, cardLabel, effectiveCost, keywords, matchFilter, power } from './queries';
 import { nextRandom } from './rng';
 import { createGame } from './setup';
 import type { Action, GameState, PlayerId } from './types';
@@ -272,6 +272,17 @@ describe('ツインパクト', () => {
     expect(matchFilter(s, reg, tw, { cardType: 'spell', maxCost: d.twin!.cost - 1 })).toBe(false);
     const bz = put(s, 0, 'S02-010', 'battle');
     expect(matchFilter(s, reg, bz, { cardType: 'spell' })).toBe(false);
+  });
+});
+
+describe('効果の発生源の名前', () => {
+  it('同じ名前のカードが2枚あれば、持ち主・ゾーン・位置を添えて見分ける', () => {
+    const s = newGame();
+    const a = put(s, 0, 'S02-010', 'battle');
+    expect(cardLabel(s, reg, a, 0)).toBe(reg['S02-010'].name);
+    const b = put(s, 0, 'S02-010', 'battle');
+    expect(cardLabel(s, reg, a, 0)).not.toBe(cardLabel(s, reg, b, 0));
+    expect(cardLabel(s, reg, b, 0)).toContain('自分のバトルゾーン');
   });
 });
 

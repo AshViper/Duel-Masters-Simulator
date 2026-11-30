@@ -6,6 +6,7 @@ import {
   isNonCreaturePermanent,
   manaCivilizations,
   playFace,
+  ZONE_LABEL,
   type AltPlay,
   type Applies,
   type EvolveSpec,
@@ -458,6 +459,40 @@ export function abilitiesIgnored(state: GameState, reg: CardRegistry, iid: strin
     if (st.type !== 'ignoreAbilities' || (st.who === 'self') !== (t.controller === inst.owner) || (!creature && !st.elements)) return false;
     return !st.filter || matchFilter(state, reg, iid, st.filter, t.source, true);
   });
+}
+
+/** 見分けるためのカード名：同じ名前のカードがほかにも表に出ていれば、持ち主・ゾーン・左からの位置を添える（例「ボルシャック（相手のバトルゾーン・2枚目）」） */
+export function cardLabel(state: GameState, reg: CardRegistry, iid: string, viewer?: PlayerId): string {
+  const inst = state.cards[iid];
+  if (!inst) return iid;
+  const name = def(state, reg, iid).name;
+  const visible = (c: CardInstance) => c.zone !== 'deck' && !(c.zone === 'shield' && !c.faceUp);
+  const same = Object.values(state.cards).filter((c) => c.iid !== iid && visible(c) && state.cards[c.iid] && def(state, reg, c.iid).name === name);
+  if (!same.length) return name;
+  const list = state.players[inst.owner].zones[inst.zone] ?? [];
+  const idx = list.indexOf(iid);
+  const owner = viewer === undefined ? state.players[inst.owner].name : inst.owner === viewer ? '自分' : '相手';
+  return `${name}（${owner}の${ZONE_LABEL[inst.zone]}${idx >= 0 ? `・${idx + 1}枚目` : ''}）`;
+}
+
+/**
+ * 「相手のエレメントの能力を無視する」が、シールドゾーンから手札に加えたこのカードの面（ツインパクトは面ごと）の「S・トリガー」に効くか。
+ * コストの条件（「その数字と同じコストの」）は使う面のコストで比べる
+ */
+export function shieldTriggerIgnored(state: GameState, reg: CardRegistry, iid: string, side: 'main' | 'twin'): string | null {
+  const inst = state.cards[iid];
+  if (!inst) return null;
+  const face = playFace(def(state, reg, iid), side);
+  for (const t of state.turnStatics ?? []) {
+    const st = t.static;
+    if (st.type !== 'ignoreAbilities' || !st.elements || (st.who === 'self') !== (t.controller === inst.owner)) continue;
+    if (st.filter && !matchFilter(state, reg, iid, st.filter, t.source, true)) continue;
+    if (st.filter?.costIsChosenNumber && face.cost !== state.chosenNumber) continue;
+    if (st.filter?.maxCost !== undefined && face.cost > st.filter.maxCost) continue;
+    if (st.filter?.minCost !== undefined && face.cost < st.filter.minCost) continue;
+    return t.source;
+  }
+  return null;
 }
 
 /** そのプレイヤーが「S・トリガー」を使えないなら、その効果の発生源を返す */

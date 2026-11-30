@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type CSSProperties } from 'react';
 import { CARD_TYPE_LABEL, CIV_LABEL, CIVILIZATIONS, isCreatureType, isNonCreaturePermanent, ZONE_LABEL, type CardDefinition, type ZoneName } from '../../core/cards/types';
 import { getLegalActions } from '../../core/engine/legal';
-import { activeStatics, altCost, battleCards, canCross, crossCost,canTapAbility, isCrossGear, isGrCard, evolveSourceCandidates, multiEvolveSpec, validEvolveSources, attackTargets, canAttackWith, canPlay, canSummonFromZone, canPlayAlt, choosePayment, fushigiCandidates, effectiveCost, evolutionBases, hyperizeCandidates, isIdle, isIgnored, keywords as cardKeywords, minimalSacrifice, sasageruCandidates, usesHyperEnergy, sealForQueries, def as cardDef, power, untappedManaCount, untappedPaySources } from '../../core/engine/queries';
+import { pendingEffectList } from '../../core/engine/engine';
+import { activeStatics, altCost, cardLabel, battleCards, canCross, crossCost,canTapAbility, isCrossGear, isGrCard, evolveSourceCandidates, multiEvolveSpec, validEvolveSources, attackTargets, canAttackWith, canPlay, canSummonFromZone, canPlayAlt, choosePayment, fushigiCandidates, effectiveCost, evolutionBases, hyperizeCandidates, isIdle, isIgnored, keywords as cardKeywords, minimalSacrifice, sasageruCandidates, usesHyperEnergy, sealForQueries, def as cardDef, power, untappedManaCount, untappedPaySources } from '../../core/engine/queries';
 import { other, PHASE_LABEL, type Action, type GameState, type PlayerId } from '../../core/engine/types';
 import { useApp } from '../../store/appStore';
 import { isCpuTurnPlayer, useBattle } from '../../store/battleStore';
@@ -272,8 +273,9 @@ export function BattleScreen() {
   };
 
   // ─── ゾーン描画 ───
-  const highlightOf = (iid: string): 'target' | 'attacker' | 'playable' | 'ready' | null => {
+  const highlightOf = (iid: string): 'target' | 'attacker' | 'playable' | 'ready' | 'source' | null => {
     if (pending?.kind === 'selectCards' && pending.candidates.includes(iid)) return 'target';
+    if (pending && pending.kind !== 'block' && pending.source === iid) return 'source';
     if (pending?.kind === 'block' && pending.blockers.includes(iid)) return 'target';
     if (attacker === iid) return 'attacker';
     if (attacker && isAttackTarget(iid)) return 'target';
@@ -980,6 +982,11 @@ function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl
   // 発生源が相手の伏せたシールドなどなら見せない
   const sourceHidden = !!sourceId && ((g.cards[sourceId].zone === 'shield' && !g.cards[sourceId].faceUp) || (g.cards[sourceId].zone === 'hand' && !canControl(g.cards[sourceId].owner)));
   const respond = (r: { accept?: boolean; selected?: string[] }) => act({ type: 'RESPOND', player: p.player, ...r });
+  // 伏せたシールド・相手の手札から誘発したものは名前を出さない
+  const effects = pendingEffectList(g, registry, p.player).filter((e) => {
+    const c = g.cards[e.source];
+    return !((c.zone === 'shield' && !c.faceUp) || (c.zone === 'hand' && !canControl(c.owner) && e.status !== 'trigger'));
+  });
 
   const title =
     p.kind === 'manualStep' ? '手動で処理する能力' : p.kind === 'block' ? 'ブロックの判断' : p.kind === 'selectCards' ? 'カードを選ぶ' : p.kind === 'chooseMode' ? '選択' : '確認';
@@ -1079,11 +1086,28 @@ function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl
           {source && !sourceHidden && (
             <div className="decision-source">
               <CardView card={source} size="sm" />
-              <div className="decision-source-name">{source.name}</div>
+              <div className="decision-source-name">{cardLabel(g, registry, sourceId!, p.player)}</div>
               <div className="decision-source-text">{source.text}</div>
             </div>
           )}
-          <div className="decision-body">{body}</div>
+          <div className="decision-body">
+            {body}
+            {effects.length > 0 && (
+              <div className="effect-queue" data-testid="effect-queue">
+                <div className="effect-queue-head">処理を待っている効果（上から順に処理）</div>
+                <ol>
+                  {effects.map((e, i) => (
+                    <li key={i} className={'effect-queue-item ' + e.status + (e.source === sourceId ? ' current' : '')}>
+                      <span className="effect-queue-status">{e.status === 'resolving' ? '処理中' : e.status === 'trigger' ? 'S・トリガー' : '待機'}</span>
+                      <span className="effect-queue-who">{g.players[e.controller].name}</span>
+                      <span className="effect-queue-name">{e.label}</span>
+                      <span className="effect-queue-what">{e.what}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>

@@ -31,7 +31,7 @@ interface Props {
   /** 常在効果込みのコスト（元と違えば色付きで表示） */
   cost?: number;
   selected?: boolean;
-  highlight?: 'target' | 'attacker' | 'playable' | 'ready' | null;
+  highlight?: 'target' | 'attacker' | 'playable' | 'ready' | 'source' | null;
   badge?: ReactNode;
   onClick?: (e: MouseEvent) => void;
   onContextMenu?: (e: MouseEvent) => void;

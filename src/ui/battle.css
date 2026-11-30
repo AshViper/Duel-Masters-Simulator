@@ -344,6 +344,16 @@
 .battle-screen .card.hl-ready { box-shadow: 0 0 0 2px var(--green); animation: attackPulse 1.4s ease-in-out infinite; cursor: grab; }
 .battle-screen .card.selected { box-shadow: 0 0 0 2px #0b1220, 0 0 0 4px var(--gold-hi), 0 0 18px rgba(244, 211, 94, 0.65); transform: translateY(-8px); z-index: 5; }
 .battle-screen .card.hl-target { box-shadow: 0 0 0 3px var(--red), 0 0 18px rgba(255, 90, 78, 0.7); animation: targetBlink 1s ease-in-out infinite; }
+.battle-screen .card.hl-source { box-shadow: 0 0 0 3px #4fa8ff, 0 0 16px rgba(79, 168, 255, 0.7); }
+.effect-queue { margin-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.15); padding-top: 6px; font-size: 12px; }
+.effect-queue-head { opacity: 0.75; margin-bottom: 4px; }
+.effect-queue ol { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }
+.effect-queue-item { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.effect-queue-item.current { color: #8fc8ff; font-weight: bold; }
+.effect-queue-status { font-size: 10px; padding: 0 4px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); }
+.effect-queue-item.resolving .effect-queue-status { background: rgba(79, 168, 255, 0.35); }
+.effect-queue-item.trigger .effect-queue-status { background: rgba(255, 200, 60, 0.35); }
+.effect-queue-who, .effect-queue-what { opacity: 0.75; }
 .battle-screen .card.hl-attacker { box-shadow: 0 0 0 3px #ffa040, 0 0 20px #ff8020; transform: translateY(-6px); }
 .battle-screen .card.tapped.hl-attacker { transform: rotate(90deg) scale(0.86); }
 .battle-screen .field-cards .card.sideways:hover, .battle-screen .field-cards .card.sideways.hl-target { transform: rotate(calc(var(--rot) + var(--flip, 0deg))) scale(0.86); }

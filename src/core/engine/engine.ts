@@ -55,7 +55,7 @@ import {
   evolveSourceCandidates,
   ignoresAttackLocks,
   abilitiesIgnored,
-  shieldTriggerLocked,
+  shieldTriggerLocked, shieldTriggerIgnored, cardLabel,
   withoutAttackLocks,
   altCost,
   altPayment,
@@ -170,13 +170,43 @@ const EFFECT_HINT: Partial<Record<EffectDef['type'], string>> = {
   playFromHandFree: 'コストを支払わずに使う',
   extraTurn: '追加ターン',
 };
-function describeTrigger(g: TriggerGroup): string {
+export function describeTrigger(g: TriggerGroup): string {
   const t = g.tasks[0];
   if (t.kind === 'commandUnseal') return '封印を外す';
   const e = t.kind === 'effect' ? t.effect : t.kind === 'confirmOptional' ? t.effects[0] : undefined;
   if (!e) return '能力';
   if (e.type === 'manual') return e.text.slice(0, 24);
   return `${EFFECT_HINT[e.type] ?? '能力'}${t.kind === 'confirmOptional' ? '（使ってもよい）' : ''}`;
+}
+
+/** 待っている効果の一覧の1行（画面に出す） */
+export interface PendingEffectItem {
+  source: string;
+  controller: PlayerId;
+  /** 同じ名前のカードと見分けられるカード名 */
+  label: string;
+  what: string;
+  status: 'resolving' | 'trigger' | 'waiting';
+}
+
+/** いま処理中・処理を待っている効果を、処理する順に並べる（キューの能力 → S・トリガー → 誘発して待っている能力） */
+export function pendingEffectList(state: GameState, reg: CardRegistry, viewer?: PlayerId): PendingEffectItem[] {
+  const out: PendingEffectItem[] = [];
+  const seen = new Set<string>();
+  const push = (source: string, controller: PlayerId, what: string, status: PendingEffectItem['status']) => {
+    if (!state.cards[source]) return;
+    const key = `${status}|${source}|${what}`;
+    if (status === 'resolving' && seen.has(key)) return;
+    seen.add(key);
+    out.push({ source, controller, label: cardLabel(state, reg, source, viewer), what, status });
+  };
+  for (const t of state.queue) {
+    if (t.kind === 'effect' || t.kind === 'confirmOptional') push(t.source, t.controller, describeTrigger({ controller: t.controller, source: t.source, tasks: [t] }), 'resolving');
+    else if (t.kind === 'shieldTrigger') push(t.iid, t.player, 'S・トリガー', 'trigger');
+    else if (t.kind === 'orderShieldTriggers') for (const x of t.iids) push(x, t.player, 'S・トリガー', 'trigger');
+  }
+  for (const g of state.waiting ?? []) push(g.source, g.controller, describeTrigger(g), 'waiting');
+  return out;
 }
 
 /** 効果の対象の条件の中の「誘発の原因と比べる」部分を、そのカードの値に置き換える */
@@ -989,7 +1019,7 @@ export class Ctx {
     if (new Set(mine.map(key)).size > 1) {
       const r = this.takeResponse();
       if (!r) {
-        const labels = mine.map((g) => `${this.name(g.source)}：${describeTrigger(g)}`);
+        const labels = mine.map((g) => `${cardLabel(s, this.reg, g.source, player)}：${describeTrigger(g)}`);
         const options = labels.map((l, i) => (labels.filter((x) => x === l).length > 1 ? `${l}（${labels.slice(0, i + 1).filter((x) => x === l).length}つ目）` : l));
         s.pending = { kind: 'chooseMode', player, source: mine[0].source, prompt: '同時に誘発した能力があります。先に処理する能力を選んでください', options };
         return true;
@@ -1790,6 +1820,14 @@ export class Ctx {
     const sides = (['main', 'twin'] as const).filter((side) =>
       side === 'main' ? d.keywords?.shieldTrigger || this.conditionalTrigger(player, iid) || (granted && d.type === 'spell') : d.twin?.keywords?.shieldTrigger || (granted && !!d.twin),
     );
+    // 「相手のエレメントの能力を無視する」：無視される面の「S・トリガー」は使えない
+    const usable = sides.filter((x) => !shieldTriggerIgnored(s, this.reg, iid, x));
+    if (!usable.length) {
+      const by = sides.map((x) => shieldTriggerIgnored(s, this.reg, iid, x)).find(Boolean);
+      this.log(`${by ? this.name(by) : '効果'} の能力により、${this.name(iid)} の能力は無視され「S・トリガー」は使えない`, player);
+      return false;
+    }
+    sides.splice(0, sides.length, ...usable);
     // 「相手は「S・トリガー」を使えない」
     const locked = shieldTriggerLocked(s, this.reg, player);
     if (locked) {

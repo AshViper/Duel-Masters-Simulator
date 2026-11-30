@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, Ctx } from '../engine/engine';
 import { getLegalActions } from '../engine/legal';
-import { altCost, attackSwapCandidates, attackTargets, battleCards, blockersFor, breakerCount, canAttackWith, canPlay, canPlayAlt, canSummonFromZone, def, effectiveCost, evolutionBases, evolveSourceCandidates, fushigiCandidates, hyperizeCandidates, isIgnored, keywords, playRestriction, power } from '../engine/queries';
+import { altCost, attackSwapCandidates, attackTargets, battleCards, blockersFor, breakerCount, canAttackWith, canPlay, canPlayAlt, canSummonFromZone, def, effectiveCost, evolutionBases, evolveSourceCandidates, fushigiCandidates, hyperizeCandidates, isIgnored, keywords, playRestriction, power, shieldTriggerIgnored } from '../engine/queries';
 import { createGame } from '../engine/setup';
 import type { Action, GameState, PlayerId } from '../engine/types';
 import { SAMPLE_CARDS } from '../testing/fixtureCards';
@@ -661,6 +661,10 @@ describe('数字を選ぶ・次のうちいずれかを選ぶ・出た時の能�
     expect(keywords(s, reg, mine).blocker).toBe(true);
     expect(playRestriction(s, reg, 1, put(s, 1, C.spell5.id, 'hand'))).toBeTruthy();
     expect(playRestriction(s, reg, 1, put(s, 1, C.cost5.id, 'hand'))).toBeNull();
+    // シールドから手札に加えたカードの「S・トリガー」も無視する（同じコストの面だけ）
+    expect(shieldTriggerIgnored(s, reg, put(s, 1, C.cost5.id, 'hand'), 'main')).toBeTruthy();
+    expect(shieldTriggerIgnored(s, reg, put(s, 1, C.vanilla.id, 'hand'), 'main')).toBeNull();
+    expect(shieldTriggerIgnored(s, reg, put(s, 0, C.cost5.id, 'hand'), 'main')).toBeNull();
   });
 
   it('「次のうちいずれかひとつを選ぶ。▶すべてタップ ▶1枚引いて光または水のコスト5以下の呪文を唱えてもよい」', () => {
