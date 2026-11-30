@@ -635,12 +635,12 @@ function parseVerbPhrase(c: Cur, target: TargetSpec | 'self', ctx: Ctx): VerbPhr
     // 「このカードを出す」
     if (target === 'self' && !free && c.verb('出す', ['plain'])) return { effects: [{ type: 'putSelfIntoBattle' }], optional: endMay(c) };
     // 「コストを支払わずに召喚する／唱える」
-    const playV = free ? c.verb(['召喚する', '唱える', '使う', '出す']) : null;
+    const playV = free ? c.verb(['召喚する', '唱える', '使う', '実行する', '出す']) : null;
     if (playV) {
       const optional = endMay(c);
       if (target === 'self') return null;
       // 「〜を1枚、自分の手札からコストを支払わずに使う」：手札から使う専用の効果（クリーチャーも呪文も。textParser と同じ）
-      if (playV.lemma === '使う' && target.zone === 'hand' && target.owner === 'self' && target.count === 1 && !target.extraZones && !target.upTo) {
+      if ((playV.lemma === '使う' || playV.lemma === '実行する') && target.zone === 'hand' && target.owner === 'self' && target.count === 1 && !target.extraZones && !target.upTo) {
         return { effects: [{ type: 'playFromHandFree', ...(target.filter ? { filter: target.filter } : {}) }], optional };
       }
       return { effects: [{ type: 'playFree', target }], optional };

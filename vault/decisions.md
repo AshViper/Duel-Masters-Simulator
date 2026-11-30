@@ -219,3 +219,5 @@ tags: [decisions]
 - 墓地進化V「闇のクリーチャーを2体墓地から選び〜」：「自分の」がなくても自分の墓地として読む
 - **能力の1行は grammar（語の組み立て）を先に読み、読めなかった行だけ textParser の正規表現に回す**（2026-11-30、作り替えの段階3）。grammar の結果が textParser と違う時は grammar を正とする（「バトルゾーンの水のクリーチャー」に cardType: creature を付ける・「召喚によって出た時」に召喚の条件を付ける など）。audit（GRAMMAR_AUDIT）の時だけ比べるために textParser を先にする
 - textParser の parseSentence は正規表現に当たらない文を grammar（parseSentenceByGrammar）で読む（2026-11-30）。正規表現を消しても、選択肢・補足説明など textParser の中から呼ばれる文が読めなくならないようにするため。grammar → textParser（sentenceFallback）は正規表現だけにして往復させない
+- 「〜をコストを支払わずに実行してもよい」：「実行する」は「使う」と同じ（総合ルールでカードを「使う」＝クリーチャーは召喚・呪文は唱える等）。grammar の playV に足し、手札1枚だけなら playFromHandFree、手札＋マナなど複数ゾーンは playFree（2026-11-30、ドギラダンテ刈）
+- 「プレイヤーを1人選んでもよい。そのプレイヤーは自身の墓地をシャッフルし、山札の下に置く」：「でもよい」は能力全体の任意（使わなければ誰の墓地も動かない）として graveToDeckBottom(choose) を optional で包む。墓地0枚のプレイヤーも選べる（コクーン・ツェッペリン）

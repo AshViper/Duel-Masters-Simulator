@@ -494,6 +494,9 @@ const C = {
   cry: mk('g-c9', ['CRY-S-MAX進化：自分がゲームに負ける時またはこのクリーチャーが離れる時、かわりに自分の表向きのカードを３枚破壊するか、自分のシールドを１つ墓地に置いてもよい。（このクリーチャーは進化元を必要としない。自分のS-MAX進化クリーチャーが２体以上あれば、そのうちの１体を残し、残りをすべて手札に戻す）']),
   finalRev: mk('g-c10', ['ファイナル革命：このクリーチャーが「革命チェンジ」によってバトルゾーンに出た時、そのターン中に他の「ファイナル革命」をまだ使っていなければ、自分の山札の上から４枚を表向きにする。その中から進化ではない多色クリーチャーを、コストの合計が６以下になるように好きな数選び、バトルゾーンに出す。残りを好きな順序で山札の下に置く。']),
   multi: mk('g-m', [], { civ: '火/自然', cost: '3' }),
+  finalDraw: mk('g-c15', ['ファイナル革命：このクリーチャーが「革命チェンジ」によって出た時、そのターンに他の「ファイナル革命」を使っていなければ、カードを１枚引く。その後、コスト６以下の多色カードを１枚、自分の手札またはマナゾーンからコストを支払わずに実行してもよい。']),
+  multiSpell: mk('g-ms', ['カードを1枚引く。'], { type: '呪文', power: '', civ: '火/自然', cost: '3' }),
+  graveBottom: mk('g-c16', ['このクリーチャーが出た時、プレイヤーを１人選んでもよい。そのプレイヤーは自身の墓地をシャッフルし、山札の下に置く。']),
   costDown: mk('g-c12', ['相手のクリーチャー１体につき、このクリーチャーの召喚コストを１少なくする。ただし、コストは０以下にならない。'], { cost: '7' }),
   bounceByDragon: mk('g-c13', ['このクリーチャーが出た時、自分の山札の上から１枚目をタップして自分のマナゾーンに置き、その後、ドラゴン・クリーチャーを１体、自分のマナゾーンから手札に戻す。そのドラゴン以下のコストを持つ相手のクリーチャーを１体選び、持ち主の手札に戻す。']),
   rampDragon: mk('g-c14', ['このクリーチャーが出た時、自分の山札の上から１枚目をタップしてマナゾーンに置く。それがドラゴンなら、自分の山札の上からさらにもう１枚、タップしてマナゾーンに置く。']),
@@ -922,6 +925,41 @@ describe('エンジンで動く', () => {
     // 同じターンの2回目は使えない
     s = runTask(s, { kind: 'enterBattle', player: 0, iid: put(s, 0, C.finalRev.id, 'hand'), byRevolution: true });
     expect(s.pending).toBeNull();
+  });
+
+  it('ファイナル革命：引いた後、コスト6以下の多色カードを手札かマナゾーンからコストを支払わずに実行してもよい', () => {
+    expect(C.finalDraw.abilities?.[0].effects).toEqual([
+      { type: 'markUsed', key: 'ファイナル革命' },
+      { type: 'draw', count: 1 },
+      { type: 'optional', effects: [{ type: 'playFree', target: { owner: 'self', zone: 'hand', count: 1, filter: { maxCost: 6, multicolor: true }, extraZones: ['mana'] } }] },
+    ]);
+    let s = newGame();
+    const ms = put(s, 0, C.multiSpell.id, 'mana');
+    const hand0 = zone(s, 0, 'hand');
+    s = runTask(s, { kind: 'enterBattle', player: 0, iid: put(s, 0, C.finalDraw.id, 'hand'), byRevolution: true });
+    // 「〜してもよい」の確認（候補は1枚だけなので、そのまま選ばれる）
+    expect(s.pending).toMatchObject({ kind: 'confirm' });
+    s = respond(s, { accept: true });
+    if (s.pending?.kind === 'selectCards') s = respond(s, { selected: [ms] });
+    // マナゾーンの多色呪文が唱えられて墓地へ、手札は能力で引いた1枚＋呪文で引いた1枚
+    expect(s.cards[ms].zone).toBe('graveyard');
+    expect(zone(s, 0, 'hand')).toBe(hand0 + 2);
+  });
+
+  it('プレイヤーを1人選んでもよい。そのプレイヤーは自身の墓地をシャッフルし、山札の下に置く', () => {
+    expect(sp('プレイヤーを１人選んでもよい。そのプレイヤーは自身の墓地をシャッフルし、山札の下に置く。').abilities).toEqual([
+      { when: 'onCast', effects: [{ type: 'graveToDeckBottom', who: 'choose' }], optional: true },
+    ]);
+    let s = newGame();
+    const g = put(s, 1, C.vanilla.id, 'graveyard');
+    s = runTask(s, { kind: 'enterBattle', player: 0, iid: put(s, 0, C.graveBottom.id, 'hand') });
+    expect(s.pending).toMatchObject({ kind: 'confirm' });
+    s = respond(s, { accept: true });
+    expect(s.pending).toMatchObject({ kind: 'chooseMode' });
+    s = respond(s, { selected: ['1'] });
+    // 相手の墓地のカードが相手の山札の一番下へ
+    expect(s.cards[g].zone).toBe('deck');
+    expect(s.players[1].zones.deck[0]).toBe(g);
   });
 
   it('相手のクリーチャー1体につき召喚コストが1少なくなる（1より少なくならない）', () => {
