@@ -30,6 +30,8 @@ const C = {
   romR: mk('s16-16', '邪神R・ロマノフ', []),
   glink: mk('s16-17', 'じゃしんM', ['G・リンク《邪神R・ロマノフ》または《邪神C・ロマノフ》の左横。']),
   nspell: spell('s16-18', 'カードを1枚引く。'),
+  saga2: mk('s16-19', '絶望神サガ', ['このクリーチャーが出た時、または自分のターンのはじめに、カードを1枚引き、自分の手札を1枚捨てる。その後、自分の墓地にクリーチャーが3体以上あれば、コスト5以下のゴッドまたはコスト5以下のオリジンを1体、自分の墓地から出してもよい。そうしたら、このクリーチャーを破壊する。'], { civ: '水/闇', race: 'ゴッド/オリジン', cost: '3' }),
+  god: mk('s16-20', 'ごっど', [], { race: 'ゴッド', cost: '5' }),
   c2: mk('s16-9', 'こすと2', [], { cost: '2' }),
   c3: mk('s16-10', 'こすと3', [], { cost: '3' }),
   water: mk('s16-11', 'みず', [], { civ: '水' }),
@@ -149,5 +151,24 @@ describe('例文16', () => {
     put(s, 0, C.c2.id, 'battle');
     s = play(s, C.glink.id);
     expect(s.cards[r].godLinks?.length).toBe(1);
+  });
+  it('絶望神サガ：墓地のクリーチャーが3体以上なら、ゴッドを墓地から出してこのクリーチャーを破壊する（呪文は数えない）', () => {
+    expect(C.saga2.support).toBe('full');
+    const run = (creatures: number) => {
+      let s = newGame();
+      for (let i = 0; i < 3; i++) put(s, 0, C.nspell.id, 'graveyard');
+      for (let i = 1; i < creatures; i++) put(s, 0, C.c2.id, 'graveyard');
+      const g = put(s, 0, C.god.id, 'graveyard');
+      s.players[0].zones.hand.splice(0);
+      put(s, 0, C.nspell.id, 'deck'); // 引いて捨てるのは呪文
+      put(s, 0, C.water.id, 'mana');
+      s = play(s, C.saga2.id, 2);
+      return { s, g };
+    };
+    const yes = run(3);
+    expect(yes.s.cards[yes.g].zone).toBe('battle');
+    expect(yes.s.players[0].zones.graveyard.some((x) => yes.s.cards[x].cardId === C.saga2.id)).toBe(true);
+    const no = run(2);
+    expect(no.s.cards[no.g].zone).toBe('graveyard');
   });
 });

@@ -250,6 +250,8 @@ export function normalizeText(s: string): string {
     // 「相手のシールドが5つ以上あれば」＝5つ以上なら
     .replace(/(自分|相手)のシールドが(\d+)つ以上あれば、/g, '$1のシールドが$2つ以上なら、')
     .replace(/ならば、/g, 'なら、')
+    // 「コスト5以下のゴッドまたはコスト5以下のオリジン」＝「コスト5以下のゴッドまたはオリジン」（readByGrammar と同じ）
+    .replace(/(コスト\d+(?:以下|以上)の)([^、。を]+?)または\1/g, '$1$2または')
     // 「どこからでも自分の墓地に置かれた時」＝墓地に置かれた時
     .replace(/^(この(?:カード|クリーチャー)が)どこからでも(?:自分の)?墓地に置かれた時、/, '$1墓地に置かれた時、')
     // 「このカードを墓地から手札に戻す」（このクリーチャーが破壊された時）
@@ -3690,6 +3692,8 @@ function splitCondition(body: string): { body: string | null; condition?: Condit
   if (m) {
     const filter: CardFilter = {};
     if (parseSubject(m[3], filter)) {
+      // 墓地・マナ・手札の「クリーチャー」はクリーチャーのカードだけを数える（呪文などは数えない）
+      if (m[3].endsWith('クリーチャー') && !filter.cardType) filter.cardType = 'creature';
       const cond: Condition = { type: 'compare', left: { who: who(m[1]), zone: ZONE_WORD[m[2]] as Quantity['zone'], filter }, op: '>=', right: m[4] ? n(m[4]) : 1 };
       return { body: m[6], condition: m[5] === 'なければ' ? { type: 'not', condition: cond } : cond };
     }
