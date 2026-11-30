@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-11-30
 ---
-# コード地図（122ファイル）
+# コード地図（121ファイル）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -20,7 +20,6 @@ generated: 2026-11-30
 | `src/__scratch__/b7probe.test.ts` | 15 |  |  |
 | `src/__scratch__/cover.test.ts` | 49 |  |  |
 | `src/__scratch__/fetch.test.ts` | 34 |  |  |
-| `src/__scratch__/forbiddenDecks.test.ts` | 27 |  |  |
 | `src/__scratch__/jenny.test.ts` | 28 |  |  |
 | `src/__scratch__/jprobe.test.ts` | 24 |  |  |
 | `src/__scratch__/madogu.test.ts` | 19 |  |  |
@@ -67,7 +66,7 @@ generated: 2026-11-30
 | `src/core/deck/deckText.test.ts` | 106 | parseDeckText / カード名の照合 / deckToText |  |
 | `src/core/deck/deckText.ts` | 193 | AI やメモで書いたデッキリスト（表・箇条書き）のテキストから「カード名と枚数」を読み取る。 |  |
 | `src/core/deck/defaultDecks.test.ts` | 24 | DEFAULT_DECKS |  |
-| `src/core/deck/defaultDecks.ts` | 617 | 最初から用意しておくデッキ（デッキ一覧の「デフォルトデッキ」から追加する）。 | [[codemap/src-core-deck-defaultDecks\|地図]] |
+| `src/core/deck/defaultDecks.ts` | 681 | 最初から用意しておくデッキ（デッキ一覧の「デフォルトデッキ」から追加する）。 | [[codemap/src-core-deck-defaultDecks\|地図]] |
 | `src/core/deck/rules.test.ts` | 60 | デッキ構成チェック / カード検索 / 何枚入れてもよいカード |  |
 | `src/core/deck/rules.ts` | 119 | デッキ構成ルール。フォーマットごとに差し替えられる。 |  |
 | `src/core/engine/effects.test.ts` | 421 | 常在効果 / 置換効果 / 誘発タイミング / ツインパクト | [[codemap/src-core-engine-effects.test\|地図]] |
@@ -122,7 +121,7 @@ generated: 2026-11-30
 | `src/ui/screens/Battle.tsx` | 1198 | BattleScreen | [[codemap/src-ui-screens-Battle\|地図]] |
 | `src/ui/screens/BattleSetup.tsx` | 103 | BattleSetupScreen |  |
 | `src/ui/screens/Coverage.tsx` | 120 | CoverageScreen |  |
-| `src/ui/screens/DeckBuilder.tsx` | 392 | DeckBuilderScreen | [[codemap/src-ui-screens-DeckBuilder\|地図]] |
+| `src/ui/screens/DeckBuilder.tsx` | 401 | DeckBuilderScreen | [[codemap/src-ui-screens-DeckBuilder\|地図]] |
 | `src/ui/screens/Home.tsx` | 304 | HomeScreen, DeckListScreen | [[codemap/src-ui-screens-Home\|地図]] |
 | `src/ui/screens/Library.tsx` | 166 | LibraryScreen |  |
 | `src/ui/screens/Menus.tsx` | 277 | SettingsScreen, HistoryScreen | [[codemap/src-ui-screens-Menus\|地図]] |

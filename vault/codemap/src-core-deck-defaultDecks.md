@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-11-30
 ---
-# src/core/deck/defaultDecks.ts（617行）
+# src/core/deck/defaultDecks.ts（681行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -11,6 +11,7 @@ generated: 2026-11-30
 ## トップレベル
 
 - L5 **export** interface `DefaultDeck`
-- L23 **export** const `SD1`
-- L25 **export** const `DEFAULT_DECKS`
+- L25 **export** const `SD1`
+- L27 **export** const `FORBIDDEN`
+- L29 **export** const `DEFAULT_DECKS`
 

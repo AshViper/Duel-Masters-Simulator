@@ -7,10 +7,10 @@ const ANY_COPIES = new Set(['特攻の忠剣ハチ公']);
 
 describe('DEFAULT_DECKS', () => {
   for (const d of DEFAULT_DECKS) {
-    it(`${d.name} は 40 枚で、すべての行を読み取れる`, () => {
+    it(`${d.name} は 40 枚（＋超次元などの${d.extra ?? 0}枚）で、すべての行を読み取れる`, () => {
       const r = parseDeckText(d.text);
       expect(r.skipped).toEqual([]);
-      expect(r.entries.reduce((a, e) => a + e.count, 0)).toBe(40);
+      expect(r.entries.reduce((a, e) => a + e.count, 0)).toBe(40 + (d.extra ?? 0));
       expect(r.entries.every((e) => (e.count <= 4 || ANY_COPIES.has(e.name)) && !e.countGuessed)).toBe(true);
     });
   }

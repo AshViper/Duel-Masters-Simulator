@@ -1,0 +1,83 @@
+■ dm23rp2-OR01 聖カオスマントラ
+TEXT "ニンジャ・チェンジ５（相手のクリーチャーが攻撃またはブロックした時、この攻撃中に自分が「ニンジャ」能力を使っていなければ、手札にあるこのクリーチャーと、自分のコスト５以上でメカまたはシノビのクリーチャー１体を入れ替えてもよい）\nW・ブレイカー\nこのクリーチャーが出た時または攻撃する時、相手のクリーチャーをすべてタップする。\n相手のクリーチャーは、出たターン攻撃できない。"
+{"id":"dm:dm23rp2-OR01","name":"聖カオスマントラ","imageRef":"dm:img:dm23rp2-OR01","cost":7,"civilizations":["light"],"type":"creature","typeLabel":"クリーチャー","races":["メカ・デル・ステラ","シノビ"],"power":9500,"set":"公式 DM23RP2","rarity":"OR","support":"partial","keywords":{"breaker":2},"abilities":[{"when":"onSummon","effects":[{"type":"tap","target":{"owner":"opponent","zone":"battle","count":"all"}}]},{"when":"onAttack","effects":[{"type":"tap","target":{"owner":"opponent","zone":"battle","count":"all"}}]}]}
+
+■ dm24rp1-031 ヴェネラック-F5
+TEXT "相手のターン中に、相手のクリーチャーが相手のマナゾーンのカードをタップせずに出た時、それをシールド化してもよい。\n相手のターン中に、このクリーチャーが離れた時、相手のクリーチャーを１体選び、タップする。次の相手のターンのはじめに、そのクリーチャーはアンタップしない。"
+{"id":"dm:dm24rp1-031","name":"ヴェネラック-F5","imageRef":"dm:img:dm24rp1-031","cost":2,"civilizations":["light"],"type":"creature","typeLabel":"クリーチャー","races":["メカ・デル・ディネロ"],"power":2000,"set":"公式 DM24RP1","rarity":"U","support":"partial","abilities":[{"when":"onLeave","effects":[{"type":"tap","target":{"owner":"opponent","zone":"battle","count":1}},{"type":"grantKeyword","target":{"owner":"any","zone":"battle","count":"all","ref":"chosen","anyZone":true},"keywords":{"noUntap":true},"untilNextTurn":true}],"duringTurn":"opponent"}]}
+
+■ dm22rp1-2A シェケダン・ドメチアーレ
+TEXT "ブロッカー\nこのクリーチャーが出た時、自分の光のクリーチャーまたは光のタマシード１つにつき、カードを１枚引いてもよい。\n自分の光のクリーチャーと光のタマシードを使うコストを２少なくする。ただし、コストは０以下にはならない。\nシビルカウント５：自分の光のクリーチャーまたは光のタマシードが合計５つ以上あれば、このクリーチャーのパワーを+10000し、「T・ブレイカー」と「このクリーチャーが攻撃する時、相手のクリーチャーを１体選んでもよい。相手はそれをシールド化する」を与える。"
+{"id":"dm:dm22rp1-2A","name":"シェケダン・ドメチアーレ","imageRef":"dm:img:dm22rp1-2A","cost":5,"civilizations":["light"],"type":"creature","typeLabel":"クリーチャー","races":["メカ・デル・ディネロ"],"power":5500,"set":"公式 DM22RP1","rarity":"SR","support":"partial","keywords":{"blocker":true},"abilities":[{"when":"onSummon","effects":[{"type":"manual","text":"このクリーチャーが出た時、自分の光のクリーチャーまたは光のタマシード１つにつき、カードを１枚引いてもよい。"}]}]}
+
+■ dm23rp3-S06 千羽忍革 ボジソワカ
+TEXT "革命チェンジ：コスト５以上のメカ（自分のコスト５以上のメカが攻撃する時、そのクリーチャーと手札にあるこのクリーチャーを入れ替えてもよい）\n\nブロッカー\nW・ブレイカー\nこのクリーチャーが出た時、自分の山札の上から４枚を墓地に置いてもよい。\n自分のターンの終わりに、自分のコスト４以下のクリーチャーを手札と墓地から最大１体ずつ出してもよい。次の自分のターンのはじめまで、それらに「ブロッカー」を与える。"
+{"id":"dm:dm23rp3-S06","name":"千羽忍革 ボジソワカ","imageRef":"dm:img:dm23rp3-S06","cost":7,"civilizations":["light","darkness"],"type":"creature","typeLabel":"クリーチャー","races":["メカ・デル・ステラ","シノビ"],"power":10500,"set":"公式 DM23RP3","rarity":"SR","support":"partial","keywords":{"blocker":true,"breaker":2},"abilities":[{"when":"onSummon","effects":[{"type":"deckTopTo","count":4,"to":"graveyard"}],"optional":true},{"when":"onTurnEnd","effects":[{"type":"manual","text":"自分のターンの終わりに、自分のコスト４以下のクリーチャーを手札と墓地から最大１体ずつ出してもよい。次の自分のターンのはじめまで、それらに「ブロッカー」を与える。"}]}],"attackSwap":{"kind":"revolution","filter":{"minCost":5,"race":"メカ"}}}
+
+■ dmr09-s01 閃光の神官 ヴェルベット
+TEXT "ブロッカー（相手クリーチャーが攻撃する時、このクリーチャーをタップして、その攻撃を阻止してもよい。その後、その相手クリーチャーとバトルする）\n相手のクリーチャーは、タップしてバトルゾーンに置かれる。\nW・ブレイカー（このクリーチャーはシールドを２枚ブレイクする）"
+{"id":"dm:dmr09-s01","name":"閃光の神官 ヴェルベット","imageRef":"dm:img:dmr09-s01","cost":9,"civilizations":["light"],"type":"creature","typeLabel":"クリーチャー","races":["オラクル"],"power":11000,"set":"公式 DMR09","rarity":"SR","support":"partial","keywords":{"blocker":true,"breaker":2}}
+
+■ dmr19-025 超七極 Gio
+TEXT "進化―自分の光のクリーチャー１体の上に置く。\nこのクリーチャーを召喚する時、自分の手札にある他のコスト９のカードを好きな数、相手に見せてもよい。こうして見せたカード１枚につき、このクリーチャーの召喚コストを１少なくする。ただし、コストは０以下にならない。\nブロッカー（このクリーチャーをタップして、相手クリーチャーの攻撃先をこのクリーチャーに変更してもよい）\nW・ブレイカー（このクリーチャーはシールドを２つブレイクする）"
+{"id":"dm:dmr19-025","name":"超七極 Gio","imageRef":"dm:img:dmr19-025","cost":9,"civilizations":["light"],"type":"evolution","typeLabel":"進化クリーチャー","races":["エンジェル・コマンド","侵略者"],"power":11500,"set":"公式 DMR19","rarity":"U","support":"partial","keywords":{"blocker":true,"breaker":2},"evolvesFrom":{"civilization":"light"}}
+
+■ dm23bd5-002 邪光魔縛 ネロマノフ=ルドルフⅠ世
+TEXT "EXライフ\n\nブロッカー\nW・ブレイカー\nこのクリーチャーが出た時、自分の山札の上から２枚をタップしてマナゾーンに置き、その後、カードを２枚まで、自分のマナゾーンから手札に戻す。\n各ターンはじめて、自分またはこのクリーチャーが攻撃された時、各相手の手札を１枚ずつ見ないで選び、捨てさせる。"
+{"id":"dm:dm23bd5-002","name":"邪光魔縛 ネロマノフ=ルドルフⅠ世","imageRef":"dm:img:dm23bd5-002","cost":7,"civilizations":["light","darkness","nature"],"type":"creature","typeLabel":"クリーチャー","races":["ディスペクター","エンジェル・コマンド","ダークロード","ナイト"],"power":11000,"set":"公式 DM23BD5","rarity":"SR","support":"partial","keywords":{"exLife":true,"blocker":true,"breaker":2},"abilities":[{"when":"onSummon","effects":[{"type":"deckTopTo","count":2,"to":"mana","tapped":true},{"type":"move","target":{"owner":"self","zone":"mana","count":2,"upTo":true},"to":"hand"}]}]}
+
+■ dmex16-081 全虹帝 ミノガミ
+TEXT "マッハファイター\nこのクリーチャーが出た時、ツインパクトカードを１枚、自分の墓地からマナゾーンに置く。\nこのクリーチャーが攻撃する時、自分のマナゾーンにあるツインパクトカードの枚数よりコストの小さいクリーチャーを１体、自分のマナゾーンから出してもよい。"
+{"id":"dm:dmex16-081","name":"全虹帝 ミノガミ","imageRef":"dm:img:dmex16-081","cost":5,"civilizations":["nature"],"type":"creature","typeLabel":"クリーチャー","races":["グランセクト"],"power":5000,"set":"公式 DMEX16","rarity":"-","twin":{"name":"ハザード・パクト","cost":3,"civilizations":["nature"],"text":"自分の山札の上から１枚目をマナゾーンに置く。それがツインパクトカードなら、カードを１枚引く。","abilities":[{"when":"onCast","effects":[{"type":"deckTopTo","count":1,"to":"mana"},{"type":"conditional","condition":{"type":"chosenMatches","filter":{"twinpact":true}},"then":[{"type":"draw","count":1}]}]}]},"support":"partial","keywords":{"machFighter":true},"abilities":[{"when":"onSummon","effects":[{"type":"move","target":{"owner":"self","zone":"graveyard","count":1,"filter":{"twinpact":true}},"to":"mana"}]},{"when":"onAttack","effects":[{"type":"manual","text":"このクリーチャーが攻撃する時、自分のマナゾーンにあるツインパクトカードの枚数よりコストの小さいクリーチャーを１体、自分のマナゾーンから出してもよい。"}]}]}
+
+■ dm30-007 天雷龍姫エリザベス
+TEXT "シールドゾーンから自分の手札に加えられる呪文はすべて、「S・トリガー」を得る。"
+{"id":"dm:dm30-007","name":"天雷龍姫エリザベス","imageRef":"dm:img:dm30-007","cost":5,"civilizations":["light"],"type":"creature","typeLabel":"クリーチャー","races":["アポロニア・ドラゴン","メカ・デル・ソル","ナイト"],"power":5000,"set":"公式 DM30","rarity":"R","support":"manual"}
+
+■ dm24bd5-010 怪盗妖精カサブランカ
+TEXT "このクリーチャーが出た時、自分の山札の上から１枚目をマナゾーンに置く。\n自分のマナゾーンにあるカードは、すべての文明を持つ。\nカードを自分の手札からマナゾーンに置いた時、そのカードをアンタップする。"
+{"id":"dm:dm24bd5-010","name":"怪盗妖精カサブランカ","imageRef":"dm:img:dm24bd5-010","cost":3,"civilizations":["nature"],"type":"creature","typeLabel":"クリーチャー","races":["スノーフェアリー"],"power":2000,"set":"公式 DM24BD5","rarity":"U","twin":{"name":"「信じていたのに裏切られるなんて！」","cost":6,"civilizations":["water"],"text":"S・トリガー（この呪文をシールドゾーンから手札に加える時、コストを支払わずにすぐ唱えてもよい）\nコスト５以上のクリーチャーをすべて、持ち主の手札に戻す。","keywords":{"shieldTrigger":true},"abilities":[{"when":"onCast","effects":[{"type":"move","target":{"owner":"any","zone":"battle","count":"all","filter":{"minCost":5}},"to":"hand"}]}]},"support":"partial","abilities":[{"when":"onSummon","effects":[{"type":"deckTopTo","count":1,"to":"mana"}]}]}
+
+■ dm24rp4-S11 五輪の求道者 清永
+TEXT "ブロッカー\nマッハファイター\nジャストダイバー\nW・ブレイカー\nこのクリーチャーが攻撃する時、自分の山札の上から３枚を表向きにする。それらがすべて異なるコストなら、その中から、コスト９以下のエレメントを好きな数、コストを支払わずに使ってもよい。残りをすべてマナゾーンに置く。"
+{"id":"dm:dm24rp4-S11","name":"五輪の求道者 清永","imageRef":"dm:img:dm24rp4-S11","cost":6,"civilizations":["light","water","nature"],"type":"creature","typeLabel":"クリーチャー","races":["ドリームメイト","サムライ","ウィザード"],"power":8500,"set":"公式 DM24RP4","rarity":"SR","support":"partial","keywords":{"blocker":true,"machFighter":true,"justDiver":true,"breaker":2},"abilities":[{"when":"onAttack","effects":[{"type":"manual","text":"このクリーチャーが攻撃する時、自分の山札の上から３枚を表向きにする。それらがすべて異なるコストなら、その中から、コスト９以下のエレメントを好きな数、コストを支払わずに使ってもよい。残りをすべてマナゾーンに置く。"}]}]}
+
+■ dm23bd6-001 アカシック・ゼノン
+TEXT "W・ブレイカー\nこのクリーチャーが出た時、自分のツインパクト・クリーチャーがあれば、山札の上から１枚目をマナゾーンに置く。\n自分のツインパクト・クリーチャーすべてに「スピードアタッカー」を与える。\n各ターンに一度、自分のツインパクト・クリーチャーが攻撃する時、そのクリーチャーの呪文側を、バトルゾーンに置いたままコストを支払わずに唱えてもよい。"
+{"id":"dm:dm23bd6-001","name":"アカシック・ゼノン","imageRef":"dm:img:dm23bd6-001","cost":5,"civilizations":["water","fire","nature"],"type":"creature","typeLabel":"クリーチャー","races":["サイバーロード","ジ・アンサー"],"power":7000,"set":"公式 DM23BD6","rarity":"SR","support":"partial","keywords":{"breaker":2},"abilities":[{"when":"onSummon","effects":[{"type":"manual","text":"このクリーチャーが出た時、自分のツインパクト・クリーチャーがあれば、山札の上から１枚目をマナゾーンに置く。"}]},{"when":"onAttack","effects":[{"type":"manual","text":"各ターンに一度、自分のツインパクト・クリーチャーが攻撃する時、そのクリーチャーの呪文側を、バトルゾーンに置いたままコストを支払わずに唱えてもよい。"}],"who":"self","filter":{"race":"ツインパクト"},"oncePerTurn":true,"onceKey":"onAttack+onOtherAttack"},{"when":"onOtherAttack","effects":[{"type":"manual","text":"各ターンに一度、自分のツインパクト・クリーチャーが攻撃する時、そのクリーチャーの呪文側を、バトルゾーンに置いたままコストを支払わずに唱えてもよい。"}],"who":"self","filter":{"race":"ツインパクト"},"oncePerTurn":true,"onceKey":"onAttack+onOtherAttack"}],"statics":[{"type":"grantKeyword","keywords":{"speedAttacker":true},"appliesTo":{"owner":"self","filter":{"race":"ツインパクト"}}}]}
+
+■ dmrp06-025 グレイト“Ｓ-駆”
+TEXT "G・G・G：自分の手札が１枚以下なら、このクリーチャーに「スピードアタッカー」を与える。（「スピードアタッカー」を持つクリーチャーは召喚酔いしない）\n自分のターンの終わりに、このクリーチャーがアンタップしていたら、自分の手札に戻す。"
+{"id":"dm:dmrp06-025","name":"グレイト“Ｓ-駆”","imageRef":"dm:img:dmrp06-025","cost":1,"civilizations":["fire"],"type":"creature","typeLabel":"クリーチャー","races":["ビートジョッキー"],"power":1000,"set":"公式 DMRP06","rarity":"R","support":"partial","abilities":[{"when":"onTurnEnd","effects":[{"type":"manual","text":"自分のターンの終わりに、このクリーチャーがアンタップしていたら、自分の手札に戻す。"}]}],"statics":[{"type":"grantKeyword","keywords":{"speedAttacker":true},"appliesTo":{"owner":"self","onlySelf":true},"condition":{"type":"compare","left":{"who":"self","zone":"hand"},"op":"<=","right":1}}]}
+
+■ dm23ex1-011 弾丸超邪 クロスファイア
+TEXT "G・ゼロ - 自分のクリーチャーが４体以上あり、自分の《弾丸超邪 クロスファイア》がなければ、このクリーチャーをコストを支払わずに召喚してもよい。\nスピードアタッカー\nW・ブレイカー\nこのクリーチャーが攻撃する時、自分のマナゾーンに火のカードがあれば、このターン、自分の他のクリーチャー１体に「スピードアタッカー」を与える。"
+{"id":"dm:dm23ex1-011","name":"弾丸超邪 クロスファイア","imageRef":"dm:img:dm23ex1-011","cost":7,"civilizations":["fire"],"type":"creature","typeLabel":"クリーチャー","races":["マジック・アウトレイジMAX"],"power":7000,"set":"公式 DM23EX1","rarity":"SR","support":"partial","keywords":{"speedAttacker":true,"breaker":2},"abilities":[{"when":"onAttack","effects":[{"type":"grantKeyword","target":{"owner":"self","zone":"battle","count":1,"filter":{"excludeSelf":true}},"keywords":{"speedAttacker":true}}],"condition":{"type":"compare","left":{"who":"self","zone":"mana","filter":{"civilization":"fire"}},"op":">=","right":1}}]}
+
+■ dmrp19-044 ベイB セガーレ
+TEXT "このクリーチャーは攻撃できない。\n相手が、自身のマナゾーンのカードの枚数よりコストが大きいクリーチャーを出す時、相手はそれをかわりにマナゾーンに置き、その後、自分はこのクリーチャーをマナゾーンに置く。"
+{"id":"dm:dmrp19-044","name":"ベイB セガーレ","imageRef":"dm:img:dmrp19-044","cost":1,"civilizations":["nature"],"type":"creature","typeLabel":"クリーチャー","races":["ミルクボーイ"],"power":6000,"set":"公式 DMRP19","rarity":"U","support":"partial","keywords":{"cannotAttack":true}}
+
+■ dmex18-029 極楽鳥
+TEXT "飛行（このクリーチャーは、「飛行」を持たないクリーチャーから攻撃もブロックもされない）\nこのクリーチャーはシールドをブレイクできない。\nこのクリーチャーを、自分のマナゾーンにあり、すべての文明を持つかのようにタップしてもよい。（この能力を、出たターンに使ってもよい）"
+{"id":"dm:dmex18-029","name":"極楽鳥","imageRef":"dm:img:dmex18-029","cost":2,"civilizations":["nature"],"type":"creature","typeLabel":"クリーチャー","races":["マナ・バード"],"power":1000,"set":"公式 DMEX18","rarity":"R","support":"manual"}
+
+■ dm23ex3-024 清浄のカルマ インカ
+TEXT "相手のクリーチャーは、相手の手札以外から出ない。"
+{"id":"dm:dm23ex3-024","name":"清浄のカルマ インカ","imageRef":"dm:img:dm23ex3-024","cost":2,"civilizations":["nature"],"type":"creature","typeLabel":"クリーチャー","races":["オラクル・セレス","スノーフェアリー"],"power":2000,"set":"公式 DM23EX3","rarity":"R","twin":{"name":"オキヨメ・水晶チャージャー","cost":3,"civilizations":["nature"],"text":"プレイヤーを１人選ぶ。そのプレイヤーは、自身の墓地を山札に加えてシャッフルする。\n水晶チャージャー（この呪文を唱えた後、墓地に置くかわりに、裏向きにしてマナゾーンに置く）","keywords":{"crystalCharger":true},"abilities":[{"when":"onCast","effects":[{"type":"manual","text":"プレイヤーを１人選ぶ。そのプレイヤーは、自身の墓地を山札に加えてシャッフルする。"}]}]},"support":"partial","statics":[{"type":"entryOnlyFrom","who":"opponent","zones":["hand"],"filter":{"cardType":"creature"}}]}
+
+■ dm24rp1-075 冒険妖精ポレキチ
+TEXT "このクリーチャーが出た時、自分のマナゾーンにあるクリーチャーを１体選ぶ。このターン、そのクリーチャーをマナゾーンから召喚してもよい。（コストは支払う）"
+{"id":"dm:dm24rp1-075","name":"冒険妖精ポレキチ","imageRef":"dm:img:dm24rp1-075","cost":2,"civilizations":["nature"],"type":"creature","typeLabel":"クリーチャー","races":["スノーフェアリー"],"power":3000,"set":"公式 DM24RP1","rarity":"C","support":"manual","abilities":[{"when":"onSummon","effects":[{"type":"manual","text":"このクリーチャーが出た時、自分のマナゾーンにあるクリーチャーを１体選ぶ。このターン、そのクリーチャーをマナゾーンから召喚してもよい。（コストは支払う）"}]}]}
+
+■ dmrp22-033 星空に浮かぶニンギョ
+TEXT "{GS} G・ストライク（このクリーチャーを自分のシールドゾーンから手札に加える時、相手に見せ、相手のクリーチャーを１体選んでもよい。このターン、そのクリーチャーは攻撃できない）\nスレイヤー（このクリーチャーがバトルする時、バトルの後、相手クリーチャーを破壊する）\n相手のターン中、相手が自身の手札以外からマナゾーンにカードを置く時、かわりに墓地に置く。"
+{"id":"dm:dmrp22-033","name":"星空に浮かぶニンギョ","imageRef":"dm:img:dmrp22-033","cost":2,"civilizations":["darkness"],"type":"creature","typeLabel":"クリーチャー","races":["マフィ・ギャング","レクスターズ"],"power":1000,"set":"公式 DMRP22","rarity":"U","support":"partial","keywords":{"gStrike":true,"slayer":true}}
+
+■ promoy20-cp12 晴舞龍 ズンドコ・モモキング
+TEXT "スター進化：レクスターズまたは自然のクリーチャー１体の上に置く。（このクリーチャーが離れる時、かわりに一番上のカードが離れる）\nこのクリーチャーが出た時、山札の上から１枚目をマナゾーンに置く。\nこのカードが離れた時、カードを１枚、自分のマナゾーンから手札に戻す。"
+{"id":"dm:promoy20-cp12","name":"晴舞龍 ズンドコ・モモキング","imageRef":"dm:img:promoy20-cp12","cost":2,"civilizations":["nature"],"type":"evolution","typeLabel":"スター進化クリーチャー","races":["ジョーカーズ","レクスターズ"],"power":5000,"set":"公式 DMPROMOY20","rarity":"U","support":"partial","abilities":[{"when":"onSummon","effects":[{"type":"deckTopTo","count":1,"to":"mana"}]}],"replacements":[{"event":"leaveBattle","subject":"self","instead":"shedTop"}],"evolveSpec":{"zones":["battle"],"filter":{"anyOf":[{"race":"レクスターズ"},{"civilization":"nature","cardType":"creature"}]},"count":1}}
+
+■ dm14-040 進化設計図
+TEXT "S・トリガー(この呪文をシールドゾーンから手札に加える時、コストを支払わずにすぐ唱えてもよい)\n\n自分の山札の上から６枚を表向きにする。その中から進化クリーチャーをすべて自分の手札に加え、それ以外のカードを好きな順で自分の山札の一番下に戻す。"
+{"id":"dm:dm14-040","name":"進化設計図","imageRef":"dm:img:dm14-040","cost":2,"civilizations":["nature"],"type":"spell","typeLabel":"呪文","races":[],"set":"公式 DM14","rarity":"R","support":"partial","keywords":{"shieldTrigger":true},"abilities":[{"when":"onCast","effects":[{"type":"manual","text":"自分の山札の上から６枚を表向きにする。その中から進化クリーチャーをすべて自分の手札に加え、それ以外のカードを好きな順で自分の山札の一番下に戻す。"}]}]}

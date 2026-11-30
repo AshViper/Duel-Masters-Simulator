@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { searchCards, type CardQuery } from '../../core/cards/registry';
 import { CIVILIZATIONS, CIV_LABEL, type CardDefinition } from '../../core/cards/types';
-import { copyLimit, deckCount, HYPERSPATIAL_MAX, hyperspatialCount, validateDeck, type Deck } from '../../core/deck/rules';
+import { copyLimit, deckCount, finalForbiddenCount, HYPERSPATIAL_MAX, hyperspatialCount, validateDeck, type Deck } from '../../core/deck/rules';
 import { deckToText } from '../../core/deck/deckText';
 import { useApp } from '../../store/appStore';
 import { Header } from '../components/AppShell';
@@ -76,8 +76,10 @@ export function DeckBuilderScreen() {
   );
   // 1枚ずつ展開する（コスト順）。サイキック・クリーチャーは超次元ゾーンの列へ分ける
   const expand = (list: typeof entries) => list.flatMap(({ id, n, card }) => Array.from({ length: n }, (_, k) => ({ id, card, k, key: `${id}#${k}` })));
-  const mainSlots = expand(entries.filter((e) => !e.card?.psychic));
+  // 最終禁断フィールドもゲーム開始時にバトルゾーンに置くので、40枚の列には入れない
+  const mainSlots = expand(entries.filter((e) => !e.card?.psychic && !e.card?.forbidden?.final));
   const hyperSlots = expand(entries.filter((e) => e.card?.psychic));
+  const starSlots = expand(entries.filter((e) => e.card?.forbidden?.final));
   const slotCount = Math.max(settings.format.deckSize, Math.ceil(mainSlots.length / 10) * 10);
   const layout = useDeckLayout(slotCount);
 
@@ -91,7 +93,8 @@ export function DeckBuilderScreen() {
   }
   // 超次元ゾーンのカード（サイキック・クリーチャー）は40枚に数えない
   const hyper = hyperspatialCount(deck, registry);
-  const total = deckCount(deck) - hyper;
+  const star = finalForbiddenCount(deck, registry);
+  const total = deckCount(deck) - hyper - star;
   const issues = validateDeck(deck, settings.format, registry);
   const errors = issues.filter((i) => i.level === 'error');
   const warnings = issues.filter((i) => i.level === 'warning');
@@ -201,7 +204,7 @@ export function DeckBuilderScreen() {
           <div className="deck-title">
             <input className="deck-name" value={deck.name} onChange={(e) => { setDeck({ ...deck, name: e.target.value }); setSaved(false); }} aria-label="デッキ名" />
             {!saved && <span className="unsaved-dot" title="未保存の変更があります" />}
-            <span key={total} className={'deck-count ' + (total === settings.format.deckSize ? 'ok' : 'ng')} data-testid="deck-count">{total} / {settings.format.deckSize}{hyper ? `＋超次元${hyper}` : ''}</span>
+            <span key={total} className={'deck-count ' + (total === settings.format.deckSize ? 'ok' : 'ng')} data-testid="deck-count">{total} / {settings.format.deckSize}{hyper ? `＋超次元${hyper}` : ''}{star ? `＋最終禁断${star}` : ''}</span>
           </div>
         }
       >
@@ -287,6 +290,12 @@ export function DeckBuilderScreen() {
               <div className="hyper-cards">
                 {Array.from({ length: HYPERSPATIAL_MAX }, (_, i) => (hyperSlots[i] ? renderSlot(hyperSlots[i]) : <div key={`hempty-${i}`} className="deck-slot empty" />))}
               </div>
+            </div>
+          )}
+          {starSlots.length > 0 && (
+            <div className="hyper-row" data-testid="final-forbidden-row">
+              <span className="hyper-label" title="ゲーム開始時にバトルゾーンに置く（40枚に数えない）">最終禁断 <b>{star}</b>/1</span>
+              <div className="hyper-cards">{starSlots.map(renderSlot)}</div>
             </div>
           )}
           <div className="deck-stats">
