@@ -41,6 +41,7 @@ const C = {
     'このクリーチャーが攻撃またはブロックした時、カードを１枚引いてもよい。その後、自分のシールドを１つ手札に加えてもよい。その「S・トリガー」は使えない。その後、自分の手札を１枚、表向きまたは裏向きでシールド化してもよい。',
   ]),
   shieldAdd: spell('s15-15', '自分の山札の上から１枚目をシールド化する。'),
+  lock: mk('s15-18', 'ろっく', ['相手は呪文を唱えられない。']),
   light: mk('s15-17', 'ひかり', [], { civ: '光', cost: '2' }),
   dark: mk('s15-16', 'やみ', [], { civ: '闇' }),
 };
@@ -93,6 +94,14 @@ describe('例文15', () => {
     expect(s.cards[iid].faceUp).toBe(true);
     expect(s.players[0].zones.mana.length).toBe(mana + 2);
     expect(s.cards[s.players[0].zones.mana.at(-1)!].tapped).toBe(true);
+  });
+  it('G城は呪文として数えない：「呪文を唱えられない」でも使え、唱えた呪文の数に入らない', () => {
+    let s = newGame();
+    put(s, 1, C.lock.id, 'battle');
+    put(s, 0, C.hustle.id, 'mana');
+    s = play(s, C.hustle.id, 0);
+    expect(s.cards[find(s, 0, 'shield', C.hustle.id)].faceUp).toBe(true);
+    expect(s.players[0].spellsThisTurn ?? 0).toBe(0);
   });
   it('G城：相手のクリーチャーが召喚以外の方法で出る時、かわりにマナゾーンに置く。城がシールドゾーンを離れる時は墓地へ', () => {
     let s = newGame();

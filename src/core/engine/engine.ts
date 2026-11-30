@@ -1112,8 +1112,10 @@ export class Ctx {
       case 'castSpell': {
         const face = playFace(def(s, this.reg, task.iid), task.side);
         // マナゾーンのカードをタップせずに唱えた呪文を数える（「マナゾーンのカードをタップせずに、〜呪文を唱えていて」）
-        if (!task.paid) s.players[task.player].freeSpellsThisTurn = (s.players[task.player].freeSpellsThisTurn ?? 0) + 1;
-        this.emit({ type: 'SPELL_CAST', player: task.player, iid: task.iid, ...(task.from ? { from: task.from } : {}) });
+        // 城（G城）は実行しても呪文を唱えたことにならない（「呪文を唱えた時」は誘発せず、唱えた数にも入らない）
+        const castle = isCastleDef(this.reg[s.cards[task.iid].cardId]);
+        if (!task.paid && !castle) s.players[task.player].freeSpellsThisTurn = (s.players[task.player].freeSpellsThisTurn ?? 0) + 1;
+        if (!castle) this.emit({ type: 'SPELL_CAST', player: task.player, iid: task.iid, ...(task.from ? { from: task.from } : {}) });
         const tasks: Task[] = [];
         // 「〜なら、〜」の文は、その文を処理する時に条件を調べる（前の文で置いたカードも数える：「1枚目をマナゾーンに置く。マナゾーンにすべての文明が揃っていれば、さらにもう1枚」）
         for (const ab of face.abilities)

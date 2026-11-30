@@ -343,7 +343,8 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
     if (!host || !state.cards[host] || def(state, reg, host).name !== d.name) return false;
   }
   if (f.costIsChosenNumber && d.cost !== state.chosenNumber) return false;
-  if (f.cardType && (f.cardType === 'creature' ? !isCreatureType(d.type) : d.type !== f.cardType)) return false;
+  // 城（G城）は呪文ではない
+  if (f.cardType && (f.cardType === 'creature' ? !isCreatureType(d.type) : d.type !== f.cardType || (f.cardType === 'spell' && isCastleDef(d)))) return false;
   // 「自分のマナゾーンにあるカードは、すべての文明を持つ」
   const civs = (f.civilization || f.civilizations || f.multicolor) && inst.zone === 'mana' && manaHasAllCivs(state, reg, inst.owner) ? ALL_CIVS : d.civilizations;
   if (f.civilization && !civs.includes(f.civilization)) return false;
@@ -412,7 +413,7 @@ export function matchFace(face: PlayFace, d: CardDefinition, f: CardFilter | und
   if (!f) return true;
   if (f.not && matchFace(face, d, f.not)) return false;
   if (f.anyOf && !f.anyOf.some((x) => matchFace(face, d, x))) return false;
-  if (f.cardType && (f.cardType === 'creature' ? !isCreatureType(face.type) : face.type !== f.cardType)) return false;
+  if (f.cardType && (f.cardType === 'creature' ? !isCreatureType(face.type) : face.type !== f.cardType || (f.cardType === 'spell' && isCastleDef(d)))) return false;
   if (f.civilization && !face.civilizations.includes(f.civilization)) return false;
   if (f.civilizations && !f.civilizations.some((c) => face.civilizations.includes(c))) return false;
   if (f.race && (face.side === 'twin' || !d.races.some((r) => r.includes(f.race!)))) return false;
@@ -877,8 +878,10 @@ export function playRestriction(state: GameState, reg: CardRegistry, player: Pla
   const face = playFace(d, side);
   // オーラは付ける自分のクリーチャーがいないと使えない
   if (side === 'main' && isAura(d) && !battleCards(state, reg, player).length) return 'オーラを付ける自分のクリーチャーがいません';
-  if (face.type === 'spell' || isCreatureType(face.type)) {
-    const limit = playLimitReached(state, reg, player, face.type === 'spell' ? 'spell' : 'creature');
+  // 城（G城）は呪文として数えない（呪文の回数制限・「呪文を唱えられない」に当たらない）
+  const spell = face.type === 'spell' && !isCastleDef(d);
+  if (spell || isCreatureType(face.type)) {
+    const limit = playLimitReached(state, reg, player, spell ? 'spell' : 'creature');
     if (limit) return limit;
   }
   if (isCreatureType(face.type)) {
@@ -891,7 +894,7 @@ export function playRestriction(state: GameState, reg: CardRegistry, player: Pla
     const s = a.static;
     if (s.type !== 'cannotSummon' && s.type !== 'cannotCast') continue;
     // 「呪文を唱えられない」は呪文だけ、「召喚できない」はクリーチャーだけ（タマシード・フィールドなどには効かない）
-    if (s.type === 'cannotSummon' ? !isCreatureType(face.type) : face.type !== 'spell') continue;
+    if (s.type === 'cannotSummon' ? !isCreatureType(face.type) : !spell) continue;
     // 卍 新世壊 卍：「自分の魔導具呪文を唱えられなくする能力を無視する」
     if (s.type === 'cannotCast' && (d.keywords?.ignoreCastLocksSelf || activeStatics(state, reg).some((x) => x.static.type === 'ignoreCastLocks' && x.controller === player && matchFace(face, d, x.static.filter)))) continue;
     const hit = s.who === 'both' || (s.who === 'self') === (a.controller === player);
