@@ -19,6 +19,8 @@ type FxTone = 'summon' | 'spell' | 'charge' | 'attack' | 'block' | 'battle' | 'b
 /** 禁断解放・禁断爆発：画面全体の演出（鼓動が震えてひび割れ、閃光とともに禁断クリーチャーへ裏返る） */
 interface Unleash {
   id: number;
+  /** 裏返った盤面のカード（演出が終わるまで隠す） */
+  iid: string;
   player: PlayerId;
   front: CardDefinition;
   back: CardDefinition;
@@ -26,6 +28,8 @@ interface Unleash {
   final: boolean;
 }
 const UNLEASH_MS = 4200;
+/** 動きを減らす設定の時：止まった絵（裏返った後のカードと題字）だけを短く見せる */
+const UNLEASH_REDUCED_MS = 1800;
 
 /** 最終禁断フィールドの四隅の位置（封印の並び順＝公式テキストの順：β左下・α左上・δ右上・γ右下） */
 const CORNER_POS = ['bl', 'tl', 'tr', 'br'] as const;
@@ -284,17 +288,13 @@ export function ActionFx({ g, me, solo }: { g: GameState; me: PlayerId; solo: bo
         const n1 = now.seals?.length ?? 0;
         if (fd?.forbidden && !was.flipped && now.flipped) {
           const final = !!fd.forbidden.final;
-          newUnleash.push({ id: ++seq, player: now.owner, front: fd, back: forbiddenDef(fd), final });
-          // 演出で裏返るまで盤面のカードは隠し、終わったら盤面に現れる
+          newUnleash.push({ id: ++seq, iid, player: now.owner, front: fd, back: forbiddenDef(fd), final });
+          // 自分の演出が終わるまで盤面のカードは隠す（順番待ちの間も）。戻すのは演出を終える時
           // （クラスは盤面の描き直しで消えるので、React が触らない style で隠す）
-          const hidden = cardEl(iid);
-          if (hidden) hidden.style.visibility = 'hidden';
-          setTimeout(() => {
+          later.push(() => {
             const el = cardEl(iid);
-            if (hidden) hidden.style.visibility = '';
-            if (el) el.style.visibility = '';
-            pulse(el, 'fx-enter', 1300);
-          }, 3900);
+            if (el) el.style.visibility = 'hidden';
+          });
           items.push({ tone: 'forbidden', player: now.owner, title: final ? '禁断爆発！' : '禁断解放！', text: `${who(now.owner)}：${fd.forbidden.creature.name}`, card: forbiddenDef(fd) });
           continue;
         }
@@ -319,11 +319,7 @@ export function ActionFx({ g, me, solo }: { g: GameState; me: PlayerId; solo: bo
         }
       }
     }
-    if (newUnleash.length) {
-      setUnleashes((xs) => [...xs, ...newUnleash]);
-      // 裏返る瞬間に盤面を揺らす
-      setTimeout(() => pulse(document.querySelector('.battle-screen .board'), 'fx-quake', 900), 1500);
-    }
+    if (newUnleash.length) setUnleashes((xs) => [...xs, ...newUnleash]);
 
     // 効果でタップ・アンタップされたクリーチャー（攻撃・ブロック・ターンはじめのアンタップは除く）
     if (!g.lastEvents.some((x) => x.type === 'TURN_STARTED' || x.type === 'ATTACK_DECLARED')) {
@@ -401,17 +397,33 @@ export function ActionFx({ g, me, solo }: { g: GameState; me: PlayerId; solo: bo
     return () => clearTimeout(t);
   }, [spot]);
 
+  // 表示中の演出の ID だけを見る（順番待ちが増えても、表示中の演出の残り時間はのびない）
+  const activeUnleash = unleashes[0];
   useEffect(() => {
-    if (!unleashes.length) return;
-    const t = setTimeout(() => setUnleashes((xs) => xs.slice(1)), UNLEASH_MS);
-    return () => clearTimeout(t);
-  }, [unleashes]);
+    if (!activeUnleash) return;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    // 裏返る瞬間に盤面を揺らす（動きを減らす設定では揺らさない）
+    const quake = reduced ? undefined : setTimeout(() => pulse(document.querySelector('.battle-screen .board'), 'fx-quake', 900), 1500);
+    const t = setTimeout(() => {
+      setUnleashes((xs) => xs.filter((x) => x.id !== activeUnleash.id));
+      // 演出が終わったら、隠していた盤面のカードを出す
+      const el = cardEl(activeUnleash.iid);
+      if (el) el.style.visibility = '';
+      pulse(el, 'fx-enter', 1300);
+    }, reduced ? UNLEASH_REDUCED_MS : UNLEASH_MS);
+    return () => {
+      clearTimeout(t);
+      if (quake) clearTimeout(quake);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeUnleash?.id]);
 
+  const activeJudge = judges[0]?.id;
   useEffect(() => {
-    if (!judges.length) return;
-    const t = setTimeout(() => setJudges((xs) => xs.slice(1)), JUDGE_MS);
+    if (activeJudge === undefined) return;
+    const t = setTimeout(() => setJudges((xs) => xs.filter((x) => x.id !== activeJudge)), JUDGE_MS);
     return () => clearTimeout(t);
-  }, [judges]);
+  }, [activeJudge]);
 
   const side = (p: PlayerId | null) => (p === null ? 'sys' : solo ? (p === 0 ? 'p0' : 'p1') : p === me ? 'mine' : 'theirs');
   const judge = judges[0];
@@ -419,7 +431,7 @@ export function ActionFx({ g, me, solo }: { g: GameState; me: PlayerId; solo: bo
   const whoLabel = (p: PlayerId) => (solo ? g.players[p].name : p === me ? 'あなた' : g.players[p].name);
 
   return (
-    <div className="fx-layer" aria-live="polite">
+    <div className="fx-layer">
       {arrows.length > 0 && (
         <svg className="fx-arrows" width="100%" height="100%">
           <defs>
@@ -451,7 +463,7 @@ export function ActionFx({ g, me, solo }: { g: GameState; me: PlayerId; solo: bo
         </div>
       ))}
       {unleash && (
-        <div key={unleash.id} className={`fx-unleash ${unleash.final ? 'final' : ''} ${side(unleash.player)}`} data-testid="unleash-fx">
+        <div key={unleash.id} className={`fx-unleash ${unleash.final ? 'final' : ''} ${side(unleash.player)}`} data-testid="unleash-fx" aria-hidden="true">
           <div className="fx-unleash-veil" />
           <div className="fx-unleash-rays" />
           {unleash.final && (
@@ -513,7 +525,8 @@ export function ActionFx({ g, me, solo }: { g: GameState; me: PlayerId; solo: bo
           </div>
         </div>
       )}
-      <ol className="fx-feed" data-testid="action-feed">
+      {/* 読み上げるのはテロップだけ（演出のカードの文は読み上げない） */}
+      <ol className="fx-feed" data-testid="action-feed" aria-live="polite" aria-relevant="additions">
         {feed.map((it) => (
           <li key={it.id} className={`fx-item tone-${it.tone} ${side(it.player)}`}>
             {it.card ? (
