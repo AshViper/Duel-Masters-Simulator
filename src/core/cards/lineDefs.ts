@@ -1008,6 +1008,131 @@ export const BUILT_IN_LINE_DEFS: LineDefs = {
   'このクリーチャーを、自分のマナゾーンにあり、すべての文明を持つかのようにタップしてもよい。': {
     note: '極楽鳥（コストの支払いに使える。出たターンにも使える）',
     keywords: { tapAsMana: true },
+  },  // ───── 2026-11-30 依頼の16文（G城・シールド・フォースなど） ─────
+  '各ターンに1度、自分のクリーチャーの召喚コストを1少なくしてもよい。ただしコストは0以下にならない。': {
+    note: '魂が休む庭園 グリーン・グランドクロス（使った時に数える）',
+    statics: [{ type: 'costMod', amount: -1, appliesTo: { owner: 'self', filter: { cardType: 'creature' } }, oncePerTurn: true }],
+  },
+  'このG城が表向きで自分のシールドゾーンに置かれた時、自分の山札の上から1枚をタップしてマナゾーンに置く。': {
+    note: '我竜塔第七層 ハッスル・キャッスル',
+    abilities: [{ when: 'onSelfMoved', movedTo: 'shield', effects: [{ type: 'deckTopTo', count: 1, to: 'mana', tapped: true }] }],
+  },
+  '相手のクリーチャーが召喚以外の方法で出る時、かわりにマナゾーンに置く。': {
+    note: '我竜塔第七層 ハッスル・キャッスル',
+    statics: [{ type: 'enterInstead', who: 'opponent', to: 'mana', nonSummonOnly: true }],
+  },
+  '相手のクリーチャーがシールドを1つ以上ブレイクする時、かわりにこのシールドをブレイクさせてもよい。': {
+    note: '我竜塔第一層 セイント・キャッスル（表向きの城なので、ブレイクされると墓地に置かれる）',
+    statics: [{ type: 'takeBreakInstead' }],
+  },
+  'このクリーチャーが攻撃またはブロックした時、カードを1枚引いてもよい。その後、自分のシールドを1つ手札に加えてもよい。その「S・トリガー」は使えない。その後、自分の手札を1枚、表向きまたは裏向きでシールド化してもよい。': {
+    note: '叡智のW インビンシブル・ギャラクシー（効果で手札に加えたシールドは S・トリガーを使えない）',
+    abilities: [
+      { when: 'onAttack', effects: [
+      { type: 'optional', effects: [{ type: 'draw', count: 1 }] },
+      { type: 'optional', effects: [{ type: 'move', target: { owner: 'self', zone: 'shield', count: 1 }, to: 'hand' }] },
+      {
+        type: 'chooseOne',
+        options: [
+          { label: '手札を1枚、裏向きでシールド化する', effects: [{ type: 'move', target: { owner: 'self', zone: 'hand', count: 1 }, to: 'shield' }] },
+          { label: '手札を1枚、表向きでシールド化する', effects: [{ type: 'move', target: { owner: 'self', zone: 'hand', count: 1 }, to: 'shield' }, { type: 'flipShieldFace', target: { owner: 'self', zone: 'shield', count: 'all', ref: 'chosen' } }] },
+          { label: 'シールド化しない', effects: [] },
+        ],
+      },
+    ] },
+      { when: 'onBlock', effects: [
+      { type: 'optional', effects: [{ type: 'draw', count: 1 }] },
+      { type: 'optional', effects: [{ type: 'move', target: { owner: 'self', zone: 'shield', count: 1 }, to: 'hand' }] },
+      {
+        type: 'chooseOne',
+        options: [
+          { label: '手札を1枚、裏向きでシールド化する', effects: [{ type: 'move', target: { owner: 'self', zone: 'hand', count: 1 }, to: 'shield' }] },
+          { label: '手札を1枚、表向きでシールド化する', effects: [{ type: 'move', target: { owner: 'self', zone: 'hand', count: 1 }, to: 'shield' }, { type: 'flipShieldFace', target: { owner: 'self', zone: 'shield', count: 'all', ref: 'chosen' } }] },
+          { label: 'シールド化しない', effects: [] },
+        ],
+      },
+    ] },
+    ],
+  },
+  'このクリーチャーはタップして出て、自分のターンのはじめにアンタップしない。': {
+    note: '楯教の求道者 ザゼ・ゼーン',
+    keywords: { entersTapped: true, noUntap: true },
+  },
+  '自分のシールドゾーンにカードが置かれた時、このクリーチャーをアンタップし、その後、次のうちいずれか1つを選ぶ。▶カードを1枚引く。▶相手のクリーチャーを1体選び、タップする。次の相手のターンのはじめに、そのクリーチャーはアンタップしない。▶次の自分のターンのはじめまで、このクリーチャーは離れない。': {
+    note: '楯教の求道者 ザゼ・ゼーン',
+    abilities: [
+      {
+        when: 'onShieldAdded',
+        who: 'self',
+        effects: [
+          { type: 'selfAction', action: 'untap' },
+          {
+            type: 'chooseOne',
+            options: [
+              { label: 'カードを1枚引く', effects: [{ type: 'draw', count: 1 }] },
+              {
+                label: '相手のクリーチャーを1体タップし、次の相手のターンのはじめにアンタップしない',
+                effects: [
+                  { type: 'tap', target: { owner: 'opponent', zone: 'battle', count: 1 } },
+                  { type: 'grantKeyword', target: { owner: 'opponent', zone: 'battle', count: 'all', ref: 'chosen' }, keywords: { noUntap: true }, untilNextTurn: true },
+                ],
+              },
+              { label: '次の自分のターンのはじめまで、このクリーチャーは離れない', effects: [{ type: 'grantKeyword', target: 'self', keywords: { cannotLeave: true }, untilNextTurn: true }] },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  '相手のターン中に、はじめて相手のエレメントが出た時、または相手が呪文を唱えた時、自分はカードを1枚引いてもよい。その後、そのエレメントまたは呪文以下のコストを持つクリーチャーを1体、自分の手札から出してもよい。': {
+    note: 'ウィリデ・ゴル・ゲルス（出た時と唱えた時を合わせて各ターン1度）',
+    abilities: [
+      { when: 'onOtherSummon', who: 'opponent', duringTurn: 'opponent', oncePerTurn: true, onceKey: 'wgg', effects: [
+      { type: 'optional', effects: [{ type: 'draw', count: 1 }] },
+      { type: 'move', target: { owner: 'self', zone: 'hand', count: 1, upTo: true, filter: { cardType: 'creature', subjectRel: { stat: 'cost', cmp: 'le' } } }, to: 'battle' },
+    ] },
+      { when: 'onSpellCast', who: 'opponent', duringTurn: 'opponent', oncePerTurn: true, onceKey: 'wgg', effects: [
+      { type: 'optional', effects: [{ type: 'draw', count: 1 }] },
+      { type: 'move', target: { owner: 'self', zone: 'hand', count: 1, upTo: true, filter: { cardType: 'creature', subjectRel: { stat: 'cost', cmp: 'le' } } }, to: 'battle' },
+    ] },
+    ],
+  },
+  '自分の生徒会組カードを実行する時、自分のマナゾーンにあるカードをすべての文明を持つかのようにタップしてもよい。': {
+    note: '地封院ギャイ＜まかしとき！＞（生徒会組カードを支払う時だけ）',
+    statics: [{ type: 'manaAllCivs', filter: { race: '生徒会組' } }],
+  },
+  'このクリーチャーがバトルゾーンに出た時、《神聖龍 エモーショナル・ハードコア》以外のクリーチャーの名前を1つ選ぶ。': {
+    note: '神聖龍 エモーショナル・ハードコア（このゲームに出ているカードの名前から選ぶ）',
+    abilities: [{ when: 'onSummon', effects: [{ type: 'chooseName' }] }],
+  },
+  '選んだ名前を持つクリーチャーの能力をすべて無視する。': {
+    note: '神聖龍 エモーショナル・ハードコア',
+    statics: [{ type: 'ignoreNamed' }],
+  },
+  '相手がクリーチャーを選ぶ時、バトルゾーンに自分の他のオラクルがあれば、このクリーチャーは選ばれない。': {
+    note: '神聖龍 エモーショナル・ハードコア',
+    statics: [
+      {
+        type: 'grantKeyword',
+        keywords: { untargetable: true },
+        appliesTo: { owner: 'self', onlySelf: true },
+        condition: { type: 'compare', left: { who: 'self', zone: 'battle', filter: { race: 'オラクル', excludeSelf: true } }, op: '>=', right: 1 },
+      },
+    ],
+  },
+  '極限ファイナル革命：このクリーチャーが出た時、このゲーム中に自分が他の「ファイナル革命」を使っていなければ、次の自分のターンのはじめまで、自分はゲームに負けず、相手のカードの効果によって、自分のクリーチャーは離れない。': {
+    note: '烈しき切札 ドギラゴン逆（「ファイナル革命」はゲーム中に1度。ほかのファイナル革命を使っていても数える）',
+    abilities: [
+      {
+        when: 'onSummon',
+        onceName: 'ファイナル革命',
+        effects: [
+          { type: 'useOnce', name: 'ファイナル革命' },
+          { type: 'turnStatic', static: { type: 'cannotLose', who: 'self' }, untilNextTurn: true },
+          { type: 'turnStatic', static: { type: 'grantKeyword', keywords: { cannotLeaveByOpponent: true }, appliesTo: { owner: 'self' } }, untilNextTurn: true },
+        ],
+      },
+    ],
   },
 };
 

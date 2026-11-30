@@ -3003,14 +3003,15 @@ export function parseAbilityText(text: string, kind: 'creature' | 'spell' | 'oth
       continue;
     }
     // シールド・フォース：「このクリーチャーを出す時、自分のシールドを1つ選んでもよい。そのシールドがシールドゾーンにある間、このクリーチャーに次の{l}能力を与える」
-    const sfM = kind === 'creature' ? nfkc.replace(/\s+/g, '').match(/^シールド・フォース[（(].*次の\{([a-zA-Z]+)\}能力を与える[）)]$/) : null;
+    const sfM = kind === 'creature' ? nfkc.replace(/\s+/g, '').match(/^シールド・フォース[（(].*次の(?:\{([a-zA-Z]+)\}|([a-zA-Z]))能力を与える[）)]$/) : null;
     if (sfM) {
-      labelConds[sfM[1]] = { type: 'shieldForce' };
+      labelConds[sfM[1] ?? sfM[2]] = { type: 'shieldForce' };
       result.abilities.push({ when: 'onSummon', effects: [{ type: 'shieldForce' }] });
       result.parsedLines.push(rawLine);
       continue;
     }
-    const labeled = nfkc.match(/^\{([a-zA-Z]+)\}\s*([\s\S]+)$/);
+    // 公式のアイコンが「{l}」でなく「l」だけで来ることもある
+    const labeled = nfkc.match(/^(?:\{([a-zA-Z]+)\}|([a-zA-Z])(?=\s))\s*([\s\S]+)$/)?.filter((x) => x !== undefined);
     if (labeled && labelConds[labeled[1]]) {
       const cond = labelConds[labeled[1]];
       const and = (c?: Condition): Condition => (c ? { type: 'and', conditions: [cond, c] } : cond);
@@ -3567,8 +3568,12 @@ function splitCondition(body: string): { body: string | null; condition?: Condit
   const vari = body.match(/^コストが異なる自分の(エレメント|クリーチャー)が(\d+)(?:つ|体)以上あれば、(.+)$/);
   if (vari) return { body: vari[3], condition: { type: 'compare', left: { who: 'self', zone: 'battle', distinctCost: true, ...(vari[1] === 'エレメント' ? { withPermanents: true } : {}) }, op: '>=', right: n(vari[2]) } };
   // ホーリー・フィールド：「自分のシールドの数が相手以上であれば、」
-  const holy = body.match(/^自分のシールドの数が相手(?:のシールドの数)?(以上|より多)(?:であれば|なら|ければ)、(.+)$/);
-  if (holy) return { body: holy[2], condition: { type: 'compare', left: { who: 'self', zone: 'shield' }, op: holy[1] === '以上' ? '>=' : '>', right: { who: 'opponent', zone: 'shield' } } };
+  // 「自分のシールドが相手より多ければ、」「自分のクリーチャーの数が相手のより多ければ、」も同じ形
+  const holy = body.match(/^自分の(シールド|クリーチャー)(?:の数)?が相手(?:の(?:シールド|クリーチャー)?(?:の数)?)?(以上|より多)(?:であれば|なら|ければ)、(.+)$/);
+  if (holy) {
+    const zone = holy[1] === 'シールド' ? 'shield' : 'battle';
+    return { body: holy[3], condition: { type: 'compare', left: { who: 'self', zone }, op: holy[2] === '以上' ? '>=' : '>', right: { who: 'opponent', zone } } };
+  }
   // 鬼タイム：「自分と相手のシールドの数が合計6つ以下なら、」
   const oni = body.match(/^自分と相手のシールド(?:の数)?が合計(\d+)(?:つ|枚)以下なら、(.+)$/);
   if (oni) return { body: oni[2], condition: { type: 'compare', left: { who: 'any', zone: 'shield' }, op: '<=', right: n(oni[1]) } };

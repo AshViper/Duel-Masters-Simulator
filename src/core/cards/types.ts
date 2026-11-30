@@ -428,6 +428,8 @@ export type EffectDef =
   /** 「ゲーム中で一度」の能力を使ったことを記録する */
   /** name: その名前の能力を、このプレイヤーがゲーム中に使ったことを記録する（「終極宣言」。カードが違っても合わせて一度） */
   | { type: 'useOnce'; name?: string }
+  /** このカード以外のクリーチャーの名前を1つ選び、このカードに覚えさせる（ignoreNamed で使う） */
+  | { type: 'chooseName' }
   /**
    * 効果の発生源（このクリーチャー）自身に対する処理。移動先（MoveDest）なら move と同じ移動をする。
    * 'toHand' / 'toMana' は旧形式（'hand' / 'mana' と同じ）。tapped: タップして置く
@@ -802,13 +804,18 @@ export type StaticAbility = (
   /** exceptFromHand: 手札から出る時は置き換えない（「手札以外のどこからでもバトルゾーンに出る時」） */
   /** anyCard: クリーチャー以外のカード（タマシード・クロスギア・フィールドなど）にも効く（「相手が自身の手札以外からカードを出す時」） */
   /** thenSelfTo: 置き換えた後、このクリーチャーをそこに置く（「その後、自分はこのクリーチャーをマナゾーンに置く」《ベイB セガーレ》） */
-  | { type: 'enterInstead'; who: 'self' | 'opponent' | 'both'; filter?: CardFilter; to: 'graveyard' | 'mana' | 'hand'; exceptFromHand?: boolean; anyCard?: boolean; thenSelfTo?: 'mana' }
+  | { type: 'enterInstead'; who: 'self' | 'opponent' | 'both'; filter?: CardFilter; to: 'graveyard' | 'mana' | 'hand'; exceptFromHand?: boolean; anyCard?: boolean; thenSelfTo?: 'mana'; nonSummonOnly?: boolean }
   /** そのプレイヤーが手札以外から（exceptFromHand）マナゾーンにカードを置く時、かわりに to に置く（《星空に浮かぶニンギョ》。置くプレイヤーはカードの持ち主で見る） */
   | { type: 'manaInstead'; who: 'self' | 'opponent' | 'both'; to: 'graveyard'; exceptFromHand?: boolean }
   /** シールドゾーンから自分の手札に加えられる呪文はすべて「S・トリガー」を得る（《天雷龍姫エリザベス》。ツインパクトは呪文側） */
   | { type: 'shieldSpellsTrigger' }
   /** 自分のマナゾーンにあるカードは、すべての文明を持つ（《怪盗妖精カサブランカ》。裏向きのカードも） */
-  | { type: 'manaAllCivs' }
+  /** filter: そのカードを実行する（支払う）時だけ（「自分の生徒会組カードを実行する時、〜すべての文明を持つかのようにタップしてもよい」） */
+  | { type: 'manaAllCivs'; filter?: CardFilter }
+  /** このクリーチャーが出た時に選んだ名前（chooseName）を持つクリーチャーの能力をすべて無視する（《神聖龍 エモーショナル・ハードコア》） */
+  | { type: 'ignoreNamed' }
+  /** 相手のクリーチャーがシールドを1つ以上ブレイクする時、かわりにこの（城の）シールドをブレイクさせてもよい（《我竜塔第一層 セイント・キャッスル》） */
+  | { type: 'takeBreakInstead' }
   /**
    * そのプレイヤーはゲームに負けない（「自分はゲームに負けない」「相手はゲームに勝てない」はどちらも who: self）。
    * deckOutOnly: 山札がなくなった時だけ（「自分の山札にカードがなくなっても、自分はゲームに負けない」）
@@ -1002,6 +1009,8 @@ export interface Keywords {
   battlePowerVs?: { race: string; races?: string[]; amount: number };
   /** バトルゾーンを離れない（破壊・手札に戻すなど、どの方法でも。パワー0以下でも破壊されない） */
   cannotLeave?: boolean;
+  /** 相手のカードの効果によってバトルゾーンを離れない */
+  cannotLeaveByOpponent?: boolean;
   /** 破壊以外の方法でバトルゾーンを離れない */
   cannotLeaveExceptDestroy?: boolean;
   /** 可能なら毎ターン攻撃する（攻撃できる間はターンを終われない） */

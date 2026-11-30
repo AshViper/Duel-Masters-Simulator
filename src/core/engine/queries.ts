@@ -200,6 +200,15 @@ export function battleAndFields(state: GameState, reg: CardRegistry, player: Pla
   return state.players[player].zones.battle.filter((iid) => !isIgnored(state, reg, iid));
 }
 
+/** 自分のシールドゾーンに表向きである城（G城）：常在・置換・誘発の発生源になる */
+export function castleShields(state: GameState, reg: CardRegistry, player: PlayerId): string[] {
+  return state.players[player].zones.shield.filter((iid) => state.cards[iid].faceUp && isCastleDef(reg[state.cards[iid].cardId]));
+}
+
+export function isCastleDef(d: CardDefinition | undefined): boolean {
+  return !!d?.typeLabel?.includes('城');
+}
+
 /** 手札以外から召喚できるか（「このクリーチャーを自分の墓地から召喚してもよい」） */
 export function canSummonFromZone(state: GameState, reg: CardRegistry, player: PlayerId, iid: string): boolean {
   const inst = state.cards[iid];
@@ -262,8 +271,11 @@ export function hyperizeCandidates(state: GameState, reg: CardRegistry, player: 
 const ALL_CIVS: Civilization[] = ['light', 'water', 'darkness', 'fire', 'nature'];
 
 /** 「自分のマナゾーンにあるカードは、すべての文明を持つ」がそのプレイヤーに効いているか（循環を避けるため、バトルゾーンのカードの元の能力を直接見る） */
-export function manaHasAllCivs(state: GameState, reg: CardRegistry, player: PlayerId): boolean {
-  return state.players[player].zones.battle.some((b) => !!reg[state.cards[b].cardId]?.statics?.some((x) => x.type === 'manaAllCivs'));
+export function manaHasAllCivs(state: GameState, reg: CardRegistry, player: PlayerId, forIid?: string): boolean {
+  // filter つき：そのカードを支払う時だけ（「自分の生徒会組カードを実行する時」）
+  return state.players[player].zones.battle.some(
+    (b) => !!reg[state.cards[b].cardId]?.statics?.some((x) => x.type === 'manaAllCivs' && (!x.filter || (!!forIid && matchFilter(state, reg, forIid, x.filter, b, true)))),
+  );
 }
 
 /** コストの支払いに使えるカード（マナゾーンのカードと、「マナゾーンにあるかのようにタップしてもよい」クリーチャー）の文明 */
@@ -432,7 +444,7 @@ export function activeStatics(state: GameState, reg: CardRegistry): ActiveStatic
 function activeStaticsImpl(state: GameState, reg: CardRegistry): ActiveStatic[] {
   const out: ActiveStatic[] = [];
   for (const p of state.players) {
-    for (const iid of battleAndFields(state, reg, p.id)) {
+    for (const iid of [...battleAndFields(state, reg, p.id), ...castleShields(state, reg, p.id)]) {
       if (abilitiesIgnored(state, reg, iid)) continue;
       for (const s of def(state, reg, iid).statics ?? []) {
         if (s.duringTurn && (s.duringTurn === 'self') !== (state.activePlayer === p.id)) continue;
@@ -452,13 +464,24 @@ function activeStaticsImpl(state: GameState, reg: CardRegistry): ActiveStatic[] 
  */
 export function abilitiesIgnored(state: GameState, reg: CardRegistry, iid: string): boolean {
   const inst = state.cards[iid];
-  if (!inst || inst.zone !== 'battle' || !state.turnStatics?.length) return false;
+  if (!inst || inst.zone !== 'battle') return false;
+  if (namedIgnored(state, reg, iid)) return true;
+  if (!state.turnStatics?.length) return false;
   const creature = isCreatureType(def(state, reg, iid).type);
   return state.turnStatics.some((t) => {
     const st = t.static;
     if (st.type !== 'ignoreAbilities' || (st.who === 'self') !== (t.controller === inst.owner) || (!creature && !st.elements)) return false;
     return !st.filter || matchFilter(state, reg, iid, st.filter, t.source, true);
   });
+}
+
+/** 「選んだ名前を持つクリーチャーの能力をすべて無視する」（《神聖龍 エモーショナル・ハードコア》） */
+function namedIgnored(state: GameState, reg: CardRegistry, iid: string): boolean {
+  const d = reg[state.cards[iid].cardId];
+  if (!d || !isCreatureType(d.type)) return false;
+  return state.players.some((p) =>
+    p.zones.battle.some((b) => b !== iid && state.cards[b].chosenName === d.name && !!reg[state.cards[b].cardId]?.statics?.some((x) => x.type === 'ignoreNamed')),
+  );
 }
 
 /** 見分けるためのカード名：同じ名前のカードがほかにも表に出ていれば、持ち主・ゾーン・左からの位置を添える（例「ボルシャック（相手のバトルゾーン・2枚目）」） */
@@ -1243,7 +1266,7 @@ export function canBeEvolutionSource(state: GameState, reg: CardRegistry, iid: s
 export function choosePayment(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, preferred?: string[], side: 'main' | 'twin' = 'main', sacrifice: string[] = [], neo = false): string[] | null {
   const face = playFace(def(state, reg, iid), side);
   const cost = effectiveCost(state, reg, player, iid, side, sacrifice, neo);
-  return payMana(state, reg, player, cost, face.civilizations, preferred);
+  return payMana(state, reg, player, cost, face.civilizations, preferred, iid);
 }
 
 /** 支払いに使えるアンタップのカード（マナゾーンと《極楽鳥》のようなクリーチャー）と、それぞれの文明。表示用 */
@@ -1255,14 +1278,14 @@ export function untappedPaySources(state: GameState, reg: CardRegistry, player: 
 }
 
 /** コストと必要な文明から、支払うマナを決める（払えなければ null） */
-export function payMana(state: GameState, reg: CardRegistry, player: PlayerId, cost: number, needCivs: Civilization[], preferred?: string[]): string[] | null {
+export function payMana(state: GameState, reg: CardRegistry, player: PlayerId, cost: number, needCivs: Civilization[], preferred?: string[], forIid?: string): string[] | null {
   // コスト0（G・ゼロなど）はマナを支払わない
   if (cost === 0) return preferred && preferred.length ? null : [];
   const civs: Civilization[] = needCivs.filter((cv) => cv !== 'zero');
   // 《極楽鳥》：マナゾーンにあり、すべての文明を持つかのようにタップしてもよいクリーチャーも使える
   const birds = battleCards(state, reg, player).filter((b) => !state.cards[b].tapped && keywords(state, reg, b).tapAsMana);
   const untapped = [...state.players[player].zones.mana.filter((m) => !state.cards[m].tapped), ...birds];
-  const allCivs = manaHasAllCivs(state, reg, player);
+  const allCivs = manaHasAllCivs(state, reg, player, forIid);
   const mciv = (m: string) => payCivs(state, reg, m, allCivs);
   if (preferred) {
     if (preferred.length !== cost || preferred.some((m) => !untapped.includes(m)) || new Set(preferred).size !== preferred.length) return null;
@@ -1314,7 +1337,7 @@ export function altCost(state: GameState, reg: CardRegistry, player: PlayerId, i
 }
 
 export function altPayment(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, alt: AltPlay, preferred?: string[], sacrifice: string[] = []): string[] | null {
-  return payMana(state, reg, player, altCost(state, reg, player, iid, alt, sacrifice), alt.civilizations ?? def(state, reg, iid).civilizations, preferred);
+  return payMana(state, reg, player, altCost(state, reg, player, iid, alt, sacrifice), alt.civilizations ?? def(state, reg, iid).civilizations, preferred, iid);
 }
 
 /** その使い方の条件（ゾーン・条件・使用制限・支払い）を満たしているか。タイミングは見ない */

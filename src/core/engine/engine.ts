@@ -29,6 +29,8 @@ import {
   attackTargets,
   blockersFor,
   cannotLeaveNow,
+  castleShields,
+  isCastleDef,
   canTapAbility,
   godLinkKinds,
   handProtected,
@@ -1054,7 +1056,10 @@ export class Ctx {
         return false;
 
       case 'effect': {
+        const before = new Set(s.queue);
         const waiting = this.execEffect(task.controller, task.source, task.effect);
+        // 効果で離れるカードに、その効果を使ったプレイヤーを覚えさせる（「相手のカードの効果によって離れない」）
+        for (const t of s.queue) if (!before.has(t) && t.kind === 'leave' && t.byPlayer === undefined) t.byPlayer = task.controller;
         // 「〜してもよい。そうしたら、〜」：選んだ枚数を、続きの効果（ifChosen）にこの時点で覚えさせる
         // （間に他の誘発が入って「直前に選んだカード」が変わっても影響しないように）
         if (!waiting && CHOOSING_EFFECTS.has(task.effect.type)) {
@@ -1121,6 +1126,12 @@ export class Ctx {
 
       case 'spellToGrave': {
         if (s.cards[task.iid]?.zone !== 'hand') return false;
+        // 城（G城）：実行したら、表向きでシールド化される
+        if (isCastleDef(this.reg[s.cards[task.iid].cardId])) {
+          this.moveCard(task.iid, 'shield', { faceUp: true });
+          this.log(`${this.name(task.iid)} を表向きでシールド化した`, s.cards[task.iid].owner);
+          return false;
+        }
         // 「それを唱えた後、墓地のかわりに山札の下に置く」
         // 「唱えた後、墓地に置くかわりに自分の手札に加える」（唱えている間は手札を経由しているので、そのまま残す）
         if (task.after === 'hand') {
@@ -1282,6 +1293,7 @@ export class Ctx {
               a.static.type === 'enterInstead' &&
               (creature || !!a.static.anyCard) &&
               !(a.static.exceptFromHand && fromZone === 'hand') &&
+              !(a.static.nonSummonOnly && task.summoned) &&
               (a.static.who === 'both' || (a.static.who === 'self') === (a.controller === inst.owner)) &&
               matchFilter(s, this.reg, task.iid, a.static.filter, a.source),
           );
@@ -1689,6 +1701,23 @@ export class Ctx {
           }
           chosen = r.selected ?? [];
         }
+        // 《我竜塔第一層 セイント・キャッスル》：相手のクリーチャーがシールドをブレイクする時、かわりにこの（城の）シールドをブレイクさせてもよい
+        if (!task.castleAsked && chosen.length && s.cards[task.source]?.zone === 'battle' && s.cards[task.source].owner !== task.defender) {
+          const castle = activeStatics(s, this.reg).find((a) => a.static.type === 'takeBreakInstead' && a.controller === task.defender && s.cards[a.source]?.zone === 'shield');
+          if (castle && !(chosen.length === 1 && chosen[0] === castle.source)) {
+            const r = this.takeResponse();
+            if (!r) {
+              task.chosen = chosen;
+              s.pending = { kind: 'confirm', player: task.defender, source: castle.source, prompt: `シールドが${chosen.length}つブレイクされる。かわりに ${this.name(castle.source)} だけをブレイクさせますか？` };
+              return true;
+            }
+            task.castleAsked = true;
+            if (r.accept) {
+              chosen = [castle.source];
+              this.log(`${this.name(castle.source)}：かわりにこのシールドをブレイクさせた`, task.defender);
+            }
+          }
+        }
         // シールド・セイバー：ブレイクされるシールド1つのかわりに、そのクリーチャーを破壊してもよい
         const saver = task.saverAsked ? undefined : battleCards(s, this.reg, task.defender).find((b) => keywords(s, this.reg, b).shieldSaver);
         if (saver && chosen.length) {
@@ -1746,7 +1775,8 @@ export class Ctx {
           this.moveCard(sh, burn || goDown ? 'graveyard' : 'hand');
           if (goDown) continue;
           this.emit({ type: 'SHIELD_BROKEN', player: task.defender, iid: sh });
-          if (burn) continue;
+          // 表向きの城は手札に加わらず墓地に置かれる
+          if (burn || s.cards[sh].zone !== 'hand') continue;
           const d = def(s, this.reg, sh);
           if (d.keywords?.shieldTrigger || d.twin?.keywords?.shieldTrigger || this.conditionalTrigger(task.defender, sh) || this.spellTriggerGranted(task.defender, sh))
             triggers.push({ kind: 'shieldTrigger', player: task.defender, iid: sh });
@@ -2107,7 +2137,7 @@ export class Ctx {
       return false;
     }
     // 「このクリーチャーは離れない」「破壊以外の方法で離れない」
-    if (cannotLeaveNow(s, this.reg, task.iid, task.cause === 'destroy')) {
+    if (cannotLeaveNow(s, this.reg, task.iid, task.cause === 'destroy') || (task.byPlayer !== undefined && task.byPlayer !== inst.owner && keywords(s, this.reg, task.iid).cannotLeaveByOpponent)) {
       this.log(`${this.name(task.iid)} はバトルゾーンを離れない`, inst.owner);
       return false;
     }
@@ -2467,6 +2497,8 @@ export class Ctx {
         return false;
       case 'markUsed':
         (s.usedThisTurn ??= []).push(`${controller}:${e.key}`);
+        // 「このゲーム中に他の「ファイナル革命」を使っていなければ」でも数える
+        (s.players[controller].usedOnceNames ??= []).push(e.key);
         return false;
       case 'deckTopTo': {
         // 「そのプレイヤーは自身の山札の上から〜」：直前に選んだカードの持ち主
@@ -2887,6 +2919,26 @@ export class Ctx {
         s.queue = s.queue.filter((t) => !stop.has(t.kind));
         s.combat = null;
         s.queue.push({ kind: 'turnSwitch' });
+        return false;
+      }
+      case 'chooseName': {
+        // 名前の候補：このゲームに出ているカード（両方のプレイヤーのすべてのゾーン）のクリーチャーの名前
+        const own = def(s, this.reg, source).name;
+        // 相手のバトルゾーンにあるクリーチャーの名前を先に並べる
+        const oppBattle = s.players[opp].zones.battle.map((x) => def(s, this.reg, x).name);
+        const names = [...new Set([...oppBattle, ...Object.values(s.cards).map((c) => this.reg[c.cardId]?.name ?? '').sort()])].filter((nm) => {
+          const d = Object.values(this.reg).find((x) => x?.name === nm);
+          return !!nm && nm !== own && !!d && isCreatureType(d.type);
+        });
+        if (!names.length) return false;
+        const r = this.takeResponse();
+        if (!r) {
+          s.pending = { kind: 'chooseMode', player: controller, source, prompt: `${this.name(source)}：クリーチャーの名前を1つ選ぶ`, options: names };
+          return true;
+        }
+        const name = names[Number(r.selected?.[0])] ?? names[0];
+        if (s.cards[source]) s.cards[source].chosenName = name;
+        this.log(`${this.name(source)}：《${name}》を選んだ`, controller);
         return false;
       }
       case 'useOnce':
@@ -4439,7 +4491,8 @@ export class Ctx {
     // 「このターン、相手のクリーチャーの能力すべてを無視する」
     if (abilitiesIgnored(s, this.reg, iid)) return;
     const d = def(s, this.reg, iid);
-    if (!isCreatureType(d.type) && !isNonCreaturePermanent(d.type)) return;
+    const castle = isCastleDef(d) && inst.zone === 'shield' && inst.faceUp;
+    if (!isCreatureType(d.type) && !isNonCreaturePermanent(d.type) && !castle) return;
     (d.abilities ?? []).forEach((ab, i) => {
       // 「これを装備したクリーチャーが〜時」は、装備先の出来事でだけ誘発する（下で処理）
       if (ab.viaEquip) return;
@@ -4495,7 +4548,8 @@ export class Ctx {
   emit(e: GameEvent): void {
     this.events.push(e);
     const s = this.s;
-    const battleAll = () => [...s.players[0].zones.battle, ...s.players[1].zones.battle];
+    // 表向きでシールドゾーンにある城（G城）の能力も誘発する
+    const battleAll = () => [...s.players[0].zones.battle, ...s.players[1].zones.battle, ...castleShields(s, this.reg, 0), ...castleShields(s, this.reg, 1)];
     switch (e.type) {
       case 'CARD_DRAWN': {
         const drawn = s.players[e.player].drawnThisTurn ?? 1;
@@ -4807,10 +4861,15 @@ export class Ctx {
   }
 
   /** resolving: 唱え終わった呪文を置く（手札を経由しているが、手札から置いたのではない） */
-  moveCard(iid: string, to: ZoneName, opts: { toTop?: boolean; deckPos?: number; sideways?: boolean; resolving?: boolean } = {}): void {
+  moveCard(iid: string, to: ZoneName, opts: { toTop?: boolean; deckPos?: number; sideways?: boolean; resolving?: boolean; faceUp?: boolean } = {}): void {
     const s = this.s;
     const inst = s.cards[iid];
     const from = inst.zone;
+    // 城（G城）：表向きで自分のシールドゾーンを離れる時、かわりに墓地に置く
+    if (from === 'shield' && to !== 'shield' && to !== 'graveyard' && inst.faceUp && isCastleDef(this.reg[inst.cardId])) {
+      this.log(`${this.name(iid)}（城）はシールドゾーンを離れるかわりに墓地に置かれた`, inst.owner);
+      to = 'graveyard';
+    }
     const fromHand = from === 'hand' && !opts.resolving;
     // 「相手が自身の手札以外からマナゾーンにカードを置く時、かわりに墓地に置く」（《星空に浮かぶニンギョ》。置くプレイヤーはカードの持ち主で見る）
     if (to === 'mana' && from !== 'mana' && !fromHand) {
@@ -4873,6 +4932,7 @@ export class Ctx {
     delete inst.exLifeShields;
     delete inst.leaveAtTurnEnd;
     inst.faceUp = to !== 'shield' && to !== 'deck' && to !== 'seal';
+    if (to === 'shield' && opts.faceUp) inst.faceUp = true;
     if (to === 'battle') inst.enteredTurn = s.turn;
     // 「バトルゾーンに置く時、このカードはタップして置く」
     if (to === 'battle' && def(s, this.reg, iid).keywords?.entersTapped) inst.tapped = true;

@@ -164,10 +164,17 @@ function forbiddenSealCount(text: string): number | undefined {
 /** 禁断の鼓動の面で、エンジンが処理する決まった文（開始時の封印・離れない・禁断解放） */
 const FORBIDDEN_RULE_LINES = [/^この(?:鼓動|フィールド)は、?ゲーム開始時、?封印を\d+つ付けてバトルゾーンに置く。?$/, /^この(?:鼓動|フィールド)はバトルゾーンを離れない。?$/, /^禁断解放/];
 
+/** 城（G城）：実行したら表向きでシールド化され、表向きでシールドゾーンにある間だけ能力が働く */
+export function isCastle(card: Pick<CardDefinition, 'typeLabel'>): boolean {
+  return !!card.typeLabel?.includes('城');
+}
+
 export function faceKind(card: CardDefinition): 'creature' | 'spell' | 'other' {
   if (isCreatureType(card.type) && card.power !== undefined) return 'creature';
   // フィールドの能力（常在・置換・ターンのはじめ）はクリーチャーと同じ書き方
   if (card.type === 'field' || card.type === 'tamaseed') return 'creature';
+  // 城（G城）：表向きでシールドゾーンにある間に働く能力も、クリーチャーと同じ書き方
+  if (isCastle(card)) return 'creature';
   if (card.type === 'spell' && (!card.typeLabel || card.typeLabel.includes('呪文'))) return 'spell';
   return 'other';
 }
