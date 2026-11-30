@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-11-30
 ---
-# src/core/cards/cards.special.test.ts（1565行）
+# src/core/cards/cards.special.test.ts（1590行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -19,22 +19,22 @@ generated: 2026-11-30
 - L300 シールド・プラス／シールド・セイバー
 - L373 相手のターン中に手札から使う能力
 - L436 GR召喚・クロスギア
-- L501 soulPsychic
-- L552 読み取り
-- L573 超魂X・超魂レイド
-- L607 サイキック・クリーチャー
-- L666 forbidden
-- L728 禁断の鼓動の読み取り
-- L751 禁断の鼓動の処理
-- L851 禁断入りデッキの CPU 対戦
-- L883 jennyDeck
-- L969 読み取り
-- L978 各プレイヤーが自身のカードを選ぶ
-- L1014 常在効果
-- L1064 逆転撃と－∞
-- L1098 呪文
-- L1123 S-MAX進化
-- L1162 ハイパーモード
-- L1173 エレメント（クリーチャー以外のバトルゾーンのカードも含む）
-- L1235 forbiddenStar
-- L1386 forbiddenDecks
+- L526 soulPsychic
+- L577 読み取り
+- L598 超魂X・超魂レイド
+- L632 サイキック・クリーチャー
+- L691 forbidden
+- L753 禁断の鼓動の読み取り
+- L776 禁断の鼓動の処理
+- L876 禁断入りデッキの CPU 対戦
+- L908 jennyDeck
+- L994 読み取り
+- L1003 各プレイヤーが自身のカードを選ぶ
+- L1039 常在効果
+- L1089 逆転撃と－∞
+- L1123 呪文
+- L1148 S-MAX進化
+- L1187 ハイパーモード
+- L1198 エレメント（クリーチャー以外のバトルゾーンのカードも含む）
+- L1260 forbiddenStar
+- L1411 forbiddenDecks

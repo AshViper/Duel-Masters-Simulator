@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { searchCards, type CardQuery } from '../../core/cards/registry';
 import { CIVILIZATIONS, CIV_LABEL, type CardDefinition } from '../../core/cards/types';
-import { copyLimit, deckCount, finalForbiddenCount, HYPERSPATIAL_MAX, hyperspatialCount, validateDeck, type Deck } from '../../core/deck/rules';
+import { copyLimit, deckCount, finalForbiddenCount, GR_MAX_COPIES, GR_ZONE_SIZE, grCount, HYPERSPATIAL_MAX, hyperspatialCount, isGrDef, validateDeck, type Deck } from '../../core/deck/rules';
 import { deckToText } from '../../core/deck/deckText';
 import { useApp } from '../../store/appStore';
 import { Header } from '../components/AppShell';
@@ -77,8 +77,10 @@ export function DeckBuilderScreen() {
   // 1枚ずつ展開する（コスト順）。サイキック・クリーチャーは超次元ゾーンの列へ分ける
   const expand = (list: typeof entries) => list.flatMap(({ id, n, card }) => Array.from({ length: n }, (_, k) => ({ id, card, k, key: `${id}#${k}` })));
   // 最終禁断フィールドもゲーム開始時にバトルゾーンに置くので、40枚の列には入れない
-  const mainSlots = expand(entries.filter((e) => !e.card?.psychic && !e.card?.forbidden?.final));
+  const mainSlots = expand(entries.filter((e) => !e.card?.psychic && !e.card?.forbidden?.final && !isGrDef(e.card)));
   const hyperSlots = expand(entries.filter((e) => e.card?.psychic));
+  // GRクリーチャーは超GRゾーン（12枚）の列へ
+  const grSlots = expand(entries.filter((e) => isGrDef(e.card)));
   const starSlots = expand(entries.filter((e) => e.card?.forbidden?.final));
   const slotCount = Math.max(settings.format.deckSize, Math.ceil(mainSlots.length / 10) * 10);
   const layout = useDeckLayout(slotCount);
@@ -94,11 +96,12 @@ export function DeckBuilderScreen() {
   // 超次元ゾーンのカード（サイキック・クリーチャー）は40枚に数えない
   const hyper = hyperspatialCount(deck, registry);
   const star = finalForbiddenCount(deck, registry);
-  const total = deckCount(deck) - hyper - star;
+  const gr = grCount(deck, registry);
+  const total = deckCount(deck) - hyper - star - gr;
   const issues = validateDeck(deck, settings.format, registry);
   const errors = issues.filter((i) => i.level === 'error');
   const warnings = issues.filter((i) => i.level === 'warning');
-  const max = (id: string) => copyLimit(id, settings.format, registry);
+  const max = (id: string) => (isGrDef(registry[id]) ? Math.min(GR_MAX_COPIES, copyLimit(id, settings.format, registry)) : copyLimit(id, settings.format, registry));
   const maxLabel = (id: string) => (Number.isFinite(max(id)) ? String(max(id)) : '∞');
   // 公式カードは保存（非同期）の後に追加されるので、常に最新のデッキに対して更新する
   const update = (fn: (cards: Record<string, number>) => Record<string, number>) => {
@@ -132,7 +135,7 @@ export function DeckBuilderScreen() {
     </button>
   );
   const civCount =CIVILIZATIONS.map((c) => ({ c, n: entries.filter((e) => e.card?.civilizations.includes(c)).reduce((s, e) => s + e.n, 0) })).filter((x) => x.n > 0);
-  const curve = Array.from({ length: 8 }, (_, i) => entries.filter((e) => !e.card?.psychic && (i === 7 ? (e.card?.cost ?? 0) >= 7 : e.card?.cost === i)).reduce((s, e) => s + e.n, 0));
+  const curve = Array.from({ length: 8 }, (_, i) => entries.filter((e) => !e.card?.psychic && !isGrDef(e.card) && (i === 7 ? (e.card?.cost ?? 0) >= 7 : e.card?.cost === i)).reduce((s, e) => s + e.n, 0));
   const curveMax = Math.max(4, ...curve);
   const info = hover ?? selected;
 
@@ -204,7 +207,7 @@ export function DeckBuilderScreen() {
           <div className="deck-title">
             <input className="deck-name" value={deck.name} onChange={(e) => { setDeck({ ...deck, name: e.target.value }); setSaved(false); }} aria-label="デッキ名" />
             {!saved && <span className="unsaved-dot" title="未保存の変更があります" />}
-            <span key={total} className={'deck-count ' + (total === settings.format.deckSize ? 'ok' : 'ng')} data-testid="deck-count">{total} / {settings.format.deckSize}{hyper ? `＋超次元${hyper}` : ''}{star ? `＋最終禁断${star}` : ''}</span>
+            <span key={total} className={'deck-count ' + (total === settings.format.deckSize ? 'ok' : 'ng')} data-testid="deck-count">{total} / {settings.format.deckSize}{hyper ? `＋超次元${hyper}` : ''}{gr ? `＋超GR${gr}` : ''}{star ? `＋最終禁断${star}` : ''}</span>
           </div>
         }
       >
@@ -289,6 +292,14 @@ export function DeckBuilderScreen() {
               <span className="hyper-label">超次元 <b>{hyper}</b>/{HYPERSPATIAL_MAX}</span>
               <div className="hyper-cards">
                 {Array.from({ length: HYPERSPATIAL_MAX }, (_, i) => (hyperSlots[i] ? renderSlot(hyperSlots[i]) : <div key={`hempty-${i}`} className="deck-slot empty" />))}
+              </div>
+            </div>
+          )}
+          {grSlots.length > 0 && (
+            <div className="hyper-row" data-testid="gr-row">
+              <span className="hyper-label" title="GRクリーチャーは山札に入れず、超GRゾーンに置く（40枚に数えない）">超GR <b>{gr}</b>/{GR_ZONE_SIZE}</span>
+              <div className="hyper-cards">
+                {Array.from({ length: GR_ZONE_SIZE }, (_, i) => (grSlots[i] ? renderSlot(grSlots[i]) : <div key={`gempty-${i}`} className="deck-slot empty" />))}
               </div>
             </div>
           )}

@@ -438,7 +438,8 @@ describe('GR召喚・クロスギア', () => {
   const caller = mk('h-51', ['このクリーチャーが出た時、GR召喚を２回する。']);
   const gear = mk('h-52', ['クロスギア：このカードをバトルゾーンに置く。クリーチャーにクロスするには、このカードのコストをもう一度支払う。そのクリーチャーがバトルゾーンを離れても、このカードはバトルゾーンに残る。', 'これをクロスしたクリーチャーのパワーを+3000する。', 'これをクロスしたクリーチャーに「スピードアタッカー」を与える。'], { type: 'クロスギア', power: '', cost: '1' });
   const accel = mk('h-53', ['アクセル（このクリーチャーにクロスギアがクロスされている時、このクリーチャーは次の a 能力を得る）\n\na このクリーチャーのパワーは、+500される。'], { power: '1000' });
-  const r5 = buildRegistry([...SAMPLE_CARDS, ...Object.values(C), grA, caller, gear, accel]);
+  const aura = mk('h-54', ['これを付けたクリーチャーのパワーを+2000する。'], { type: 'オレガ・オーラ', power: '', cost: '1' });
+  const r5 = buildRegistry([...SAMPLE_CARDS, ...Object.values(C), grA, caller, gear, accel, aura]);
   const add = (s: GameState, p: PlayerId, cardId: string, zone: ZoneName) => {
     const iid = `t${s.nextIid++}`;
     s.cards[iid] = { iid, cardId, owner: p, zone: 'deck', tapped: false, enteredTurn: 0, powerModTurn: 0, under: [], faceUp: false };
@@ -472,6 +473,30 @@ describe('GR召喚・クロスギア', () => {
     new Ctx(s, r5).run();
     expect(s.cards[out[0]].zone).toBe('grZone');
     expect(s.players[0].zones.grZone[0]).toBe(out[0]);
+  });
+
+  it('オーラ：GR召喚をしてそのGRクリーチャーに付けるか、自分のクリーチャーに付けるかを選ぶ。クリーチャーがいなければGR召喚する', () => {
+    const mkGame = () => createGame({ players: [{ name: 'A', deck: [...filler.slice(0, 37), grA.id, grA.id, grA.id] }, { name: 'B', deck: filler }], seed: 11, firstPlayer: 0 }, r5);
+    // 自分のクリーチャーがいない：GR召喚して付ける
+    let s = mkGame();
+    let a = add(s, 0, aura.id, 'hand');
+    add(s, 0, C.vanilla.id, 'mana');
+    s = step(s, { type: 'PLAY_CARD', player: 0, iid: a });
+    const gr = s.players[0].zones.battle.find((x) => s.cards[x].cardId === grA.id)!;
+    expect(gr).toBeTruthy();
+    expect(s.cards[a].equippedTo).toBe(gr);
+    expect(power(s, r5, gr)).toBe(4000);
+    expect(s.players[0].zones.grZone).toHaveLength(2);
+    // 自分のクリーチャーがいる：聞く。しないなら今いるクリーチャーに付ける
+    s = mkGame();
+    a = add(s, 0, aura.id, 'hand');
+    const host = add(s, 0, accel.id, 'battle');
+    add(s, 0, C.vanilla.id, 'mana');
+    s = step(s, { type: 'PLAY_CARD', player: 0, iid: a });
+    expect(s.pending).toMatchObject({ kind: 'confirm', player: 0 });
+    s = step(s, { type: 'RESPOND', player: 0, accept: false });
+    expect(s.cards[a].equippedTo).toBe(host);
+    expect(s.players[0].zones.grZone).toHaveLength(3);
   });
 
   it('クロスギア：バトルゾーンに置き、コストを支払ってクロスする。クロスしたクリーチャーに能力を与え、離れても残る', () => {

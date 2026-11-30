@@ -881,7 +881,7 @@ export function playRestriction(state: GameState, reg: CardRegistry, player: Pla
   const d = def(state, reg, iid);
   const face = playFace(d, side);
   // オーラは付ける自分のクリーチャーがいないと使えない
-  if (side === 'main' && isAura(d) && !battleCards(state, reg, player).length) return 'オーラを付ける自分のクリーチャーがいません';
+  if (side === 'main' && isAura(d) && !battleCards(state, reg, player).length && !state.players[player].zones.grZone.length) return 'オーラを付ける自分のクリーチャーがいません';
   // 城（G城）は呪文として数えない（呪文の回数制限・「呪文を唱えられない」に当たらない）
   const spell = face.type === 'spell' && !isCastleDef(d);
   if (spell || isCreatureType(face.type)) {

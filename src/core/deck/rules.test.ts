@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildRegistry, parseCardJson, searchCards } from '../cards/registry';
 import { SAMPLE_CARDS, SAMPLE_DECKS } from '../testing/fixtureCards';
-import { anyCopiesAllowed, copyLimit, DEFAULT_FORMAT, deckCount, expandDeck, isDeckLegal, validateDeck } from './rules';
+import { anyCopiesAllowed, copyLimit, DEFAULT_FORMAT, deckCount, deckCountLabel, expandDeck, isDeckLegal, validateDeck } from './rules';
 
 const reg = buildRegistry(SAMPLE_CARDS);
 
@@ -55,5 +55,22 @@ describe('何枚入れてもよいカード', () => {
     expect(copyLimit('H', DEFAULT_FORMAT, reg)).toBe(Infinity);
     expect(copyLimit('H', { ...DEFAULT_FORMAT, restricted: { H: 1 } }, reg)).toBe(1);
     expect(copyLimit('X', DEFAULT_FORMAT, reg)).toBe(4);
+  });
+});
+
+describe('超GRゾーン', () => {
+  const base = SAMPLE_DECKS[0].cards;
+  const g = (id: string) => ({ ...SAMPLE_CARDS[0], id, name: id, typeLabel: 'GRクリーチャー' });
+  const greg = { ...reg, G1: g('G1'), G2: g('G2'), G3: g('G3'), G4: g('G4'), G5: g('G5'), G6: g('G6') };
+  it('GRクリーチャーは40枚に数えず、12枚ちょうどなら合法', () => {
+    const d = { cards: { ...base, G1: 2, G2: 2, G3: 2, G4: 2, G5: 2, G6: 2 } };
+    expect(isDeckLegal(d, DEFAULT_FORMAT, greg)).toBe(true);
+    expect(deckCountLabel(d, greg)).toBe('40枚＋超GR12枚');
+  });
+  it('12枚でない・同名3枚以上はエラー', () => {
+    const short = validateDeck({ cards: { ...base, G1: 2 } }, DEFAULT_FORMAT, greg).map((i) => i.message);
+    expect(short.some((m) => m.includes('超GRゾーンは12枚'))).toBe(true);
+    const many = validateDeck({ cards: { ...base, G1: 3, G2: 2, G3: 2, G4: 2, G5: 2, G6: 1 } }, DEFAULT_FORMAT, greg).map((i) => i.message);
+    expect(many.some((m) => m.includes('G1') && m.includes('2枚まで'))).toBe(true);
   });
 });

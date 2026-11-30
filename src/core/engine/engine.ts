@@ -1238,8 +1238,28 @@ export class Ctx {
           }
         }
         // オーラ：付ける自分のクリーチャーを選ぶ（いなければ墓地へ）
-        if (isAura(this.reg[inst.cardId]) && !task.equipTo) {
+        if (isAura(this.reg[inst.cardId]) && (!task.equipTo || s.cards[task.equipTo]?.zone !== 'battle')) {
           const hosts = battleCards(s, this.reg, task.player);
+          // オーラは、GR召喚をしてそのGRクリーチャーに付けてもよい（付けるクリーチャーがいなければ必ずGR召喚する）
+          const gz = s.players[task.player].zones.grZone;
+          if (!task.auraGrAsked && gz.length) {
+            let useGr = !hosts.length;
+            if (!useGr) {
+              const r = this.takeResponse();
+              if (!r) {
+                s.pending = { kind: 'confirm', player: task.player, source: task.iid, prompt: `${this.name(task.iid)}：GR召喚をして、そのGRクリーチャーに付けますか？（しないなら自分のクリーチャーを選んで付ける）` };
+                return true;
+              }
+              useGr = !!r.accept;
+            }
+            if (useGr) {
+              const gr = gz[gz.length - 1];
+              this.log('GR召喚をする', task.player);
+              this.insertFront({ kind: 'enterBattle', player: task.player, iid: gr, summoned: true }, { ...task, auraGrAsked: true, equipTo: gr });
+              return false;
+            }
+            task.auraGrAsked = true;
+          }
           if (!hosts.length) {
             this.moveCard(task.iid, 'graveyard');
             this.log(`${this.name(task.iid)} を付けるクリーチャーがいないので墓地に置いた`, task.player);

@@ -94,7 +94,7 @@ export function parseDeckText(text: string): DeckTextParseResult {
 /** デッキ構成をテキストにする（parseDeckText でそのまま読み戻せる形）。超次元ゾーンのカードは別の見出しに分ける。 */
 export function deckToText(
   deck: { name: string; cards: Record<string, number> },
-  registry: Record<string, { name: string; cost?: number; psychic?: unknown } | undefined>,
+  registry: Record<string, { name: string; cost?: number; psychic?: unknown; typeLabel?: string } | undefined>,
 ): string {
   const rows = Object.entries(deck.cards)
     .filter(([, n]) => n > 0)
@@ -104,10 +104,13 @@ export function deckToText(
     const total = list.reduce((a, r) => a + r.n, 0);
     return [`## ${title}（${total}枚）`, ...list.map((r) => `《${r.card?.name ?? r.id}》×${r.n}`)].join('\n');
   };
-  const main = rows.filter((r) => !r.card?.psychic);
+  const isGr = (r: (typeof rows)[number]) => /GR/.test(r.card?.typeLabel ?? '');
+  const main = rows.filter((r) => !r.card?.psychic && !isGr(r));
   const hyper = rows.filter((r) => r.card?.psychic);
+  const gr = rows.filter(isGr);
   const parts = [`# ${deck.name}`, section('メインデッキ', main)];
   if (hyper.length) parts.push(section('超次元ゾーン', hyper));
+  if (gr.length) parts.push(section('超GRゾーン', gr));
   return parts.join('\n\n') + '\n';
 }
 

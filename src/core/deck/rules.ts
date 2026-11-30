@@ -43,6 +43,20 @@ export function hyperspatialCount(deck: Pick<Deck, 'cards'>, registry: CardRegis
   return Object.entries(deck.cards).reduce((a, [id, n]) => a + (registry[id]?.psychic ? n : 0), 0);
 }
 
+/** 超GRゾーンの枚数（0枚か、ちょうど12枚）と同名の上限 */
+export const GR_ZONE_SIZE = 12;
+export const GR_MAX_COPIES = 2;
+
+/** GRクリーチャー（超GRゾーンに入れるカード）か */
+export function isGrDef(card: { typeLabel?: string } | undefined): boolean {
+  return /GR/.test(card?.typeLabel ?? '');
+}
+
+/** 超GRゾーンに入れるカード（GRクリーチャー）の枚数 */
+export function grCount(deck: Pick<Deck, 'cards'>, registry: CardRegistry): number {
+  return Object.entries(deck.cards).reduce((a, [id, n]) => a + (isGrDef(registry[id]) ? n : 0), 0);
+}
+
 /** 最終禁断フィールド（FORBIDDEN STAR）の枚数。デッキの40枚には数えない（ゲーム開始時にバトルゾーンに置く5枚組） */
 export function finalForbiddenCount(deck: Pick<Deck, 'cards'>, registry: CardRegistry): number {
   return Object.entries(deck.cards).reduce((a, [id, n]) => a + (registry[id]?.forbidden?.final ? n : 0), 0);
@@ -52,7 +66,8 @@ export function finalForbiddenCount(deck: Pick<Deck, 'cards'>, registry: CardReg
 export function deckCountLabel(deck: Pick<Deck, 'cards'>, registry: CardRegistry): string {
   const hyper = hyperspatialCount(deck, registry);
   const star = finalForbiddenCount(deck, registry);
-  return `${deckCount(deck) - hyper - star}枚${hyper ? `＋超次元${hyper}枚` : ''}${star ? `＋最終禁断${star}枚` : ''}`;
+  const gr = grCount(deck, registry);
+  return `${deckCount(deck) - hyper - star - gr}枚${hyper ? `＋超次元${hyper}枚` : ''}${gr ? `＋超GR${gr}枚` : ''}${star ? `＋最終禁断${star}枚` : ''}`;
 }
 
 export function deckCount(deck: Pick<Deck, 'cards'>): number {
@@ -80,15 +95,18 @@ export function validateDeck(deck: Pick<Deck, 'cards'>, format: DeckFormat, regi
   // サイキック・クリーチャーは山札ではなく超次元ゾーンに入れる（8枚まで）
   const hyper = hyperspatialCount(deck, registry);
   const star = finalForbiddenCount(deck, registry);
-  const total = deckCount(deck) - hyper - star;
-  if (total !== format.deckSize) issues.push({ level: 'error', message: `デッキは${format.deckSize}枚にしてください（現在${total}枚${hyper ? `・超次元ゾーン${hyper}枚は別` : ''}）` });
+  const gr = grCount(deck, registry);
+  const total = deckCount(deck) - hyper - star - gr;
+  if (total !== format.deckSize) issues.push({ level: 'error', message: `デッキは${format.deckSize}枚にしてください（現在${total}枚${hyper ? `・超次元ゾーン${hyper}枚は別` : ''}${gr ? `・超GRゾーン${gr}枚は別` : ''}）` });
+  // 超GRゾーン：入れるならちょうど12枚、同名は2枚まで
+  if (gr && gr !== GR_ZONE_SIZE) issues.push({ level: 'error', message: `超GRゾーンは${GR_ZONE_SIZE}枚ちょうどにしてください（現在${gr}枚）` });
   if (star > 1) issues.push({ level: 'error', message: `最終禁断フィールドは1枚までです（現在${star}枚）` });
   if (hyper > HYPERSPATIAL_MAX) issues.push({ level: 'error', message: `超次元ゾーンのカードは${HYPERSPATIAL_MAX}枚までです（現在${hyper}枚）` });
   for (const [id, n] of Object.entries(deck.cards)) {
     const card = registry[id];
     const label = card?.name ?? id;
     if (!card) issues.push({ level: 'error', message: `未登録のカードが含まれています: ${id}` });
-    const limit = copyLimit(id, format, registry);
+    const limit = isGrDef(card) ? Math.min(GR_MAX_COPIES, copyLimit(id, format, registry)) : copyLimit(id, format, registry);
     if (n > limit) {
       const kind = limit === 0 ? 'プレミアム殿堂' : limit === 1 ? '殿堂' : '枚数制限';
       issues.push({ level: 'error', message: `${label} は${kind}のため${limit}枚までです（${n}枚）` });
