@@ -132,6 +132,7 @@ const EXTRA = [
   mk('x-5', '充電', '呪文', '', ['チャージャー（この呪文を唱えた後、墓地に置くかわりに自分のマナゾーンに置く）', 'カードを１枚引く。']),
   mk('x-6', '隠れ身', 'クリーチャー', '3000', ['相手はこのクリーチャーを選べない。']),
   mk('x-7', '格闘家', 'クリーチャー', '3000', ['マッハファイター']),
+  mk('x-7b', '速い格闘家', 'クリーチャー', '3000', ['マッハファイター', 'スピードアタッカー']),
   mk('x-8', '焼却', 'クリーチャー', '5000', ['このクリーチャーがシールドをブレイクする時、相手はそのシールドを手札に加えるかわりに墓地に置く。']),
 ];
 const reg = buildRegistry([...SAMPLE_CARDS, ...OFFICIAL, ...EXTRA]);
@@ -276,7 +277,7 @@ describe('新しいキーワードがエンジンで動く', () => {
   const newGame = () => createGame({ players: [{ name: 'A', deck: filler }, { name: 'B', deck: filler }], seed: 3, firstPlayer: 0 }, reg);
 
   it('対応状況が自動処理になる', () => {
-    expect(EXTRA.map((c) => c.support)).toEqual(['full', 'full', 'full', 'full', 'full']);
+    expect(EXTRA.map((c) => c.support)).toEqual(['full', 'full', 'full', 'full', 'full', 'full']);
   });
 
   it('EXライフ：出た時にシールドが増え、破壊されるかわりにそのシールドを墓地に置く', () => {
@@ -324,6 +325,15 @@ describe('新しいキーワードがエンジンで動く', () => {
     put(s, 0, 'S01-021', 'mana');
     s = act(s, { type: 'PLAY_CARD', player: 0, iid: m });
     expect(attackTargets(s, reg, 0, m)).toEqual([{ kind: 'creature', iid: target }]);
+  });
+
+  it('マッハファイター：スピードアタッカーを持っていても、出たターンはアンタップのクリーチャーを攻撃できる（勝太&カツキングの革命0）', () => {
+    let s = newGame();
+    const target = put(s, 1, 'S01-021', 'battle');
+    const m = put(s, 0, 'dm:x-7b', 'hand');
+    put(s, 0, 'S01-021', 'mana');
+    s = act(s, { type: 'PLAY_CARD', player: 0, iid: m });
+    expect(attackTargets(s, reg, 0, m)).toEqual(expect.arrayContaining([{ kind: 'player' }, { kind: 'creature', iid: target }]));
   });
 
   it('ブレイクしたシールドを墓地に置く', () => {

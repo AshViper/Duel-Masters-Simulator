@@ -935,7 +935,8 @@ function attackTargetsImpl(state: GameState, reg: CardRegistry, player: PlayerId
       if (!state.cards[t].tapped) out.push({ kind: 'creature', iid: t });
       continue;
     }
-    if (state.cards[t].tapped || kw.attackUntapped || machOnly || (kw.attackUntappedCrossed && gearsOn(state, reg, t).length)) out.push({ kind: 'creature', iid: t });
+    // マッハファイター：出たターンはアンタップのクリーチャーも攻撃できる（スピードアタッカーを持っていても）
+    if (state.cards[t].tapped || kw.attackUntapped || machOnly || (kw.machFighter && state.cards[iid].enteredTurn === state.turn) || (kw.attackUntappedCrossed && gearsOn(state, reg, t).length)) out.push({ kind: 'creature', iid: t });
   }
   // 「相手のクリーチャーが攻撃するなら、可能ならこのクリーチャーを攻撃する」：攻撃できるなら攻撃先はそれに限られる
   const firstAttack = (state.players[player].attacksThisTurn ?? 0) === 0;
