@@ -374,6 +374,8 @@ export type Action =
   | { type: 'MANUAL_SHUFFLE'; player: PlayerId; target: PlayerId }
   | { type: 'MANUAL_POWER'; player: PlayerId; iid: string; amount: number }
   | { type: 'MANUAL_LOG'; player: PlayerId; text: string }
+  /** 処理中の能力の残りの効果をやめる（判断パネルの「効果の使用をやめる」） */
+  | { type: 'CANCEL_EFFECT'; player: PlayerId }
   | { type: 'CONCEDE'; player: PlayerId }
   /** ハイパー化する（タップするクリーチャーは判断パネルで選ぶ） */
   | { type: 'HYPERIZE'; player: PlayerId; iid: string }

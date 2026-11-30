@@ -304,6 +304,16 @@ export class Ctx {
         s.queue.push({ kind: 'hyperize', player: a.player, iid: a.iid });
         return this.run();
       }
+      case 'CANCEL_EFFECT': {
+        const src = cancelableSource(s);
+        if (!src || s.pending!.player !== a.player) throw new IllegalAction('やめられる効果がありません');
+        // 同じ能力の残りの効果を取り除く（abilityEnd・呪文を墓地に置く処理は残す）
+        while (s.queue.length && (s.queue[0].kind === 'effect' || s.queue[0].kind === 'confirmOptional') && s.queue[0].source === src) s.queue.shift();
+        s.pending = null;
+        s.manualResume = false;
+        this.log(`${s.players[a.player].name} が ${this.name(src)} の効果の使用をやめました`, a.player);
+        return this.run();
+      }
       case 'CONCEDE':
         this.log(`${s.players[a.player].name} が投了しました`, a.player);
         return this.gameOver(other(a.player), '投了');
@@ -5232,4 +5242,11 @@ export class Ctx {
   log(text: string, player: PlayerId | null): void {
     this.s.log.push({ turn: this.s.turn, player, text });
   }
+}
+
+/** 判断パネルで「効果の使用をやめる」が使える時、その能力の発生源 */
+export function cancelableSource(s: GameState): string | null {
+  const t = s.queue[0];
+  if (!s.pending || s.pending.kind === 'block' || !t || (t.kind !== 'effect' && t.kind !== 'confirmOptional')) return null;
+  return t.source;
 }

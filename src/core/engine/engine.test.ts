@@ -226,6 +226,22 @@ describe('攻撃', () => {
     expect(s.winner).toBeNull();
   });
 
+  it('効果の使用をやめると、残りの効果を処理せずに能力を終える', () => {
+    let s = newGame();
+    const a = put(s, 0, 'S01-031', 'battle');
+    const b = put(s, 0, 'S01-031', 'battle');
+    for (const sh of [...s.players[1].zones.shield]) new Ctx(s, reg).moveCard(sh, 'graveyard');
+    const tr = put(s, 1, 'S01-022', 'shield');
+    s = act(s, { type: 'ATTACK', player: 0, attacker: a, target: { kind: 'player' } });
+    s = act(s, { type: 'RESPOND', player: 1, accept: true });
+    expect(s.pending).toMatchObject({ kind: 'selectCards', player: 1 });
+    expect(applyAction(s, { type: 'CANCEL_EFFECT', player: 0 }, reg).error).toBeTruthy();
+    s = act(s, { type: 'CANCEL_EFFECT', player: 1 });
+    expect(s.cards[a].zone).toBe('battle');
+    expect(s.cards[b].zone).toBe('battle');
+    expect(s.cards[tr].zone).toBe('graveyard');
+  });
+
   it('ブロッカーでブロックするとバトルになり、パワーの低い方が破壊される', () => {
     let s = newGame();
     const a = put(s, 0, 'S01-032', 'battle'); // 3000 + パワーアタッカー2000
@@ -322,6 +338,11 @@ describe('CPU', () => {
 
   it.each([1, 2, 3, 4, 5])('CPU同士の対戦が合法手だけで決着する (seed %i)', (seed) => {
     const s = playOut('normal', 'hard', seed);
+    expect(s.gameOverReason).not.toBeNull();
+  });
+
+  it.each([21, 22, 23])('EXPERT 対 HARD も合法手だけで決着する (seed %i)', (seed) => {
+    const s = playOut('expert', 'hard', seed);
     expect(s.gameOverReason).not.toBeNull();
   });
 

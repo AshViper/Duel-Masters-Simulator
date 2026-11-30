@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type CSSProperties } from 'react';
 import { CARD_TYPE_LABEL, CIV_LABEL, CIVILIZATIONS, isCreatureType, isNonCreaturePermanent, ZONE_LABEL, type CardDefinition, type ZoneName } from '../../core/cards/types';
 import { getLegalActions } from '../../core/engine/legal';
-import { pendingEffectList } from '../../core/engine/engine';
+import { cancelableSource, pendingEffectList } from '../../core/engine/engine';
 import { activeStatics, altCost, cardLabel, battleCards, canCross, crossCost,canTapAbility, isCrossGear, isGrCard, evolveSourceCandidates, multiEvolveSpec, validEvolveSources, attackTargets, canAttackWith, canPlay, canSummonFromZone, canPlayAlt, choosePayment, fushigiCandidates, effectiveCost, evolutionBases, hyperizeCandidates, isIdle, isIgnored, keywords as cardKeywords, minimalSacrifice, sasageruCandidates, usesHyperEnergy, sealForQueries, def as cardDef, power, untappedManaCount, untappedPaySources } from '../../core/engine/queries';
 import { other, PHASE_LABEL, type Action, type GameState, type PlayerId } from '../../core/engine/types';
 import { useApp } from '../../store/appStore';
@@ -60,6 +60,7 @@ export function BattleScreen() {
   const [zoneView, setZoneView] = useState<{ player: PlayerId; zone: ZoneName } | null>(null);
   const [evolve, setEvolve] = useState<{ iid: string; bases: string[]; neo?: boolean; sacrifice?: string[]; multi?: boolean; picked?: string[]; optional?: boolean } | null>(null);
   /** ササゲール：ディスペクターを召喚する時に破壊するクリーチャーを選ぶ */
+  const [sidePick, setSidePick] = useState<string | null>(null);
   const [sasa, setSasa] = useState<{ iid: string; cands: string[]; chosen: string[] } | null>(null);
   const [toast, setToast] = useState('');
   const [banner, setBanner] = useState<{ text: string; key: number } | null>(null);
@@ -207,6 +208,7 @@ export function BattleScreen() {
     run: (r) => {
       setAttacker(null);
       if (r.run.type === 'play') play(r.run.iid);
+      else if (r.run.type === 'chooseSide') setSidePick(r.run.iid);
       else act(r.run.action);
     },
   };
@@ -659,6 +661,23 @@ export function BattleScreen() {
           )}
         </Modal>
       )}
+      {sidePick && g.cards[sidePick]?.zone === 'hand' && (() => {
+        const sd = def(sidePick);
+        const owner = g.cards[sidePick].owner;
+        return (
+          <Modal onClose={() => setSidePick(null)}>
+            <h3>どちらの面を使いますか？</h3>
+            <div className="row center">
+              <button className="primary" onClick={() => { setSidePick(null); play(sidePick); }} data-testid="side-main">
+                {sd.name}（{sd.type === 'spell' ? '唱える' : '召喚する'}・コスト{effectiveCost(g, registry, owner, sidePick, 'main')}）
+              </button>
+              <button className="primary" onClick={() => { setSidePick(null); act({ type: 'PLAY_CARD', player: owner, iid: sidePick, side: 'twin' }); }} data-testid="side-twin">
+                {sd.twin?.name}（唱える・コスト{effectiveCost(g, registry, owner, sidePick, 'twin')}）
+              </button>
+            </div>
+          </Modal>
+        );
+      })()}
       {sasa && g.cards[sasa.iid]?.zone === 'hand' && (() => {
         const owner = g.cards[sasa.iid].owner;
         const cost = effectiveCost(g, registry, owner, sasa.iid, 'main', sasa.chosen);
@@ -1092,6 +1111,13 @@ function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl
           )}
           <div className="decision-body">
             {body}
+            {cancelableSource(g) && (
+              <div className="row">
+                <button onClick={() => act({ type: 'CANCEL_EFFECT', player: p.player })} data-testid="cancel-effect" title="この能力の残りの効果を処理せずに終える">
+                  効果の使用をやめる
+                </button>
+              </div>
+            )}
             {effects.length > 0 && (
               <div className="effect-queue" data-testid="effect-queue">
                 <div className="effect-queue-head">処理を待っている効果（上から順に処理）</div>

@@ -1,16 +1,18 @@
 // CPU AI。ゲーム状態を見て合法なアクションを1つ返す（1回の呼び出しで1手）。
 import type { CardRegistry } from '../cards/registry';
 import { playFace } from '../cards/types';
+import { applyAction } from '../engine/engine';
 import { getLegalActions } from '../engine/legal';
 import { battleCards, blockersFor, breakerCount, def, power } from '../engine/queries';
 import { other, type Action, type GameState, type PlayerId } from '../engine/types';
 
-export type Difficulty = 'easy' | 'normal' | 'hard';
+export type Difficulty = 'easy' | 'normal' | 'hard' | 'expert';
 
 export const DIFFICULTY_LABEL: Record<Difficulty, string> = {
   easy: 'EASY：基本的な合法行動',
   normal: 'NORMAL：盤面とマナを考慮',
   hard: 'HARD：攻守の状況を考慮',
+  expert: 'EXPERT：先読みで最善手・打点計算でとどめを狙う',
 };
 
 /** CPU が今取るべきアクション。何もすることがなければ null */
@@ -46,7 +48,7 @@ function respond(state: GameState, reg: CardRegistry, me: PlayerId, level: Diffi
     const lethal = attackingMe && shields === 0;
     const dangerous = attackingMe && (breakerCount(state, reg, atk) >= 2 || shields <= 2);
     if (winner) return { type: 'RESPOND', player: me, selected: [winner] };
-    if (lethal || (level === 'hard' && dangerous)) {
+    if (lethal || (level !== 'normal' && dangerous)) {
       // 負けるブロックでも、一番安いブロッカーで止める
       const cheapest = [...p.blockers].sort((a, b) => def(state, reg, a).cost - def(state, reg, b).cost)[0];
       return { type: 'RESPOND', player: me, selected: [cheapest] };
@@ -124,7 +126,7 @@ function smartTurn(state: GameState, reg: CardRegistry, me: PlayerId, legal: Act
       return s;
     };
     // マナが十分なら手札を温存（HARD のみ）
-    if (!(level === 'hard' && manaCount >= 7 && P.zones.hand.length <= 2)) {
+    if (!(level !== 'normal' && manaCount >= 7 && P.zones.hand.length <= 2)) {
       const best = [...charges].sort((a, b) => score(b.iid) - score(a.iid))[0];
       return best;
     }
@@ -135,6 +137,10 @@ function smartTurn(state: GameState, reg: CardRegistry, me: PlayerId, legal: Act
   if (plays.length) {
     const cost = (a: (typeof plays)[number]) => playFace(def(state, reg, a.iid), a.side ?? 'main').cost;
     const useful = plays.filter((a) => isUsefulPlay(state, reg, me, a.iid, a.side ?? 'main'));
+    if (level === 'expert') {
+      const best = bestBySimulation(state, reg, me, useful);
+      if (best) return best;
+    }
     const best = useful.sort((a, b) => cost(b) - cost(a))[0];
     if (best) return best;
   }
@@ -146,6 +152,10 @@ function smartTurn(state: GameState, reg: CardRegistry, me: PlayerId, legal: Act
     // とどめを刺せるならプレイヤーへ
     if (a.target.kind === 'player' && oppShields === 0 && blockersFor(state, reg, opp, a.attacker).length === 0) return a;
   }
+  if (level === 'expert') {
+    const lethal = lethalAttack(state, reg, me, attacks);
+    if (lethal) return lethal;
+  }
   const creatureHits = attacks.filter((a) => a.target.kind === 'creature' && power(state, reg, a.attacker) + (def(state, reg, a.attacker).keywords?.powerAttacker ?? 0) > power(state, reg, (a.target as { iid: string }).iid));
   if (creatureHits.length) {
     return creatureHits.sort((a, b) => power(state, reg, (b.target as { iid: string }).iid) - power(state, reg, (a.target as { iid: string }).iid))[0];
@@ -155,7 +165,7 @@ function smartTurn(state: GameState, reg: CardRegistry, me: PlayerId, legal: Act
     const blockers = blockersFor(state, reg, opp, a.attacker);
     const myPower = power(state, reg, a.attacker) + (def(state, reg, a.attacker).keywords?.powerAttacker ?? 0);
     const safe = blockers.every((b) => power(state, reg, b) < myPower);
-    if (level === 'hard') {
+    if (level !== 'normal') {
       // 相手の反撃が怖い時はブロッカー持ちを残す
       const oppAttackers = battleCards(state, reg, opp).length;
       if (def(state, reg, a.attacker).keywords?.blocker && oppAttackers >= 2 && P.zones.shield.length <= 2) continue;
@@ -175,4 +185,66 @@ function isUsefulPlay(state: GameState, reg: CardRegistry, me: PlayerId, iid: st
   );
   if (needsOppCreature && oppBattle === 0) return false;
   return true;
+}
+
+// ─────────────── EXPERT：先読み ───────────────
+/** 盤面の点数（自分視点）。勝敗は最優先 */
+function evaluate(state: GameState, reg: CardRegistry, me: PlayerId): number {
+  if (state.gameOverReason !== null) return state.winner === me ? 1e6 : state.winner === null ? 0 : -1e6;
+  const side = (pl: PlayerId) => {
+    const z = state.players[pl].zones;
+    const bf = battleCards(state, reg, pl);
+    const bfScore = bf.reduce((t, c) => t + 2 + power(state, reg, c) / 2000 + breakerCount(state, reg, c) * 1.5 + (def(state, reg, c).keywords?.blocker ? 1.5 : 0), 0);
+    return z.shield.length * 4 + bfScore + z.mana.length * 1.2 + z.hand.length * 1.0;
+  };
+  return side(me) - side(other(me));
+}
+
+/** 選択待ちを HARD の判断で解決し切った盤面 */
+function settle(state: GameState, reg: CardRegistry): GameState {
+  let s = state;
+  for (let i = 0; i < 60 && s.pending && s.gameOverReason === null; i++) {
+    const a = chooseAction(s, reg, s.pending.player, 'hard', () => 0.5);
+    if (!a) break;
+    const r = applyAction(s, a, reg);
+    if (r.error) break;
+    s = r.state;
+  }
+  return s;
+}
+
+/** 各手を実際に動かしてみて、一番点数が上がる手（何もしないより良い時だけ） */
+function bestBySimulation<A extends Action>(state: GameState, reg: CardRegistry, me: PlayerId, cands: A[]): A | null {
+  let best: A | null = null;
+  let bestScore = evaluate(state, reg, me);
+  for (const a of cands) {
+    try {
+      const r = applyAction(state, a, reg);
+      if (r.error) continue;
+      const sc = evaluate(settle(r.state, reg), reg, me);
+      if (sc > bestScore) {
+        bestScore = sc;
+        best = a;
+      }
+    } catch {
+      /* 先読みで失敗した手は候補から外す */
+    }
+  }
+  return best;
+}
+
+/** 打点が足りる（ブロッカー数も見込む）なら、打点の大きい順にプレイヤーへ攻撃する */
+function lethalAttack(state: GameState, reg: CardRegistry, me: PlayerId, attacks: Extract<Action, { type: 'ATTACK' }>[]): Action | null {
+  const opp = other(me);
+  const toPlayer = attacks.filter((a) => a.target.kind === 'player');
+  if (!toPlayer.length) return null;
+  const attackers = [...new Set(toPlayer.map((a) => a.attacker))];
+  const blockers = new Set(attackers.flatMap((a) => blockersFor(state, reg, opp, a))).size;
+  const breaks = attackers.map((a) => breakerCount(state, reg, a)).sort((x, y) => y - x);
+  // ブロッカーは打点の大きいアタッカーを止めると見込む
+  const through = breaks.slice(blockers);
+  const shields = state.players[opp].zones.shield.length;
+  // シールドを割り切って、最後の1体がとどめを刺せるか
+  if (through.length < 1 || through.slice(0, -1).reduce((t, b) => t + b, 0) < shields) return null;
+  return [...toPlayer].sort((a, b) => breakerCount(state, reg, b.attacker) - breakerCount(state, reg, a.attacker))[0];
 }

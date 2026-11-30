@@ -13,7 +13,7 @@ export interface DropResult {
   label: string;
   tone: DropTone;
   /** play は進化元・NEO進化の選択が要るので画面側で処理する */
-  run: { type: 'action'; action: Action } | { type: 'play'; iid: string };
+  run: { type: 'action'; action: Action } | { type: 'play'; iid: string } | { type: 'chooseSide'; iid: string };
 }
 
 export const dropKey = (t: DropTarget): string => (t.kind === 'zone' ? `zone:${t.player}:${t.zone}` : t.kind === 'card' ? `card:${t.iid}` : `plate:${t.player}`);
@@ -77,8 +77,10 @@ export function resolveDrop(g: GameState, reg: CardRegistry, iid: string, t: Dro
     }
     if (zoneT.zone === 'battle') {
       const d = def(g, reg, iid);
+      const twinOk = !!d.twin && canPlay(g, reg, owner, iid, 'twin');
+      if (twinOk && canPlay(g, reg, owner, iid)) return { label: '使う面を選ぶ', tone: 'play', run: { type: 'chooseSide', iid } };
       if (canPlay(g, reg, owner, iid)) return { label: d.type === 'spell' ? '唱える' : d.type === 'tamaseed' ? '使う' : '召喚する', tone: 'play', run: { type: 'play', iid } };
-      if (d.twin && canPlay(g, reg, owner, iid, 'twin')) {
+      if (twinOk && d.twin) {
         return { label: `「${d.twin.name}」を唱える`, tone: 'play', run: { type: 'action', action: { type: 'PLAY_CARD', player: owner, iid, side: 'twin' } } };
       }
     }
