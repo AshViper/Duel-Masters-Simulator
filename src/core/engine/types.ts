@@ -219,7 +219,7 @@ export type Task =
   | { kind: 'castSpell'; player: PlayerId; iid: string; side: 'main' | 'twin'; after?: 'deckBottom' | 'hand'; paid?: boolean; from?: ZoneName }
   /** summoned: 召喚で出る（効果で「出す」のではない） */
   /** godLinkTo: G・リンクするゴッド（'' はリンクしない。未定なら出る前に選ぶ） */
-  | { kind: 'enterBattle'; godLinkTo?: string; player: PlayerId; iid: string; evolveFrom?: string[]; evolveDeck?: { count: number; creatureOnly?: boolean }; evolveOn?: string; tapped?: boolean; replaceAttacker?: boolean; summoned?: boolean; paid?: boolean; byRevolution?: boolean; equipTo?: string; endOfTurn?: EndOfTurnLeave; grant?: { keywords: Keywords; untilNextTurn?: boolean; by: PlayerId } }
+  | { kind: 'enterBattle'; godLinkTo?: string; player: PlayerId; iid: string; evolveFrom?: string[]; evolveDeck?: { count: number; creatureOnly?: boolean; pickCreature?: boolean }; evolveOn?: string; tapped?: boolean; replaceAttacker?: boolean; summoned?: boolean; paid?: boolean; byRevolution?: boolean; equipTo?: string; endOfTurn?: EndOfTurnLeave; grant?: { keywords: Keywords; untilNextTurn?: boolean; by: PlayerId } }
   /** 呪文を解決し終えたら墓地へ */
   | { kind: 'spellToGrave'; iid: string; side?: 'main' | 'twin'; after?: 'deckBottom' | 'hand'; from?: ZoneName }
   | { kind: 'hyperize'; player: PlayerId; iid: string }

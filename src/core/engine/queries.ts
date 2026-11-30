@@ -378,12 +378,13 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.minCost !== undefined && d.cost < f.minCost) return false;
   if (f.costAboveOwnerMana && !(d.cost > state.players[inst.owner].zones.mana.length)) return false;
   // 「その捨てたカードと同じコストの」：直前に選んだ（動かした）カードと比べる。なければ合うものはない
-  if (f.refCost || f.refCivs) {
+  if (f.refCost || f.refCivs || f.refCostPlus !== undefined) {
     const refs = (state.lastChosen ?? []).filter((x) => state.cards[x]);
     if (!refs.length) return false;
     const rd = def(state, reg, refs[0]);
     if (f.refCost === 'eq' && d.cost !== rd.cost) return false;
     if (f.refCost === 'le' && d.cost > rd.cost) return false;
+    if (f.refCostPlus !== undefined && d.cost !== rd.cost + f.refCostPlus) return false;
     if (f.refCivs && !refs.some((x) => def(state, reg, x).civilizations.some((c) => c !== 'zero' && d.civilizations.includes(c)))) return false;
   }
   if (f.tapped && !inst.tapped) return false;

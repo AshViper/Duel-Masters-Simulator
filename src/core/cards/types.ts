@@ -86,6 +86,8 @@ export interface CardFilter {
   costAboveOwnerMana?: boolean;
   /** 直前に選んだ（動かした）カードとコストを比べる：eq 同じ／le 以下（「その捨てたカードと同じコストの」「そのクリーチャー以下のコストの」） */
   refCost?: 'eq' | 'le';
+  /** 直前に選んだ（動かした）カードのコスト＋N と同じコスト（「それよりコストが1大きい」） */
+  refCostPlus?: number;
   /** 直前に選んだ（動かした）カードと同じ文明を持つ（「その捨てたカードと同じ文明を持つ」） */
   refCivs?: boolean;
   /** 選んだ数字と同じコスト（「数字を1つ選ぶ。その数字と同じコストの〜」） */
@@ -1206,8 +1208,9 @@ export interface EvolveSpec {
   eachZone?: boolean;
   /** 重ねずに出してもよい（NEO進化の仲間） */
   optional?: boolean;
-  /** 山札の上から count 枚を進化元にする（デッキ進化）。creatureOnly: クリーチャーでなければ出せずに手札に戻る */
-  deckTop?: { count: number; creatureOnly?: boolean };
+  /** 山札の上から count 枚を進化元にする（デッキ進化）。creatureOnly: クリーチャーでなければ出せずに手札に戻る。
+   *  pickCreature: count 枚を表向きにしてクリーチャー1体だけに重ね、残りは墓地（Mデッキ進化） */
+  deckTop?: { count: number; creatureOnly?: boolean; pickCreature?: boolean };
 }
 
 export interface CardDefinition {

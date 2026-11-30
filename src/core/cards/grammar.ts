@@ -210,6 +210,15 @@ function parseNP(c: Cur): NP | null {
       return cmp;
     });
     if (refCost) np.filter.refCost = refCost;
+    // 「それよりコストが1大きい〜」「そのクリーチャーよりコストが1小さい〜」：直前に選んだ（動かした）カードのコスト±N
+    const costRel = !refCost && c.try(() => {
+      if (!c.lit('それ') && !c.try(() => c.lit('その') && !!c.kind('noun'))) return null;
+      if (!c.lit('より', 'コスト', 'が')) return null;
+      const k = c.kind('number');
+      const cmp = c.kind('compare', (t) => t.op === 'big' || t.op === 'small');
+      return k && cmp ? { d: cmp.op === 'big' ? k.n : -k.n } : null;
+    });
+    if (costRel) np.filter.refCostPlus = costRel.d;
     // 「このクリーチャーよりパワーが小さい〜」「それよりパワーの小さい〜」：「この」「それ」で始まるが、自分自身・選んだカードではない
     parsePowerRel(c, np);
     // 「このターンに破壊された〜」
@@ -457,7 +466,7 @@ function parseNP(c: Cur): NP | null {
 }
 
 /** 名詞句を対象指定にする */
-function toTarget(np: NP, count: TargetSpec['count'], upTo: boolean, from?: { owner?: 'self' | 'opponent'; zones: Zone[] }): TargetSpec {
+function toTarget(np: NP, count: TargetSpec['count'], upTo: boolean, from?: { owner?: 'self' | 'opponent' | 'any'; zones: Zone[] }): TargetSpec {
   const zone: Zone = from?.zones[0] ?? np.zone ?? (np.noun === 'shield' ? 'shield' : 'battle');
   const owner = from?.owner ?? np.owner ?? (zone === 'battle' ? 'any' : 'self');
   const filter: CardFilter = { ...np.filter };
@@ -483,14 +492,16 @@ interface Obj {
   np: NP;
   count: TargetSpec['count'];
   upTo: boolean;
-  from?: { owner?: 'self' | 'opponent'; zones: Zone[] };
+  from?: { owner?: 'self' | 'opponent' | 'any'; zones: Zone[] };
 }
 
 /** 移動元：「自分の手札または墓地から」「バトルゾーンから」 */
 function parseFrom(c: Cur): Obj['from'] | null {
   return c.try(() => {
-    let owner: 'self' | 'opponent' | undefined;
-    const p = c.try(() => {
+    let owner: 'self' | 'opponent' | 'any' | undefined;
+    // 「両プレイヤーの墓地から」：どちらのプレイヤーのものでも
+    if (c.lit('両', 'プレイヤー', 'の')) owner = 'any';
+    const p = owner ? null : c.try(() => {
       const t = c.kind('player', (x) => x.player === 'self' || x.player === 'opponent');
       return t && c.lit('の') ? t : null;
     });
@@ -1056,15 +1067,19 @@ function parseFixedSentence(c: Cur, ctx: Ctx): VerbPhrase | null {
     // 「相手の手札を見て（その中から）（クリーチャーを）1体（まで）選び、捨てさせる」
     c.try(() => {
       if (!c.lit('相手', 'の', '手札', 'を') || !c.verb('見る', ['te'])) return null;
+      c.lit('、');
       c.lit('その', '中', 'から');
       const np = c.try(() => {
         const x = parseNP(c);
         return x && c.lit('を') ? x : null;
       });
       const cnt = parseCount(c);
-      if (!cnt || !c.verb('選ぶ', ['renyo']) || !c.lit('、') || !c.verb('捨てる', ['causative'])) return null;
+      if (!cnt || !c.verb('選ぶ', ['renyo']) || !c.lit('、')) return null;
+      // 「〜選び、捨てさせる」「〜選び、持ち主の山札の一番下に置く」
+      const to = c.verb('捨てる', ['causative']) ? 'graveyard' : c.lit('持ち主', 'の', '山札', 'の', '一番下', 'に') && c.verb('置く', ['plain']) ? 'deckBottom' : null;
+      if (!to) return null;
       const filter: CardFilter = np ? { ...np.filter, ...(np.noun === 'creature' ? { cardType: 'creature' as const } : np.noun === 'spell' ? { cardType: 'spell' as const } : {}) } : {};
-      return one({ type: 'move', target: { owner: 'opponent', zone: 'hand', count: cnt.count, ...(cnt.upTo ? { upTo: true } : {}), ...(Object.keys(filter).length ? { filter } : {}) }, to: 'graveyard' });
+      return one({ type: 'move', target: { owner: 'opponent', zone: 'hand', count: cnt.count, ...(cnt.upTo ? { upTo: true } : {}), ...(Object.keys(filter).length ? { filter } : {}) }, to });
     }) ??
     // 「相手は自身の手札を1枚選んで捨てる」「相手は自身の手札をすべて捨てる」
     c.try(() => {
@@ -1093,6 +1108,14 @@ function parseFixedSentence(c: Cur, ctx: Ctx): VerbPhrase | null {
     }) ??
     // 「自分はゲームに勝つ」
     c.try(() => (c.lit('自分', 'は', 'ゲーム', 'に') && c.verb('勝つ', ['plain']) ? one({ type: 'winGame' }) : null)) ??
+    // 「その持ち主は（、）カードを1枚引く」：直前に選んだカードの持ち主が引く
+    c.try(() => {
+      if (!c.lit('その', '持ち主', 'は')) return null;
+      c.lit('、');
+      if (!c.lit('カード', 'を')) return null;
+      const n = c.kind('count');
+      return n && c.verb('引く', ['plain']) && c.done ? one({ type: 'draw', count: n.n, who: 'chosenOwner' }) : null;
+    }) ??
     // 「自分の山札からカードを3枚（まで）引く」
     c.try(() => {
       if (!c.lit('自分', 'の', '山札', 'から', 'カード', 'を')) return null;
@@ -1554,6 +1577,14 @@ function parseTrigger(c: Cur): Trig | null {
         return c.verb('出す', ['ta']) && c.lit('時', '、') ? { when: 'onSummon' } : null;
       }
       if (!c.lit('が')) return null;
+      // 「このクリーチャーがどこからでも自分の墓地に置かれた時」：どのゾーンからでも
+      const anyToGrave = c.try(() => {
+        if (!c.lit('どこ', 'から', 'で', 'も')) return null;
+        c.lit('、');
+        c.lit('自分', 'の');
+        return c.kind('zone', (t) => t.zone === 'graveyard') && c.lit('に') && c.verb('置く', ['passiveTa']) && c.lit('時', '、') ? true : null;
+      });
+      if (anyToGrave) return { when: 'onSelfMoved', movedTo: 'graveyard' };
       if (c.verb('攻撃する', ['plain']) && c.lit('時', '、')) return { when: 'onAttack' };
       // 自分自身の出来事：「破壊された時」「離れた時」「ブロックした時」「タップした時」「攻撃された時」「バトルに勝った時」
       const selfEvent = c.try((): TriggerEvent | null => {
@@ -1827,6 +1858,14 @@ function parseOneCondition(c: Cur): { cond: Cond; cont: boolean } | null {
       if (!who || zone === 'hyperspatial' || !c.lit('が')) return null;
       const n = c.kind('count');
       if (!n) return null;
+      // 「13枚より少なければ」＝12枚以下、「3枚より多ければ」＝4枚以上
+      const than = c.try(() => (c.lit('より') ? c.kind('compare', (t) => (t.op === 'less' || t.op === 'more') && t.form === 'ba') : null));
+      if (than) {
+        if (!c.lit('、')) return null;
+        const less = than.op === 'less';
+        const cond: Condition = { type: 'compare', left: { who, zone, ...(Object.keys(filter).length ? { filter } : {}) }, op: less ? '<=' : '>=', right: less ? n.n - 1 : n.n + 1 };
+        return { cond: { condition: cond }, cont: false };
+      }
       const cmp = c.kind('compare', (t) => t.op === '>=' || t.op === '<=');
       const op = cmp ? (cmp.op as '>=' | '<=') : '==';
       let not = false;
