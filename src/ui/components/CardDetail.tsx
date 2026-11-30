@@ -6,6 +6,7 @@ import { CARD_TYPE_LABEL, CIV_LABEL, SUPPORT_LABEL, type CardDefinition } from '
 import { CardView } from './CardView';
 import { faceKind, OFFICIAL_PREFIX } from '../../core/cards/officialConvert';
 import { parseAbilityText } from '../../core/cards/textParser';
+import { forbiddenDef, psychicBackDef } from '../../core/engine/queries';
 
 /** 公式カードのうち、自動処理できず手動で処理する能力の行 */
 export function manualLines(card: CardDefinition): string[] {
@@ -26,12 +27,32 @@ export function Modal({ children, onClose, wide }: { children: ReactNode; onClos
   );
 }
 
+/** 裏面のあるカード（禁断の鼓動・最終禁断フィールド・サイキック・ドラグハート）の裏面。なければ undefined */
+export function backFace(card: CardDefinition): CardDefinition | undefined {
+  if (card.forbidden) return forbiddenDef(card);
+  if (card.psychic) return psychicBackDef(card);
+  return undefined;
+}
+
 /** カードの情報（画像・名前・数値・能力テキスト）。モーダルと常時表示のパネルで共用 */
-function CardInfoBody({ card, actions, panel }: { card: CardDefinition; actions?: ReactNode; panel?: boolean }) {
-  const manual = manualLines(card);
+function CardInfoBody({ card: front, actions, panel }: { card: CardDefinition; actions?: ReactNode; panel?: boolean }) {
+  // 裏面のあるカードは、表と裏を切り替えて見られる（別のカードを開いたら表に戻す）
+  const [flip, setFlip] = useState<{ id: string; back: boolean }>({ id: front.id, back: false });
+  const back = useMemo(() => backFace(front), [front]);
+  const showBack = !!back && flip.id === front.id && flip.back;
+  const card = showBack ? back : front;
+  const manual = manualLines(front);
   return (
     <div className={panel ? 'card-info' : 'detail'}>
-      <CardView card={card} size="lg" />
+      <div className="detail-face">
+        <CardView card={card} size="lg" />
+        {back && (
+          <button className="face-toggle" onClick={() => setFlip({ id: front.id, back: !showBack })} data-testid="face-toggle" title={showBack ? `表面：${front.name}` : `裏面：${back.name}`}>
+            ⟲ {showBack ? '表面を見る' : '裏面を見る'}
+            <small>{showBack ? '裏面を表示中' : '表面を表示中'}</small>
+          </button>
+        )}
+      </div>
       <div className="detail-info">
         <h2>{card.name}</h2>
         {panel && actions && <div className="detail-actions">{actions}</div>}

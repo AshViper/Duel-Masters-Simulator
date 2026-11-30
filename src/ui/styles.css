@@ -347,6 +347,11 @@ button.stat-num:disabled { opacity: 1; }
 .info-panel { display: flex; flex-direction: column; overflow: hidden; }
 .card-info { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow: auto; }
 .card-info .card-lg, .card-info .card-lg.has-image { --w: min(100%, 230px); align-self: center; flex: none; }
+/* カードの画像と、裏面のあるカードの表裏切り替えボタン */
+.detail-face { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: none; }
+.card-info .detail-face { align-self: stretch; }
+.face-toggle { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 14px; border-radius: 999px; font-weight: 700; cursor: pointer; }
+.face-toggle small { font-size: 10px; font-weight: 400; opacity: 0.7; }
 .card-info .detail-info h2 { font-size: 16px; margin: 0 0 6px; }
 .card-info .detail-info h3 { font-size: 13px; }
 .card-info table { font-size: 12px; border-collapse: collapse; width: 100%; }
