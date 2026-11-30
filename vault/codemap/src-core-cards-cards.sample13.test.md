@@ -1,0 +1,14 @@
+---
+tags: [codemap, generated]
+generated: 2026-11-30
+---
+# src/core/cards/cards.sample13.test.ts（463行）
+
+> 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
+
+例文13：手動だった11文を自動処理にした分の読み取りと動作
+
+## describe
+
+- L144 例文13の読み取り
+- L208 例文13の動作

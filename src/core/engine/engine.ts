@@ -2433,9 +2433,21 @@ export class Ctx {
         // 「そのプレイヤーは自身の山札の上から〜」：直前に選んだカードの持ち主
         const chosenOwner = (s.lastChosen ?? []).map((x) => s.cards[x]?.owner).find((x) => x !== undefined);
         const who = e.who === 'opponent' ? opp : e.who === 'chosenOwner' ? (chosenOwner ?? controller) : controller;
+        // 「このクリーチャーに含まれるカードの枚数まで」：このクリーチャーと下のカードの合計を上限に、0枚から好きな数を選ぶ
+        let count = e.count;
+        if (e.countUnder) count = s.cards[source]?.zone === 'battle' ? s.cards[source].under.length + 1 : 0;
+        if (e.upTo && count > 0) {
+          const r = this.takeResponse();
+          if (!r) {
+            // 多い順に並べる（CPU は先頭を選ぶので、置けるだけ置く）。返ってくるのは選択肢の番号
+            s.pending = { kind: 'chooseMode', player: controller, source, prompt: `${this.name(source)}：山札の上から置く枚数を選んでください（0〜${count}枚）`, options: Array.from({ length: count + 1 }, (_, i) => String(count - i)) };
+            return true;
+          }
+          count = Math.max(0, count - Number(r.selected?.[0] ?? 0));
+        }
         // 動かしたカードは、後の文の「そのカード」で指せる
         s.lastChosen = [];
-        for (let i = 0; i < e.count; i++) {
+        for (let i = 0; i < count; i++) {
           // 「自分の山札の一番下のカードを墓地に置く」
           const top = e.fromBottom ? s.players[who].zones.deck[0] : this.topOfDeck(who);
           if (!top) break;
@@ -2491,6 +2503,13 @@ export class Ctx {
           const hand = s.players[who].zones.hand;
           if (hand.length === 0) break;
           const pick = hand[Math.floor(this.random() * hand.length)];
+          // 「相手の手札から1枚見ないで選ぶ。相手はそれを見せて、山札の下に置く」：捨てずに山札の下へ
+          if (e.to === 'deckBottom') {
+            this.moveTo(pick, 'deck', who, false);
+            picked.push(pick);
+            this.log(`${s.players[who].name} は ${this.name(pick)} を見せて、山札の下に置いた`, controller);
+            continue;
+          }
           this.moveCard(pick, 'graveyard');
           picked.push(pick);
           this.log(`${s.players[who].name} の手札から ${this.name(pick)} を捨てさせた`, controller);
@@ -2535,6 +2554,28 @@ export class Ctx {
           }
           if (inst) inst.under = [];
           s.lastChosen = [...under];
+          return false;
+        }
+        // 「下にあるカードを好きな数、墓地に置いてもよい」：0枚から全部まで選ぶ（upTo）
+        if (e.upTo) {
+          if (!under.length) {
+            s.lastChosen = [];
+            return false;
+          }
+          const r = this.takeResponse();
+          if (!r) {
+            s.pending = { kind: 'selectCards', player: controller, source, prompt: `${this.name(source)}：墓地に置く下のカードを好きな数選んでください`, candidates: [...under], min: 0, max: under.length, reveal: true };
+            return true;
+          }
+          const chosen = (r.selected ?? []).filter((x) => under.includes(x));
+          for (const u of chosen) {
+            inst.under = inst.under.filter((x) => x !== u);
+            s.cards[u].zone = 'battle';
+            this.moveCard(u, 'graveyard');
+            this.log(`${this.name(source)} の下の ${this.name(u)} を墓地に置いた`, controller);
+            this.emit({ type: 'UNDER_LEFT', iid: source, card: u });
+          }
+          s.lastChosen = chosen;
           return false;
         }
         if (under.length < e.count) {
@@ -3573,6 +3614,89 @@ export class Ctx {
           added++;
         }
         this.log(`${P.name} はシールド${count}枚を山札の一番下に置き、山札の上から${added}枚を新しいシールドにした`, controller);
+        return false;
+      }
+      case 'underOrShieldPile': {
+        // 「下にあったカードをすべて墓地から、〜1体の下に置くか、表向きの1つのシールドとしてシールド化する」
+        const cards = s.players[controller].zones.graveyard.filter((x) => matchFilter(s, this.reg, x, e.target.filter, source));
+        if (!cards.length) return false;
+        const hosts = battleCards(s, this.reg, controller).filter((b) => b !== source && matchFilter(s, this.reg, b, e.host, source));
+        let mode = e.mode ?? (hosts.length ? undefined : 'shield');
+        if (!mode) {
+          const r = this.takeResponse();
+          if (!r) {
+            s.pending = { kind: 'chooseMode', player: controller, source, prompt: `${this.name(source)}：下にあったカード${cards.length}枚をどうするか選んでください`, options: ['クリーチャー1体の下に置く', '表向きの1つのシールドとしてシールド化する'] };
+            return true;
+          }
+          mode = Number(r.selected?.[0]) === 1 ? 'shield' : 'under';
+          // 下に置く先は、次の段階で選ぶ
+          if (mode === 'under' && hosts.length > 1) {
+            this.insertFront(...this.effectTasks(controller, source, [{ ...e, mode }]));
+            return false;
+          }
+        }
+        if (mode === 'under') {
+          let host = hosts[0];
+          if (!host) return false;
+          if (hosts.length > 1) {
+            const r = this.takeResponse();
+            if (!r) {
+              s.pending = { kind: 'selectCards', player: controller, source, prompt: `${this.name(source)}：下にあったカードを置くクリーチャーを1体選んでください`, candidates: hosts, min: 1, max: 1 };
+              return true;
+            }
+            host = r.selected?.find((x) => hosts.includes(x)) ?? host;
+          }
+          for (const x of cards) this.putUnder(x, host, controller);
+          return false;
+        }
+        // 表向きの1つのシールド：1枚目を表向きの新しいシールドにし、残りをその下に重ねる（シールドの重なりと同じ持ち方）
+        const [top, ...rest] = cards;
+        this.moveCard(top, 'shield');
+        s.cards[top].faceUp = true;
+        for (const x of rest) {
+          const list = s.players[s.cards[x].owner].zones.graveyard;
+          const k = list.indexOf(x);
+          if (k >= 0) list.splice(k, 1);
+          s.cards[x].zone = 'shield';
+          s.cards[x].faceUp = true;
+          s.cards[top].under.push(x);
+        }
+        this.log(`${cards.map((x) => this.name(x)).join('・')} を表向きの1つのシールドにした`, controller);
+        return false;
+      }
+      case 'peekTopUse': {
+        // 「山札の上から1枚を見てもよい。それが手札の枚数以下のコストなら、コストを支払わずに使ってもよい。実行しないなら、手札に加える」
+        if (!e.iid) {
+          const top = this.topOfDeck(controller);
+          if (!top) return false;
+          const r = this.takeResponse();
+          if (!r) {
+            s.pending = { kind: 'confirm', player: controller, source, prompt: `${this.name(source)}：山札の一番上のカードを見ますか？` };
+            return true;
+          }
+          if (r.accept) this.insertFront(...this.effectTasks(controller, source, [{ type: 'peekTopUse', iid: top }]));
+          return false;
+        }
+        const iid = e.iid;
+        if (s.cards[iid]?.zone !== 'deck') return false;
+        const d = def(s, this.reg, iid);
+        s.cards[iid].faceUp = true;
+        this.log(`山札の上から ${d.name} を見た`, controller);
+        if (d.cost <= s.players[controller].zones.hand.length) {
+          const r = this.takeResponse();
+          if (!r) {
+            s.pending = { kind: 'confirm', player: controller, source: iid, prompt: `${this.name(source)}：${d.name} をコストを支払わずに使いますか？（使わなければ手札に加えます）` };
+            return true;
+          }
+          if (r.accept) {
+            s.cards[iid].faceUp = false;
+            this.useFree(controller, iid);
+            return false;
+          }
+        }
+        s.cards[iid].faceUp = false;
+        this.moveCard(iid, 'hand');
+        this.log(`${d.name} を手札に加えた`, controller);
         return false;
       }
       case 'revealTopCard': {

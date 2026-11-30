@@ -192,6 +192,8 @@ export interface Quantity {
   withPermanents?: boolean;
   /** 枚数ではなく、異なるコストの種類を数える（「コストが異なる自分のクリーチャー1体につき」） */
   distinctCost?: boolean;
+  /** zone が under の時、発生源自身も1枚として数える（「このクリーチャーに含まれるカード」＝このクリーチャーと下のカード） */
+  includeSource?: boolean;
 }
 
 export type Condition =
@@ -295,7 +297,8 @@ export type EffectDef =
   /** 山札の上から N 枚を指定ゾーンへ（墓地肥やし・マナ加速など） */
   /** who: chosenOwner は直前に選んだカードの持ち主の山札（「そのプレイヤーは自身の山札の上から〜」）。shieldTop は表向きにして自分のシールド1つの上に置く */
   /** fromBottom: 山札の一番下から（「自分の山札の一番下のカードを墓地に置く」） */
-  | { type: 'deckTopTo'; count: number; to: 'graveyard' | 'mana' | 'shield' | 'hand' | 'under' | 'shieldTop'; who?: 'self' | 'opponent' | 'chosenOwner'; tapped?: boolean; fromBottom?: boolean }
+  /** countUnder: 枚数の代わりに、この能力の発生源に含まれるカード（自身と下のカード）の枚数（「このクリーチャーに含まれるカードの枚数まで」）。upTo: 0 枚から、その枚数までを選ぶ */
+  | { type: 'deckTopTo'; count: number; to: 'graveyard' | 'mana' | 'shield' | 'hand' | 'under' | 'shieldTop'; who?: 'self' | 'opponent' | 'chosenOwner'; tapped?: boolean; fromBottom?: boolean; countUnder?: boolean; upTo?: boolean }
   /** カードを選ぶだけ（動かさない）。選んだカードは後の文の「それ」「その2体」で指す。reveal: 選んだカードを見る（シールドなど） */
   | { type: 'choose'; target: TargetSpec; reveal?: boolean }
   /** その名前の能力をこのターンに使ったことを記録する（usedThisTurn で調べる） */
@@ -331,7 +334,8 @@ export type EffectDef =
   /** ツインパクトの呪文側を唱えた後、このカードをバトルゾーンに出す（「このカードを出す」） */
   | { type: 'putSelfIntoBattle' }
   /** 手札を見ないで選んで捨てさせる（self: 自分の手札を相手に選ばせる。perChosen: 直前に選んだ（捨てた）カード1枚につき count 枚） */
-  | { type: 'discardRandom'; count: number; self?: boolean; perChosen?: boolean }
+  /** to: deckBottom なら捨てずに山札の下に置く（「相手はそれを見せて、山札の下に置く」） */
+  | { type: 'discardRandom'; count: number; self?: boolean; perChosen?: boolean; to?: 'deckBottom' }
   /** 山札の上から count 枚を見て、条件に合うものを pickCount 枚まで pickTo へ。残りは restTo へ */
   | {
       type: 'lookAtTop';
@@ -469,7 +473,8 @@ export type EffectDef =
   /** 封印を1つ付ける（封印は、付けられるカードの持ち主の山札の上から1枚目を裏向きで重ねる） */
   | { type: 'seal'; target: TargetSpec }
   /** メテオバーン：このクリーチャーの下にあるカードを count 枚墓地に置く（置いたカードを「選んだカード」として覚える） */
-  | { type: 'discardUnder'; count: number }
+  /** upTo: 下にあるカードを0枚から好きな数まで選んで墓地に置く（「好きな数、墓地に置いてもよい」） */
+  | { type: 'discardUnder'; count: number; upTo?: boolean }
   /** 直前の効果でカードを1枚以上選んだ（動かした）時だけ続きを処理する（「〜してもよい。そうしたら、〜」）。n: エンジン内部用（選んだ枚数） */
   | { type: 'ifChosen'; then: EffectDef[]; n?: number }
   /** エンジン内部用：S・バック（shield: シールドから手札に加えたカード、spell: S・バックを持つ呪文）。両方が手札にあれば、shield を捨てて spell をコストを支払わずに唱える */
@@ -535,6 +540,16 @@ export type EffectDef =
    * 残りをすべて restTo に置く（《五輪の求道者 清永》。ツインパクトは両方のコストを持つものとして比べる）。from・rest はエンジン内部用
    */
   | { type: 'revealTopUse'; count: number; distinctCost?: boolean; filter?: CardFilter; restTo: 'mana'; from?: string[]; rest?: string[] }
+  /**
+   * 「自分の山札の上から1枚を見てもよい。それが手札の枚数以下のコストなら、コストを支払わずに使ってもよい。実行しないなら、手札に加える」（西方より来る激流の竜騎公）。
+   * iid はエンジン内部用（見た後の確認の段階）
+   */
+  | { type: 'peekTopUse'; iid?: string }
+  /**
+   * 「下にあったカードをすべて墓地から、自分のNEOクリーチャーまたは進化クリーチャー1体の下に置くか、表向きの1つのシールドとしてシールド化する」（華謡の精霊カンツォーネ）。
+   * target: 動かすカード（自分の墓地の、条件に合うものすべて）。host: 下に置く先のクリーチャーの条件（下に置けるクリーチャーがなければシールド化だけ）。mode はエンジン内部用
+   */
+  | { type: 'underOrShieldPile'; target: TargetSpec; host: CardFilter; mode?: 'under' | 'shield' }
   /** 「次の能力をN回まで使う」：使うかどうかを1回ずつ聞く */
   | { type: 'upToTimes'; times: number; effects: EffectDef[] }
   /**

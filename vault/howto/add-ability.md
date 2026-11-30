@@ -24,6 +24,17 @@ updated: 2026-11-27
 5. `npm test` → `npm run typecheck` → 関数を足したなら `npm run codemap`
 6. `design/ability-coverage.md` の該当行を更新し、[[status]] と作業ログに一言残す
 
+## 効率よく進める（トークン節約）
+
+- **まず grammar（語ごとに読む方式）で直す**: 読めない文は「どの語・どの部品が足りないか」を `formatTokens` で見て、`lexer.ts` の辞書に語を足すか `grammar.ts` の部品（`parseNP` `parseVerbPhrase` など）を広げる。1枚専用の `lineDefs.ts` や textParser の正規表現追加は最後の手段（ほかのカードに効かないため）→ [[text-parser-rewrite]]
+- **まとめて処理**: 手動の文を1件ずつ調べず、対象の文をまとめて scratch テスト1本で一括に読ませ、結果を1回で見る。
+- **新しい型を足す前に既存を探す**: `grep -n "type: '" src/core/cards/types.ts` や `grep -n "case '" src/core/engine/engine.ts` で近い EffectDef / case を探し、引数を足すだけで済むならそれで済ませる。
+- **engine.ts は該当 case の前後だけ読む**: `grep -n "case '似た名前'"` → `offset/limit` で数十行。execEffect 全体を読まない。
+- **似た既存カードのテストをお手本にする**: `grep -n "カード名" src/core/cards/cards.*.test.ts` で1件だけ開き、同じ形で書く。
+- **テストは絞って回す**: 作業中は `npx vitest run <file> -t "<describe名>" --reporter=dot`。`npm test`・`typecheck`・`codemap` は全件終わってから1回ずつ。
+- **失敗時は失敗したテストだけ**再実行し、出力は `| tail -40` で絞る。
+- 記録（coverage・status・log）は最後に一度にまとめて更新する。
+
 ## 落とし穴（分かったら追記する）
 - 読めない行は必ず「手動処理」に落とすこと。誤って自動処理するより安全、という方針（[[decisions]]）。
 - 公式テキストの記号には異体字セレクタ（U+FE0E / U+FE0F）が付くことがある（「▶︎」）。正規表現の文字クラスに入れるか、先に消す

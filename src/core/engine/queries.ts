@@ -954,7 +954,12 @@ export function countQuantity(state: GameState, reg: CardRegistry, controller: P
   // フィールド・タマシードを数える時はクリーチャー以外も見る
   const inBattle = (p: PlayerId) => (q.withPermanents || (q.filter?.cardType && isNonCreaturePermanent(q.filter.cardType)) ? battleAndFields(state, reg, p) : battleCards(state, reg, p));
   // 「このクリーチャーの下にあるカード」
-  if (q.zone === 'under') return source && state.cards[source] ? state.cards[source].under.filter((iid) => matchFilter(state, reg, iid, q.filter, source, noPower)).length : 0;
+  // includeSource：「このクリーチャーに含まれるカード」＝下のカードとこのクリーチャー自身（バトルゾーンにある時）
+  if (q.zone === 'under') {
+    const inst = source ? state.cards[source] : undefined;
+    if (!inst) return 0;
+    return inst.under.filter((iid) => matchFilter(state, reg, iid, q.filter, source, noPower)).length + (q.includeSource && inst.zone === 'battle' ? 1 : 0);
+  }
   const zones = [q.zone, ...(q.extraZones ?? [])].filter((z, i, a) => a.indexOf(z) === i) as Exclude<Quantity['zone'], 'under'>[];
   const hits = players.flatMap((p) => zones.flatMap((zone) => (zone === 'battle' ? inBattle(p) : state.players[p].zones[zone]).filter((iid) => matchFilter(state, reg, iid, q.filter, source, noPower))));
   // 「コストが異なる〜1体につき」：コストの種類の数
