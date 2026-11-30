@@ -59,6 +59,17 @@ export function ForbiddenSeals({ iid, seals, corners, labels }: { iid: string; s
   );
 }
 
+/** カットイン：S・トリガー・G・ストライク・革命チェンジ・侵略など見せ場で、画面を横切る帯にカードと文字を出す */
+interface CutIn {
+  id: number;
+  player: PlayerId;
+  card: CardDefinition;
+  label: string;
+}
+const CUTIN_MS = 1700;
+/** 動きを減らす設定の時は止まった帯を短く見せる */
+const CUTIN_REDUCED_MS = 1100;
+
 /** ガチンコ・ジャッジ：めくった2枚を並べて、数値と勝ち負けを見せる */
 interface Judge {
   id: number;
@@ -142,6 +153,8 @@ export function ActionFx({ g, me, solo }: { g: GameState; me: PlayerId; solo: bo
   const [judges, setJudges] = useState<Judge[]>([]);
   /** 禁断解放・禁断爆発の演出（続けて起きたら順番に見せる） */
   const [unleashes, setUnleashes] = useState<Unleash[]>([]);
+  /** カットイン（続けて起きたら順番に見せる） */
+  const [cutIns, setCutIns] = useState<CutIn[]>([]);
   const prev = useRef<GameState | null>(null);
   /** 直前の盤面でのバトルゾーンのカードの位置（離れたカードの残像を出す場所） */
   const rects = useRef(new Map<string, { x: number; y: number; w: number }>());
@@ -157,13 +170,13 @@ export function ActionFx({ g, me, solo }: { g: GameState; me: PlayerId; solo: bo
     const name = (iid: string) => (g.cards[iid] ? cardDef(g, registry, iid).name : '');
     const defOf = (iid: string) => (g.cards[iid] ? cardDef(g, registry, iid) : undefined);
     const who = (p: PlayerId | null) => (p === null ? '' : solo ? g.players[p].name : p === me ? 'あなた' : g.players[p].name);
-    const newLogs = g.log.slice(before.log.length).map((l) => l.text);
     const items: Omit<FeedItem, 'id'>[] = [];
     const newGhosts: Ghost[] = [];
     const later: (() => void)[] = [];
     const draws: Record<number, number> = {};
     const breaks: Record<number, number> = {};
     let spotted = false;
+    const newCutIns: CutIn[] = [];
 
     for (const e of events) {
       switch (e.type) {
@@ -173,15 +186,13 @@ export function ActionFx({ g, me, solo }: { g: GameState; me: PlayerId; solo: bo
           later.push(() => pulse(cardEl(e.iid), 'fx-enter', 1300));
           break;
         }
-        case 'CARD_PLAYED': {
-          const trig = newLogs.some((t) => t.startsWith('S・トリガー') && t.includes(name(e.iid)));
-          if (trig) {
-            const d = defOf(e.iid);
-            items.push({ tone: 'trigger', player: e.player, title: 'S・トリガー！', text: `${who(e.player)}：${name(e.iid)}`, card: d });
-            if (d) {
-              spotted = true;
-              setSpot({ id: ++seq, card: d, player: e.player, label: 'S・トリガー！' });
-            }
+        case 'CUT_IN': {
+          const d = defOf(e.iid);
+          items.push({ tone: 'trigger', player: e.player, title: `${e.label}！`, text: `${who(e.player)}：${name(e.iid)}`, card: d });
+          if (d) {
+            // カットインで見せたカードは、続く呪文の大写しを出さない
+            spotted = true;
+            newCutIns.push({ id: ++seq, player: e.player, card: d, label: e.label });
           }
           break;
         }
@@ -320,6 +331,7 @@ export function ActionFx({ g, me, solo }: { g: GameState; me: PlayerId; solo: bo
       }
     }
     if (newUnleash.length) setUnleashes((xs) => [...xs, ...newUnleash]);
+    if (newCutIns.length) setCutIns((xs) => [...xs, ...newCutIns]);
 
     // 効果でタップ・アンタップされたクリーチャー（攻撃・ブロック・ターンはじめのアンタップは除く）
     if (!g.lastEvents.some((x) => x.type === 'TURN_STARTED' || x.type === 'ATTACK_DECLARED')) {
@@ -418,6 +430,14 @@ export function ActionFx({ g, me, solo }: { g: GameState; me: PlayerId; solo: bo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeUnleash?.id]);
 
+  const activeCutIn = cutIns[0]?.id;
+  useEffect(() => {
+    if (activeCutIn === undefined) return;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    const t = setTimeout(() => setCutIns((xs) => xs.filter((x) => x.id !== activeCutIn)), reduced ? CUTIN_REDUCED_MS : CUTIN_MS);
+    return () => clearTimeout(t);
+  }, [activeCutIn]);
+
   const activeJudge = judges[0]?.id;
   useEffect(() => {
     if (activeJudge === undefined) return;
@@ -428,6 +448,7 @@ export function ActionFx({ g, me, solo }: { g: GameState; me: PlayerId; solo: bo
   const side = (p: PlayerId | null) => (p === null ? 'sys' : solo ? (p === 0 ? 'p0' : 'p1') : p === me ? 'mine' : 'theirs');
   const judge = judges[0];
   const unleash = unleashes[0];
+  const cutIn = cutIns[0];
   const whoLabel = (p: PlayerId) => (solo ? g.players[p].name : p === me ? 'あなた' : g.players[p].name);
 
   return (
@@ -499,7 +520,26 @@ export function ActionFx({ g, me, solo }: { g: GameState; me: PlayerId; solo: bo
           </div>
         </div>
       )}
-      {spot && !judge && !unleash && (
+      {cutIn && !unleash && (
+        <div key={cutIn.id} className={`fx-cutin ${side(cutIn.player)}`} data-testid="cutin-fx" aria-hidden="true">
+          <div className="fx-cutin-band">
+            <div className="fx-cutin-lines" />
+            <div className="fx-cutin-card">
+              <LookOwnerContext.Provider value={cutIn.player}>
+                <CardView card={cutIn.card} size="md" />
+              </LookOwnerContext.Provider>
+            </div>
+            <div className="fx-cutin-text">
+              <span className="fx-cutin-label" data-text={cutIn.label}>
+                {cutIn.label}
+              </span>
+              <span className="fx-cutin-name">{cutIn.card.name}</span>
+            </div>
+          </div>
+          <div className="fx-cutin-flash" />
+        </div>
+      )}
+      {spot && !judge && !unleash && !cutIn && (
         <div key={spot.id} className={'fx-spot ' + side(spot.player)}>
           <LookOwnerContext.Provider value={spot.player}>
             <CardView card={spot.card} size="md" />

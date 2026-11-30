@@ -156,6 +156,8 @@ export type GameEvent =
   | { type: 'CARD_DRAWN'; player: PlayerId; iid: string }
   | { type: 'MANA_CHARGED'; player: PlayerId; iid: string }
   | { type: 'CARD_PLAYED'; player: PlayerId; iid: string }
+  /** 画面にカットインを出す見せ場（S・トリガー・G・ストライク・革命チェンジ・侵略・ニンジャ・ストライクなど）。処理には使わない */
+  | { type: 'CUT_IN'; player: PlayerId; iid: string; label: string }
   /** バトルゾーンに出た（召喚・効果で出した両方） */
   | { type: 'CREATURE_SUMMONED'; player: PlayerId; iid: string; summoned?: boolean }
   /** from: 唱えた時にカードがあったゾーン（手札・墓地・シールドなど。わからなければ省略） */
@@ -204,7 +206,7 @@ export type Task =
   /** 《消王ケシカス》：source を破壊して、subject（出た相手のクリーチャー）の誘発した能力 groups をトリガーさせないか聞く。使わなければ groups は解決を待つ */
   | { kind: 'denyTriggers'; player: PlayerId; source: string; subject: string; groups: TriggerGroup[] }
   /** 任意効果の実行確認（承認されたら effects をキュー先頭に積む） */
-  | { kind: 'confirmOptional'; controller: PlayerId; source: string; effects: EffectDef[]; otherwise?: EffectDef[] }
+  | { kind: 'confirmOptional'; controller: PlayerId; source: string; effects: EffectDef[]; otherwise?: EffectDef[]; /** 使った時に出すカットインの文字 */ cutIn?: string }
   | { kind: 'blockStep'; attacker: string; defender: PlayerId }
   | { kind: 'attackResolve'; attacker: string }
   /** byAttack: 攻撃によるブレイク（効果のブレイクではない） */

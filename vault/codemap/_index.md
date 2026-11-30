@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-11-30
 ---
-# コード地図（121ファイル）
+# コード地図（122ファイル）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -20,6 +20,7 @@ generated: 2026-11-30
 | `src/__scratch__/b7probe.test.ts` | 15 |  |  |
 | `src/__scratch__/cover.test.ts` | 49 |  |  |
 | `src/__scratch__/fetch.test.ts` | 34 |  |  |
+| `src/__scratch__/forbiddenDecks.test.ts` | 27 |  |  |
 | `src/__scratch__/jenny.test.ts` | 28 |  |  |
 | `src/__scratch__/jprobe.test.ts` | 24 |  |  |
 | `src/__scratch__/madogu.test.ts` | 19 |  |  |
@@ -70,15 +71,15 @@ generated: 2026-11-30
 | `src/core/deck/rules.test.ts` | 60 | デッキ構成チェック / カード検索 / 何枚入れてもよいカード |  |
 | `src/core/deck/rules.ts` | 119 | デッキ構成ルール。フォーマットごとに差し替えられる。 |  |
 | `src/core/engine/effects.test.ts` | 421 | 常在効果 / 置換効果 / 誘発タイミング / ツインパクト | [[codemap/src-core-engine-effects.test\|地図]] |
-| `src/core/engine/engine.test.ts` | 354 | ゲーム開始 / ターン進行 / 召喚・呪文 / 攻撃 | [[codemap/src-core-engine-engine.test\|地図]] |
-| `src/core/engine/engine.ts` | 5363 | ゲームエンジン本体。applyAction(state, action) で新しい状態を返す純粋な入口を持ち、 | [[codemap/src-core-engine-engine\|地図]] |
+| `src/core/engine/engine.test.ts` | 356 | ゲーム開始 / ターン進行 / 召喚・呪文 / 攻撃 | [[codemap/src-core-engine-engine.test\|地図]] |
+| `src/core/engine/engine.ts` | 5374 | ゲームエンジン本体。applyAction(state, action) で新しい状態を返す純粋な入口を持ち、 | [[codemap/src-core-engine-engine\|地図]] |
 | `src/core/engine/legal.ts` | 62 | 入力待ちでない時にターンプレイヤーが取れる合法アクションの一覧。 |  |
 | `src/core/engine/order.test.ts` | 148 | 効果の処理順 / 置換効果が2つ以上ある時 |  |
 | `src/core/engine/queries.ts` | 1447 | ゲーム状態を読むだけの関数群（状態を変更しない）。UI・AI・エンジンで共用する。 | [[codemap/src-core-engine-queries\|地図]] |
 | `src/core/engine/rng.ts` | 10 | 決定的な乱数（mulberry32）。状態を GameState に保存するので保存・復元・リプレイで再現できる。 |  |
 | `src/core/engine/setup.ts` | 113 | PlayerSetup, NewGameOptions, createGame |  |
 | `src/core/engine/timing.test.ts` | 191 | 総合ルールの処理順 / 手動操作 |  |
-| `src/core/engine/types.ts` | 390 | 対戦中のカード個体。同名カードでも iid で個別に識別する。 | [[codemap/src-core-engine-types\|地図]] |
+| `src/core/engine/types.ts` | 392 | 対戦中のカード個体。同名カードでも iid で個別に識別する。 | [[codemap/src-core-engine-types\|地図]] |
 | `src/core/print/proxyPdf.test.ts` | 59 | proxyLayout / buildPdf |  |
 | `src/core/print/proxyPdf.ts` | 184 | プロキシカード印刷用の A4 レイアウトと、最小限の PDF 書き出し（外部ライブラリなし）。 |  |
 | `src/core/testing/abilitySamples.ts` | 86 | 能力テキストの例文集（ユーザーが挙げた実際のカードの文）。 |  |
@@ -129,5 +130,5 @@ generated: 2026-11-30
 | `src/ui/screens/Online.tsx` | 133 | OnlineScreen |  |
 | `src/ui/screens/battleDrag.ts` | 100 | ドラッグの落とし先。盤面の要素に data-drop="zone:0:mana" / "card:<iid>" / "plate:1" で付ける |  |
 | `src/ui/screens/battleFlights.tsx` | 199 | CardFlights |  |
-| `src/ui/screens/battleFx.tsx` | 549 | ForbiddenSeals, ActionFx | [[codemap/src-ui-screens-battleFx\|地図]] |
+| `src/ui/screens/battleFx.tsx` | 589 | ForbiddenSeals, ActionFx | [[codemap/src-ui-screens-battleFx\|地図]] |
 | `src/ui/sleeves.ts` | 97 | スリーブ（カードの裏面の見た目）。 |  |

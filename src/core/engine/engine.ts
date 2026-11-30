@@ -900,7 +900,7 @@ export class Ctx {
           }
           // 革命0トリガー：手札から見せて、このカードの効果を使ってもよい
           if (ht.effects) {
-            this.addTrigger(player, h, this.effectTasks(player, h, [{ type: 'optional', effects: ht.effects }]));
+            this.addTrigger(player, h, this.effectTasks(player, h, [{ type: 'optional', effects: ht.effects, cutIn: '革命0トリガー' }]));
             continue;
           }
           this.addTrigger(
@@ -1111,8 +1111,10 @@ export class Ctx {
           s.pending = { kind: 'confirm', player: task.controller, source: task.source, prompt: `${this.name(task.source)} の能力を使いますか？` };
           return true;
         }
-        if (r.accept) this.insertFront(...this.effectTasks(task.controller, task.source, task.effects));
-        else {
+        if (r.accept) {
+          if (task.cutIn) this.emit({ type: 'CUT_IN', player: task.controller, iid: task.source, label: task.cutIn });
+          this.insertFront(...this.effectTasks(task.controller, task.source, task.effects));
+        } else {
           this.log(`${this.name(task.source)} の能力を使わなかった`, task.controller);
           // 「そうしなければ、〜」
           if (task.otherwise) this.insertFront(...this.effectTasks(task.controller, task.source, task.otherwise));
@@ -1836,6 +1838,7 @@ export class Ctx {
               controller: task.defender,
               source: sh,
               effects: [{ type: 'grantKeyword', target: { owner: 'opponent', zone: 'battle', count: 1 }, keywords: { cannotAttack: true } }],
+              cutIn: 'G・ストライク',
             });
           }
         }
@@ -1923,6 +1926,7 @@ export class Ctx {
       }
     }
     this.log(`S・トリガー！ ${face.name}`, player);
+    this.emit({ type: 'CUT_IN', player, iid, label: 'S・トリガー' });
     this.emit({ type: 'CARD_PLAYED', player, iid });
     this.insertFront(face.type === 'spell' ? { kind: 'castSpell', player, iid, side, from: 'shield' } : { kind: 'enterBattle', player, iid, evolveOn, summoned: true });
     return false;
@@ -1977,6 +1981,7 @@ export class Ctx {
     if (d.attackSwap?.kind === 'attackChance') {
       // アタック・チャンス：コストを支払わずに使う
       this.log(`アタック・チャンス！ ${d.name}`, player);
+      this.emit({ type: 'CUT_IN', player, iid: pick, label: 'アタック・チャンス' });
       // 使い終わってから、もう一度使えるカードがないか聞く（insertFront は前に積むので先に積む）
       this.insertFront({ kind: 'attackSwap', player });
       this.playFree(player, pick, isCreatureType(d.type) ? 'creature' : 'spell');
@@ -1984,6 +1989,7 @@ export class Ctx {
       // 革命チェンジ：攻撃中のクリーチャーを手札に戻し、このクリーチャーを出して攻撃を続ける
       c.revolutionUsed = true;
       this.log(`革命チェンジ！ ${this.name(old)} を手札に戻し、${d.name} を出す`, player);
+      this.emit({ type: 'CUT_IN', player, iid: pick, label: '革命チェンジ' });
       this.emit({ type: 'CARD_PLAYED', player, iid: pick });
       this.insertFront(
         { kind: 'leave', iid: old, to: 'hand', cause: 'effect' },
@@ -1993,6 +1999,7 @@ export class Ctx {
     } else if (s.cards[pick].zone === 'battle') {
       // S級侵略[宇宙]・[轟速]：バトルゾーンのこのクリーチャーを攻撃中のクリーチャーの上に重ねる（新たに出たことにはならない）
       this.log(`S級侵略！ バトルゾーンの ${d.name} を ${this.name(old)} の上に重ねる`, player);
+      this.emit({ type: 'CUT_IN', player, iid: pick, label: 'S級侵略' });
       this.stackFromBattle(pick, old, !!d.attackSwap?.battleCardOnly);
       // 「このクリーチャーを別のクリーチャーの上に重ねた時」（新たに出たことにはならないが、重ねたことにはなる）
       this.triggerFrom(pick, 'onStacked');
@@ -2002,6 +2009,7 @@ export class Ctx {
       const from = s.cards[pick].zone;
       const fromText = from === 'graveyard' ? '墓地から' : from === 'mana' ? 'マナゾーンから' : '';
       this.log(`${fromText ? 'S級' : ''}侵略！ ${this.name(old)} の上に ${fromText}${d.name} を重ねる`, player);
+      this.emit({ type: 'CUT_IN', player, iid: pick, label: `${fromText ? 'S級' : ''}侵略` });
       this.emit({ type: 'CARD_PLAYED', player, iid: pick });
       this.insertFront({ kind: 'enterBattle', player, iid: pick, evolveOn: old, replaceAttacker: true }, { kind: 'attackSwap', player });
     }
@@ -2783,7 +2791,7 @@ export class Ctx {
           return false;
         }
       }
-        this.insertFront({ kind: 'confirmOptional', controller, source, effects: e.effects, ...(e.otherwise ? { otherwise: e.otherwise } : {}) });
+        this.insertFront({ kind: 'confirmOptional', controller, source, effects: e.effects, ...(e.otherwise ? { otherwise: e.otherwise } : {}), ...(e.cutIn ? { cutIn: e.cutIn } : {}) });
         return false;
       case 'opponentMay':
         // 「相手は〜してもよい」：相手に聞いて、相手が行う
@@ -2792,6 +2800,7 @@ export class Ctx {
       case 'sBack': {
         // S・バック：シールドから手札に加えたカードと、この呪文がまだ手札にあれば、そのカードを捨て、この呪文をコストを支払わずに唱える
         if (s.cards[e.shield]?.zone !== 'hand' || s.cards[e.spell]?.zone !== 'hand') return false;
+        this.emit({ type: 'CUT_IN', player: controller, iid: e.spell, label: 'S・バック' });
         // 手札にある呪文自身は「手札の対象」から外れるので、唱える効果の発生源は捨てたカードにする
         this.insertFront(
           ...this.effectTasks(controller, source, [{ type: 'move', target: { owner: 'self', zone: 'hand', count: 'all', iids: [e.shield] }, to: 'graveyard' }]),
@@ -3396,6 +3405,7 @@ export class Ctx {
         if (e.ninja && s.combat) s.combat.ninjaUsed = [...(s.combat.ninjaUsed ?? []), controller];
         // 「自分のシノビの「ニンジャ・ストライク」能力を使った時」
         if (e.ninja) this.triggerOthers(e.iid, 'onNinjaStrike', controller);
+        if (e.ninja || e.onceKey) this.emit({ type: 'CUT_IN', player: controller, iid: e.iid, label: e.ninja ? 'ニンジャ・ストライク' : e.onceKey! });
         if (key && s.combat) s.combat.usedKeys = [...(s.combat.usedKeys ?? []), key];
         // 逆転撃：次の自分のターンのはじめにマナを支払う
         if (e.debt) {
@@ -3457,6 +3467,7 @@ export class Ctx {
         if (!pick || !cands.includes(pick)) return false;
         if (s.combat) s.combat.ninjaUsed = [...(s.combat.ninjaUsed ?? []), controller];
         this.log(`ニンジャ・チェンジ！ ${this.name(pick)} を手札に戻し、${this.name(e.iid)} を出す`, controller);
+        this.emit({ type: 'CUT_IN', player: controller, iid: e.iid, label: 'ニンジャ・チェンジ' });
         this.emit({ type: 'CARD_PLAYED', player: controller, iid: e.iid });
         this.insertFront({ kind: 'leave', iid: pick, to: 'hand', cause: 'effect' }, { kind: 'enterBattle', player: controller, iid: e.iid, ...(s.cards[pick].tapped ? { tapped: true } : {}) });
         return false;

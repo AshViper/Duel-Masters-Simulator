@@ -218,10 +218,12 @@ describe('攻撃', () => {
     let s = newGame();
     const a = put(s, 0, 'S01-031', 'battle');
     for (const sh of [...s.players[1].zones.shield]) new Ctx(s, reg).moveCard(sh, 'graveyard');
-    put(s, 1, 'S01-022', 'shield'); // 闇：S・トリガー 破壊
+    const tr = put(s, 1, 'S01-022', 'shield'); // 闇：S・トリガー 破壊
     s = act(s, { type: 'ATTACK', player: 0, attacker: a, target: { kind: 'player' } });
     expect(s.pending).toMatchObject({ kind: 'confirm', player: 1 });
     s = act(s, { type: 'RESPOND', player: 1, accept: true });
+    // 画面のカットインに使うイベント
+    expect(s.lastEvents).toContainEqual({ type: 'CUT_IN', player: 1, iid: tr, label: 'S・トリガー' });
     expect(s.cards[a].zone).toBe('graveyard');
     expect(s.winner).toBeNull();
   });

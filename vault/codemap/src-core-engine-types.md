@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-11-30
 ---
-# src/core/engine/types.ts（390行）
+# src/core/engine/types.ts（392行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -20,14 +20,14 @@ generated: 2026-11-30
 - L135 **export** interface `GameConfig`
 - L144 **export** const `DEFAULT_CONFIG`
 - L152 **export** type `GameEvent`
-- L189 **export** type `AttackTarget`
-- L192 **export** type `LeaveCause`
-- L196 **export** interface `TriggerGroup`
-- L202 **export** type `Task`
-- L260 **export** type `Pending`
-- L281 **export** interface `LogEntry`
-- L288 **export** interface `CombatState`
-- L307 **export** interface `TurnStatic`
-- L322 **export** interface `GameState`
-- L363 **export** type `Action`
+- L191 **export** type `AttackTarget`
+- L194 **export** type `LeaveCause`
+- L198 **export** interface `TriggerGroup`
+- L204 **export** type `Task`
+- L262 **export** type `Pending`
+- L283 **export** interface `LogEntry`
+- L290 **export** interface `CombatState`
+- L309 **export** interface `TurnStatic`
+- L324 **export** interface `GameState`
+- L365 **export** type `Action`
 

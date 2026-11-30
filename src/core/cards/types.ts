@@ -463,7 +463,7 @@ export type EffectDef =
    * その枚数と同じ数のカードを山札の上から新しいシールドとして置く」（《Vチャロン》。choose: プレイヤーを1人選ぶ）
    */
   | { type: 'refreshHandShields'; who: 'self' | 'opponent' | 'choose' }
-  | { type: 'optional'; effects: EffectDef[]; /** 「そうしなければ、〜」：使わなかった時に行う効果 */ otherwise?: EffectDef[] }
+  | { type: 'optional'; effects: EffectDef[]; /** 「そうしなければ、〜」：使わなかった時に行う効果 */ otherwise?: EffectDef[]; /** 使った時に出すカットインの文字（革命0トリガー） */ cutIn?: string }
   /**
    * このクリーチャーと選んだクリーチャーをバトルさせる。
    * fighter: chosen なら、このクリーチャーのかわりに直前に選んだ（出した）クリーチャーがバトルする

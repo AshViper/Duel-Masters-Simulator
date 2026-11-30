@@ -868,3 +868,28 @@
 @media (prefers-reduced-motion: reduce) {
   .battle-screen .card.shaped.forbidden-sealed, .battle-screen .card.shaped.forbidden-unleashed { animation: none !important; }
 }
+
+/* カットイン（S・トリガー・G・ストライク・革命チェンジ・侵略など）：画面を斜めに横切る帯に、カードの絵と見せ場の文字を走らせる。
+   自分は青、相手は赤。相手のカットインは左右を入れ替える */
+.fx-cutin { position: fixed; inset: 0; z-index: 55; pointer-events: none; overflow: hidden; --c1: #3fa9f5; --c2: #0b2a4a; --dir: 1; animation: fxCutinOut 0.25s 1.45s ease-in forwards; }
+.fx-cutin.theirs, .fx-cutin.p1 { --c1: #ff5a4e; --c2: #4a0d0b; --dir: -1; }
+.fx-cutin-band { position: absolute; left: -25vw; top: 50%; width: 150vw; height: clamp(150px, 30vh, 270px); display: flex; align-items: center; justify-content: center; gap: 4vw; overflow: hidden; transform: translateY(-50%) rotate(calc(-7deg * var(--dir))); background: linear-gradient(90deg, transparent, var(--c2) 22%, rgba(8, 13, 23, 0.97) 40% 60%, var(--c2) 78%, transparent); border-block: 4px solid var(--c1); box-shadow: 0 0 30px var(--c1), inset 0 0 40px rgba(0, 0, 0, 0.6); animation: fxCutinBand 1.7s var(--ease-out-expo) forwards; }
+.fx-cutin.theirs .fx-cutin-band, .fx-cutin.p1 .fx-cutin-band { flex-direction: row-reverse; }
+.fx-cutin-lines { position: absolute; inset: 0; opacity: 0.6; background: repeating-linear-gradient(90deg, transparent 0 60px, color-mix(in srgb, var(--c1) 70%, transparent) 60px 170px, transparent 170px 210px, rgba(255, 255, 255, 0.35) 210px 260px); --stripes: repeating-linear-gradient(0deg, transparent 0 9px, #000 9px 11px, transparent 11px 23px, #000 23px 24px); -webkit-mask: linear-gradient(90deg, transparent, #000 25%, #000 75%, transparent), var(--stripes); -webkit-mask-composite: source-in; mask: linear-gradient(90deg, transparent, #000 25%, #000 75%, transparent), var(--stripes); mask-composite: intersect; animation: fxCutinLines 0.3s linear infinite; }
+.fx-cutin-card { position: relative; z-index: 1; transform: rotate(calc(7deg * var(--dir))) translateY(14%); animation: fxCutinCard 1.7s var(--ease-out-expo) forwards; }
+.fx-cutin-card .card { --w: clamp(110px, min(30vh, 19vw), 250px); box-shadow: 0 0 0 3px var(--c1), 0 0 34px var(--c1); }
+.fx-cutin-text { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; transform: rotate(calc(7deg * var(--dir))); animation: fxCutinText 1.7s var(--ease-out-expo) forwards; }
+.fx-cutin-label { position: relative; font-size: clamp(30px, min(8vh, 6.4vw), 84px); font-weight: 900; font-style: italic; letter-spacing: 0.06em; white-space: nowrap; color: #fff; -webkit-text-stroke: 2px var(--c2); text-shadow: 0 0 10px var(--c1), 0 0 28px var(--c1), 4px 4px 0 var(--gold, #f4d35e); }
+.fx-cutin-name { padding: 2px 14px; font-size: clamp(14px, 2.4vh, 22px); font-weight: 800; letter-spacing: 0.08em; color: var(--gold-hi, #ffe9a3); background: rgba(8, 13, 23, 0.8); border: 1px solid var(--c1); border-radius: 4px; white-space: nowrap; }
+.fx-cutin-flash { position: absolute; inset: 0; background: #fff; opacity: 0; animation: fxCutinFlash 0.3s ease-out; }
+@keyframes fxCutinBand { 0% { clip-path: inset(50% 0 50% 0); } 12% { clip-path: inset(0 0 0 0); } 86% { clip-path: inset(0 0 0 0); } 100% { clip-path: inset(50% 0 50% 0); } }
+@keyframes fxCutinCard { 0% { opacity: 0; translate: calc(-60vw * var(--dir)) 0; } 18% { opacity: 1; translate: calc(2vw * var(--dir)) 0; } 80% { translate: calc(-1vw * var(--dir)) 0; } 100% { opacity: 1; translate: calc(-3vw * var(--dir)) 0; } }
+@keyframes fxCutinText { 0% { opacity: 0; translate: calc(60vw * var(--dir)) 0; scale: 1.4; } 22% { opacity: 1; translate: calc(-1vw * var(--dir)) 0; scale: 1; } 80% { translate: calc(1vw * var(--dir)) 0; } 100% { opacity: 1; translate: calc(3vw * var(--dir)) 0; } }
+@keyframes fxCutinLines { from { background-position-x: 0; } to { background-position-x: calc(-260px * var(--dir)); } }
+@keyframes fxCutinFlash { 0% { opacity: 0.55; } 100% { opacity: 0; } }
+@keyframes fxCutinOut { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .fx-cutin { animation: fxCutinOut 0.2s 0.9s ease-in forwards; }
+  .fx-cutin *, .fx-cutin *::before, .fx-cutin *::after { animation: none !important; }
+  .fx-cutin-flash { display: none; }
+}
