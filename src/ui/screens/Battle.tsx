@@ -15,7 +15,7 @@ import { create } from 'zustand';
 import '../battle.css';
 import { useBattleBackground } from '../battleBackground';
 import { dropKey, parseDropKey, resolveDrop, type DropResult, type DropTarget } from './battleDrag';
-import { ActionFx } from './battleFx';
+import { ActionFx, ForbiddenSeals } from './battleFx';
 import { CardFlights } from './battleFlights';
 
 const CIV_ORDER = CIVILIZATIONS;
@@ -293,6 +293,9 @@ export function BattleScreen() {
     const inst = g.cards[iid];
     const d = def(iid);
     const sideways = isSideways(iid);
+    // 裏返る前の禁断の鼓動・最終禁断フィールド：封印の残りを鎖と錠で見せる（無視されるが、灰色にはしない）
+    const fb = registry[inst.cardId]?.forbidden;
+    const forbiddenFront = inst.zone === 'battle' && !!fb && !inst.flipped;
     return (
       <CardView
         key={iid}
@@ -309,9 +312,13 @@ export function BattleScreen() {
         onHover={opts.hidden ? undefined : (on) => setHover(on ? iid : null)}
         onPointerDown={canControl(inst.owner) ? (e) => onCardPointerDown(iid, e) : undefined}
         dropId={dropKey({ kind: 'card', iid })}
-        className={[sideways && 'sideways', sideways && inst.dSwitched && 'flipped', drag?.iid === iid && 'drag-source', drag && drag.iid !== iid && dropState({ kind: 'card', iid }).trim()].filter(Boolean).join(' ') || undefined}
+        className={[sideways && 'sideways', sideways && inst.dSwitched && 'flipped', forbiddenFront && 'forbidden-sealed', forbiddenFront && !!fb?.final && 'forbidden-star', inst.zone === 'battle' && inst.flipped && fb && 'forbidden-unleashed', drag?.iid === iid && 'drag-source', drag && drag.iid !== iid && dropState({ kind: 'card', iid }).trim()].filter(Boolean).join(' ') || undefined}
         badge={
-          inst.seals?.length ? (
+          forbiddenFront ? (
+            <ForbiddenSeals iid={iid} seals={inst.seals?.length ?? 0} corners={inst.cornerSeals} labels={fb?.final?.labels} />
+          ) : inst.zone === 'battle' && inst.forbiddenCores !== undefined ? (
+            <span className="under-badge core-badge" title="離れる時、かわりに禁断コアを2枚下に置き、シールドを1つ墓地に置いてとどまれる">禁断コア ×{inst.forbiddenCores}</span>
+          ) : inst.seals?.length ? (
             <span className="under-badge seal-badge" title="封印されている間、両プレイヤーはこのカードを無視する">封印 ×{inst.seals.length}</span>
           ) : inst.godLinks?.length ? (
             <span className="under-badge" title={`G・リンク：${[iid, ...inst.godLinks].map((x) => registry[g.cards[x].cardId]?.name).join('・')}`}>
@@ -323,7 +330,7 @@ export function BattleScreen() {
             <span className="under-badge" title="これを装備（クロス）しているクリーチャー">{isCrossGear(d) ? 'クロス' : '装備'}：{def(inst.equippedTo).name}</span>
           ) : undefined
         }
-        dimmed={inst.zone === 'battle' && !!inst.seals?.length}
+        dimmed={inst.zone === 'battle' && !!inst.seals?.length && !forbiddenFront}
         testId={`card-${iid}`}
       />
     );
@@ -855,6 +862,7 @@ function Inspector({ g, iid, onClose, act, play, canControl }: {
     inst.tapped ? 'タップ中' : null,
     inst.under.length ? `進化元 ${inst.under.length}枚` : null,
     inst.seals?.length ? `封印 ${inst.seals.length}枚` : null,
+    inst.forbiddenCores !== undefined ? `禁断コア ${inst.forbiddenCores}枚` : null,
     inst.equippedTo && g.cards[inst.equippedTo] ? `${cardDef(g, registry, inst.equippedTo).name} に装備中` : null,
   ].filter(Boolean).join('・');
   const buttons = (

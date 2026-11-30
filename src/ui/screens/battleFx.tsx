@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ZONE_LABEL, type CardDefinition, type ZoneName } from '../../core/cards/types';
-import { def as cardDef } from '../../core/engine/queries';
+import { def as cardDef, forbiddenDef } from '../../core/engine/queries';
 import type { GameEvent, GameState, PlayerId } from '../../core/engine/types';
 import { useApp } from '../../store/appStore';
 import { CardView } from '../components/CardView';
@@ -14,7 +14,46 @@ import { LookOwnerContext } from '../cardLooks';
  * を出す。CPU・オンラインの相手の行動も同じ仕組みで見える。盤面全体は描き直さない。
  */
 
-type FxTone = 'summon' | 'spell' | 'charge' | 'attack' | 'block' | 'battle' | 'break' | 'destroy' | 'leave' | 'draw' | 'trigger' | 'gachinko';
+type FxTone = 'summon' | 'spell' | 'charge' | 'attack' | 'block' | 'battle' | 'break' | 'destroy' | 'leave' | 'draw' | 'trigger' | 'gachinko' | 'seal' | 'unseal' | 'forbidden';
+
+/** 禁断解放・禁断爆発：画面全体の演出（鼓動が震えてひび割れ、閃光とともに禁断クリーチャーへ裏返る） */
+interface Unleash {
+  id: number;
+  player: PlayerId;
+  front: CardDefinition;
+  back: CardDefinition;
+  /** 最終禁断（FORBIDDEN STAR）の禁断爆発 */
+  final: boolean;
+}
+const UNLEASH_MS = 4200;
+
+/** 最終禁断フィールドの四隅の位置（封印の並び順＝公式テキストの順：β左下・α左上・δ右上・γ右下） */
+const CORNER_POS = ['bl', 'tl', 'tr', 'br'] as const;
+
+/**
+ * 裏返る前の禁断の鼓動・最終禁断フィールドの封印の表示。鼓動は残りの封印を錠の列で、
+ * 最終禁断フィールドは四隅の封印を宝石で（外れた隅は割れた跡）見せる
+ */
+export function ForbiddenSeals({ iid, seals, corners, labels }: { iid: string; seals: number; corners?: (string | null)[]; labels?: string[] }) {
+  if (corners) {
+    return (
+      <>
+        {corners.map((c, k) => (
+          <span key={k} className={`corner-seal ${CORNER_POS[k] ?? 'br'} ${c ? 'on' : 'off'}`} data-fx-corner={`${iid}:${k}`} title={c ? `封印：外れた時「${labels?.[k] || '禁断爆発'}」` : '封印は外れた'} />
+        ))}
+        <span className="under-badge seal-badge forbidden-seal-badge" title="封印がすべて外れると禁断爆発する">封印 {seals}/4</span>
+      </>
+    );
+  }
+  return (
+    <span className="seal-locks" title={`封印 ${seals}つ（すべて外れると禁断解放）`}>
+      {Array.from({ length: seals }, (_, k) => (
+        <i key={k} className="seal-lock" style={{ ['--k' as string]: k }} />
+      ))}
+      <b>{seals}</b>
+    </span>
+  );
+}
 
 /** ガチンコ・ジャッジ：めくった2枚を並べて、数値と勝ち負けを見せる */
 interface Judge {
@@ -41,7 +80,7 @@ interface Ghost {
   x: number;
   y: number;
   w: number;
-  kind: 'destroy' | 'leave';
+  kind: 'destroy' | 'leave' | 'unseal';
   label: string;
 }
 
@@ -97,6 +136,8 @@ export function ActionFx({ g, me, solo }: { g: GameState; me: PlayerId; solo: bo
   const [spot, setSpot] = useState<Spotlight | null>(null);
   /** ガチンコ・ジャッジは続けて何回もすることがあるので、順番に1つずつ見せる */
   const [judges, setJudges] = useState<Judge[]>([]);
+  /** 禁断解放・禁断爆発の演出（続けて起きたら順番に見せる） */
+  const [unleashes, setUnleashes] = useState<Unleash[]>([]);
   const prev = useRef<GameState | null>(null);
   /** 直前の盤面でのバトルゾーンのカードの位置（離れたカードの残像を出す場所） */
   const rects = useRef(new Map<string, { x: number; y: number; w: number }>());
@@ -106,7 +147,9 @@ export function ActionFx({ g, me, solo }: { g: GameState; me: PlayerId; solo: bo
   useEffect(() => {
     const before = prev.current;
     prev.current = g;
-    if (!before || before === g || g.lastEvents === before.lastEvents || g.lastEvents.length === 0) return;
+    if (!before || before === g) return;
+    // 封印・禁断の変化はイベントがなくても盤面の差から見せる（隅を選んで答えた時など）
+    const events: GameEvent[] = g.lastEvents === before.lastEvents ? [] : g.lastEvents;
     const name = (iid: string) => (g.cards[iid] ? cardDef(g, registry, iid).name : '');
     const defOf = (iid: string) => (g.cards[iid] ? cardDef(g, registry, iid) : undefined);
     const who = (p: PlayerId | null) => (p === null ? '' : solo ? g.players[p].name : p === me ? 'あなた' : g.players[p].name);
@@ -118,7 +161,7 @@ export function ActionFx({ g, me, solo }: { g: GameState; me: PlayerId; solo: bo
     const breaks: Record<number, number> = {};
     let spotted = false;
 
-    for (const e of g.lastEvents as GameEvent[]) {
+    for (const e of events) {
       switch (e.type) {
         case 'CREATURE_SUMMONED': {
           const d = defOf(e.iid);
@@ -229,6 +272,59 @@ export function ActionFx({ g, me, solo }: { g: GameState; me: PlayerId; solo: bo
           break;
       }
     }
+    // 封印・禁断解放・禁断爆発・禁断コア
+    const newUnleash: Unleash[] = [];
+    for (const p of [0, 1] as PlayerId[]) {
+      for (const iid of g.players[p].zones.battle) {
+        const was = before.cards[iid];
+        const now = g.cards[iid];
+        if (!was || was.zone !== 'battle') continue;
+        const fd = registry[now.cardId];
+        const n0 = was.seals?.length ?? 0;
+        const n1 = now.seals?.length ?? 0;
+        if (fd?.forbidden && !was.flipped && now.flipped) {
+          const final = !!fd.forbidden.final;
+          newUnleash.push({ id: ++seq, player: now.owner, front: fd, back: forbiddenDef(fd), final });
+          // 演出で裏返るまで盤面のカードは隠し、終わったら盤面に現れる
+          // （クラスは盤面の描き直しで消えるので、React が触らない style で隠す）
+          const hidden = cardEl(iid);
+          if (hidden) hidden.style.visibility = 'hidden';
+          setTimeout(() => {
+            const el = cardEl(iid);
+            if (hidden) hidden.style.visibility = '';
+            if (el) el.style.visibility = '';
+            pulse(el, 'fx-enter', 1300);
+          }, 3900);
+          items.push({ tone: 'forbidden', player: now.owner, title: final ? '禁断爆発！' : '禁断解放！', text: `${who(now.owner)}：${fd.forbidden.creature.name}`, card: forbiddenDef(fd) });
+          continue;
+        }
+        if (n1 < n0) {
+          // 外れた隅（最終禁断フィールド）
+          const broke = (was.cornerSeals ?? []).map((c, k) => (c && !now.cornerSeals?.[k] ? k : -1)).filter((k) => k >= 0);
+          const label = broke.map((k) => fd?.forbidden?.final?.labels[k]).filter(Boolean).join('／');
+          items.push({ tone: 'unseal', player: now.owner, title: `封印解除（残り${n1}）`, text: label || name(iid), card: defOf(iid) });
+          const r = rects.current.get(iid) ?? prevRects.current.get(iid);
+          for (let k = 0; k < n0 - n1; k++) if (r) newGhosts.push({ id: ++seq, faceDown: true, x: r.x + (k - (n0 - n1 - 1) / 2) * 14, y: r.y, w: r.w * 0.62, kind: 'unseal', label: '' });
+          later.push(() => {
+            pulse(cardEl(iid), 'fx-unseal', 1300);
+            for (const k of broke) pulse(document.querySelector(`.board [data-fx-corner="${iid}:${k}"]`), 'fx-corner-break', 1300);
+          });
+        } else if (n1 > n0) {
+          items.push({ tone: 'seal', player: now.owner, title: '封印', text: `${who(now.owner)}の ${name(iid)}${n1 > 1 ? `（封印${n1}）` : ''}`, card: registry[now.cardId] });
+          later.push(() => pulse(cardEl(iid), 'fx-sealed', 1300));
+        }
+        if (was.forbiddenCores !== undefined && now.forbiddenCores !== undefined && now.forbiddenCores < was.forbiddenCores) {
+          items.push({ tone: 'forbidden', player: now.owner, title: '禁断コア', text: `${name(iid)} がとどまった（禁断コア 残り${now.forbiddenCores}）`, card: defOf(iid) });
+          later.push(() => pulse(cardEl(iid), 'fx-core', 1300));
+        }
+      }
+    }
+    if (newUnleash.length) {
+      setUnleashes((xs) => [...xs, ...newUnleash]);
+      // 裏返る瞬間に盤面を揺らす
+      setTimeout(() => pulse(document.querySelector('.battle-screen .board'), 'fx-quake', 900), 1500);
+    }
+
     // 効果でタップ・アンタップされたクリーチャー（攻撃・ブロック・ターンはじめのアンタップは除く）
     if (!g.lastEvents.some((x) => x.type === 'TURN_STARTED' || x.type === 'ATTACK_DECLARED')) {
       const blockers = new Set(g.lastEvents.flatMap((x) => (x.type === 'BLOCKED' ? [x.blocker] : [])));
@@ -271,7 +367,7 @@ export function ActionFx({ g, me, solo }: { g: GameState; me: PlayerId; solo: bo
     if (newGhosts.length) {
       setGhosts((xs) => [...xs, ...newGhosts]);
       const ids = new Set(newGhosts.map((x) => x.id));
-      setTimeout(() => setGhosts((xs) => xs.filter((x) => !ids.has(x.id))), 1000);
+      setTimeout(() => setGhosts((xs) => xs.filter((x) => !ids.has(x.id))), 1300);
     }
     // 新しい盤面が描かれてから、カードの位置を測って光らせる
     if (later.length) requestAnimationFrame(() => later.forEach((f) => f()));
@@ -306,6 +402,12 @@ export function ActionFx({ g, me, solo }: { g: GameState; me: PlayerId; solo: bo
   }, [spot]);
 
   useEffect(() => {
+    if (!unleashes.length) return;
+    const t = setTimeout(() => setUnleashes((xs) => xs.slice(1)), UNLEASH_MS);
+    return () => clearTimeout(t);
+  }, [unleashes]);
+
+  useEffect(() => {
     if (!judges.length) return;
     const t = setTimeout(() => setJudges((xs) => xs.slice(1)), JUDGE_MS);
     return () => clearTimeout(t);
@@ -313,6 +415,7 @@ export function ActionFx({ g, me, solo }: { g: GameState; me: PlayerId; solo: bo
 
   const side = (p: PlayerId | null) => (p === null ? 'sys' : solo ? (p === 0 ? 'p0' : 'p1') : p === me ? 'mine' : 'theirs');
   const judge = judges[0];
+  const unleash = unleashes[0];
   const whoLabel = (p: PlayerId) => (solo ? g.players[p].name : p === me ? 'あなた' : g.players[p].name);
 
   return (
@@ -347,7 +450,44 @@ export function ActionFx({ g, me, solo }: { g: GameState; me: PlayerId; solo: bo
           <span className="fx-ghost-label">{gh.label}</span>
         </div>
       ))}
-      {spot && !judge && (
+      {unleash && (
+        <div key={unleash.id} className={`fx-unleash ${unleash.final ? 'final' : ''} ${side(unleash.player)}`} data-testid="unleash-fx">
+          <div className="fx-unleash-veil" />
+          <div className="fx-unleash-rays" />
+          {unleash.final && (
+            <div className="fx-unleash-cores">
+              {CORNER_POS.map((c) => (
+                <i key={c} className={`fx-unleash-core ${c}`} />
+              ))}
+            </div>
+          )}
+          <div className="fx-unleash-stage">
+            <div className="fx-unleash-flip">
+              <div className="fx-unleash-face front">
+                <LookOwnerContext.Provider value={unleash.player}>
+                  <CardView card={unleash.front} size="md" />
+                </LookOwnerContext.Provider>
+                <i className="fx-unleash-crack" />
+              </div>
+              <div className="fx-unleash-face back">
+                <LookOwnerContext.Provider value={unleash.player}>
+                  <CardView card={unleash.back} size="md" />
+                </LookOwnerContext.Provider>
+              </div>
+            </div>
+          </div>
+          <div className="fx-unleash-flash" />
+          <div className="fx-unleash-ring" />
+          <div className="fx-unleash-ring r2" />
+          <div className="fx-unleash-title">
+            <span className="fx-unleash-kanji" data-text={unleash.final ? '禁断爆発' : '禁断解放'}>
+              {unleash.final ? '禁断爆発' : '禁断解放'}
+            </span>
+            <span className="fx-unleash-name">{unleash.back.name}</span>
+          </div>
+        </div>
+      )}
+      {spot && !judge && !unleash && (
         <div key={spot.id} className={'fx-spot ' + side(spot.player)}>
           <LookOwnerContext.Provider value={spot.player}>
             <CardView card={spot.card} size="md" />

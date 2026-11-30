@@ -116,7 +116,7 @@ generated: 2026-11-30
 | `src/ui/officialApi.ts` | 45 | 公式カード検索の中継（/dm-api/*）を呼ぶ小さなヘルパー |  |
 | `src/ui/officialBridge.ts` | 259 | 中継サーバーのない環境（GitHub Pages 版）で公式カード検索を使うための「ブリッジ」。 | [[codemap/src-ui-officialBridge\|地図]] |
 | `src/ui/proxyPrint.ts` | 204 | デッキからプロキシ印刷用の A4 PDF を作る。 |  |
-| `src/ui/screens/Battle.tsx` | 1190 | BattleScreen | [[codemap/src-ui-screens-Battle\|地図]] |
+| `src/ui/screens/Battle.tsx` | 1198 | BattleScreen | [[codemap/src-ui-screens-Battle\|地図]] |
 | `src/ui/screens/BattleSetup.tsx` | 103 | BattleSetupScreen |  |
 | `src/ui/screens/Coverage.tsx` | 120 | CoverageScreen |  |
 | `src/ui/screens/DeckBuilder.tsx` | 392 | DeckBuilderScreen | [[codemap/src-ui-screens-DeckBuilder\|地図]] |
@@ -127,5 +127,5 @@ generated: 2026-11-30
 | `src/ui/screens/Online.tsx` | 133 | OnlineScreen |  |
 | `src/ui/screens/battleDrag.ts` | 100 | ドラッグの落とし先。盤面の要素に data-drop="zone:0:mana" / "card:<iid>" / "plate:1" で付ける |  |
 | `src/ui/screens/battleFlights.tsx` | 199 | CardFlights |  |
-| `src/ui/screens/battleFx.tsx` | 396 | ActionFx | [[codemap/src-ui-screens-battleFx\|地図]] |
+| `src/ui/screens/battleFx.tsx` | 536 | ForbiddenSeals, ActionFx | [[codemap/src-ui-screens-battleFx\|地図]] |
 | `src/ui/sleeves.ts` | 97 | スリーブ（カードの裏面の見た目）。 |  |
