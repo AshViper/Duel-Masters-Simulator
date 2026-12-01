@@ -260,6 +260,8 @@
 .field-cards .card::after { content: ''; position: absolute; left: 10%; right: 10%; bottom: -5px; height: 2px; border-radius: 2px; background: var(--civ-solid, #667); opacity: 0.8; box-shadow: 0 0 8px var(--civ-solid, #667); }
 .field-cards .card.tapped { margin: 0 calc(var(--w) * 0.15); transform: rotate(90deg) scale(0.86); filter: brightness(0.72); opacity: 1; }
 .field-cards .card.tapped::after { display: none; }
+/* 画像がはじめから横長のカード（禁断フィールド・最終禁断フィールド）は横長の枠で置く */
+.field-cards .card.landscape:not(.sideways) { width: calc(var(--w) * 88 / 63); aspect-ratio: 88 / 63; }
 /* D2フィールドなどは横向きに置く（タップとは違い、暗くしない） */
 /* 自分のものは上を左に（自分から読める向き）、相手のものは上を右に。Dスイッチで上下逆さまにしたものは逆向き */
 .field-cards .card.sideways { --rot: -90deg; margin: 0 calc(var(--w) * 0.15); transform: rotate(calc(var(--rot) + var(--flip, 0deg))) scale(0.86); }

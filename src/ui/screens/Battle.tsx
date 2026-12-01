@@ -339,7 +339,8 @@ export function BattleScreen() {
   /** バトルゾーンで横向きに置くカード：D2フィールドなどのフィールド（禁断の鼓動は縦のまま） */
   function isSideways(iid: string): boolean {
     // クロスギアとドラグハート・ウエポンは縦向きのカード（クリーチャーに付けて使う）
-    return g.cards[iid].zone === 'battle' && def(iid).type === 'field' && !/クロスギア|ウエポン/.test(def(iid).typeLabel ?? '');
+    // 禁断フィールド・最終禁断フィールドは公式画像がはじめから横長なので回さない（D2フィールドの画像は縦長で、回して横向きにする）
+    return g.cards[iid].zone === 'battle' && def(iid).type === 'field' && !/クロスギア|ウエポン|禁断/.test(def(iid).typeLabel ?? '');
   }
 
   const side = (p: PlayerId) => {
