@@ -415,7 +415,7 @@ export type EffectDef =
   /** 同じ名前のカードが2枚以上あるものをすべて、バトルゾーンなら破壊し、マナゾーンなら持ち主の墓地に置く */
   | { type: 'destroyDuplicates'; zone: 'battle' | 'mana' }
   /** エンジン内部用：公開したカードを出す／唱える（てもよい）。しなければそのまま */
-  | { type: 'playRevealed'; iid: string; as: 'creature' | 'spell' }
+  | { type: 'playRevealed'; iid: string; as: 'creature' | 'spell'; confirmed?: boolean; after?: 'deckBottom' | 'hand' }
   /** 相手のシールドをブレイクする（S・トリガー可） */
   /** self: 自分のシールドをブレイクする（G・ブレイカーの「その攻撃の後、自分のシールドをすべてブレイクする」） */
   | { type: 'breakShields'; count: number; self?: boolean }

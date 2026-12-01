@@ -82,6 +82,7 @@ import {
   keywords,
   matchFace,
   matchFilter,
+  matchTwinSpellSide,
   playLimitReached,
   playRestriction,
   power,
@@ -4070,6 +4071,10 @@ export class Ctx {
       case 'playRevealed': {
         const inst = s.cards[e.iid];
         if (!inst) return false;
+        if (e.confirmed) {
+          this.playFree(controller, e.iid, e.as, e.after);
+          return false;
+        }
         const r = this.takeResponse();
         const what = e.as === 'creature' ? 'バトルゾーンに出します' : 'コストを支払わずに唱えます';
         if (!r) {
@@ -4130,9 +4135,28 @@ export class Ctx {
   private useFree(controller: PlayerId, iid: string, after?: 'deckBottom' | 'hand', filter?: CardFilter): void {
     const d = def(this.s, this.reg, iid);
     // ツインパクト：選ぶ条件（「コスト3以下の呪文」など）に呪文側だけが合うなら、呪文側を唱える
-    if (filter && d.twin && this.s.cards[iid].zone !== 'battle' && !matchFilter(this.s, this.reg, iid, { ...filter, twinMainOnly: true } as CardFilter)) {
-      this.playFree(controller, iid, 'spell', after);
-      return;
+    if (d.twin && this.s.cards[iid].zone !== 'battle') {
+      const mainOk = !filter || matchFilter(this.s, this.reg, iid, { ...filter, twinMainOnly: true } as CardFilter);
+      if (!mainOk) {
+        this.playFree(controller, iid, 'spell', after);
+        return;
+      }
+      // 両方の面が使える：どちらで使うかを選ぶ
+      if (!d.twin.missing && matchTwinSpellSide(this.s, this.reg, iid, filter)) {
+        const main = isCreatureType(d.type) ? 'creature' : 'spell';
+        this.insertFront(
+          ...this.effectTasks(controller, iid, [
+            {
+              type: 'chooseOne',
+              options: [
+                { label: `${d.name}（${main === 'creature' ? 'クリーチャー側' : '呪文側'}）`, effects: [{ type: 'playRevealed', iid, as: main, confirmed: true, ...(after ? { after } : {}) }] },
+                { label: `${d.twin.name}（呪文側）`, effects: [{ type: 'playRevealed', iid, as: 'spell', confirmed: true, ...(after ? { after } : {}) }] },
+              ],
+            },
+          ]),
+        );
+        return;
+      }
     }
     if (isNonCreaturePermanent(d.type)) {
       // 「相手はコスト5以下の、クリーチャーではないカードを使えない」

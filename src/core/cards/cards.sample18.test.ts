@@ -40,6 +40,8 @@ const C = {
   needFire: mk('s18-11', 'ひのこ', [], { civ: '火', cost: '1' }),
   dark: mk('s18-12', 'やみ', []),
   nature: mk('s18-13', 'しぜん', [], { civ: '自然' }),
+  free: spell('s18-22', '自分の手札から、カードを1枚コストを支払わずに使ってもよい。'),
+  map: convertOfficialCard({ id: 's18-21', detailUrl: '', faces: [face('レレディ・バ・グーバ / ツインパクト・マップ', [], { civ: '自然', cost: '1' }), { ...face('レレディ・バ・グーバ / ツインパクト・マップ', [], { type: '呪文', power: '', race: '', civ: '' }), cost: '' }] } as never),
 };
 const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(C)]);
 const filler = Array.from({ length: 40 }, () => 'S01-043');
@@ -169,6 +171,46 @@ describe('例文18', () => {
     s.cards[iid] = { iid, cardId: card.id, owner: 0, zone: 'hand', tapped: false, enteredTurn: 0, powerModTurn: 0, under: [], faceUp: false };
     s.players[0].zones.hand.push(iid);
     expect(canPlay(s, r2, 0, iid, 'twin')).toBe(false);
+  });
+
+  it('ツインパクト・マップ：公式にない呪文側を補い、3枚表向きにしてツインパクトを1枚手札に加える', () => {
+    const card = C.map;
+    expect(card.twin?.missing).toBeUndefined();
+    expect(card.twin?.cost).toBe(3);
+    expect(card.support).toBe('full');
+    let s = newGame();
+    for (let i = 0; i < 3; i++) put(s, 0, C.nature.id, 'mana');
+    const tw = put(s, 0, C.tw.id, 'deck');
+    const d = s.players[0].zones.deck; d.splice(d.indexOf(tw), 1); d.push(tw);
+    const iid = put(s, 0, card.id, 'hand');
+    expect(canPlay(s, reg, 0, iid, 'twin')).toBe(true);
+    const hand = s.players[0].zones.hand.length;
+    s = settle(act(s, { type: 'PLAY_CARD', player: 0, iid, side: 'twin' } as Action));
+    expect(s.cards[tw].zone).toBe('hand');
+    expect(s.players[0].zones.hand.length).toBe(hand);
+  });
+
+  it('効果でツインパクトをコストを支払わずに使う時、呪文側を選べば呪文として唱える（クリーチャーは出ない）', () => {
+    let s = newGame();
+    const tw = put(s, 0, C.tw.id, 'hand');
+    const fs = put(s, 0, C.free.id, 'hand');
+    put(s, 0, C.dark.id, 'mana');
+    const hand = s.players[0].zones.hand.length;
+    const step = (a: Action) => {
+      const r = applyAction(s, a, reg);
+      if (r.error) throw new Error(r.error);
+      s = r.state;
+    };
+    step({ type: 'PLAY_CARD', player: 0, iid: fs } as Action);
+    for (let i = 0; i < 10 && s.pending; i++) {
+      const p = s.pending as { kind: string; candidates?: string[] };
+      if (p.kind === 'selectCards') step({ type: 'RESPOND', player: 0, selected: [tw] });
+      else if (p.kind === 'chooseMode') step({ type: 'RESPOND', player: 0, selected: ['1'] } as Action);
+      else step({ type: 'RESPOND', player: 0, accept: true });
+    }
+    expect(s.cards[tw].zone).toBe('graveyard');
+    expect(s.players[0].zones.battle).not.toContain(tw);
+    expect(s.players[0].zones.hand.length).toBe(hand - 2 + 1);
   });
 
   it('輪廻∞：マナが足りなければ使えない', () => {

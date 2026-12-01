@@ -295,7 +295,15 @@ export function matchFilter(state: GameState, reg: CardRegistry, iid: string, f:
   if (matchFilterImpl(state, reg, iid, f, source, noPower, d)) return true;
   // ツインパクト：バトルゾーン以外では、クリーチャー側と呪文側のどちらかが合えば合う
   if (!d.twin || state.cards[iid].zone === 'battle' || (f as { twinMainOnly?: boolean }).twinMainOnly) return false;
+  return matchTwinSpellSide(state, reg, iid, f, source, noPower);
+}
+
+/** ツインパクトの呪文側が条件に合うか（条件なしなら合う） */
+export function matchTwinSpellSide(state: GameState, reg: CardRegistry, iid: string, f: CardFilter | undefined, source?: string, noPower = false): boolean {
+  const d = def(state, reg, iid);
   const t = d.twin;
+  if (!t) return false;
+  if (!f) return true;
   const spellSide: CardDefinition = { ...d, name: t.name, cost: t.cost, civilizations: t.civilizations, type: 'spell', races: [], power: undefined, keywords: t.keywords, abilities: t.abilities, typeLabel: undefined };
   return matchFilterImpl(state, reg, iid, f, source, noPower, spellSide);
 }

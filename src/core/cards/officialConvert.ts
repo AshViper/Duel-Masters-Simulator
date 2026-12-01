@@ -69,6 +69,15 @@ function manualEffectCount(abilities: ParsedAbilities['abilities']): number {
   return abilities.reduce((n, a) => n + count(a.effects), 0);
 }
 
+/** 公式サイトに呪文側のデータ（コスト・文明・本文）がないツインパクトを、カードの印刷どおりに補う（呪文名で引く） */
+export const MISSING_TWIN_SPELLS: Record<string, Omit<TwinSide, 'name'>> = {
+  'ツインパクト・マップ': {
+    cost: 3,
+    civilizations: ['nature'],
+    text: '自分の山札の上から3枚を表向きにする。その中からツインパクトカードを1枚、自分の手札に加える。残りを好きな順序で自分の山札の一番下に置く。',
+  },
+};
+
 export function convertOfficialCard(d: OfficialCardDetail): CardDefinition {
   const main = d.faces[0];
   if (!main) throw new Error('カード情報を読み取れませんでした');
@@ -112,15 +121,20 @@ export function convertOfficialCard(d: OfficialCardDetail): CardDefinition {
       }
     : undefined;
   const spellFace = hyperFace || forbiddenFace || psychicFace ? undefined : d.faces[1];
+  const twinName = spellFace ? (splitTwinName(spellFace.name)?.[1] ?? spellFace.name) : '';
+  const twinMissing = !!spellFace && !spellFace.cost && !spellFace.abilities.length;
+  const twinPatch = twinMissing ? MISSING_TWIN_SPELLS[twinName] : undefined;
   const twin: TwinSide | undefined = spellFace
-    ? {
-        // 公式はツインパクトの両面に「クリーチャー名 / 呪文名」をまとめた名前を返すので分ける
-        name: splitTwinName(spellFace.name)?.[1] ?? spellFace.name,
-        cost: parseNumber(spellFace.cost) ?? 0,
-        civilizations: parseCivs(spellFace.civilization || main.civilization),
-        text: faceText(spellFace),
-        ...(!spellFace.cost && !spellFace.abilities.length ? { missing: true } : {}),
-      }
+    ? twinPatch
+      ? { name: twinName, ...twinPatch }
+      : {
+          // 公式はツインパクトの両面に「クリーチャー名 / 呪文名」をまとめた名前を返すので分ける
+          name: twinName,
+          cost: parseNumber(spellFace.cost) ?? 0,
+          civilizations: parseCivs(spellFace.civilization || main.civilization),
+          text: faceText(spellFace),
+          ...(twinMissing ? { missing: true } : {}),
+        }
     : undefined;
 
   return applyParsedEffects({

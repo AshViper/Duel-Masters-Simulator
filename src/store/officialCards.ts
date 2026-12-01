@@ -1,4 +1,4 @@
-import { convertOfficialCard, officialCardId, OFFICIAL_PREFIX, splitTwinName } from '../core/cards/officialConvert';
+import { convertOfficialCard, MISSING_TWIN_SPELLS, officialCardId, OFFICIAL_PREFIX, splitTwinName } from '../core/cards/officialConvert';
 import type { OfficialCardDetail } from '../server/dmOfficial';
 import { db } from '../db/db';
 import { deleteImages, hasImage, saveImage, setMissingImageHandler } from '../db/imageCache';
@@ -49,6 +49,8 @@ function isStaleOfficial(card: CardDefinition): boolean {
   if (!card.twin && card.hyperText && card.type !== 'spell' && splitTwinName(card.name)) return true;
   // 公式サイトに呪文側のデータがないツインパクトを、missing の印なしで保存した版（呪文側がコスト0で唱えられてしまう）
   if (card.twin && !card.twin.missing && !card.twin.cost && !card.twin.text) return true;
+  // 呪文側のデータがないと保存した後で、補うデータ（MISSING_TWIN_SPELLS）が入ったもの
+  if (card.twin?.missing && MISSING_TWIN_SPELLS[card.twin.name]) return true;
   return (!!card.forbidden && card.forbidden.creature.power === undefined) || (!!card.psychic && card.psychic.back.power === undefined) || (!!card.twin && /サイキック/.test(card.typeLabel ?? ''));
 }
 
