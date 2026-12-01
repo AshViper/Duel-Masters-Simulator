@@ -57,6 +57,8 @@ let guestDeck: Deck | null = null;
 let guestCards: CardDefinition[] = [];
 /** ホストが覚えておく相手のスリーブ */
 let guestSleeve: string | undefined;
+/** ホストが覚えておく相手の設定「誘発した能力を1つずつ解決」 */
+let guestStepTriggers = false;
 
 /** 相手に見せる自分のスリーブ（デッキの指定、なければ全体の標準） */
 const mySleeve = (deck: Deck): string => deck.sleeve ?? useSleeves.getState().current;
@@ -128,8 +130,8 @@ export const useOnline = create<OnlineState>((set, get) => {
     const game = createGame(
       {
         players: [
-          { name: myName('ホスト'), deck: expandDeck(deck) },
-          { name: get().opponentName, deck: expandDeck(guestDeck) },
+          { name: myName('ホスト'), deck: expandDeck(deck), stepTriggers: !!useApp.getState().settings.stepTriggers },
+          { name: get().opponentName, deck: expandDeck(guestDeck), stepTriggers: guestStepTriggers },
         ],
       },
       registry,
@@ -165,6 +167,7 @@ export const useOnline = create<OnlineState>((set, get) => {
         guestDeck = m.deck;
         guestCards = m.cards;
         guestSleeve = typeof m.sleeve === 'string' ? m.sleeve : undefined;
+        guestStepTriggers = m.stepTriggers === true;
         set({ opponentName: m.name, status: 'playing', message: '' });
         void requestMissingImages(m.cards);
         void requestSleeveImage(guestSleeve);
@@ -240,7 +243,7 @@ export const useOnline = create<OnlineState>((set, get) => {
       peer = r.peer;
       link = wrapConnection(r.conn, { onMessage: guestMessage, onClose: onLinkClosed });
       const registry = buildRegistry(useApp.getState().cards);
-      link.send({ t: 'hello', v: PROTOCOL_VERSION, name: myName('ゲスト'), deck, cards: deckCardDefs(deck, registry), sleeve: mySleeve(deck), looks: myLooks(deck, registry) });
+      link.send({ t: 'hello', v: PROTOCOL_VERSION, name: myName('ゲスト'), deck, cards: deckCardDefs(deck, registry), sleeve: mySleeve(deck), looks: myLooks(deck, registry), stepTriggers: !!useApp.getState().settings.stepTriggers });
     } catch (e) {
       // 対戦中の再接続に失敗したら、対戦画面のまま再接続をやり直せるようにする
       set({ status: before === 'disconnected' ? 'disconnected' : 'error', message: (e as Error).message });
@@ -317,6 +320,7 @@ export const useOnline = create<OnlineState>((set, get) => {
       guestDeck = null;
       guestCards = [];
       guestSleeve = undefined;
+      guestStepTriggers = false;
       guestLooks = {};
       useCardLooks.getState().setRemote(null, null);
       if (get().role) restoreRegistry();

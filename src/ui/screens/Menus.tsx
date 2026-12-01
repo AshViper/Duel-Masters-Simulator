@@ -42,7 +42,7 @@ export function SettingsScreen() {
             <div className="setting-row">
               <div className="setting-label">
                 <b>誘発した能力を1つずつ解決</b>
-                <small>能力が続けて誘発した時、1つ解決するたびに止まって確認する（新しく始めた対戦から）</small>
+                <small>能力が続けて誘発した時、1つ解決するたびに止まって確認する（新しく始めた対戦から。オンライン対戦でも自分の能力に効く）</small>
               </div>
               <div className="setting-control">
                 <input type="checkbox" checked={!!settings.stepTriggers} onChange={(e) => void updateSettings({ stepTriggers: e.target.checked })} />
