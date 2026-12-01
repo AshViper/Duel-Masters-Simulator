@@ -491,6 +491,7 @@ a.btn { display: inline-block; padding: 6px 12px; border: 1px solid var(--line);
 .look-art.add { border: 1px dashed var(--line-light, #556); font-size: 18px; }
 .look-foils { display: flex; flex-wrap: wrap; gap: 4px; }
 .look-foils button.on { border-color: var(--gold); color: var(--gold); }
+.look-search { width: 100%; margin: 4px 0; }
 
 /* スリーブ選び（sleeves.ts） */
 .sleeve-picker { display: flex; flex-direction: column; gap: 6px; }

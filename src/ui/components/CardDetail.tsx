@@ -160,6 +160,15 @@ function CardLookEditor({ card }: { card: CardDefinition }) {
     return out;
   }, [cards, card]);
   const art = look?.art;
+  // 他のカードの公式画像から選ぶ
+  const [q, setQ] = useState('');
+  const hits = useMemo(() => {
+    const t = q.trim();
+    if (!t) return [];
+    const seen = new Set(variants.map((v) => v.key));
+    return cards.filter((c) => c.imageRef && c.name.includes(t) && !seen.has(c.imageRef) && (seen.add(c.imageRef), true)).slice(0, 24);
+  }, [cards, q, variants]);
+  const borrowed = art && !variants.some((v) => v.key === art) && !look?.uploads?.includes(art) ? art : undefined;
   const isOn = (key: string | undefined) => (key === card.imageRef ? !art || art === key : art === key);
   return (
     <div className="look-editor" data-testid="look-editor">
@@ -172,6 +181,7 @@ function CardLookEditor({ card }: { card: CardDefinition }) {
         {(look?.uploads ?? []).map((k, i) => (
           <ArtThumb key={k} imgKey={k} label={`自分の画像${i + 1}`} on={art === k} onPick={() => setArt(card.name, k)} onDelete={() => void removeUpload(card.name, k)} />
         ))}
+        {borrowed && <ArtThumb imgKey={borrowed} label="他のカードの絵" on onPick={() => {}} onDelete={() => setArt(card.name, undefined)} />}
         <label className="look-art add" title="自分の画像を追加（この端末に保存）">
           <input
             type="file"
@@ -187,6 +197,14 @@ function CardLookEditor({ card }: { card: CardDefinition }) {
         </label>
       </div>
       {err && <small className="ng">{err}</small>}
+      <input className="look-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="他のカードの公式画像を使う（カード名で検索）" />
+      {hits.length > 0 && (
+        <div className="look-arts">
+          {hits.map((c) => (
+            <ArtThumb key={c.id} imgKey={c.imageRef} label={c.name} on={art === c.imageRef} onPick={() => setArt(card.name, c.imageRef)} />
+          ))}
+        </div>
+      )}
       <div className="look-foils">
         <span className="muted small">キラ加工</span>
         {(Object.keys(FOIL_LABEL) as Foil[]).map((f) => (
