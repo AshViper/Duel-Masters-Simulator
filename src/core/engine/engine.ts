@@ -3262,7 +3262,7 @@ export class Ctx {
       }
       case 'playFree':
         return this.withTargets(controller, source, e.target, 'コストを支払わずに使う', false, (iid) => {
-          this.useFree(controller, iid, undefined, e.target.filter);
+          this.useFree(controller, iid, undefined, e.target.filter, e.as === 'spell');
         });
       case 'cancelAttack': {
         // ブロック・バトル・ブレイクの段階を取り除く（攻撃の終わりの処理は残す）
@@ -4138,8 +4138,13 @@ export class Ctx {
   }
 
   /** カードの種類に合わせて、コストを支払わずに使う（クリーチャーは出す、呪文は唱える、それ以外はバトルゾーンに置く） */
-  private useFree(controller: PlayerId, iid: string, after?: 'deckBottom' | 'hand', filter?: CardFilter): void {
+  private useFree(controller: PlayerId, iid: string, after?: 'deckBottom' | 'hand', filter?: CardFilter, asSpell = false): void {
     const d = def(this.s, this.reg, iid);
+    // 「唱える」（asSpell）は呪文側だけ。ツインパクトはクリーチャー側を選ばせない
+    if (asSpell && d.twin && this.s.cards[iid].zone !== 'battle') {
+      this.playFree(controller, iid, 'spell', after);
+      return;
+    }
     // ツインパクト：選ぶ条件（「コスト3以下の呪文」など）に呪文側だけが合うなら、呪文側を唱える
     if (d.twin && this.s.cards[iid].zone !== 'battle') {
       const mainOk = !filter || matchFilter(this.s, this.reg, iid, { ...filter, twinMainOnly: true } as CardFilter);

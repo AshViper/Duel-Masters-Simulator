@@ -654,7 +654,7 @@ function parseVerbPhrase(c: Cur, target: TargetSpec | 'self', ctx: Ctx): VerbPhr
       if ((playV.lemma === '使う' || playV.lemma === '実行する') && target.zone === 'hand' && target.owner === 'self' && target.count === 1 && !target.extraZones && !target.upTo) {
         return { effects: [{ type: 'playFromHandFree', ...(target.filter ? { filter: target.filter } : {}) }], optional };
       }
-      return { effects: [{ type: 'playFree', target }], optional };
+      return { effects: [{ type: 'playFree', target, ...(playV.lemma === '唱える' ? { as: 'spell' as const } : {}) }], optional };
     }
     // 「〜を1体、自分の超次元ゾーン（手札・墓地）から出す」：移動先を言わずに「出す」
     if (target !== 'self' && c.try(() => c.verb('出す', ['plain', 'te']))) {
