@@ -72,7 +72,7 @@ function manualEffectCount(abilities: ParsedAbilities['abilities']): number {
 /** 公式サイトに呪文側のデータ（コスト・文明・本文）がないツインパクトを、カードの印刷どおりに補う（呪文名で引く） */
 export const MISSING_TWIN_SPELLS: Record<string, Omit<TwinSide, 'name'>> = {
   'ツインパクト・マップ': {
-    cost: 3,
+    cost: 1,
     civilizations: ['nature'],
     text: '自分の山札の上から3枚を表向きにする。その中からツインパクトカードを1枚、自分の手札に加える。残りを好きな順序で自分の山札の一番下に置く。',
   },

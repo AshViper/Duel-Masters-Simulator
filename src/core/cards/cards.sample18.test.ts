@@ -176,7 +176,7 @@ describe('例文18', () => {
   it('ツインパクト・マップ：公式にない呪文側を補い、3枚表向きにしてツインパクトを1枚手札に加える', () => {
     const card = C.map;
     expect(card.twin?.missing).toBeUndefined();
-    expect(card.twin?.cost).toBe(3);
+    expect(card.twin?.cost).toBe(1);
     expect(card.support).toBe('full');
     let s = newGame();
     for (let i = 0; i < 3; i++) put(s, 0, C.nature.id, 'mana');

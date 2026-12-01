@@ -50,7 +50,8 @@ function isStaleOfficial(card: CardDefinition): boolean {
   // 公式サイトに呪文側のデータがないツインパクトを、missing の印なしで保存した版（呪文側がコスト0で唱えられてしまう）
   if (card.twin && !card.twin.missing && !card.twin.cost && !card.twin.text) return true;
   // 呪文側のデータがないと保存した後で、補うデータ（MISSING_TWIN_SPELLS）が入ったもの
-  if (card.twin?.missing && MISSING_TWIN_SPELLS[card.twin.name]) return true;
+  const patch = card.twin && MISSING_TWIN_SPELLS[card.twin.name];
+  if (patch && (card.twin!.missing || card.twin!.cost !== patch.cost)) return true;
   return (!!card.forbidden && card.forbidden.creature.power === undefined) || (!!card.psychic && card.psychic.back.power === undefined) || (!!card.twin && /サイキック/.test(card.typeLabel ?? ''));
 }
 
