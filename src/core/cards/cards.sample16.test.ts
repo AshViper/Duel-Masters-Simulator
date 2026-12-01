@@ -33,6 +33,7 @@ const C = {
   nspell: spell('s16-18', 'カードを1枚引く。'),
   saga2: mk('s16-19', '絶望神サガ', ['このクリーチャーが出た時、または自分のターンのはじめに、カードを1枚引き、自分の手札を1枚捨てる。その後、自分の墓地にクリーチャーが3体以上あれば、コスト5以下のゴッドまたはコスト5以下のオリジンを1体、自分の墓地から出してもよい。そうしたら、このクリーチャーを破壊する。'], { civ: '水/闇', race: 'ゴッド/オリジン', cost: '3' }),
   god: mk('s16-20', 'ごっど', [], { race: 'ゴッド', cost: '5' }),
+  cotton: mk('s16-24', 'こっとん', ['相手のクリーチャーが出た時、カードを1枚引く。']),
   twice: mk('s16-21', 'にかい', ['次の中から２回選ぶ。（同じものを選んでもよい）\n▶バトルゾーンにある、コスト３以下のカードを１枚選び、持ち主の山札の下に置く。\n▶このターン、自分のクリーチャー１体は相手プレイヤーを攻撃できる。\n▶相手のクリーチャーを１体選ぶ。このターン、そのクリーチャーの能力をすべて無視する。'], { type: '呪文', power: '', race: '' }),
   blk: mk('s16-22', 'ぶろっかー', ['ブロッカー'], { cost: '6' }),
   c2: mk('s16-9', 'こすと2', [], { cost: '2' }),
@@ -211,6 +212,36 @@ describe('例文16', () => {
     expect(yes.s.players[0].zones.graveyard.some((x) => yes.s.cards[x].cardId === C.saga2.id)).toBe(true);
     const no = run(2);
     expect(no.s.cards[no.g].zone).toBe('graveyard');
+  });
+  it('サガループ：2体のサガが互いを墓地から出し続け、止めると相手の「出た時」（待機）がすべて処理される', () => {
+    let s = newGame();
+    for (let i = 0; i < 3; i++) put(s, 0, C.c2.id, 'graveyard');
+    put(s, 0, C.saga2.id, 'graveyard');
+    put(s, 1, C.cotton.id, 'battle');
+    const deck1 = s.players[1].zones.deck.length;
+    put(s, 0, C.water.id, 'mana');
+    for (let i = 0; i < 2; i++) put(s, 0, C.dark.id, 'mana');
+    const iid = put(s, 0, C.saga2.id, 'hand');
+    s = act(s, { type: 'PLAY_CARD', player: 0, iid });
+    let loops = 0;
+    let maxWaiting = 0;
+    for (let i = 0; i < 500 && s.pending && !s.winner; i++) {
+      maxWaiting = Math.max(maxWaiting, s.waiting.length);
+      const p = s.pending as { kind: string; player: PlayerId; candidates?: string[] };
+      if (p.kind === 'selectCards') s = act(s, { type: 'RESPOND', player: p.player, selected: [p.candidates![0]] });
+      else {
+        if (p.kind === 'confirm') loops++;
+        // 10回でループをやめる
+        s = act(s, { type: 'RESPOND', player: p.player, accept: loops <= 10 });
+      }
+    }
+    expect(s.winner ?? null).toBeNull();
+    expect(s.pending).toBeNull();
+    expect(loops).toBe(11);
+    // 出たサガは最初の1体＋墓地から10回。相手はそのたびに1枚引く（ループ中は待機し、止めた後にまとめて処理）
+    expect(deck1 - s.players[1].zones.deck.length).toBe(11);
+    expect(maxWaiting).toBeGreaterThanOrEqual(10);
+    expect(s.waiting.length).toBe(0);
   });
   it('次の中から2回選ぶ：出たばかりのクリーチャーが相手プレイヤーを攻撃でき、選んだ相手のクリーチャーの能力を無視する', () => {
     expect(C.twice.support).toBe('full');
