@@ -33,8 +33,8 @@ function parseCivs(s: string): Civilization[] {
 }
 
 function mapType(label: string, hasPower: boolean): CardType {
-  // D2フィールドなどのフィールド（禁断フィールドは禁断の鼓動として別に扱う）
-  if (label.includes('フィールド') && !isForbiddenLabel(label)) return 'field';
+  // D2フィールド・最終禁断フィールドなどのフィールド（禁断の鼓動は別に扱う）
+  if (label.includes('フィールド')) return 'field';
   // ドラグハート（ウエポン・フォートレス）：クリーチャーではない置き物。裏面のクリーチャー側は龍解した後に使う
   if (label.includes('ドラグハート') && !label.includes('クリーチャー')) return 'field';
   // クロスギア：バトルゾーンに置く、クリーチャーではない置き物（クリーチャーにクロスして使う）
@@ -249,7 +249,7 @@ export function applyParsedEffects(card: CardDefinition): CardDefinition {
     };
   }
   // 以前の版でフィールドを呪文として保存したカードを直す
-  if (card.type === 'spell' && card.typeLabel?.includes('フィールド') && !isForbiddenLabel(card.typeLabel)) card = { ...card, type: 'field' };
+  if (card.type === 'spell' && card.typeLabel?.includes('フィールド')) card = { ...card, type: 'field' };
   // 以前の版でタマシードを呪文として保存したカードを直す
   if (card.type === 'spell' && card.typeLabel?.includes('タマシード') && !card.typeLabel.includes('クリーチャー')) card = { ...card, type: 'tamaseed', power: undefined };
   // 禁断の鼓動：決まった文はエンジンが処理し、裏側（禁断クリーチャー）の能力も読む

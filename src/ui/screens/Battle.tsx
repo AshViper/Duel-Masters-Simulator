@@ -406,7 +406,7 @@ export function BattleScreen() {
             ))}
           </span>
         </span>
-        <div className="mana-row" style={{ ['--n' as string]: Math.max(2, P.zones.mana.length), ['--nt' as string]: P.zones.mana.length - untapped }}>{P.zones.mana.map((iid) => renderCard(iid, 'xs'))}</div>
+        <div className="mana-row" style={{ ['--n' as string]: Math.max(2, P.zones.mana.length), ['--nt' as string]: P.zones.mana.length - untapped }}>{P.zones.mana.map((iid) => renderCard(iid, 'xs', { hidden: g.cards[iid].faceUp === false }))}</div>
       </div>
     );
     const piles = (
@@ -771,7 +771,7 @@ function Inspector({ g, iid, onClose, act, play, canControl }: {
   const controllable = canControl(owner) || canControl(other(owner));
   const actor: PlayerId = canControl(owner) ? owner : canControl(other(owner)) ? other(owner) : 0;
   const d = cardDef(g, registry, iid);
-  const hidden = (inst.zone === 'shield' && !inst.faceUp) || (inst.zone === 'hand' && !canControl(owner)) || inst.zone === 'deck';
+  const hidden = (inst.zone === 'shield' && !inst.faceUp) || (inst.zone === 'mana' && inst.faceUp === false) || (inst.zone === 'hand' && !canControl(owner)) || inst.zone === 'deck';
   type Item = { label: string; run: () => void; disabled?: boolean; primary?: boolean; title?: string };
   const rule: Item[] = [];
   const manual: Item[] = [];
@@ -917,7 +917,7 @@ function HoverPreview({ g, canControl }: { g: GameState; canControl: (p: PlayerI
   const hover = useHoverCard((s) => s.iid);
   const inst = hover ? g.cards[hover] : undefined;
   // 隠れたカード（相手の手札・裏向きのシールド・山札）は見せない
-  const visible = !!inst && !(inst.zone === 'shield' && !inst.faceUp) && !(inst.zone === 'hand' && !canControl(inst.owner)) && inst.zone !== 'deck';
+  const visible = !!inst && !(inst.zone === 'shield' && !inst.faceUp) && !(inst.zone === 'mana' && inst.faceUp === false) && !(inst.zone === 'hand' && !canControl(inst.owner)) && inst.zone !== 'deck';
   if (!visible) {
     return (
       <div className="preview" data-testid="preview">

@@ -1330,6 +1330,7 @@ function summonBig(s: GameState): GameState {
 
 it('読み取り：四隅の効果・封印を外す条件・ドルマゲドンXの能力がすべて自動', () => {
   const f = STAR.forbidden!;
+  expect(STAR.type).toBe('field');
   expect(f.seals).toBe(4);
   expect(f.final?.unseal).toEqual({ civilizations: ['darkness', 'fire'], minCost: 5 });
   expect(f.final?.corners.map((c) => c.map((e) => e.type))).toEqual([['grantKeyword'], ['destroy'], ['grantKeyword'], []]);
