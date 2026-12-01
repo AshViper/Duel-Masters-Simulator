@@ -226,7 +226,7 @@ describe('例文16', () => {
     let loops = 0;
     let maxWaiting = 0;
     for (let i = 0; i < 500 && s.pending && !s.winner; i++) {
-      maxWaiting = Math.max(maxWaiting, s.waiting.length);
+      maxWaiting = Math.max(maxWaiting, (s.waiting?.length ?? 0));
       const p = s.pending as { kind: string; player: PlayerId; candidates?: string[] };
       if (p.kind === 'selectCards') s = act(s, { type: 'RESPOND', player: p.player, selected: [p.candidates![0]] });
       else {
@@ -241,7 +241,7 @@ describe('例文16', () => {
     // 出たサガは最初の1体＋墓地から10回。相手はそのたびに1枚引く（ループ中は待機し、止めた後にまとめて処理）
     expect(deck1 - s.players[1].zones.deck.length).toBe(11);
     expect(maxWaiting).toBeGreaterThanOrEqual(10);
-    expect(s.waiting.length).toBe(0);
+    expect(s.waiting?.length ?? 0).toBe(0);
   });
   it('次の中から2回選ぶ：出たばかりのクリーチャーが相手プレイヤーを攻撃でき、選んだ相手のクリーチャーの能力を無視する', () => {
     expect(C.twice.support).toBe('full');
