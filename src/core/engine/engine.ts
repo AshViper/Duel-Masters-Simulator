@@ -193,6 +193,8 @@ export interface PendingEffectItem {
   label: string;
   what: string;
   status: 'resolving' | 'trigger' | 'waiting';
+  /** 同じ能力が続けて待っている数（ループで大量にたまった時にまとめて出す） */
+  count: number;
 }
 
 /** いま処理中・処理を待っている効果を、処理する順に並べる（キューの能力 → S・トリガー → 誘発して待っている能力） */
@@ -204,7 +206,13 @@ export function pendingEffectList(state: GameState, reg: CardRegistry, viewer?: 
     const key = `${status}|${source}|${what}`;
     if (status === 'resolving' && seen.has(key)) return;
     seen.add(key);
-    out.push({ source, controller, label: cardLabel(state, reg, source, viewer), what, status });
+    const label = cardLabel(state, reg, source, viewer);
+    const last = out[out.length - 1];
+    if (last && status !== 'resolving' && last.status === status && last.controller === controller && last.label === label && last.what === what) {
+      last.count++;
+      return;
+    }
+    out.push({ source, controller, label, what, status, count: 1 });
   };
   for (const t of state.queue) {
     if (t.kind === 'effect' || t.kind === 'confirmOptional') push(t.source, t.controller, describeTrigger({ controller: t.controller, source: t.source, tasks: [t] }), 'resolving');
@@ -3261,6 +3269,19 @@ export class Ctx {
         return false;
       }
       case 'playFree':
+        // 選んだカードを2枚以上使う時は、先に使うカードを選ぶ（ウォズレックで唱える順など）
+        if (e.target.ref === 'chosen' && !e.target.refPick && !e.target.filter) {
+          const live = (s.lastChosen ?? []).filter((x) => s.cards[x] && s.cards[x].zone !== 'battle');
+          if (live.length > 1) {
+            const r = this.takeResponse();
+            if (!r) {
+              s.pending = { kind: 'selectCards', player: controller, source, prompt: `${this.name(source)}：先に使うカードを選んでください`, candidates: live, min: 1, max: 1, harmful: false, reveal: true };
+              return true;
+            }
+            const first = r.selected?.[0];
+            if (first && live.includes(first)) s.lastChosen = [first, ...(s.lastChosen ?? []).filter((x) => x !== first)];
+          }
+        }
         return this.withTargets(controller, source, e.target, 'コストを支払わずに使う', false, (iid) => {
           this.useFree(controller, iid, undefined, e.target.filter, e.as === 'spell');
         });

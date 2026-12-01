@@ -1139,6 +1139,7 @@ function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl
                       <span className="effect-queue-who">{g.players[e.controller].name}</span>
                       <span className="effect-queue-name">{e.label}</span>
                       <span className="effect-queue-what">{e.what}</span>
+                      {e.count > 1 && <span className="effect-queue-count">×{e.count}</span>}
                     </li>
                   ))}
                 </ol>

@@ -130,6 +130,25 @@ describe('例文16', () => {
     expect(s.players[1].zones.deck[0]).toBe(sp);
     expect(s.players[0].zones.battle.some((x) => s.cards[x].cardId === C.dantal.id)).toBe(false);
   });
+  it('2枚唱える時は先に唱えるカードを選ぶ（ウォズレック）', () => {
+    let s = newGame();
+    const a = put(s, 1, C.dantal.id, 'graveyard');
+    const b = put(s, 0, C.draw.id, 'graveyard');
+    put(s, 0, C.dark.id, 'mana');
+    const iid = put(s, 0, C.woz.id, 'hand');
+    s = act(s, { type: 'PLAY_CARD', player: 0, iid });
+    const p = s.pending as { kind: string; candidates: string[] };
+    expect(p.kind).toBe('selectCards');
+    s = act(s, { type: 'RESPOND', player: 0, selected: [a, b] });
+    expect((s.pending as { prompt?: string })?.prompt).toMatch(/先に使う/);
+    s = act(s, { type: 'RESPOND', player: 0, selected: [b] });
+    s = settle(s);
+    const casts = s.log.map((l) => (typeof l === 'string' ? l : l.text)).filter((t) => /唱え/.test(t));
+    const ib = casts.findIndex((t) => t.includes(s.cards[b] && reg[s.cards[b].cardId].name));
+    const ia = casts.findIndex((t) => t.includes('ぶるーす'));
+    expect(ib).toBeGreaterThanOrEqual(0);
+    expect(ib).toBeLessThan(ia);
+  });
   it('手札から捨てられても誘発する（どこからでも墓地に置かれた時）', () => {
     let s = newGame();
     for (let i = 0; i < 3; i++) put(s, 0, C.water.id, 'mana');
