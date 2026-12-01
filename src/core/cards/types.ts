@@ -524,8 +524,8 @@ export type EffectDef =
   /** このカードの呪文側を、バトルゾーンに置いたままコストを支払わずに唱える（スマッシュ・バースト） */
   /** target: 「自分のツインパクトクリーチャー1体の呪文側を」：選んだクリーチャーの呪文側（なければこのクリーチャー） */
   | { type: 'castOwnTwin'; target?: TargetSpec }
-  /** 対象のカードを、コストを支払わずに使う（唱える・出す）。「その呪文を」「選んだ呪文を」は target.ref で指す */
-  | { type: 'playFree'; target: TargetSpec }
+  /** 対象のカードを、コストを支払わずに使う（唱える・出す）。「その呪文を」「選んだ呪文を」は target.ref で指す。as: 'spell' は「唱える」（クリーチャー側では使わない） */
+  | { type: 'playFree'; target: TargetSpec; as?: 'spell' }
   /** 相手の手札を見る */
   | { type: 'lookAtHand' }
   /** 選んだクリーチャーを、それぞれタップまたはアンタップする。iid: エンジン内部用（どちらにするか聞いているクリーチャー） */

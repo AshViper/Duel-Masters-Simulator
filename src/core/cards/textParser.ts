@@ -119,6 +119,8 @@ export function normalizeText(s: string): string {
     .replace(/(下にあるカードを\d+枚)(?:選び)?、?墓地に/g, '$1墓地に')
     // 「相手のクリーチャーを1体選ぶ。（このターン、）その（選んだ）クリーチャーのパワーを〜」＝1つの文
     .replace(/を(\d+)体選ぶ。(このターン、)?その(?:選んだ)?クリーチャーの/g, 'を$1体選び、$2その')
+    // 「このターン、自分のクリーチャー1体はパワーを+3000され、〜攻撃できる」＝選んだ1体に2つの効果（1文にまとめる）
+    .replace(/このターン、(自分|相手)のクリーチャー(\d+)体は、?(パワーを[+-]\d+され、)/g, (_, who: string, n: string, rest: string) => `${who}のクリーチャーを${n}体選び、このターン、そのクリーチャーは、${rest}`)
     .replace(/^(鬼タイム|メテオバーン)[:：]/, '$1：')
     .replace(/真上の[▪■▫□◼◾・]+能力/g, '真上の能力')
     .replace(/^このクリーチャーを召喚するコストは、/, 'このクリーチャーの召喚コストは、')
@@ -360,7 +362,7 @@ const KEYWORD_LINES: [string | string[] | RegExp, Keywords | ((m: RegExpMatchArr
   ['このクリーチャーはクリーチャーを攻撃できない', { cannotAttackCreatures: true }],
   ['このクリーチャーは攻撃できない', { cannotAttack: true }],
   ['このクリーチャーはブロックされない', { unblockable: true }],
-  [['このクリーチャーはアンタップしているクリーチャーを攻撃できる', 'このクリーチャーはアンタップされているクリーチャーを攻撃できる'], { attackUntapped: true }],
+  [['このクリーチャーはアンタップしているクリーチャーを攻撃できる', 'このクリーチャーはアンタップされているクリーチャーを攻撃できる', 'このクリーチャーはタップまたはアンタップしているクリーチャーを攻撃できる'], { attackUntapped: true }],
   ['このクリーチャーはすべてのバトルに勝つ', { winsAllBattles: true }],
   ['このクリーチャーは自分のターンのはじめにアンタップしない', { noUntap: true }],
   ['ハンティング', { hunting: true }],
@@ -918,7 +920,8 @@ function parseTargeted(s: string): EffectDef[] | null {
   const powAndKw = verb.match(/^(?:このターン、)?(?:その(?:クリーチャー)?|それ)は、?パワーを([+-]\d+)され、(.+)$/);
   if (powAndKw && zone === 'battle') {
     const kw = parseGrant(powAndKw[2]);
-    if (kw) return [{ type: 'powerMod', target, amount: n(powAndKw[1]) }, { type: 'grantKeyword', target: { ...target }, keywords: kw }];
+    // 2つ目の効果は1つ目で選んだカード（ref: 'chosen'）を指す：同じカードを二度選ばせない
+    if (kw) return [{ type: 'powerMod', target, amount: n(powAndKw[1]) }, { type: 'grantKeyword', target: { ...target, ref: 'chosen' }, keywords: kw }];
   }
   // 「このターン、そのクリーチャーに「スピードアタッカー」を与える」「次の自分のターンのはじめまで、それは攻撃できない」
   const grant = verb.match(/^(このターン|次の自分のターンのはじめまで)、?(?:それら?|その(?:クリーチャー)?|選んだクリーチャー)?(?:に|は)、?(.+)$/);

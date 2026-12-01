@@ -39,6 +39,14 @@ const C = {
   c3: mk('s16-10', 'こすと3', [], { cost: '3' }),
   water: mk('s16-11', 'みず', [], { civ: '水' }),
   dark: mk('s16-12', 'やみ', []),
+  dantal: convertOfficialCard({
+    id: 's16-23',
+    detailUrl: '',
+    faces: [
+      { ...base, name: 'しょっきんぐ・だんたる', race: 'テスト', civilization: '闇', type: 'クリーチャー', power: '1000', cost: '5', abilities: [] },
+      { ...base, name: 'ぶるーす', race: '', civilization: '闇', type: '呪文', power: '', cost: '2', abilities: ['カードを1枚引く。'] },
+    ],
+  } as never),
 };
 const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(C)]);
 const filler = Array.from({ length: 40 }, () => 'S01-043');
@@ -83,7 +91,7 @@ describe('例文16', () => {
     expect(C.cube.abilities?.[0]).toEqual(expect.objectContaining({ when: 'onSelfMoved', movedTo: 'graveyard' }));
     expect(C.romanoff.abilities?.[0].effects).toEqual([
       { type: 'discardUnder', count: 1 },
-      { type: 'ifChosen', then: [{ type: 'playFree', target: { owner: 'self', zone: 'mana', count: 1, filter: { civilizations: ['fire', 'darkness'], maxCost: 6, cardType: 'spell' } } }] },
+      { type: 'ifChosen', then: [{ type: 'playFree', as: 'spell', target: { owner: 'self', zone: 'mana', count: 1, filter: { civilizations: ['fire', 'darkness'], maxCost: 6, cardType: 'spell' } } }] },
     ]);
     expect(C.woz.abilities?.[0].effects[0]).toEqual(expect.objectContaining({ type: 'choose', target: expect.objectContaining({ owner: 'any', zone: 'graveyard', count: 2, upTo: true }) }));
     expect(C.saga.abilities?.[0].effects[0]).toEqual(expect.objectContaining({ target: expect.objectContaining({ filter: { maxCost: 5, races: ['ゴッド', 'オリジン'], cardType: 'creature' } }) }));
@@ -110,6 +118,17 @@ describe('例文16', () => {
     expect(s.players[0].zones.hand.length).toBe(hand + 1);
     expect(s.cards[sp].zone).toBe('deck');
     expect(s.players[1].zones.deck[0]).toBe(sp);
+  });
+  it('ツインパクトの呪文側を唱える（ショッキング・ダンタル／ブルース）。クリーチャー側は出ない', () => {
+    let s = newGame();
+    const sp = put(s, 1, C.dantal.id, 'graveyard');
+    const hand = s.players[0].zones.hand.length;
+    s = play(s, C.woz.id);
+    expect(s.pending).toBeNull();
+    expect(s.players[0].zones.hand.length).toBe(hand + 1);
+    expect(s.cards[sp].zone).toBe('deck');
+    expect(s.players[1].zones.deck[0]).toBe(sp);
+    expect(s.players[0].zones.battle.some((x) => s.cards[x].cardId === C.dantal.id)).toBe(false);
   });
   it('手札から捨てられても誘発する（どこからでも墓地に置かれた時）', () => {
     let s = newGame();
