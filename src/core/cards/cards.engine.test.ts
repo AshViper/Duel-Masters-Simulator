@@ -510,6 +510,7 @@ describe('山札を見る効果', () => {
     s = cast(s, C.lookAlt.id);
     const pick = cands(s)[0];
     s = act(s, { type: 'RESPOND', player: 0, selected: [pick] });
+    s = act(s, { type: 'RESPOND', player: 0, selected: (s.pending as { candidates: string[] }).candidates });
     expect(s.pending).toMatchObject({ kind: 'chooseMode', options: ['手札に加える', 'マナゾーンに置く'] });
     s = act(s, { type: 'RESPOND', player: 0, selected: ['1'] });
     expect(s.pending).toBeFalsy();
@@ -527,6 +528,7 @@ describe('山札を見る効果', () => {
     s = act(s, { type: 'RESPOND', player: 0, selected: [fire] });
     expect(cands(s)).toEqual([dark]);
     s = act(s, { type: 'RESPOND', player: 0, selected: [dark] });
+    s = act(s, { type: 'RESPOND', player: 0, selected: (s.pending as { candidates: string[] }).candidates });
     expect(s.pending).toBeFalsy();
     expect([s.cards[fire].zone, s.cards[dark].zone]).toEqual(['hand', 'hand']);
   });
@@ -830,6 +832,7 @@ describe('前の文のカード・枚数を使う効果、下に置く、手札�
     s = act(s, { type: 'PLAY_CARD', player: 0, iid: sp });
     expect(s.pending?.kind === 'selectCards' && s.pending.candidates).toEqual([st]);
     s = act(s, { type: 'RESPOND', player: 0, selected: [st] });
+    s = act(s, { type: 'RESPOND', player: 0, selected: (s.pending as { candidates: string[] }).candidates });
     if (s.pending?.kind === 'confirm') s = act(s, { type: 'RESPOND', player: 0, accept: true });
     expect(s.pending).toBeFalsy();
     expect(s.cards[st].zone).toBe('graveyard');
@@ -972,6 +975,7 @@ describe('能力語を補足説明から読む・メクレイド', () => {
     s = res.state;
     expect(s.pending?.kind === 'selectCards' && s.pending.candidates).toContain(target);
     res = applyAction(s, { type: 'RESPOND', player: 0, selected: [target] }, r);
+    res = applyAction(res.state, { type: 'RESPOND', player: 0, selected: (res.state.pending as { candidates: string[] }).candidates }, r);
     s = res.state;
     expect(res.error).toBeFalsy();
     expect(s.cards[target].zone).toBe('battle');

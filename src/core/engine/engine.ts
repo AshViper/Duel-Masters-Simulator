@@ -4160,6 +4160,7 @@ export class Ctx {
       case 'playRevealed': {
         const inst = s.cards[e.iid];
         if (!inst) return false;
+        if (e.evolve) return this.putEvolutionFree(controller, e.iid);
         if (e.confirmed) {
           this.playFree(controller, e.iid, e.as, e.after);
           return false;
@@ -4273,6 +4274,11 @@ export class Ctx {
     const d = def(s, this.reg, iid);
     s.cards[iid].faceUp = true;
     if (as === 'creature') {
+      // 進化クリーチャー：進化元を選んで重ねて出す（超無限進化など）
+      if (d.type === 'evolution') {
+        this.insertFront(...this.effectTasks(controller, iid, [{ type: 'playRevealed', iid, as: 'creature', evolve: true }]));
+        return;
+      }
       const t = this.putIntoBattle(iid, controller);
       if (t) this.insertFront(t);
       return;
@@ -4463,6 +4469,54 @@ export class Ctx {
     this.log(`${hidden ? 'カード1枚' : this.name(iid)} を${ZONE_LABEL[from]}から${ZONE_LABEL[to]}へ`, controller);
   }
 
+  /** 効果で進化クリーチャーを出す：進化元を選び（1通りなら自動）、その上に重ねて出す。進化元がなければ出せない */
+  private putEvolutionFree(controller: PlayerId, iid: string): boolean {
+    const s = this.s;
+    const name = this.name(iid);
+    const spec = multiEvolveSpec(def(s, this.reg, iid));
+    if (spec) {
+      const auto = spec.deckTop ? null : defaultEvolveSources(s, this.reg, controller, iid);
+      if (!auto) {
+        this.log(`${name}：進化元がそろっていないので出せない`, controller);
+        return false;
+      }
+      const cands = evolveSourceCandidates(s, this.reg, controller, iid);
+      let picks = auto;
+      if (spec.atLeast ? cands.length > auto.length || auto.length > spec.count : cands.length > spec.count) {
+        const r = this.takeResponse();
+        if (!r) {
+          const cond = spec.minCostTotal ? `（コストの合計${spec.minCostTotal}以上）` : '';
+          s.pending = { kind: 'selectCards', player: controller, source: iid, prompt: `${name}：進化元を選んでください${cond}`, candidates: cands, min: spec.count, max: spec.atLeast ? cands.length : spec.count };
+          return true;
+        }
+        // 条件に合わない選び方（コストの合計が足りない等）は、選び直させず自動で選ぶ（CPU が同じ選び方を繰り返して止まらないように）
+        if (validEvolveSources(s, this.reg, controller, iid, r.selected ?? [])) picks = r.selected!;
+        else this.log(`${name}：選んだ進化元では条件に合わないので、自動で選んだ`, controller);
+      }
+      this.log(`${name} を${picks.length}枚の上に重ねて出す`, controller);
+      this.insertFront({ kind: 'enterBattle', player: controller, iid, evolveFrom: picks });
+      return false;
+    }
+    const bases = evolutionBases(s, this.reg, controller, iid);
+    if (!bases.length) {
+      this.log(`${name}：進化元がいないので出せない`, controller);
+      return false;
+    }
+    let on = bases[0];
+    if (bases.length > 1) {
+      const r = this.takeResponse();
+      const sel = r?.selected?.[0];
+      if (!sel || !bases.includes(sel)) {
+        s.pending = { kind: 'selectCards', player: controller, source: iid, prompt: `${name}：進化元を1体選んでください`, candidates: bases, min: 1, max: 1 };
+        return true;
+      }
+      on = sel;
+    }
+    this.log(`${name} を ${this.name(on)} の上に重ねて出す`, controller);
+    this.insertFront({ kind: 'enterBattle', player: controller, iid, evolveOn: on });
+    return false;
+  }
+
   private putIntoBattle(iid: string, controller: PlayerId): Task | void {
     const d = def(this.s, this.reg, iid);
     // ドラグハート（ウエポン・フォートレス）は、クリーチャーではないがバトルゾーンに出せる
@@ -4499,8 +4553,31 @@ export class Ctx {
     const candidates = top.filter((iid) => matchFilter(s, this.reg, iid, e.pickFilter, source));
     let picked: string[] = [];
     const max = Math.min(e.pickCount, candidates.length);
-    if (e.pickAll) picked = candidates;
-    else if (candidates.length > 0) {
+    if (e.pickAll) {
+      picked = candidates;
+      this.emit({ type: 'CARDS_REVEALED', player: controller, source, iids: top, picked, toLabel: LOOK_DEST_LABEL[e.pickTo] });
+    } else if (e.ordered) {
+      const r = this.takeResponse();
+      if (!r) {
+        s.pending = {
+          kind: 'selectCards',
+          player: controller,
+          source,
+          reveal: true,
+          ordered: true,
+          prompt: `${this.name(source)}：山札の下に置く順に${top.length}枚すべて選ぶ（最後に選んだカードが一番下）`,
+          candidates: top,
+          min: top.length,
+          max: top.length,
+        };
+        return true;
+      }
+      // 選ばなかったカードは、表向きにした順で後ろに足す
+      const sel = (r.selected ?? []).filter((iid) => top.includes(iid));
+      for (const iid of [...sel, ...top.filter((iid) => !sel.includes(iid))]) this.moveCard(iid, 'deck', { toTop: false });
+      this.log(`残り${top.length}枚を好きな順序で山札の下へ`, controller);
+      return false;
+    } else if (candidates.length > 0) {
       const r = this.takeResponse();
       if (!r) {
         const chooser = e.chooser === 'opponent' ? other(controller) : controller;
@@ -4572,6 +4649,9 @@ export class Ctx {
       // 「残りを山札の上または下に置く」：残りから山札の下に置くカードを選ぶ（選ばなかったカードは上に残る）
       for (const iid of rest) s.cards[iid].faceUp = false;
       if (rest.length) followUps.push(...this.effectTasks(controller, source, [{ type: 'lookAtTop', count: rest.length, pickCount: rest.length, pickTo: 'deckBottom', restTo: 'top', from: rest, ...(e.deckOf ? { deckOf: e.deckOf } : {}) }]));
+    } else if (e.restTo === 'deckBottom' && rest.length >= 2) {
+      // 「残りを好きな順序で山札の下に置く」：順序を選ぶ（ほかの続きより先に。残りはそれまで山札の上にある）
+      followUps.unshift(...this.effectTasks(controller, source, [{ type: 'lookAtTop', count: rest.length, pickCount: rest.length, pickTo: 'deckBottom', restTo: 'deckBottom', from: rest, ordered: true, ...(e.deckOf ? { deckOf: e.deckOf } : {}) }]));
     } else {
       for (const iid of rest) {
         if (e.restTo === 'deckBottom') this.moveCard(iid, 'deck', { toTop: false });

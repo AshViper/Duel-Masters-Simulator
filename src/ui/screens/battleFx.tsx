@@ -79,6 +79,16 @@ interface Judge {
 }
 const JUDGE_MS = 2400;
 
+/** 山札の上から表向きにしたカード：並べて見せ、取ったカードを光らせる（条件に合うものをすべて取る効果） */
+interface Reveal {
+  id: number;
+  player: PlayerId;
+  source?: CardDefinition;
+  cards: { card?: CardDefinition; picked: boolean }[];
+  toLabel: string;
+}
+const REVEAL_MS = 3000;
+
 interface FeedItem {
   id: number;
   tone: FxTone;
@@ -151,6 +161,7 @@ export function ActionFx({ g, me, solo }: { g: GameState; me: PlayerId; solo: bo
   const [spot, setSpot] = useState<Spotlight | null>(null);
   /** ガチンコ・ジャッジは続けて何回もすることがあるので、順番に1つずつ見せる */
   const [judges, setJudges] = useState<Judge[]>([]);
+  const [reveals, setReveals] = useState<Reveal[]>([]);
   /** 禁断解放・禁断爆発の演出（続けて起きたら順番に見せる） */
   const [unleashes, setUnleashes] = useState<Unleash[]>([]);
   /** カットイン（続けて起きたら順番に見せる） */
@@ -194,6 +205,12 @@ export function ActionFx({ g, me, solo }: { g: GameState; me: PlayerId; solo: bo
             spotted = true;
             newCutIns.push({ id: ++seq, player: e.player, card: d, label: e.label });
           }
+          break;
+        }
+        case 'CARDS_REVEALED': {
+          const got = e.picked.length;
+          items.push({ tone: 'draw', player: e.player, title: '表向き', text: `${e.iids.length}枚中${got}枚を${e.toLabel}`, card: defOf(e.source) });
+          setReveals((xs) => [...xs, { id: ++seq, player: e.player, source: defOf(e.source), cards: e.iids.map((iid) => ({ card: defOf(iid), picked: e.picked.includes(iid) })), toLabel: e.toLabel }]);
           break;
         }
         case 'SPELL_CAST': {
@@ -445,8 +462,17 @@ export function ActionFx({ g, me, solo }: { g: GameState; me: PlayerId; solo: bo
     return () => clearTimeout(t);
   }, [activeJudge]);
 
+  // カットイン・ガチンコ・ジャッジ・禁断の演出が終わってから見せ始める
+  const activeReveal = judges.length || cutIns.length || unleashes.length ? undefined : reveals[0]?.id;
+  useEffect(() => {
+    if (activeReveal === undefined) return;
+    const t = setTimeout(() => setReveals((xs) => xs.filter((x) => x.id !== activeReveal)), REVEAL_MS);
+    return () => clearTimeout(t);
+  }, [activeReveal]);
+
   const side = (p: PlayerId | null) => (p === null ? 'sys' : solo ? (p === 0 ? 'p0' : 'p1') : p === me ? 'mine' : 'theirs');
   const judge = judges[0];
+  const reveal = judge ? undefined : reveals[0];
   const unleash = unleashes[0];
   const cutIn = cutIns[0];
   const whoLabel = (p: PlayerId) => (solo ? g.players[p].name : p === me ? 'あなた' : g.players[p].name);
@@ -539,7 +565,7 @@ export function ActionFx({ g, me, solo }: { g: GameState; me: PlayerId; solo: bo
           <div className="fx-cutin-flash" />
         </div>
       )}
-      {spot && !judge && !unleash && !cutIn && (
+      {spot && !judge && !reveal && !unleash && !cutIn && (
         <div key={spot.id} className={'fx-spot ' + side(spot.player)}>
           <LookOwnerContext.Provider value={spot.player}>
             <CardView card={spot.card} size="md" />
@@ -562,6 +588,23 @@ export function ActionFx({ g, me, solo }: { g: GameState; me: PlayerId; solo: bo
               </div>
             ))}
             <span className="fx-judge-vs">VS</span>
+          </div>
+        </div>
+      )}
+      {reveal && !unleash && !cutIn && (
+        <div key={reveal.id} className={'fx-reveal ' + side(reveal.player)} data-testid="reveal-fx" aria-hidden="true">
+          <span className="fx-reveal-title">
+            {whoLabel(reveal.player)}：{reveal.source?.name ?? ''}　表向き
+          </span>
+          <div className="fx-reveal-row">
+            {reveal.cards.map((c, i) => (
+              <div key={i} className={'fx-reveal-card ' + (c.picked ? 'picked' : 'rest')} style={{ ['--i' as string]: i }}>
+                <LookOwnerContext.Provider value={reveal.player}>
+                  <CardView card={c.card} faceDown={!c.card} size="md" />
+                </LookOwnerContext.Provider>
+                <span className="fx-reveal-mark">{c.picked ? reveal.toLabel : '残り'}</span>
+              </div>
+            ))}
           </div>
         </div>
       )}

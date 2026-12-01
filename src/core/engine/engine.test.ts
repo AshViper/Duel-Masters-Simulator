@@ -182,6 +182,19 @@ describe('召喚・呪文', () => {
     expect(applyAction(s, { type: 'PLAY_CARD', player: 0, iid: card }, reg).error).toMatch(/マナが足りません/);
   });
 
+  it('自動の支払いは、1枚しかない文明と多色のマナを残す', () => {
+    let s = newGame();
+    const card = put(s, 0, 'S01-001', 'hand'); // 光2
+    const l1 = put(s, 0, 'S01-001', 'mana');
+    const l2 = put(s, 0, 'S01-001', 'mana');
+    const nat = put(s, 0, 'S01-043', 'mana');
+    const multi = put(s, 0, 'S01-051', 'mana');
+    s.cards[multi].tapped = false;
+    s = act(s, { type: 'PLAY_CARD', player: 0, iid: card });
+    expect([l1, l2].map((m) => s.cards[m].tapped)).toEqual([true, true]);
+    expect([nat, multi].map((m) => s.cards[m].tapped)).toEqual([false, false]);
+  });
+
   it('多色カードはタップしてマナに置かれる', () => {
     let s = newGame();
     const card = put(s, 0, 'S01-051', 'hand');

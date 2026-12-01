@@ -920,6 +920,7 @@ describe('エンジンで動く', () => {
     s = runTask(s, { kind: 'enterBattle', player: 0, iid: put(s, 0, C.finalRev.id, 'hand'), byRevolution: true });
     expect(s.pending).toMatchObject({ kind: 'selectCards' });
     s = respond(s, { selected: tops.slice(0, 3) });
+    s = respond(s, { selected: (s.pending as { candidates: string[] }).candidates });
     // 3枚選んでも、コストの合計が6以下になる2枚だけ出る
     expect(tops.slice(0, 3).filter((t) => s.cards[t].zone === 'battle')).toHaveLength(2);
     // 同じターンの2回目は使えない

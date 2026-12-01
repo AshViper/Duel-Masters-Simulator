@@ -1357,14 +1357,15 @@ export function payMana(state: GameState, reg: CardRegistry, player: PlayerId, c
     return assignCivs(civs, preferred, mciv) ? preferred : null;
   }
   if (untapped.length < cost) return null;
-  // 単色のマナを優先して使う
-  const sorted = [...untapped].sort((a, b) => mciv(a).length - mciv(b).length);
+  // 残しておく価値の低いカードからタップする：少ない文明（その文明を持つ最後の1枚など）・多色は残し、
+  // 《極楽鳥》のようなクリーチャーは最後（攻撃・ブロックに使えなくなるため）
+  const civCount = new Map<Civilization, number>();
+  for (const m of untapped) for (const cv of mciv(m)) civCount.set(cv, (civCount.get(cv) ?? 0) + 1);
+  const keep = (m: string) => (state.cards[m].zone === 'battle' ? 1000 : 0) + mciv(m).reduce((n, cv) => n + 1 / civCount.get(cv)!, 0);
+  const sorted = [...untapped].sort((a, b) => keep(a) - keep(b));
   const assigned = assignCivs(civs, sorted, mciv);
   if (!assigned || assigned.length > cost) return null;
-  const rest = untapped.filter((m) => !assigned.includes(m));
-  // 残りは「このカードに不要な文明」のマナから使う
-  const useless = (m: string) => (mciv(m).some((cv) => civs.includes(cv)) ? 0 : 1);
-  rest.sort((a, b) => useless(b) - useless(a));
+  const rest = sorted.filter((m) => !assigned.includes(m));
   return [...assigned, ...rest.slice(0, cost - assigned.length)];
 }
 

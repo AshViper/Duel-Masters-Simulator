@@ -127,6 +127,7 @@ describe('デッキのカードがすべて自動処理になる', () => {
     expect(s.pending).toMatchObject({ kind: 'selectCards', player: 1, min: 1, max: 1 });
     const pick = (s.pending as { candidates: string[] }).candidates[0];
     s = act(s, { type: 'RESPOND', player: 1, selected: [pick] });
+    s = act(s, { type: 'RESPOND', player: 0, selected: (s.pending as { candidates: string[] }).candidates });
     expect(s.cards[pick].zone).toBe('battle');
   });
 

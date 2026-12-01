@@ -249,7 +249,7 @@ describe('SD1その2の動作', () => {
     const [x1, x2, x3, x4] = stack(s, 0, [C.armored.id, C.small.id, C.baku.id, C.armored.id]);
     let cands: string[] = [];
     s = settle(enter(s, 0, put(s, 0, C.baku.id, 'hand')), true, (c) => {
-      cands = c;
+      if (!cands.length) cands = c;
       return c;
     });
     expect(cands.sort()).toEqual([x1, x4].sort());

@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-01
 ---
-# src/core/engine/queries.ts（1501行）
+# src/core/engine/queries.ts（1502行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -102,19 +102,19 @@ generated: 2026-12-01
 - L1330 **export** fn `choosePayment`
 - L1337 **export** fn `untappedPaySources`
 - L1345 **export** fn `payMana`
-- L1371 fn `assignCivs`
-- L1389 **export** fn `altCost`
-- L1404 **export** fn `altPayment`
-- L1409 **export** fn `altUsable`
-- L1423 **export** fn `canPlayAlt`
-- L1431 **export** fn `fushigiCandidates`
-- L1435 **export** fn `canPlay`
-- L1439 fn `canPlayImpl`
-- L1459 **export** fn `untappedManaCount`
-- L1463 **export** fn `isIdle`
-- L1467 **export** fn `instancesIn`
-- L1472 **export** fn `attackSwapCandidates`
-- L1497 **export** fn `sClassCards`
+- L1372 fn `assignCivs`
+- L1390 **export** fn `altCost`
+- L1405 **export** fn `altPayment`
+- L1410 **export** fn `altUsable`
+- L1424 **export** fn `canPlayAlt`
+- L1432 **export** fn `fushigiCandidates`
+- L1436 **export** fn `canPlay`
+- L1440 fn `canPlayImpl`
+- L1460 **export** fn `untappedManaCount`
+- L1464 **export** fn `isIdle`
+- L1468 **export** fn `instancesIn`
+- L1473 **export** fn `attackSwapCandidates`
+- L1498 **export** fn `sClassCards`
 
 ## switch の case（`ラベル:行`）
 

@@ -1,6 +1,7 @@
 import { isCreatureType, isNonCreaturePermanent, ZONE_LABEL, type ZoneName } from '../../core/cards/types';
 import type { CardRegistry } from '../../core/cards/registry';
-import { attackTargets, canPlay, def, evolutionBases, isIdle } from '../../core/engine/queries';
+import { attackTargets, canPlay, canPlayAlt, def, evolutionBases, isIdle, untappedPaySources } from '../../core/engine/queries';
+import { applyAction } from '../../core/engine/engine';
 import { other, type Action, type GameState, type PlayerId } from '../../core/engine/types';
 
 /** ドラッグの落とし先。盤面の要素に data-drop="zone:0:mana" / "card:<iid>" / "plate:1" で付ける */
@@ -15,6 +16,27 @@ export interface DropResult {
   /** play は進化元・NEO進化の選択が要るので画面側で処理する */
   run: { type: 'action'; action: Action } | { type: 'play'; iid: string } | { type: 'chooseSide'; iid: string };
 }
+
+/** 手札から今使える別のコスト（B・A・D・J・O・E など）の番号。フシギバースや決まった時に聞かれるものは除く */
+export function handAltPlays(g: GameState, reg: CardRegistry, iid: string): number[] {
+  const inst = g.cards[iid];
+  if (!inst || inst.zone !== 'hand') return [];
+  return (def(g, reg, iid).altPlays ?? []).flatMap((alt, idx) => (!alt.timing && !alt.fushigi && (alt.from ?? 'hand') === 'hand' && canPlayAlt(g, reg, inst.owner, iid, idx) ? [idx] : []));
+}
+
+/** 支払うマナを自分で選ぶ：選べるカードと、自動で選ばれるマナ（そのまま実行した時にタップされるもの）。選ぶ余地がなければ null */
+export function manaPickOf(g: GameState, reg: CardRegistry, a: Action): { cands: string[]; chosen: string[] } | null {
+  if ((a.type !== 'PLAY_CARD' && a.type !== 'CROSS') || a.manaIids) return null;
+  const cands = untappedPaySources(g, reg, a.player).map((x) => x.iid).filter((m) => m !== a.iid);
+  const r = applyAction(g, a, reg);
+  if (r.error) return null;
+  const chosen = cands.filter((m) => r.state.cards[m]?.tapped);
+  return chosen.length && cands.length > chosen.length ? { cands, chosen } : null;
+}
+
+/** 選んだマナで支払えるか */
+export const manaPickValid = (g: GameState, reg: CardRegistry, a: Action, chosen: string[]): boolean =>
+  (a.type === 'PLAY_CARD' || a.type === 'CROSS') && !applyAction(g, { ...a, manaIids: chosen }, reg).error;
 
 export const dropKey = (t: DropTarget): string => (t.kind === 'zone' ? `zone:${t.player}:${t.zone}` : t.kind === 'card' ? `card:${t.iid}` : `plate:${t.player}`);
 
@@ -79,6 +101,8 @@ export function resolveDrop(g: GameState, reg: CardRegistry, iid: string, t: Dro
       const d = def(g, reg, iid);
       // ツインパクトは、コストが払えるかに関係なく必ず使う面を選ばせる（払えない面のボタンは押せない）
       if (d.twin) return { label: '使う面を選ぶ', tone: 'play', run: { type: 'chooseSide', iid } };
+      // B・A・D など別のコストで使えるなら、どの方法で使うかを選ばせる
+      if (handAltPlays(g, reg, iid).length) return { label: '使い方を選ぶ', tone: 'play', run: { type: 'chooseSide', iid } };
       if (canPlay(g, reg, owner, iid)) return { label: d.type === 'spell' ? '唱える' : d.type === 'tamaseed' ? '使う' : '召喚する', tone: 'play', run: { type: 'play', iid } };
     }
   }

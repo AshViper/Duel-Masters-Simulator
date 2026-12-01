@@ -162,6 +162,8 @@ export type GameEvent =
   | { type: 'CARD_PLAYED'; player: PlayerId; iid: string }
   /** 画面にカットインを出す見せ場（S・トリガー・G・ストライク・革命チェンジ・侵略・ニンジャ・ストライクなど）。処理には使わない */
   | { type: 'CUT_IN'; player: PlayerId; iid: string; label: string }
+  /** 山札の上から表向きにしたカードを見せる（条件に合うものをすべて取る効果は選ぶ画面が出ないため）。picked: 取ったカード、toLabel: その行き先（「手札へ」など）。処理には使わない */
+  | { type: 'CARDS_REVEALED'; player: PlayerId; source: string; iids: string[]; picked: string[]; toLabel: string }
   /** バトルゾーンに出た（召喚・効果で出した両方） */
   | { type: 'CREATURE_SUMMONED'; player: PlayerId; iid: string; summoned?: boolean }
   /** from: 唱えた時にカードがあったゾーン（手札・墓地・シールドなど。わからなければ省略） */
@@ -278,6 +280,8 @@ export type Pending =
       source?: string;
       /** 選ぶ本人に中身を見せる非公開のカード（山札・相手が選ぶ自分のシールドなど） */
       reveal?: boolean;
+      /** 選んだ順に意味がある（画面で選んだ順の番号を出す） */
+      ordered?: boolean;
     }
   | { kind: 'confirm'; player: PlayerId; prompt: string; source?: string }
   | { kind: 'chooseMode'; player: PlayerId; prompt: string; options: string[]; source?: string }

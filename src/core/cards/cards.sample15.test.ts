@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, Ctx } from '../engine/engine';
-import { cannotLose, choosePayment, defaultEvolveSources, effectiveCost, isUntargetable, keywords, power, validEvolveSources } from '../engine/queries';
+import { cannotLose, choosePayment, defaultEvolveSources, effectiveCost, isUntargetable, keywords, matchFilter, power, validEvolveSources } from '../engine/queries';
 import { createGame } from '../engine/setup';
 import type { Action, GameState, PlayerId } from '../engine/types';
 import { SAMPLE_CARDS } from '../testing/fixtureCards';
 import { convertOfficialCard } from './officialConvert';
 import { buildRegistry } from './registry';
+import { parseAbilityText } from './textParser';
 import type { ZoneName } from './types';
 
 // 例文15：G城（表向きでシールド化される城）・シールド・フォース・名前を選んで能力を無視するなど、手動だった16文を自動処理にした分
@@ -50,6 +51,7 @@ const C = {
   bdragon: mk('s15-24', 'ぼるどら', ['攻撃中、このクリーチャーのパワーを、自分の墓地にある火のカード１枚につき+1000する。'], { civ: '火', power: '6000' }),
   infinity: mk('s15-25', 'いんふぃにてぃ', ['自分のドラゴンがバトルゾーンを離れる時、自分の山札の１枚目を墓地に置く。そのカードがドラゴンまたはファイアー・バードであれば、自分のドラゴンはバトルゾーンを離れずにとどまる。']),
   barox: mk('s15-26', 'ばろ', ['超無限進化：コストの合計が20以上になるように、進化ではない、コマンドまたはドラゴンいずれかのクリーチャー１体以上の上に置く。'], { type: '進化クリーチャー', cost: '1' }),
+  baroxFull: mk('s15-30', 'ばろ全文', ['自分のコマンドまたはドラゴンが出た時、このクリーチャーを自分の手札から出してもよい。', '超無限進化：コストの合計が20以上になるように、進化ではない、コマンドまたはドラゴンいずれかのクリーチャー１体以上の上に置く。'], { type: '進化クリーチャー', cost: '1' }),
   big: mk('s15-27', 'おおがた', [], { race: 'ドラゴン', cost: '12' }),
   killOwn: spell('s15-29', '自分のクリーチャーを１体選び、破壊する。'),
   koppi: mk('s15-28', 'こっぴ', ['各ターンに１度、自分のアーマード・カードを実行するコストを１少なくしてもよい。ただしコストは０以下にならない。']),
@@ -242,6 +244,21 @@ describe('例文15', () => {
     expect(s.cards[top].zone).toBe('graveyard');
     expect(s.cards[d].zone).toBe('battle');
   });
+  it('種族名はどんな表記でも読めて、エンジンで種族として合う（漢字・英字・「・」入り・複合種族）', () => {
+    const races = ['ドラゴン', 'アーマード・ドラゴン', 'ファイアー・バード', 'マフィ・ギャング', '鬼レクスターズ', '侵略者', 'ゲーム・コマンド', 'マスター・ドラゴンZ', 'Wonder', 'ハムカツ団', 'アウトレイジMAX'];
+    const texts = (r: string) => [`自分の${r}すべてに「スピードアタッカー」を与える。`, `自分の${r}1体につき、このクリーチャーのパワーを+1000する。`, `このクリーチャーが出た時、相手の${r}を1体選び、破壊する。`, `自分の${r}または${r}が攻撃する時、カードを1枚引く。`, `このクリーチャーが出た時、自分の墓地から${r}を1枚手札に戻す。`];
+    for (const r of races) for (const t of texts(r)) {
+      const p = parseAbilityText(t, 'creature');
+      expect(p.manualLines, t).toEqual([]);
+      expect(JSON.stringify(p), t).toContain(r);
+    }
+    // 「ドラゴン」は「アーマード・ドラゴン」にも合う（種族名を含む種族）
+    const s = newGame();
+    const b = put(s, 0, C.bolsha.id, 'battle');
+    expect(matchFilter(s, reg, b, { race: 'ドラゴン' })).toBe(true);
+    expect(matchFilter(s, reg, b, { races: ['ジョーカーズ', 'アーマード'] })).toBe(true);
+    expect(matchFilter(s, reg, b, { race: 'ジョーカーズ' })).toBe(false);
+  });
   it('超無限進化：進化元のコストの合計が20以上でなければならない', () => {
     const s = newGame();
     const a = put(s, 0, C.big.id, 'battle');
@@ -250,6 +267,28 @@ describe('例文15', () => {
     expect(validEvolveSources(s, reg, 0, iid, [a])).toBe(false);
     expect(validEvolveSources(s, reg, 0, iid, [a, b])).toBe(true);
     expect(defaultEvolveSources(s, reg, 0, iid)?.length).toBe(2);
+  });
+  it('超無限進化：ドラゴンが出た時に手札から、コスト合計20以上の進化元に重ねて出せる（バロXGXディアス）', () => {
+    let s = newGame();
+    const a = put(s, 0, C.big.id, 'battle');
+    const x = put(s, 0, C.baroxFull.id, 'hand');
+    s = play(s, C.big.id, 12, (c) => c);
+    expect(s.cards[x].zone).toBe('battle');
+    expect(s.cards[x].under).toContain(a);
+    expect(s.cards[x].under.length).toBe(2);
+    // 進化元が足りなければ出せず、手札に残る
+    let s2 = newGame();
+    const y = put(s2, 0, C.baroxFull.id, 'hand');
+    s2 = play(s2, C.big.id, 12, (c) => c);
+    expect(s2.cards[y].zone).toBe('hand');
+    // コストの合計が足りない選び方（1体だけ）をしても止まらず、自動で足りるように選ぶ
+    let s3 = newGame();
+    const a3 = put(s3, 0, C.big.id, 'battle');
+    const z = put(s3, 0, C.baroxFull.id, 'hand');
+    s3 = play(s3, C.big.id, 12, (c) => c.slice(0, 1));
+    expect(s3.cards[z].zone).toBe('battle');
+    expect(s3.cards[z].under).toContain(a3);
+    expect(s3.cards[z].under.length).toBe(2);
   });
   it('極限ファイナル革命：次の自分のターンのはじめまで、相手のカードの効果で自分のクリーチャーは離れず、負けない（ドギラゴン逆）', () => {
     let s = newGame();

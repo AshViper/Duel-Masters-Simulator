@@ -296,7 +296,11 @@ describe('その他の効果', () => {
     expect(s.pending).toMatchObject({ kind: 'selectCards', max: 1, min: 0 });
     s = act(s, { type: 'RESPOND', player: 0, selected: [top3[0]] });
     expect(s.cards[top3[0]].zone).toBe('hand');
-    expect(s.players[0].zones.deck.slice(0, 2).sort()).toEqual([top3[1], top3[2]].sort());
+    // 残り2枚は山札の下に置く順を選ぶ（最後に選んだカードが一番下＝配列の先頭）
+    expect(s.pending).toMatchObject({ kind: 'selectCards', ordered: true, min: 2, max: 2 });
+    s = act(s, { type: 'RESPOND', player: 0, selected: [top3[2], top3[1]] });
+    expect(s.pending).toBeFalsy();
+    expect(s.players[0].zones.deck.slice(0, 2)).toEqual([top3[1], top3[2]]);
   });
 
   it('墓地からバトルゾーンに出す（出た時の能力も誘発）', () => {

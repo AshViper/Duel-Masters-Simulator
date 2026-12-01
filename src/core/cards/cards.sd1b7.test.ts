@@ -587,4 +587,15 @@ describe('SD1その7の動作', () => {
     // 山札の下（配列の先頭）に4枚
     expect(deck.slice(0, 4).sort()).toEqual([six[1], six[3], six[4], six[5]].sort());
   });
+  it('すべて取る効果は選ぶ画面が出ないので、表向きにしたカードを画面に見せるイベントを出す', () => {
+    const s = newGame();
+    const six = stack(s, 0, [C.evo.id, C.small.id, C.evo.id, C.nat2.id, C.drawSpell.id, C.tama2.id]);
+    const sp = put(s, 0, C.blueprint.id, 'hand');
+    s.queue.push({ kind: 'castSpell', player: 0, iid: sp, side: 'main' });
+    const ctx = new Ctx(s, reg);
+    ctx.run();
+    const ev = ctx.events.find((x) => x.type === 'CARDS_REVEALED');
+    // 山札の一番上（配列の末尾）から順に
+    expect(ev).toEqual({ type: 'CARDS_REVEALED', player: 0, source: sp, iids: [...six].reverse(), picked: [six[2], six[0]], toLabel: '手札へ' });
+  });
 });

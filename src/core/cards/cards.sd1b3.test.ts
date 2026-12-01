@@ -246,7 +246,7 @@ describe('SD1その3の動作', () => {
     const [m5, mono, m4, m3] = stack(s, 0, [C.multi5.id, C.small.id, C.multi4.id, C.multi3.id]);
     let cands: string[] = [];
     s = settle(enter(s, 0, put(s, 0, C.gyukauts.id, 'hand')), true, (c) => {
-      cands = c;
+      if (!cands.length) cands = c;
       return all(c, '');
     });
     expect(cands.sort()).toEqual([m3, m4, m5].sort());

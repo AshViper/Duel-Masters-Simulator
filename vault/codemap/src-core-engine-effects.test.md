@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-01
 ---
-# src/core/engine/effects.test.ts（421行）
+# src/core/engine/effects.test.ts（425行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -16,4 +16,4 @@ generated: 2026-12-01
 - L240 ツインパクト
 - L278 効果の発生源の名前
 - L289 その他の効果
-- L397 CPU 同士で新しいカードを使った対戦
+- L401 CPU 同士で新しいカードを使った対戦

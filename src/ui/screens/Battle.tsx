@@ -14,7 +14,7 @@ import { LookOwnerContext } from '../cardLooks';
 import { create } from 'zustand';
 import '../battle.css';
 import { useBattleBackground } from '../battleBackground';
-import { dropKey, parseDropKey, resolveDrop, type DropResult, type DropTarget } from './battleDrag';
+import { dropKey, handAltPlays, manaPickOf, manaPickValid, parseDropKey, resolveDrop, type DropResult, type DropTarget } from './battleDrag';
 import { ActionFx, ForbiddenSeals } from './battleFx';
 import { CardFlights } from './battleFlights';
 
@@ -62,6 +62,9 @@ export function BattleScreen() {
   /** ササゲール：ディスペクターを召喚する時に破壊するクリーチャーを選ぶ */
   const [sidePick, setSidePick] = useState<string | null>(null);
   const [sasa, setSasa] = useState<{ iid: string; cands: string[]; chosen: string[] } | null>(null);
+  /** 支払うマナを自分で選ぶ（オンの時、使う前に選ばせる）。chosen は自動で選ばれたものから始める */
+  const [pickManaOn, setPickManaOn] = useState(() => localStorage.getItem('battle.pickMana') === '1');
+  const [manaPick, setManaPick] = useState<{ action: Action; cands: string[]; chosen: string[] } | null>(null);
   const [toast, setToast] = useState('');
   const [banner, setBanner] = useState<{ text: string; key: number } | null>(null);
   const [flash, setFlash] = useState<PlayerId | null>(null);
@@ -82,6 +85,8 @@ export function BattleScreen() {
   useEffect(() => {
     setSelection([]);
   }, [game?.pending]);
+  // 盤面が変わったら（相手の操作など）マナ選びは取り消す
+  useEffect(() => setManaPick(null), [game]);
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
   }, [game?.log.length, panelOpen]);
@@ -121,6 +126,7 @@ export function BattleScreen() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || (e.target as HTMLElement)?.closest?.('input, textarea')) return;
       setAttacker(null);
+      setManaPick(null);
       setInspect(null);
       setZoneView(null);
       setDetail(null);
@@ -145,7 +151,18 @@ export function BattleScreen() {
       setToast('相手のターン中は操作できません');
       return false;
     }
+    const mp = pickManaOn ? manaPickOf(g, registry, a) : null;
+    if (mp) {
+      setInspect(null);
+      setManaPick({ action: a, ...mp });
+      return true;
+    }
     return dispatch(a);
+  };
+  const payPicked = () => {
+    if (!manaPick || !manaPickValid(g, registry, manaPick.action, manaPick.chosen)) return;
+    setManaPick(null);
+    dispatch({ ...manaPick.action, manaIids: manaPick.chosen } as Action);
   };
   const def = (iid: string) => cardDef(g, registry, iid);
   const keywordsOf = (iid: string) => cardKeywords(g, registry, iid);
@@ -189,6 +206,10 @@ export function BattleScreen() {
     e.stopPropagation();
     if (suppressClick.current) return;
     const inst = g.cards[iid];
+    if (manaPick) {
+      if (manaPick.cands.includes(iid)) setManaPick({ ...manaPick, chosen: manaPick.chosen.includes(iid) ? manaPick.chosen.filter((x) => x !== iid) : [...manaPick.chosen, iid] });
+      return;
+    }
     if (pending?.kind === 'selectCards' && pending.candidates.includes(iid)) {
       setSelection((s) => (s.includes(iid) ? s.filter((x) => x !== iid) : s.length < pending.max ? [...s, iid] : s));
       return;
@@ -220,7 +241,7 @@ export function BattleScreen() {
   /** ダブルクリック：手札は使う（使えなければチャージ）、バトルゾーンのクリーチャーは相手プレイヤーを攻撃 */
   function onCardDoubleClick(iid: string, e: MouseEvent) {
     e.stopPropagation();
-    if (pending) return;
+    if (pending || manaPick) return;
     const inst = g.cards[iid];
     if (!canControl(inst.owner)) return;
     const targets: DropTarget[] =
@@ -258,7 +279,7 @@ export function BattleScreen() {
   const dropResultOf = (t: DropTarget) => (drag ? resolveDrop(g, registry, drag.iid, t, canControl) : null);
 
   function onCardPointerDown(iid: string, e: ReactPointerEvent) {
-    if (e.button !== 0 || opponentTurn || !canControl(g.cards[iid].owner)) return;
+    if (e.button !== 0 || manaPick || opponentTurn || !canControl(g.cards[iid].owner)) return;
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const sx = e.clientX;
     const sy = e.clientY;
@@ -319,6 +340,7 @@ export function BattleScreen() {
 
   // ─── ゾーン描画 ───
   const highlightOf = (iid: string): 'target' | 'attacker' | 'playable' | 'ready' | 'source' | null => {
+    if (manaPick) return manaPick.cands.includes(iid) ? 'target' : manaPick.action.type === 'PLAY_CARD' && manaPick.action.iid === iid ? 'source' : null;
     if (pending?.kind === 'selectCards' && pending.candidates.includes(iid)) return 'target';
     if (pending && pending.kind !== 'block' && pending.source === iid) return 'source';
     if (pending?.kind === 'block' && pending.blockers.includes(iid)) return 'target';
@@ -348,7 +370,7 @@ export function BattleScreen() {
         tapped={inst.tapped}
         power={inst.zone === 'battle' && !isNonCreaturePermanent(d.type) && !isIgnored(g, registry, iid) ? power(g, registry, iid) : undefined}
         cost={inst.zone === 'hand' ? effectiveCost(g, registry, inst.owner, iid) : undefined}
-        selected={selection.includes(iid)}
+        selected={selection.includes(iid) || !!manaPick?.chosen.includes(iid)}
         highlight={highlightOf(iid)}
         onClick={(e) => onCardClick(iid, e)}
         onDoubleClick={(e) => onCardDoubleClick(iid, e)}
@@ -358,7 +380,9 @@ export function BattleScreen() {
         dropId={dropKey({ kind: 'card', iid })}
         className={[sideways && 'sideways', sideways && inst.dSwitched && 'flipped', forbiddenFront && 'forbidden-sealed', forbiddenFront && !!fb?.final && 'forbidden-star', inst.zone === 'battle' && inst.flipped && fb && 'forbidden-unleashed', drag?.iid === iid && 'drag-source', drag && drag.iid !== iid && dropState({ kind: 'card', iid }).trim()].filter(Boolean).join(' ') || undefined}
         badge={
-          forbiddenFront ? (
+          pending?.kind === 'selectCards' && pending.ordered && selection.includes(iid) ? (
+            <span className="under-badge" title="選んだ順（この順に置く）">{selection.indexOf(iid) + 1}番目</span>
+          ) : forbiddenFront ? (
             <ForbiddenSeals iid={iid} seals={inst.seals?.length ?? 0} corners={inst.cornerSeals} labels={fb?.final?.labels} />
           ) : inst.zone === 'battle' && inst.forbiddenCores !== undefined ? (
             <span className="under-badge core-badge" title="離れる時、かわりに禁断コアを2枚下に置き、シールドを1つ墓地に置いてとどまれる">禁断コア ×{inst.forbiddenCores}</span>
@@ -526,6 +550,8 @@ export function BattleScreen() {
   const lastLog = [...g.log].reverse().find((l) => !l.text.startsWith('──'))?.text;
   const hint = pending
     ? null
+    : manaPick
+      ? `支払うマナを選んでください（${manaPick.chosen.length}枚選択中）。クリックで入れ替え`
     : attacker
       ? '攻撃先を選んでください（タップ状態のクリーチャー、またはシールド）。もう一度クリックで取り消し'
       : cpuThinking
@@ -562,6 +588,12 @@ export function BattleScreen() {
           </div>
           <div className="center-hint">
             {hint}
+            {manaPick && (
+              <>
+                <button className="primary" disabled={!manaPickValid(g, registry, manaPick.action, manaPick.chosen)} onClick={payPicked} data-testid="mana-pay">支払う</button>
+                <button onClick={() => setManaPick(null)} data-testid="mana-cancel">やめる</button>
+              </>
+            )}
             {!panelOpen && lastLog && (
               <button className="center-lastlog" onClick={togglePanel} title="クリックでログを開く" data-testid="last-log">
                 {lastLog}
@@ -570,6 +602,14 @@ export function BattleScreen() {
           </div>
           <button className="ghost-btn" disabled={!canNext} title={canNext ? undefined : forcedTitle} onClick={() => act({ type: 'NEXT_PHASE', player: active })} data-testid="next-phase">次へ ›</button>
           <button className="end-turn-btn" disabled={!canEnd} title={canEnd ? undefined : forcedTitle} onClick={() => { setAttacker(null); act({ type: 'END_TURN', player: active }); }} data-testid="end-turn">ターン終了</button>
+          <button
+            className={'ghost-btn' + (pickManaOn ? ' on' : '')}
+            onClick={() => setPickManaOn((v) => { localStorage.setItem('battle.pickMana', v ? '0' : '1'); return !v; })}
+            title="オン：カードを使う時に、タップするマナを自分で選ぶ（はじめは自動の選び方で選ばれている）"
+            data-testid="pick-mana-toggle"
+          >
+            マナ：{pickManaOn ? '自分で選ぶ' : '自動'}
+          </button>
           <button className={'ghost-btn panel-toggle' + (panelOpen ? ' on' : '')} onClick={togglePanel} title="カードの拡大表示・ログ・操作ボタンを出し入れする" data-testid="panel-toggle">
             {panelOpen ? 'パネルを閉じる ›' : '‹ ログ・メニュー'}
           </button>
@@ -726,14 +766,22 @@ export function BattleScreen() {
         const owner = g.cards[sidePick].owner;
         return (
           <Modal onClose={() => setSidePick(null)}>
-            <h3>どちらの面を使いますか？</h3>
+            <h3>{sd.twin ? 'どちらの面を使いますか？' : 'どの方法で使いますか？'}</h3>
             <div className="row center">
               <button className="primary" onClick={() => { setSidePick(null); play(sidePick); }} disabled={!canPlay(g, registry, owner, sidePick)} data-testid="side-main">
                 {sd.name}（{sd.type === 'spell' ? '唱える' : '召喚する'}・コスト{effectiveCost(g, registry, owner, sidePick, 'main')}）
               </button>
-              <button className="primary" onClick={() => { setSidePick(null); act({ type: 'PLAY_CARD', player: owner, iid: sidePick, side: 'twin' }); }} disabled={!canPlay(g, registry, owner, sidePick, 'twin')} data-testid="side-twin">
+              {handAltPlays(g, registry, sidePick).map((idx) => {
+                const alt = sd.altPlays![idx];
+                return (
+                  <button key={idx} className="primary" onClick={() => { setSidePick(null); act({ type: 'PLAY_CARD', player: owner, iid: sidePick, alt: idx }); }} data-testid={`side-alt-${idx}`}>
+                    {alt.twin && sd.twin ? sd.twin.name : sd.name}（{alt.name}・コスト{altCost(g, registry, owner, sidePick, alt)}）
+                  </button>
+                );
+              })}
+              {sd.twin && <button className="primary" onClick={() => { setSidePick(null); act({ type: 'PLAY_CARD', player: owner, iid: sidePick, side: 'twin' }); }} disabled={!canPlay(g, registry, owner, sidePick, 'twin')} data-testid="side-twin">
                 {sd.twin?.name}（唱える・コスト{effectiveCost(g, registry, owner, sidePick, 'twin')}）
-              </button>
+              </button>}
             </div>
           </Modal>
         );
