@@ -4,7 +4,7 @@ import { SAMPLE_CARDS, SAMPLE_DECKS } from '../testing/fixtureCards';
 import type { ZoneName } from '../cards/types';
 import { expandDeck } from '../deck/rules';
 import { chooseAction, type Difficulty } from '../ai/cpu';
-import { applyAction, Ctx } from './engine';
+import { applyAction, Ctx, pendingEffectList } from './engine';
 import { getLegalActions } from './legal';
 import { nextRandom } from './rng';
 import { createGame } from './setup';
@@ -135,6 +135,16 @@ describe('誘発を1つずつ解決', () => {
     expect(s.pending && 'prompt' in s.pending ? s.pending.prompt : '').toMatch(/連鎖/);
     s = act(s, { type: 'RESPOND', player: 0, selected: ['1'] });
     expect(s.gameOverReason).toMatch(/引き分け/);
+  });
+
+  it('待っている同じ能力が続く時は、画面の一覧で1行にまとめる（ループで大量にたまっても盤面を隠さない）', () => {
+    const s = newGame();
+    const src = put(s, 1, 'S01-043', 'battle');
+    const other = put(s, 0, 'S01-043', 'battle');
+    const group = (c: string, p: PlayerId) => ({ controller: p, source: c, tasks: [{ kind: 'effect' as const, controller: p, source: c, effect: { type: 'draw' as const, count: 1 } }] });
+    s.waiting = [...Array.from({ length: 30 }, () => group(src, 1)), group(other, 0)];
+    const list = pendingEffectList(s, reg, 0);
+    expect(list.map((e) => [e.controller, e.count])).toEqual([[1, 30], [0, 1]]);
   });
 
   it('設定した人は能力を解決する前に止まり、「残りはまとめて」で確認をやめる', () => {
