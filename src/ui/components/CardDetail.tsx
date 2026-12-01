@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useCachedImage } from '../../db/imageCache';
 import { useApp } from '../../store/appStore';
+import { saveAllPrintsOf } from '../../store/officialCards';
 import { FOIL_LABEL, useCardLooks, type Foil } from '../cardLooks';
 import { CARD_TYPE_LABEL, CIV_LABEL, SUPPORT_LABEL, type CardDefinition } from '../../core/cards/types';
 import { CardView } from './CardView';
@@ -148,6 +149,7 @@ function CardLookEditor({ card }: { card: CardDefinition }) {
   const look = useCardLooks((s) => s.looks[card.name]);
   const { setArt, setFoil, addUpload, removeUpload } = useCardLooks.getState();
   const [err, setErr] = useState('');
+  const [fetching, setFetching] = useState('');
   // 同名カードの画像（自分自身を含む。同じ画像は1つにまとめる）
   const variants = useMemo(() => {
     const seen = new Set<string>();
@@ -196,6 +198,20 @@ function CardLookEditor({ card }: { card: CardDefinition }) {
           ＋
         </label>
       </div>
+      {card.id.startsWith(OFFICIAL_PREFIX) && (
+        <button
+          disabled={!!fetching}
+          onClick={() => {
+            setFetching('検索中…');
+            saveAllPrintsOf(card.name, (d, t) => setFetching(`取得中 ${d}/${t}`)).then(
+              (n) => (setFetching(''), setErr(n ? '' : '新しいデザインはありませんでした')),
+              (x: Error) => (setFetching(''), setErr(x.message)),
+            );
+          }}
+        >
+          {fetching || '公式の全デザインを取得'}
+        </button>
+      )}
       {err && <small className="ng">{err}</small>}
       <input className="look-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="他のカードの公式画像を使う（カード名で検索）" />
       {hits.length > 0 && (

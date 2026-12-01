@@ -14,7 +14,8 @@ export function isOfficialSaved(id: string): boolean {
   return !!useApp.getState().registry[officialCardId(id)];
 }
 
-export async function saveOfficialCard(id: string): Promise<'saved' | 'skipped'> {
+/** onlyName を渡すと、その名前のカードでなければ保存しない（同名の別デザイン集め用） */
+export async function saveOfficialCard(id: string, onlyName?: string): Promise<'saved' | 'skipped'> {
   const cardId = officialCardId(id);
   const existing = useApp.getState().registry[cardId];
   const stale = !!existing && isStaleOfficial(existing);
@@ -25,6 +26,7 @@ export async function saveOfficialCard(id: string): Promise<'saved' | 'skipped'>
   const detail = (await res.json()) as OfficialCardDetail & { error?: string };
   if (!res.ok) throw new Error(detail.error ?? `取得に失敗しました（${res.status}）`);
   const card = convertOfficialCard(detail);
+  if (onlyName !== undefined && card.name !== onlyName) return 'skipped';
 
   const imageUrl = detail.faces[0]?.imageUrl;
   if (imageUrl && card.imageRef) {
@@ -138,6 +140,25 @@ export async function saveOfficialCards(ids: string[], onProgress: (done: number
     onProgress(i + 1, ids.length, errors);
   }
   return { saved, skipped, errors };
+}
+
+/** 同じ名前の公式カード（別イラスト版）をすべて保存する。名前で公式検索し、詳細の名前が一致するものだけ残す */
+export async function saveAllPrintsOf(name: string, onProgress?: (done: number, total: number) => void): Promise<number> {
+  const ids: string[] = [];
+  for (let page = 1, last = 1; page <= last && page <= 10; page++) {
+    const res = await apiFetch('/dm-api/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ keyword: name, keywordTypes: ['card_name'], page }) });
+    if (isProxyMissing(res)) throw new Error(NO_PROXY_MESSAGE);
+    const r = (await res.json()) as { cards: { id: string }[]; lastPage: number; error?: string };
+    if (!res.ok) throw new Error(r.error ?? `検索に失敗しました（${res.status}）`);
+    ids.push(...r.cards.map((c) => c.id).filter((id) => !isOfficialSaved(id)));
+    last = r.lastPage;
+  }
+  let saved = 0;
+  for (let i = 0; i < ids.length; i++) {
+    if ((await saveOfficialCard(ids[i], name)) === 'saved') saved++;
+    onProgress?.(i + 1, ids.length);
+  }
+  return saved;
 }
 
 /** 保存した公式カードと画像をすべて削除する（デッキからは消さない） */
