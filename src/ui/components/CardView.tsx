@@ -36,6 +36,7 @@ interface Props {
   badge?: ReactNode;
   onClick?: (e: MouseEvent) => void;
   onContextMenu?: (e: MouseEvent) => void;
+  onDoubleClick?: (e: MouseEvent) => void;
   onHover?: (on: boolean) => void;
   draggable?: boolean;
   onDragStart?: (e: DragEvent) => void;
@@ -52,7 +53,7 @@ interface Props {
 }
 
 /** 画像がなくても読めるカード表示。文明ごとのアクセントカラー付き */
-export function CardView({ card, faceDown, tapped, size = 'md', power, cost, selected, highlight, badge, onClick, onContextMenu, onHover, draggable, onDragStart, title, testId, dimmed, onPointerDown, dropId, className }: Props) {
+export function CardView({ card, faceDown, tapped, size = 'md', power, cost, selected, highlight, badge, onClick, onDoubleClick, onContextMenu, onHover, draggable, onDragStart, title, testId, dimmed, onPointerDown, dropId, className }: Props) {
   const cls = ['card', `card-${size}`, className, tapped && 'tapped', dimmed && 'dimmed', selected && 'selected', highlight && `hl-${highlight}`, onClick && 'clickable'].filter(Boolean).join(' ');
   // 保存済みの画像（公式カードなど）。ブラウザ内の IndexedDB から読むので通信しない
   // カード名ごとに選んだイラスト・キラ加工（cardLooks.ts）
@@ -71,7 +72,7 @@ export function CardView({ card, faceDown, tapped, size = 'md', power, cost, sel
   const landscape = !!cachedImg && wideUrl === cachedImg;
   if (faceDown || !card) {
     return (
-      <div className={cls + ' face-down'} onClick={onClick} onContextMenu={onContextMenu} onPointerDown={onPointerDown} data-drop={dropId} title={title} data-testid={testId}>
+      <div className={cls + ' face-down'} onClick={onClick} onDoubleClick={onDoubleClick} onContextMenu={onContextMenu} onPointerDown={onPointerDown} data-drop={dropId} title={title} data-testid={testId}>
         <div className="card-back-mark">◆</div>
         {badge}
       </div>
@@ -83,7 +84,7 @@ export function CardView({ card, faceDown, tapped, size = 'md', power, cost, sel
     const powerChanged = power !== undefined && card.power !== undefined && power !== card.power;
     const costChanged = cost !== undefined && cost !== card.cost;
     return (
-      <div className={cls + ' has-image' + (shaped ? ' shaped' : '') + (landscape ? ' landscape' : '')} style={shaped ? ({ ...style, '--shape': `url("${cachedImg}")` } as CSSProperties) : style} onClick={onClick} onContextMenu={onContextMenu} onMouseEnter={onHover && (() => onHover(true))} onMouseLeave={onHover && (() => onHover(false))} draggable={draggable} onDragStart={onDragStart} onPointerDown={onPointerDown} data-drop={dropId} title={title ?? card.name} data-testid={testId}>
+      <div className={cls + ' has-image' + (shaped ? ' shaped' : '') + (landscape ? ' landscape' : '')} style={shaped ? ({ ...style, '--shape': `url("${cachedImg}")` } as CSSProperties) : style} onClick={onClick} onDoubleClick={onDoubleClick} onContextMenu={onContextMenu} onMouseEnter={onHover && (() => onHover(true))} onMouseLeave={onHover && (() => onHover(false))} draggable={draggable} onDragStart={onDragStart} onPointerDown={onPointerDown} data-drop={dropId} title={title ?? card.name} data-testid={testId}>
         <img className="card-full-img" src={cachedImg} alt={card.name} draggable={false} onLoad={(e) => setWideUrl(e.currentTarget.naturalWidth > e.currentTarget.naturalHeight ? cachedImg : null)} />
         {costChanged && <span className={'img-badge img-cost ' + (cost! < card.cost ? 'down' : 'up')}>{cost}</span>}
         {powerChanged && <span className={'img-badge img-power ' + (power! > card.power! ? 'up' : 'down')}>{power}</span>}
@@ -94,7 +95,7 @@ export function CardView({ card, faceDown, tapped, size = 'md', power, cost, sel
     );
   }
   return (
-    <div className={cls} style={style} onClick={onClick} onContextMenu={onContextMenu} onMouseEnter={onHover && (() => onHover(true))} onMouseLeave={onHover && (() => onHover(false))} draggable={draggable} onDragStart={onDragStart} onPointerDown={onPointerDown} data-drop={dropId} title={title ?? card.name} data-testid={testId}>
+    <div className={cls} style={style} onClick={onClick} onDoubleClick={onDoubleClick} onContextMenu={onContextMenu} onMouseEnter={onHover && (() => onHover(true))} onMouseLeave={onHover && (() => onHover(false))} draggable={draggable} onDragStart={onDragStart} onPointerDown={onPointerDown} data-drop={dropId} title={title ?? card.name} data-testid={testId}>
       <div className="card-frame">
         <div className="card-head">
           <span className={'card-cost' + (cost !== undefined && cost !== card.cost ? (cost < card.cost ? ' down' : ' up') : '')}>{cost ?? card.cost}</span>

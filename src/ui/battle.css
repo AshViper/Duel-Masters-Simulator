@@ -896,3 +896,9 @@
   .fx-cutin *, .fx-cutin *::before, .fx-cutin *::after { animation: none !important; }
   .fx-cutin-flash { display: none; }
 }
+
+/* 判断パネルのキー表示と、パネルを閉じている時の最新ログ */
+.decision-panel kbd { font: 600 10px/1 system-ui, sans-serif; padding: 2px 4px; margin: 0 2px; border: 1px solid currentColor; border-radius: 3px; opacity: .65; }
+.center-hint { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.center-lastlog { all: unset; cursor: pointer; font-size: 11px; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.center-lastlog:hover { opacity: 1; text-decoration: underline; }

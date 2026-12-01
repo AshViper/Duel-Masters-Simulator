@@ -116,6 +116,19 @@ export function BattleScreen() {
     return () => clearTimeout(t);
   }, [error, clearError]);
 
+  // Esc：攻撃先選び・詳細・ゾーン表示を閉じる
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || (e.target as HTMLElement)?.closest?.('input, textarea')) return;
+      setAttacker(null);
+      setInspect(null);
+      setZoneView(null);
+      setDetail(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   // 表示中の盤面はもう書き換えないので、パワー・コストなどの問い合わせ結果を覚えて描画を軽くする
   if (game) sealForQueries(game);
   const legal = useMemo(() => (game ? getLegalActions(game, registry, game.activePlayer) : []), [game, registry]);
@@ -194,6 +207,28 @@ export function BattleScreen() {
     e.preventDefault();
     e.stopPropagation();
     setInspect(iid);
+  }
+
+  /** ダブルクリック：手札は使う（使えなければチャージ）、バトルゾーンのクリーチャーは相手プレイヤーを攻撃 */
+  function onCardDoubleClick(iid: string, e: MouseEvent) {
+    e.stopPropagation();
+    if (pending) return;
+    const inst = g.cards[iid];
+    if (!canControl(inst.owner)) return;
+    const targets: DropTarget[] =
+      inst.zone === 'hand'
+        ? [{ kind: 'zone', player: inst.owner, zone: 'battle' }, { kind: 'zone', player: inst.owner, zone: 'mana' }]
+        : inst.zone === 'battle'
+          ? [{ kind: 'plate', player: other(inst.owner) }]
+          : [];
+    for (const t of targets) {
+      const r = resolveDrop(g, registry, iid, t, canControl);
+      if (r) {
+        setInspect(null);
+        live.current?.run(r);
+        return;
+      }
+    }
   }
 
   function attackPlayer() {
@@ -308,6 +343,7 @@ export function BattleScreen() {
         selected={selection.includes(iid)}
         highlight={highlightOf(iid)}
         onClick={(e) => onCardClick(iid, e)}
+        onDoubleClick={(e) => onCardDoubleClick(iid, e)}
         onContextMenu={(e) => onContext(iid, e)}
         onHover={opts.hidden ? undefined : (on) => setHover(on ? iid : null)}
         onPointerDown={canControl(inst.owner) ? (e) => onCardPointerDown(iid, e) : undefined}
@@ -479,6 +515,7 @@ export function BattleScreen() {
   // 「可能なら毎ターン攻撃する」クリーチャーが攻撃できる間は、ターンを終われない
   const forcedTitle = legal.length > 0 && !legal.some((a) => a.type === 'END_TURN') ? '「可能なら攻撃する」クリーチャーが攻撃できるため、まだ終われません' : undefined;
   const over = g.gameOverReason !== null;
+  const lastLog = [...g.log].reverse().find((l) => !l.text.startsWith('──'))?.text;
   const hint = pending
     ? null
     : attacker
@@ -515,7 +552,14 @@ export function BattleScreen() {
               <span key={ph} className={'phase' + (g.phase === ph ? ' on' : '') + (g.config.phaseOrder.indexOf(ph) < g.config.phaseOrder.indexOf(g.phase) ? ' done' : '')}>{PHASE_LABEL[ph]}</span>
             ))}
           </div>
-          <div className="center-hint">{hint}</div>
+          <div className="center-hint">
+            {hint}
+            {!panelOpen && lastLog && (
+              <button className="center-lastlog" onClick={togglePanel} title="クリックでログを開く" data-testid="last-log">
+                {lastLog}
+              </button>
+            )}
+          </div>
           <button className="ghost-btn" disabled={!canNext} title={canNext ? undefined : forcedTitle} onClick={() => act({ type: 'NEXT_PHASE', player: active })} data-testid="next-phase">次へ ›</button>
           <button className="end-turn-btn" disabled={!canEnd} title={canEnd ? undefined : forcedTitle} onClick={() => { setAttacker(null); act({ type: 'END_TURN', player: active }); }} data-testid="end-turn">ターン終了</button>
           <button className={'ghost-btn panel-toggle' + (panelOpen ? ' on' : '')} onClick={togglePanel} title="カードの拡大表示・ログ・操作ボタンを出し入れする" data-testid="panel-toggle">
@@ -565,7 +609,7 @@ export function BattleScreen() {
           <button className="danger" onClick={() => confirm('投了しますか？') && act({ type: 'CONCEDE', player: mode === 'solo' ? active : me })}>投了</button>
           <button onClick={() => confirm(mode === 'online' ? '対戦を終了してホームに戻りますか？（相手との接続も切れます）' : 'ホームに戻りますか？（保存していない進行は失われます）') && quit()}>ホーム</button>
         </div>
-        <p className="muted tiny-help">ドラッグ：チャージ・召喚・攻撃・移動　右クリック：カードの詳細と手動操作　クリック：判断の選択</p>
+        <p className="muted tiny-help">ドラッグ：チャージ・召喚・攻撃・移動　ダブルクリック：手札を使う／チャージ、クリーチャーでプレイヤー攻撃　右クリック：詳細と手動操作　Enter/Esc/数字：判断　Esc：取り消し</p>
       </aside>
       )}
       <ActionFx g={g} me={me} solo={mode === 'solo'} />
@@ -1016,6 +1060,30 @@ function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl
     return !((c.zone === 'shield' && !c.faceUp) || (c.zone === 'hand' && !canControl(c.owner) && e.status !== 'trigger'));
   });
 
+  // キーボード：Enter＝はい/決定/処理完了、Esc＝いいえ/ブロックしない、数字＝選択肢
+  const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  keyRef.current = (e) => {
+    if ((e.target as HTMLElement)?.closest?.('input, textarea, button')) return;
+    if (e.key === 'Enter') {
+      if (p.kind === 'confirm' || p.kind === 'manualStep') respond({ accept: true });
+      else if (p.kind === 'selectCards' && selection.length >= p.min && selection.length <= p.max) respond({ selected: selection });
+      else return;
+    } else if (e.key === 'Escape') {
+      if (p.kind === 'confirm') respond({ accept: false });
+      else if (p.kind === 'block') respond({ selected: [] });
+      else if (p.kind === 'selectCards') setSelection([]);
+      else return;
+    } else if (p.kind === 'chooseMode' && /^[1-9]$/.test(e.key) && Number(e.key) <= p.options.length) {
+      respond({ selected: [String(Number(e.key) - 1)] });
+    } else return;
+    e.preventDefault();
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => keyRef.current(e);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   const title =
     p.kind === 'manualStep' ? '手動で処理する能力' : p.kind === 'block' ? 'ブロックの判断' : p.kind === 'selectCards' ? 'カードを選ぶ' : p.kind === 'chooseMode' ? '選択' : '確認';
 
@@ -1025,8 +1093,8 @@ function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl
       <>
         <p className="decision-prompt">{p.prompt}</p>
         <div className="row">
-          <button className="primary" onClick={() => respond({ accept: true })} data-testid="pending-yes">はい</button>
-          <button onClick={() => respond({ accept: false })} data-testid="pending-no">いいえ</button>
+          <button className="primary" onClick={() => respond({ accept: true })} data-testid="pending-yes">はい <kbd>Enter</kbd></button>
+          <button onClick={() => respond({ accept: false })} data-testid="pending-no">いいえ <kbd>Esc</kbd></button>
         </div>
       </>
     );
@@ -1037,7 +1105,7 @@ function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl
           {cardDef(g, registry, p.attacker).name}（パワー{power(g, registry, p.attacker)}）が攻撃しています。ブロックするクリーチャーを選んでください。
         </p>
         <div className="zone-cards wrap decision-cards">{p.blockers.map((b) => renderCard(b, 'sm'))}</div>
-        <button onClick={() => respond({ selected: [] })} data-testid="no-block">ブロックしない</button>
+        <button onClick={() => respond({ selected: [] })} data-testid="no-block">ブロックしない <kbd>Esc</kbd></button>
       </>
     );
   } else if (p.kind === 'chooseMode') {
@@ -1047,7 +1115,7 @@ function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl
         <div className="col-buttons">
           {p.options.map((o, i) => (
             <button key={i} className={i === 0 ? 'primary' : ''} onClick={() => respond({ selected: [String(i)] })} data-testid={`mode-${i}`}>
-              {o}
+              {i < 9 && <kbd>{i + 1}</kbd>} {o}
             </button>
           ))}
         </div>
@@ -1071,7 +1139,7 @@ function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl
           <button onClick={() => openZone(other(me), 'graveyard')}>相手の墓地</button>
         </div>
         <div className="row">
-          <button className="primary" onClick={() => respond({ accept: true })} data-testid="manual-done">処理完了</button>
+          <button className="primary" onClick={() => respond({ accept: true })} data-testid="manual-done">処理完了 <kbd>Enter</kbd></button>
         </div>
       </>
     );
@@ -1093,9 +1161,10 @@ function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl
         <div className="zone-cards wrap decision-cards">{p.candidates.map((c) => renderCard(c, 'sm', { hidden: hidden(c) }))}</div>
         <div className="row">
           <button className="primary" disabled={selection.length < p.min || selection.length > p.max} onClick={() => respond({ selected: selection })} data-testid="pending-ok">
-            決定
+            決定 <kbd>Enter</kbd>
           </button>
           <button onClick={() => setSelection([])}>選び直す</button>
+          {p.max > 1 && p.candidates.length <= p.max && selection.length < p.candidates.length && <button onClick={() => setSelection([...p.candidates])}>すべて選ぶ</button>}
           {p.min === 0 && selection.length === 0 && <span className="muted small">選ばずに決定もできます</span>}
         </div>
       </>
