@@ -414,6 +414,12 @@ export class Ctx {
     } else if (to === 'battle' && from !== 'battle') {
       // 進化クリーチャーは進化元を選べないので、そのまま置き直す
       if (d.type === 'evolution' || !(isCreatureType(d.type) || isNonCreaturePermanent(d.type))) return false;
+      // 手札から出す時は、通常の出し方と同じくコストのマナを払う（足りなければ出せない）
+      if (from === 'hand') {
+        const pay = choosePayment(s, this.reg, player, iid);
+        if (!pay) throw new IllegalAction(`マナが足りません（コスト${effectiveCost(s, this.reg, player, iid)}）`);
+        for (const m of pay) s.cards[m].tapped = true;
+      }
       tasks = [{ kind: 'enterBattle', player: inst.owner, iid }];
       text = `${this.name(iid)} をバトルゾーンに出す`;
     } else if (from === 'hand' && to === 'graveyard') {
