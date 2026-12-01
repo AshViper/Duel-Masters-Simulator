@@ -39,7 +39,7 @@ export interface ParsedAbilities {
   /** シールドゾーンにある時に「S・トリガー」を得る条件 */
   shieldTriggerIf?: Condition;
   /** このカード自身のコスト軽減 */
-  selfCost?: { amount: number; per: Quantity; unit: number; min: number; perEvolve?: boolean };
+  selfCost?: { amount: number; per: Quantity; unit: number; min: number; perEvolve?: boolean; extra?: { amount: number; per: Quantity; unit: number }[] };
   /** ハイパー化のコスト */
   hyper?: { count: number; excludeSelf: boolean; filter?: CardFilter };
   /** 侵略・革命チェンジ */
@@ -1425,6 +1425,15 @@ function parseSentenceByRegex(s: string): EffectDef[] | null {
     // 解決中の呪文（まだ手札にある）は含めない
     return [move({ owner: 'any', zone: zones[0], extraZones: zones.slice(1), count: 'all', filter: { excludeSelf: true } }, 'deckBottom'), { type: 'shuffleDeck', both: true }];
   }
+  // 「こうして捨てた、名前に《ボルシャック》とあるカード1枚につき、相手のクリーチャーを1体選び、破壊してもよい」：合うカードの数だけくり返す
+  if ((m = s.match(/^こうして捨てた、?(.+?)カード1枚につき、(.+)$/)) && refCtx.chosen) {
+    const filter: CardFilter = {};
+    const { text, optional } = stripOptional(m[2]);
+    const inner = parseMods(m[1], filter) ? parseSentence(text) : null;
+    if (inner && !optional) return [{ type: 'repeat', per: 'chosen', unit: 1, effects: inner, chosenFilter: filter }];
+    if (inner && inner.length === 1 && 'target' in inner[0] && typeof inner[0].target === 'object' && typeof inner[0].target.count === 'number')
+      return [{ type: 'repeat', per: 'chosen', unit: 1, effects: [{ ...inner[0], target: { ...inner[0].target, upTo: true } } as EffectDef], chosenFilter: filter }];
+  }
   // 「こうして捨てたカード1枚につき、相手の手札を1枚見ないで選び、捨てさせる」
   if ((m = s.match(/^こうして捨てたカード1枚につき、相手の手札を(?:(\d+)枚見ないで|見ないで(\d+)枚)選び、捨てさせる$/))) return [{ type: 'discardRandom', count: n(m[1] ?? m[2]), perChosen: true }];
   // 「こうして墓地に置いたカード1枚につき、相手の手札を1枚見ないで選び、山札の下に置く」（相手は見せて山札の下へ）
@@ -2477,6 +2486,18 @@ function parsePer(t: string): { per: Quantity; unit: number } | null {
 
 /** 「このクリーチャーの召喚コストを、クリーチャー1体につき1少なくする。ただしコストは2以下にならない」 */
 function parseSelfCost(t: string): ParsedAbilities['selfCost'] | null {
+  // 「Aに1体につき3、Bに1体につき1、少なくする」：数え方が2つ以上（《切札勝舞&ボルメテウス》）
+  const multi = t.match(/^この(?:クリーチャー|カード)の召喚コストを、((?:.+?につき\d+、)+)少なくする(?:。ただし、?コストは(\d+)(以下|より少なく)(?:には|に)?ならない)?$/);
+  if (multi) {
+    const parts = [...multi[1].matchAll(/(.+?につき)(\d+)、/g)].map((x) => {
+      const p = parsePer(x[1].replace(/^(マナゾーン|墓地|手札|シールドゾーン)にある(自分|相手)の/, '$2の$1にある'));
+      return p && { amount: n(x[2]), per: p.per, unit: p.unit };
+    });
+    if (parts.length < 2 || parts.some((x) => !x)) return null;
+    const min = multi[2] === undefined ? 1 : multi[3] === '以下' ? n(multi[2]) + 1 : n(multi[2]);
+    const [first, ...extra] = parts as { amount: number; per: Quantity; unit: number }[];
+    return { ...first, min, extra };
+  }
   const m =
     t.match(/^この(?:クリーチャー|カード)の(?:召喚|実行)コスト(?:を|は)、(.+?につき)(\d+)少なく(?:する|なる)(?:。ただし、?コストは(\d+)(以下|より少なく)(?:には|に)?ならない)?$/) ??
     t.match(/^(.+?につき)、?このクリーチャーの召喚コスト(?:は|を)(\d+)少なく(?:なる|する)(?:。ただし、?コストは(\d+)(以下|より少なく)(?:には|に)?ならない)?$/) ??
@@ -2502,6 +2523,9 @@ function parseStatic(t: string): StaticAbility[] | null {
     const b = parseStatic(ignAnd[2]);
     return a && b ? [...a, ...b] : null;
   }
+  // 《∞龍 ゲンムエンペラー》「コスト5以下の、クリーチャーの能力と呪文の効果を無視する」（両者のカードに効く）
+  const ignLow = t.match(/^コスト(\d+)以下の、?クリーチャーの能力と(?:コスト\d+以下の)?呪文の効果を無視する$/);
+  if (ignLow) return [{ type: 'ignoreAbilities', who: 'both', filter: { maxCost: Number(ignLow[1]) }, spells: true }];
   // 「相手の、その数字と同じコストのエレメントの能力を無視する」
   const ign = t.match(/^(相手|自分)の、?(.*?)(エレメント|クリーチャー)の能力(?:すべて)?を無視する$/);
   if (ign) {
@@ -2761,6 +2785,8 @@ function parseStatic(t: string): StaticAbility[] | null {
   if (/^相手のターンに相手のクリーチャーが召喚以外の方法で(?:バトルゾーンに)?出る時、相手はかわりにそのクリーチャーを墓地に置く$/.test(t))
     return [{ type: 'nonSummonEntryToGrave', who: 'opponent', duringTurn: 'opponent' }];
   // 「各ターンに一度、自分のアーマードを使うコストを1少なくしてもよい。ただし、コストは0以下にはならない」（《アシスター・コッピ》）：その能力ごとに各ターン1度
+  // 「自分のアーマード・カードを実行するコスト」も同じ（新しい公式の言い方）
+  t = t.replace(/^(各ターンに(?:一|1)度、自分の[ァ-ヶー・]+?)・カードを実行するコスト/, '$1を使うコスト');
   m = t.match(/^各ターンに(?:一|1)度、自分の([ァ-ヶー・]+)を使うコストを(\d+)少なくしてもよい(?:。ただし、?コストは0以下に(?:は)?ならない)?$/);
   if (m) return [{ type: 'costMod', amount: -n(m[2]), appliesTo: { owner: 'self', filter: { race: m[1] } }, oncePerTurn: true }];
   // 「自分のジャイアントを使うコストを1少なくする。ただし、コストは0以下にはならない」（《アシステスト・シネラリア》）：種族を持つカードすべて（クリーチャー以外も）
@@ -3839,6 +3865,22 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
     out.statics.push({ type: 'breakerBonus', amount: n(perPA[3]), perCount: per, unit: 1 });
     return true;
   }
+  // 「攻撃中、このクリーチャーのパワーを、自分の墓地にある火のカード1枚につき+1000する」
+  const atkPer = t.match(/^(?:攻撃中|このクリーチャーの攻撃中)、このクリーチャーのパワーを、?(.+?につき)\+(\d+)する。?$/);
+  if (atkPer && kind === 'creature') {
+    const p = parsePer(atkPer[1]);
+    if (!p || p.unit !== 1) return false;
+    out.statics.push({ type: 'powerMod', amount: n(atkPer[2]), appliesTo: { owner: 'self', onlySelf: true }, attackingOnly: true, perCount: p.per });
+    return true;
+  }
+  // 「自分のシールドゾーンから手札に加えるドラゴンすべてに「S・トリガー」を与える」
+  const stGrant = t.match(/^自分のシールドゾーンから手札に加える(.+?)(?:すべて)?に「S・トリガー」を与える。?$/);
+  if (stGrant && !/^この/.test(stGrant[1])) {
+    const filter: CardFilter = {};
+    if (!parseSubject(stGrant[1], filter)) return false;
+    out.statics.push({ type: 'shieldTriggerGrant', filter });
+    return true;
+  }
   // 「このクリーチャーがリンクしていれば、シールドをさらに1枚ブレイクする」
   const linkedBreak = t.match(/^このクリーチャーが(?:G・)?リンクしていれば、シールドをさらに(\d+)(?:枚|つ)ブレイクする。?$/);
   if (linkedBreak && kind === 'creature') {
@@ -4016,7 +4058,7 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
   // 逆転撃{N}：「クリーチャーが自分を攻撃する時、その攻撃中にまだ「逆転撃」を使っていなければ、この呪文を自分の手札からコストを支払わずに唱えてもよい。
   // そうしたら、次の自分のターンのはじめに{N}を支払う。支払えなければ、自分はゲームに負ける」
   const rev = t.match(
-    /^([^:：{]+?)(?:\{[a-z]*(\d+)\}|\d+)?[:：]クリーチャーが(自分|相手)を攻撃する時、(?:その攻撃中に(?:まだ)?「([^」]+)」を使っていなければ、)?この(?:呪文|クリーチャー|カード|タマシード)を自分の手札からコストを支払わずに(?:唱え|召喚し|使っ|実行し)てもよい(?:。そうしたら、次の自分のターンのはじめに\{[a-z]*(\d+)\}を支払う。支払えなければ、自分はゲームに負ける)?。?$/,
+    /^([^:：{[]+?)(?:[{[][a-z]*(\d+)[}\]]|\d+)?[:：]クリーチャーが(自分|相手)を攻撃する時、(?:その攻撃中に(?:まだ)?「([^」]+)」を使っていなければ、)?この(?:呪文|クリーチャー|カード|タマシード)を自分の手札からコストを支払わずに(?:唱え|召喚し|使っ|実行し)てもよい(?:。そうしたら、次の自分のターンのはじめに[{[][a-z]*(\d+)[}\]]を支払う。支払えなければ、自分はゲームに負ける)?。?$/,
   );
   if (rev && rev[3] === '自分') {
     (out.handTriggers ??= []).push({ when: 'attackedPlayer', ...(rev[4] ? { onceKey: rev[4] } : {}), ...(rev[5] ? { debt: n(rev[5]) } : {}) });
@@ -4674,6 +4716,12 @@ function parseAltPlay(t: string, rawLine: string, kind: 'creature' | 'spell'): A
 function evolveFilter(text: string): CardFilter | null {
   const w = text.replace(/^自分の/, '').replace(/、$/, '');
   if (!w || w === 'カード') return {};
+  // 「進化ではない、コマンドまたはドラゴンいずれかのクリーチャー」：進化ではない＋残りの条件
+  const nonEvo = w.match(/^進化ではない、?(.+)$/);
+  if (nonEvo) {
+    const f = evolveFilter(nonEvo[1].replace(/いずれかの(?=クリーチャー$)/, 'の'));
+    return f && { ...f, nonEvolution: true };
+  }
   // 「究極進化クリーチャー」：進化クリーチャーとして扱う
   if (w === '究極進化クリーチャー') return { evolution: true };
   const f: CardFilter = {};
@@ -4720,6 +4768,8 @@ function parseEvolveSpec(t: string): { spec: EvolveSpec; star: boolean; gneo: bo
   else if ((m = body.match(new RegExp(`^(.+?)を(\\d+)(?:体|枚)(以上)?自分の(マナゾーン|墓地|手札|シールドゾーン)から選び、${OUT}$`)))) spec = make([EVOLVE_ZONE[m[4]]], m[1], n(m[2]), m[3] ? { atLeast: true } : {});
   // 「闇のクリーチャーを2体墓地から選び、このクリーチャーをその上に重ねつつ出す」（墓地進化V：「自分の」を付けない書き方）
   else if ((m = body.match(new RegExp(`^(.+?)を(\\d+)(?:体|枚)(以上)?(マナゾーン|墓地|手札|シールドゾーン)から選び、${OUT}$`)))) spec = make([EVOLVE_ZONE[m[4]]], m[1], n(m[2]), m[3] ? { atLeast: true } : {});
+  // 超無限進化：「コストの合計が20以上になるように、進化ではない、コマンドまたはドラゴンいずれかのクリーチャー1体以上の上に置く」
+  else if ((m = body.match(/^コストの合計が(\d+)以上になるように、(?:自分の)?(.+?)1体以上の上に置く$/))) spec = make(['battle'], m[2], 1, { atLeast: true, minCostTotal: n(m[1]) });
   else if ((m = body.match(/^進化元のカードが\d+枚以上になるように、(?:自分の)?(.+?)1体以上の上に置く$/))) spec = make(['battle'], m[1], 1, { atLeast: true });
   else if ((m = body.match(/^(.+?)(?:いずれか)?(\d+)体を重ねた上に置く$/))) spec = make(['battle'], m[1], n(m[2]));
   else if ((m = body.match(/^(?:自分の)?(.+?)(\d+)体(以上)?の上に置く$/))) spec = make(['battle'], m[1], n(m[2]), m[3] ? { atLeast: true } : {});
@@ -4850,6 +4900,15 @@ function parseReplacement(t: string): ReplacementAbility | null {
     if (!parseSubject(escR[2], filter)) return null;
     return { event: escR[3] === '破壊される' ? 'destroyed' : 'leaveBattle', subject: escR[1] ? 'otherOwn' : 'anyOwn', filter, instead: 'escape', count: n(escR[4]), ...(escR[5] === 'てもよい' ? { optional: true } : {}) };
   }
+  // 《インフィニティ・ドラゴン》「自分のドラゴンがバトルゾーンを離れる時、自分の山札の1枚目を墓地に置く。そのカードがドラゴンまたはファイアー・バードであれば、自分のドラゴンはバトルゾーンを離れずにとどまる」
+  const mill = t.match(/^自分の(他の)?([^、。]+?)が(破壊される|バトルゾーンを離れる|離れる)時、自分の山札の(?:1枚目|上から1枚目|一番上のカード)を墓地に置く。そのカードが(.+?)であれば、(?:自分の)?\2は(?:バトルゾーンを)?離れずに(?:バトルゾーンに)?とどまる。?$/);
+  if (mill) {
+    const filter: CardFilter = {};
+    const millFilter: CardFilter = {};
+    if (!parseSubject(mill[2], filter) || !parseSubject(mill[4], millFilter)) return null;
+    delete millFilter.cardType;
+    return { event: mill[3] === '破壊される' ? 'destroyed' : 'leaveBattle', subject: mill[1] ? 'otherOwn' : 'anyOwn', filter, instead: 'millCheck', millFilter };
+  }
   // 「各ターンに一度、このクリーチャーが離れる時、かわりに〜」
   const once = t.match(/^各ターンに(?:1|一)度、(.+)$/);
   if (once) {
@@ -4868,9 +4927,13 @@ function parseReplacement(t: string): ReplacementAbility | null {
   const event = m[1] === '破壊される' ? 'destroyed' : 'leaveBattle';
   const withCond = (r: ReplacementAbility): ReplacementAbility => (midCond ? { ...r, condition: midCond } : r);
   // かわりに自分のカードを動かす
-  let pm = text.match(/^カードを(\d+)枚、?(?:自分の)?(マナゾーン|手札|墓地)から(?:自分の)?(墓地|山札の(?:一番)?下)に置く$/);
-  if (pm)
-    return withCond({ event, subject: 'self', instead: 'payCards', pay: { from: ZONE_WORD[pm[2]] as 'mana', count: n(pm[1]), to: pm[3] === '墓地' ? 'graveyard' : 'deckBottom' }, ...(optional ? { optional: true } : {}) });
+  // 「名前に《ボルシャック》とあるカードを3枚、自分のマナゾーンから墓地に置く」：条件つきも
+  let pm = text.match(/^(.*?)カードを(\d+)枚、?(?:自分の)?(マナゾーン|手札|墓地)から(?:自分の)?(墓地|山札の(?:一番)?下)に置く$/);
+  if (pm) {
+    const filter: CardFilter = {};
+    if (!parseMods(pm[1], filter)) return null;
+    return withCond({ event, subject: 'self', instead: 'payCards', pay: { from: ZONE_WORD[pm[3]] as 'mana', count: n(pm[2]), ...(Object.keys(filter).length ? { filter } : {}), to: pm[4] === '墓地' ? 'graveyard' : 'deckBottom' }, ...(optional ? { optional: true } : {}) });
+  }
   pm = text.match(/^(?:自分の)?手札にある(.*?)(クリーチャー|呪文|カード)を(\d+)(?:体|枚)捨てる$/);
   if (pm) {
     const filter: CardFilter = pm[2] === 'カード' ? {} : { cardType: pm[2] === '呪文' ? 'spell' : 'creature' };

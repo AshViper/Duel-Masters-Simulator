@@ -5,7 +5,7 @@
 //   目的語（〜を1体まで、自分の手札から）parseObject ／ 動詞句（墓地に置く・コストを支払わずに召喚する）resolveVerb
 // 読めない語の並びがあれば null を返す（誤って自動処理しないため。呼んだ側で手動処理にする）。
 import type { Applies, AttackSwap, CardFilter, Civilization, Condition, EffectDef, EvolveSpec, HandTrigger, Keywords, MoveDest, Quantity, ReplacementAbility, StaticAbility, TargetSpec, TriggeredAbility, TriggerEvent } from './types';
-import { tokenize, type Token } from './lexer';
+import { isRaceWord, tokenize, type Token } from './lexer';
 
 /** 語の組み立てで読めない効果文を、表の読み取り（textParser）で1文ずつ読む（循環 import を避けるため後から差し込む） */
 /** ref：その文の「その」「それ」が、誘発の原因（event）・前の文で選んだカード（chosen）を指せるか */
@@ -2586,5 +2586,5 @@ export function probeGrammar(line: string, kind: Kind, keywordLine: (text: strin
     probe = null;
   }
   const tokens = [...pr.map.keys()];
-  return { ok, reachedEnd: pr.hi > 0 ? tokens[pr.hi - 1].end : 0, unknown: tokens.filter((t) => t.kind === 'word').map((t) => t.text) };
+  return { ok, reachedEnd: pr.hi > 0 ? tokens[pr.hi - 1].end : 0, unknown: tokens.filter((t) => t.kind === 'word' && !isRaceWord(t.text)).map((t) => t.text) };
 }

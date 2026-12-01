@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-01
 ---
-# src/core/cards/lexer.ts（472行）
+# src/core/cards/lexer.ts（501行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -36,12 +36,14 @@ generated: 2026-12-01
 - L306 fn `readAt`
 - L366 fn `tokenizeNormalized`
 - L408 **export** fn `tokenize`
-- L415 **export** fn `formatTokens`
-- L419 fn `formatToken`
-- L451 **export** fn `unknownStats`
+- L425 **export** fn `registerRaces`
+- L433 **export** fn `isRaceWord`
+- L444 **export** fn `formatTokens`
+- L448 fn `formatToken`
+- L480 **export** fn `unknownStats`
 
 ## switch の case（`ラベル:行`）
 
 ### formatToken
-player:421 · zone:422 · noun:423 · stat:424 · civ:425 · number:426 · count:427 · compare:428 · quant:429 · demo:430 · rel:431 · time:432 · adv:433 · adj:434 · verb:435 · aux:436 · conj:437 · particle:438 · keyword:439 · punct:440 · cardName:441 · icon:442 · label:443 · quote:444 · reminder:445 · word:446
+player:450 · zone:451 · noun:452 · stat:453 · civ:454 · number:455 · count:456 · compare:457 · quant:458 · demo:459 · rel:460 · time:461 · adv:462 · adj:463 · verb:464 · aux:465 · conj:466 · particle:467 · keyword:468 · punct:469 · cardName:470 · icon:471 · label:472 · quote:473 · reminder:474 · word:475
 

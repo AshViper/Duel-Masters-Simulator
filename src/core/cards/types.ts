@@ -591,7 +591,7 @@ export type EffectDef =
    * per: 'chosen' は直前の効果で選んだ（動かした）カードの数（「こうして破壊したクリーチャー1体につき」）。n: エンジン内部用
    */
   /** per 'hostAuras'：発生源のオーラを付けたクリーチャーに付いているオーラの数（「そのクリーチャーに付いているオーラ1つにつき」） */
-  | { type: 'repeat'; per: Quantity | 'chosen' | 'hostAuras'; unit: number; effects: EffectDef[]; n?: number }
+  | { type: 'repeat'; per: Quantity | 'chosen' | 'hostAuras'; unit: number; effects: EffectDef[]; n?: number; /** per: 'chosen' で数えるカードの条件（「こうして捨てた、名前に《ボルシャック》とあるカード1枚につき」） */ chosenFilter?: CardFilter }
   /** マナを支払う（タップする）。払えなければ何もしない（「[dd02]支払って」） */
   | { type: 'payMana'; amount: number; civs?: Civilization[] }
   | { type: 'manual'; text: string };
@@ -823,6 +823,8 @@ export type StaticAbility = (
   | { type: 'manaInstead'; who: 'self' | 'opponent' | 'both'; to: 'graveyard'; exceptFromHand?: boolean }
   /** シールドゾーンから自分の手札に加えられる呪文はすべて「S・トリガー」を得る（《天雷龍姫エリザベス》。ツインパクトは呪文側） */
   | { type: 'shieldSpellsTrigger' }
+  /** 「自分のシールドゾーンから手札に加えるドラゴンすべてに「S・トリガー」を与える」：filter に合うカード（表の面）が S・トリガーを得る */
+  | { type: 'shieldTriggerGrant'; filter: CardFilter }
   /** 自分のマナゾーンにあるカードは、すべての文明を持つ（《怪盗妖精カサブランカ》。裏向きのカードも） */
   /** filter: そのカードを実行する（支払う）時だけ（「自分の生徒会組カードを実行する時、〜すべての文明を持つかのようにタップしてもよい」） */
   /** which: マナゾーンのカードのうち、これに合うものだけ（「自分のマナゾーンにあるツインパクトカードを、すべての文明のカードとして扱う」） */
@@ -848,7 +850,7 @@ export type StaticAbility = (
   /** そのプレイヤーのバトルゾーンのクリーチャーが元から持つ能力をすべて無視する（「このターン、相手のクリーチャーの能力すべてを無視する」） */
   /** filter: 条件に合うものだけ。elements: クリーチャー以外のエレメントも（「その数字と同じコストの相手のエレメントの能力を無視し」） */
   /** chosenOnly: turnStatic で使い、直前に選んだカードだけ（iids はエンジン内部用） */
-  | { type: 'ignoreAbilities'; who: 'self' | 'opponent'; filter?: CardFilter; elements?: boolean; chosenOnly?: boolean; iids?: string[] }
+  | { type: 'ignoreAbilities'; who: 'self' | 'opponent' | 'both'; filter?: CardFilter; elements?: boolean; chosenOnly?: boolean; iids?: string[]; spells?: boolean }
   /**
    * そのプレイヤーは条件に合うカードを使えない（呪文を唱える・タマシードやクロスギアなどを使う。コストを支払わずに使う時も）。
    * nonCreature: クリーチャーではないカードだけ（「相手はコスト5以下の、クリーチャーではないカードを使えない」。ツインパクトは使う面で見る）
@@ -886,7 +888,9 @@ export interface ReplacementAbility {
   /** shieldToGrave: かわりに自分のシールドを count 枚（既定1）墓地に置く（「かわりに自分のシールドを1枚墓地に置いてもよい」） */
   /** forbiddenCores: かわりに禁断コアを2枚このカードの下に置き、自分のシールドを1つ墓地に置く（《終焉の禁断 ドルマゲドンX》） */
   /** destroyOwn: かわりに自分の（filter に合う）カードを1つ破壊する。このクリーチャー自身も選べる（event: lose。「かわりに自分のハンターを1つ破壊してもよい」） */
-  instead: 'toHand' | 'toMana' | 'toShield' | 'toDeckBottom' | 'toDeckTop' | 'destroySelf' | 'stay' | 'escape' | 'shedUnder' | 'seal' | 'destroyOther' | 'shedTop' | 'unflip' | 'faceUpShieldToGrave' | 'avertCost' | 'underToDeckBottom' | 'payCards' | 'destroyOwn' | 'forbiddenCores' | 'shieldToGrave';
+  instead: 'toHand' | 'toMana' | 'toShield' | 'toDeckBottom' | 'toDeckTop' | 'destroySelf' | 'stay' | 'escape' | 'shedUnder' | 'seal' | 'destroyOther' | 'shedTop' | 'unflip' | 'faceUpShieldToGrave' | 'avertCost' | 'underToDeckBottom' | 'payCards' | 'destroyOwn' | 'forbiddenCores' | 'shieldToGrave' | 'millCheck';
+  /** millCheck：山札の上から1枚を墓地に置き、それが millFilter に合えばバトルゾーンにとどまる（《インフィニティ・ドラゴン》） */
+  millFilter?: CardFilter;
   pay?: { from: 'mana' | 'hand' | 'graveyard' | 'deckTop'; count: number; filter?: CardFilter; to: 'graveyard' | 'deckBottom' | 'deckShuffle' };
   /** 各ターンに1度だけ */
   oncePerTurn?: boolean;
@@ -1244,6 +1248,8 @@ export interface EvolveSpec {
   count: number;
   /** count 枚以上（超無限進化） */
   atLeast?: boolean;
+  /** 進化元のコストの合計がこの数以上（「コストの合計が20以上になるように」） */
+  minCostTotal?: number;
   /** 各ゾーンから1枚ずつ選ぶ（進化GV・Ω） */
   eachZone?: boolean;
   /** 重ねずに出してもよい（NEO進化の仲間） */
@@ -1287,7 +1293,7 @@ export interface CardDefinition {
   /** 条件を満たしていれば、シールドゾーンにあるこのカードは「S・トリガー」を持つ */
   shieldTriggerIf?: Condition;
   /** このカード自身の召喚コストを「〜1枚につきN」少なくする。コストは min 未満にならない */
-  selfCost?: { amount: number; per: Quantity; unit: number; min: number; /** 進化元にするカードの数を数える（「進化元クリーチャー1体につき」） */ perEvolve?: boolean };
+  selfCost?: { amount: number; per: Quantity; unit: number; min: number; /** 進化元にするカードの数を数える（「進化元クリーチャー1体につき」） */ perEvolve?: boolean; /** 2つ目以降の数え方（「Aに1体につき3、Bに1体につき1」） */ extra?: { amount: number; per: Quantity; unit: number }[] };
   /** 条件を満たす時、このカード自身のコストを amount 少なくする（「〜があれば、このクリーチャーの召喚コストを3少なくする」） */
   condCost?: { amount: number; condition: Condition };
   /** ハイパー化：自分のクリーチャーを count 体タップして、次の自分のターンのはじめまでハイパーモードになる */

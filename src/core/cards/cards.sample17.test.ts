@@ -72,6 +72,10 @@ const newGame = () => {
 };
 
 describe('例文17', () => {
+  it('逆転撃：角かっこ表記 [dd03] でも読める', () => {
+    const c = mk('s17-x', '深淵の逆転撃', ['逆転撃 [dd03]：クリーチャーが自分を攻撃する時、その攻撃中に「逆転撃」を使っていなければ、この呪文を自分の手札からコストを支払わずに唱えてもよい。そうしたら、次の自分のターンのはじめに[dd03]を支払う。支払えなければ、自分はゲームに負ける。'], { type: '呪文', power: '', cost: '3' });
+    expect(c.handTriggers?.[0]).toMatchObject({ when: 'attackedPlayer', onceKey: '逆転撃', debt: 3 });
+  });
   it('すべて全自動で読める', () => {
     for (const c of [C.linne, C.nightmare, C.zark, C.hanzo]) expect(c.support, c.name).toBe('full');
   });

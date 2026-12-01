@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, Ctx } from '../engine/engine';
-import { cannotLose, choosePayment, isUntargetable, keywords } from '../engine/queries';
+import { cannotLose, choosePayment, defaultEvolveSources, effectiveCost, isUntargetable, keywords, power, validEvolveSources } from '../engine/queries';
 import { createGame } from '../engine/setup';
 import type { Action, GameState, PlayerId } from '../engine/types';
 import { SAMPLE_CARDS } from '../testing/fixtureCards';
@@ -41,6 +41,18 @@ const C = {
     'このクリーチャーが攻撃またはブロックした時、カードを１枚引いてもよい。その後、自分のシールドを１つ手札に加えてもよい。その「S・トリガー」は使えない。その後、自分の手札を１枚、表向きまたは裏向きでシールド化してもよい。',
   ]),
   shieldAdd: spell('s15-15', '自分の山札の上から１枚目をシールド化する。'),
+  gemmu: mk('s15-19', 'ゲンム', ['コスト５以下の、クリーチャーの能力と呪文の効果を無視する。'], { cost: '11' }),
+  gemmu2: mk('s15-20', 'ゲンム２', ['コスト５以下のクリーチャーの能力とコスト５以下の呪文の効果を無視する。'], { cost: '11' }),
+  // 2026-12-01 の依頼（ボルシャック・ボルバルザーク、決闘の物語、コッピ、ボルシャック・ドラゴン、インフィニティ・ドラゴン、バロXGXディアス）
+  bolbal: mk('s15-21', 'ぼるばる', ['このクリーチャーが出た時、自分の手札を好きな数捨ててもよい。こうして捨てた、名前に《ボルシャック》とあるカード1枚につき、相手のパワー6000以下のクリーチャーを1体選び、破壊してもよい。', 'このクリーチャーが破壊される時、かわりに名前に《ボルシャック》とあるカードを３枚、自分のマナゾーンから墓地に置いてもよい。'], { cost: '1' }),
+  bolsha: mk('s15-22', 'ボルシャック・テスト', [], { civ: '火', race: 'アーマード・ドラゴン' }),
+  duel: mk('s15-23', 'けっとう', ['このクリーチャーの召喚コストを、バトルゾーンにある自分のドラゴン・クリーチャー１体につき３、マナゾーンにある自分のドラゴン・クリーチャー１体につき１、少なくする。ただし、コストは１以下にはならない。', '自分のシールドゾーンから手札に加えるドラゴンすべてに「S・トリガー」を与える。'], { cost: '11' }),
+  bdragon: mk('s15-24', 'ぼるどら', ['攻撃中、このクリーチャーのパワーを、自分の墓地にある火のカード１枚につき+1000する。'], { civ: '火', power: '6000' }),
+  infinity: mk('s15-25', 'いんふぃにてぃ', ['自分のドラゴンがバトルゾーンを離れる時、自分の山札の１枚目を墓地に置く。そのカードがドラゴンまたはファイアー・バードであれば、自分のドラゴンはバトルゾーンを離れずにとどまる。']),
+  barox: mk('s15-26', 'ばろ', ['超無限進化：コストの合計が20以上になるように、進化ではない、コマンドまたはドラゴンいずれかのクリーチャー１体以上の上に置く。'], { type: '進化クリーチャー', cost: '1' }),
+  big: mk('s15-27', 'おおがた', [], { race: 'ドラゴン', cost: '12' }),
+  killOwn: spell('s15-29', '自分のクリーチャーを１体選び、破壊する。'),
+  koppi: mk('s15-28', 'こっぴ', ['各ターンに１度、自分のアーマード・カードを実行するコストを１少なくしてもよい。ただしコストは０以下にならない。']),
   lock: mk('s15-18', 'ろっく', ['相手は呪文を唱えられない。']),
   light: mk('s15-17', 'ひかり', [], { civ: '光', cost: '2' }),
   dark: mk('s15-16', 'やみ', [], { civ: '闇' }),
@@ -147,6 +159,97 @@ describe('例文15', () => {
     expect(s.cards[emo].chosenName).toBe('ぶろっかー');
     expect(keywords(s, reg, b).blocker).toBeFalsy();
     expect(isUntargetable(s, reg, emo)).toBe(true);
+  });
+  it('コスト5以下のクリーチャーの能力と呪文の効果を無視する（ゲンムエンペラー）', () => {
+    for (const g of [C.gemmu, C.gemmu2]) {
+      let s = newGame();
+      const b = put(s, 1, C.blk.id, 'battle');
+      expect(keywords(s, reg, b).blocker).toBe(true);
+      put(s, 1, g.id, 'battle');
+      expect(keywords(s, reg, b).blocker).toBeFalsy();
+      const sh = s.players[0].zones.shield.length;
+      s = play(s, C.shieldAdd.id);
+      expect(s.players[0].zones.shield.length).toBe(sh);
+    }
+  });
+  it('2026-12-01 の依頼の文がすべて自動で読める', () => {
+    for (const c of [C.bolbal, C.duel, C.bdragon, C.infinity, C.barox, C.koppi]) expect(JSON.stringify(c)).not.toContain('"manual"');
+    expect(C.barox.evolveSpec).toMatchObject({ atLeast: true, minCostTotal: 20, filter: { nonEvolution: true } });
+    expect(C.koppi.statics).toEqual([{ type: 'costMod', amount: -1, appliesTo: { owner: 'self', filter: { race: 'アーマード' } }, oncePerTurn: true }]);
+  });
+  it('召喚コストを、バトルゾーンのドラゴン1体につき3、マナゾーンのドラゴン1体につき1少なくする（決闘の物語）', () => {
+    const s = newGame();
+    const iid = put(s, 0, C.duel.id, 'hand');
+    expect(effectiveCost(s, reg, 0, iid)).toBe(11);
+    put(s, 0, C.bolsha.id, 'battle');
+    put(s, 0, C.bolsha.id, 'mana');
+    put(s, 0, C.bolsha.id, 'mana');
+    expect(effectiveCost(s, reg, 0, iid)).toBe(6);
+    for (let i = 0; i < 3; i++) put(s, 0, C.bolsha.id, 'battle');
+    expect(effectiveCost(s, reg, 0, iid)).toBe(2);
+  });
+  it('攻撃中、墓地の火のカード1枚につき+1000（ボルシャック・ドラゴン）', () => {
+    const s = newGame();
+    const b = put(s, 0, C.bdragon.id, 'battle');
+    put(s, 0, C.bolsha.id, 'graveyard');
+    put(s, 0, C.bolsha.id, 'graveyard');
+    expect(power(s, reg, b)).toBe(6000);
+    s.combat = { attacker: b, target: { kind: 'player' } } as unknown as GameState['combat'];
+    expect(power(s, reg, b)).toBe(8000);
+  });
+  it('シールドから手札に加えるドラゴンに「S・トリガー」を与える', () => {
+    let s = newGame();
+    put(s, 1, C.duel.id, 'battle');
+    const sh = put(s, 1, C.bolsha.id, 'shield');
+    const atk = put(s, 0, C.dark.id, 'battle');
+    s = act(s, { type: 'ATTACK', player: 0, attacker: atk, target: { kind: 'player' } });
+    const prompts: string[] = [];
+    for (let i = 0; i < 10 && s.pending; i++) {
+      const p = s.pending as { kind: string; player: PlayerId; prompt?: string; source?: string };
+      if (p.prompt?.includes('S・トリガー')) prompts.push(`${p.source}`);
+      s = p.kind === 'selectCards' ? act(s, { type: 'RESPOND', player: p.player, selected: [sh] }) : p.kind === 'block' ? act(s, { type: 'RESPOND', player: p.player, selected: [] }) : act(s, { type: 'RESPOND', player: p.player, accept: false });
+    }
+    expect(prompts).toContain(sh);
+  });
+  it('こうして捨てた《ボルシャック》1枚につき破壊・破壊のかわりにマナの《ボルシャック》3枚を墓地へ（ボルバルザーク）', () => {
+    let s = newGame();
+    const e1 = put(s, 1, C.wb.id, 'battle');
+    const e2 = put(s, 1, C.wb.id, 'battle');
+    const e3 = put(s, 1, C.wb.id, 'battle');
+    put(s, 0, C.bolsha.id, 'hand');
+    put(s, 0, C.bolsha.id, 'hand');
+    put(s, 0, C.dark.id, 'hand');
+    s = play(s, C.bolbal.id, 1, (c) => {
+      const hand = c.filter((x) => s.cards[x].zone === 'hand' && s.cards[x].cardId === C.bolsha.id);
+      return hand.length ? hand : c.filter((x) => s.cards[x].owner === 1).slice(0, 2);
+    });
+    const alive = [e1, e2, e3].filter((x) => s.cards[x].zone === 'battle').length;
+    expect(alive).toBe(1);
+    // 破壊される時のかわり
+    const me = find(s, 0, 'battle', C.bolbal.id);
+    for (let i = 0; i < 3; i++) put(s, 0, C.bolsha.id, 'mana');
+    s = play(s, C.killOwn.id, 1, (c) => c.filter((x) => x === me));
+    expect(s.cards[me]?.zone).toBe('battle');
+    expect(s.players[0].zones.mana.filter((x) => s.cards[x].cardId === C.bolsha.id).length).toBe(0);
+  });
+  it('自分のドラゴンが離れる時、山札の1枚目がドラゴンならとどまる（インフィニティ・ドラゴン）', () => {
+    let s = newGame();
+    put(s, 0, C.infinity.id, 'battle');
+    const d = put(s, 0, C.bolsha.id, 'battle');
+    const top = put(s, 0, C.bolsha.id, 'deck');
+    s.players[0].zones.deck = [...s.players[0].zones.deck.filter((x) => x !== top), top];
+    s = play(s, C.killOwn.id, 1, (c) => c.filter((x) => x === d));
+    expect(s.cards[top].zone).toBe('graveyard');
+    expect(s.cards[d].zone).toBe('battle');
+  });
+  it('超無限進化：進化元のコストの合計が20以上でなければならない', () => {
+    const s = newGame();
+    const a = put(s, 0, C.big.id, 'battle');
+    const b = put(s, 0, C.big.id, 'battle');
+    const iid = put(s, 0, C.barox.id, 'hand');
+    expect(validEvolveSources(s, reg, 0, iid, [a])).toBe(false);
+    expect(validEvolveSources(s, reg, 0, iid, [a, b])).toBe(true);
+    expect(defaultEvolveSources(s, reg, 0, iid)?.length).toBe(2);
   });
   it('極限ファイナル革命：次の自分のターンのはじめまで、相手のカードの効果で自分のクリーチャーは離れず、負けない（ドギラゴン逆）', () => {
     let s = newGame();

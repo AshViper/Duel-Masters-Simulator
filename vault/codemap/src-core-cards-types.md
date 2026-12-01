@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-01
 ---
-# src/core/cards/types.ts（1368行）
+# src/core/cards/types.ts（1374行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -32,20 +32,20 @@ generated: 2026-12-01
 - L690 **export** interface `TriggeredAbility`
 - L735 **export** interface `Applies`
 - L746 **export** type `StaticAbility`
-- L869 **export** interface `ReplacementAbility`
-- L908 **export** interface `Keywords`
-- L1097 **export** interface `ForbiddenSide`
-- L1110 **export** interface `TwinSide`
-- L1124 **export** interface `AttackSwap`
-- L1137 **export** interface `AltPlay`
-- L1190 **export** interface `ZoneGate`
-- L1202 **export** interface `HandTrigger`
-- L1238 **export** interface `EvolveSpec`
-- L1256 **export** interface `CardDefinition`
-- L1332 **export** interface `PsychicSide`
-- L1338 **export** fn `isCreatureType`
-- L1343 **export** fn `isNonCreaturePermanent`
-- L1348 **export** fn `manaCivilizations`
-- L1353 **export** interface `PlayFace`
-- L1362 **export** fn `playFace`
+- L871 **export** interface `ReplacementAbility`
+- L912 **export** interface `Keywords`
+- L1101 **export** interface `ForbiddenSide`
+- L1114 **export** interface `TwinSide`
+- L1128 **export** interface `AttackSwap`
+- L1141 **export** interface `AltPlay`
+- L1194 **export** interface `ZoneGate`
+- L1206 **export** interface `HandTrigger`
+- L1242 **export** interface `EvolveSpec`
+- L1262 **export** interface `CardDefinition`
+- L1338 **export** interface `PsychicSide`
+- L1344 **export** fn `isCreatureType`
+- L1349 **export** fn `isNonCreaturePermanent`
+- L1354 **export** fn `manaCivilizations`
+- L1359 **export** interface `PlayFace`
+- L1368 **export** fn `playFace`
 

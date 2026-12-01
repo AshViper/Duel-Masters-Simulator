@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { faceKind, mainFaceText } from '../../core/cards/officialConvert';
+import { registerRaces } from '../../core/cards/lexer';
 import { diagnoseManualLine, parseAbilityText, type ManualDiagnosis } from '../../core/cards/textParser';
 import type { CardDefinition } from '../../core/cards/types';
 import { useApp } from '../../store/appStore';
@@ -28,6 +29,8 @@ const isChoice = (line: string) => line.includes('▶');
  */
 function collectRows(cards: CardDefinition[]): Row[] {
   const map = new Map<string, Row>();
+  // 持っているカードの種族名を辞書に足す（「辞書にない語」に種族名を出さない）
+  registerRaces(cards.flatMap((c) => c.races ?? []));
   const add = (line: string, kind: 'creature' | 'spell' | 'other', c: CardDefinition) => {
     if (isChoice(line)) return;
     const key = `${kind}|${line}`;

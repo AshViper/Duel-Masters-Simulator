@@ -492,8 +492,14 @@ a.btn { display: inline-block; padding: 6px 12px; border: 1px solid var(--line);
 .look-foils { display: flex; flex-wrap: wrap; gap: 4px; }
 .look-foils button.on { border-color: var(--gold); color: var(--gold); }
 .look-search { width: 100%; margin: 4px 0; }
-.print-switch { display: flex; justify-content: center; align-items: center; gap: 6px; margin-top: 2px; }
-.print-switch button { padding: 0 6px; }
+.pool-cell:has(.print-switch) { position: relative; }
+.print-switch {
+  position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); z-index: 3;
+  display: flex; justify-content: center; align-items: center; gap: 4px;
+  padding: 1px 3px; border-radius: 10px; background: rgba(8, 13, 23, 0.8); color: #fff; white-space: nowrap;
+}
+.print-switch button { padding: 0 5px; font-size: 11px; line-height: 1.4; }
+.print-switch .small { font-size: 10px; }
 
 /* スリーブ選び（sleeves.ts） */
 .sleeve-picker { display: flex; flex-direction: column; gap: 6px; }

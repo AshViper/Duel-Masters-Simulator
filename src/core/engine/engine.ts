@@ -58,6 +58,7 @@ import {
   evolveSourceCandidates,
   ignoresAttackLocks,
   abilitiesIgnored,
+  spellEffectsIgnored,
   shieldTriggerLocked, shieldTriggerIgnored, cardLabel,
   withoutAttackLocks,
   altCost,
@@ -148,6 +149,7 @@ const INSTEAD_LABEL: Record<ReplacementAbility['instead'], string> = {
   destroyOwn: '自分のカードを1つ破壊する',
   forbiddenCores: '禁断コアを2枚このカードの下に置き、自分のシールドを1つ墓地に置く',
   shieldToGrave: '自分のシールドを墓地に置く',
+  millCheck: '山札の上から1枚を墓地に置き、条件に合えばとどまる',
 };
 
 /** 効果の中の「誘発の原因になったカード」（ref: 'event'）を、実際のカードに決める */
@@ -1124,7 +1126,7 @@ export class Ctx {
           const bound = (x: EffectDef) => (x.type === 'ifChosen' || (x.type === 'repeat' && x.per === 'chosen')) && x.n !== undefined;
           const next = s.queue.find((t) => t.kind === 'effect' && t.source === task.source && t.controller === task.controller && !bound(t.effect));
           if (next?.kind === 'effect' && (next.effect.type === 'ifChosen' || (next.effect.type === 'repeat' && next.effect.per === 'chosen')))
-            next.effect = { ...next.effect, n: (s.lastChosen ?? []).length };
+            next.effect = { ...next.effect, n: this.chosenCount(next.effect) };
           // 「それと同じ数の〜が出るまで」：選んだカードを覚える（離れたかどうかは表向きにする時に調べる）
           else if (next?.kind === 'effect' && next.effect.type === 'revealUntil' && next.effect.countChosen && !next.effect.chosen)
             next.effect = { ...next.effect, chosen: [...(s.lastChosen ?? [])] };
@@ -1177,8 +1179,10 @@ export class Ctx {
         if (!task.paid && !castle) s.players[task.player].freeSpellsThisTurn = (s.players[task.player].freeSpellsThisTurn ?? 0) + 1;
         if (!castle) this.emit({ type: 'SPELL_CAST', player: task.player, iid: task.iid, ...(task.from ? { from: task.from } : {}) });
         const tasks: Task[] = [];
+        const ignBy = castle ? null : spellEffectsIgnored(s, this.reg, task.iid, task.side);
+        if (ignBy) this.log(`${face.name} の効果は ${cardLabel(s, this.reg, ignBy)} によって無視される`, task.player);
         // 「〜なら、〜」の文は、その文を処理する時に条件を調べる（前の文で置いたカードも数える：「1枚目をマナゾーンに置く。マナゾーンにすべての文明が揃っていれば、さらにもう1枚」）
-        for (const ab of face.abilities)
+        if (!ignBy) for (const ab of face.abilities)
           if (ab.when === 'onCast')
             tasks.push(...(ab.condition && !ab.optional ? this.effectTasks(task.player, task.iid, [{ type: 'conditional', condition: ab.condition, then: ab.effects }]) : this.abilityTasks(ab, task.player, task.iid)));
         // 呪文の効果をすべて処理し終えるまで、途中で誘発した能力は解決を待つ
@@ -2065,10 +2069,18 @@ export class Ctx {
     return activeStatics(this.s, this.reg).some((a) => a.static.type === 'shieldSpellsTrigger' && a.controller === player);
   }
 
+  /** 直前に選んだ（動かした）カードの数。repeat の chosenFilter があれば合うものだけ */
+  private chosenCount(e: EffectDef): number {
+    const chosen = this.s.lastChosen ?? [];
+    const f = e.type === 'repeat' ? e.chosenFilter : undefined;
+    return f ? chosen.filter((x) => this.s.cards[x] && matchFilter(this.s, this.reg, x, f, undefined, true)).length : chosen.length;
+  }
+
   /** 「〜があれば、自分のシールドゾーンにあるこの呪文に「S・トリガー」を与える」の条件を満たすか */
   private conditionalTrigger(player: PlayerId, iid: string): boolean {
     const cond = def(this.s, this.reg, iid).shieldTriggerIf;
-    return !!cond && evalCondition(this.s, this.reg, player, cond, false, iid);
+    if (cond && evalCondition(this.s, this.reg, player, cond, false, iid)) return true;
+    return activeStatics(this.s, this.reg).some((a) => a.static.type === 'shieldTriggerGrant' && a.controller === player && matchFilter(this.s, this.reg, iid, a.static.filter, a.source));
   }
 
   /** 侵略・革命チェンジ：攻撃中のクリーチャーが条件に合えば、手札のカードを使ってもよい（何度でも） */
@@ -2441,6 +2453,18 @@ export class Ctx {
       switch (ability.instead) {
         case 'stay':
           return false;
+        case 'millCheck': {
+          // 山札の上から1枚を墓地に置く。それが条件に合えばとどまり、合わなければそのまま離れる
+          const deck = s.players[owner].zones.deck;
+          const top = deck[deck.length - 1];
+          if (top) {
+            this.moveCard(top, 'graveyard');
+            this.log(`${this.name(top)} を山札の上から墓地に置いた`, owner);
+          }
+          if (top && matchFilter(s, this.reg, top, ability.millFilter, source, true)) return false;
+          this.insertFront({ ...task, replaced: [...replaced, key] });
+          return false;
+        }
         case 'shedUnder': {
           if (!inst.under.length) {
             this.insertFront({ ...task, replaced: [...replaced, key] });
@@ -2967,7 +2991,7 @@ export class Ctx {
         const host = s.cards[source]?.equippedTo;
         const total =
           e.per === 'chosen'
-            ? (e.n ?? (s.lastChosen ?? []).length)
+            ? (e.n ?? this.chosenCount(e))
             : e.per === 'hostAuras'
               ? host && s.cards[host]?.zone === 'battle'
                 ? s.players[s.cards[host].owner].zones.battle.filter((b) => s.cards[b].equippedTo === host && isAura(this.reg[s.cards[b].cardId])).length
@@ -3411,6 +3435,7 @@ export class Ctx {
           }
           this.log(`${d.twin.name} を、バトルゾーンに置いたままコストを支払わずに唱える`, controller);
           this.emit({ type: 'SPELL_CAST', player: controller, iid });
+          if (spellEffectsIgnored(s, this.reg, iid, 'twin')) return this.log(`${d.twin.name} の効果は無視される`, controller);
           this.insertFront(...(d.twin.abilities ?? []).filter((ab) => ab.when === 'onCast').flatMap((ab) => this.abilityTasks(ab, controller, iid)));
         };
         // 「自分のツインパクトクリーチャー1体の呪文側を」：選んだクリーチャーの呪文側

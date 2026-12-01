@@ -409,6 +409,35 @@ export function tokenize(line: string): Token[] {
   return tokenizeNormalized(normalizeForLexer(line), 0);
 }
 
+// ───────────────────────── 種族名 ─────────────────────────
+// 種族名は数が多く毎弾増えるので、品詞の辞書には入れない（構文解析は未知のカタカナ語を種族として読む）。
+// ここでは「辞書にない語」の報告から種族名を外すためだけに使う。カードの races から registerRaces で足せる。
+
+/** よく出る種族名（カードを読み込む前でも種族と分かるように） */
+const KNOWN_RACES = new Set<string>([
+  'ドラゴン', 'コマンド', 'アーマード', 'ファイアー・バード', 'ヒューマノイド', 'エンジェル', 'デーモン', 'サムライ', 'ナイト', 'ショーグン',
+  'ハンター', 'エイリアン', 'ジョーカーズ', 'ビートジョッキー', 'マフィ・ギャング', 'レクスターズ', 'ジャイアント', 'メカ', 'オラクル', 'ゼニス',
+  'ドルスザク', 'ディスペクター', 'アビス', 'アーマロイド', 'ガーディアン', 'リキッド・ピープル', 'サイバーロード', 'ビーストフォーク', 'ドリームメイト',
+  'グランセクト', 'ムートピア', 'マジック', 'ドラゴン・ゾンビ', 'ワイルド・ベジーズ', 'ゴッド', 'オリジン', 'ゼロ', 'シノビ', 'エグザイル',
+]);
+
+/** カードの種族名を辞書に足す（「アーマード・ドラゴン」のような複合語は、そのままと「・」で分けた語の両方） */
+export function registerRaces(races: Iterable<string>): void {
+  for (const r of races) {
+    const k = normalizeForLexer(r);
+    if (k) KNOWN_RACES.add(k);
+  }
+}
+
+/** 種族名と読める語か：そのままか、「・」で分けた語がすべて種族名（「コマンド・ドラゴン」「アーマード・ドラゴン」） */
+export function isRaceWord(w: string): boolean {
+  const k = normalizeForLexer(w).replace(/^・|・$/g, '');
+  if (!k) return false;
+  if (KNOWN_RACES.has(k)) return true;
+  const parts = k.split('・');
+  return parts.length > 1 && parts.every((x) => KNOWN_RACES.has(x));
+}
+
 // ───────────────────────── 確かめる道具 ─────────────────────────
 
 /** 語の並びを読みやすい1行にする：「相手[player:opponent] の[p] クリーチャー[noun:creature] …」 */
@@ -459,7 +488,7 @@ export function unknownStats(tokens: Token[]): { chars: number; unknownChars: nu
         chars += 2;
       } else {
         chars += t.text.length;
-        if (t.kind === 'word') {
+        if (t.kind === 'word' && !isRaceWord(t.text)) {
           unknownChars += t.text.length;
           unknownWords.push(t.text);
         }

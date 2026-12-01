@@ -138,7 +138,15 @@ export function BattleScreen() {
   const canControl = (p: PlayerId) => mode === 'solo' || p === me;
   const cpuThinking = isCpuTurnPlayer(g, mode) !== null;
   const pending = g.pending && canControl(g.pending.player) ? g.pending : null;
-  const act = (a: Action) => dispatch(a);
+  // 相手のターン中は、自分への判断（RESPOND など）・投了・メモ以外は操作させない
+  const opponentTurn = mode !== 'solo' && g.activePlayer !== me;
+  const act = (a: Action) => {
+    if (opponentTurn && !['RESPOND', 'CANCEL_EFFECT', 'CONCEDE', 'MANUAL_LOG'].includes(a.type)) {
+      setToast('相手のターン中は操作できません');
+      return false;
+    }
+    return dispatch(a);
+  };
   const def = (iid: string) => cardDef(g, registry, iid);
   const keywordsOf = (iid: string) => cardKeywords(g, registry, iid);
   const active = g.activePlayer;
@@ -250,7 +258,7 @@ export function BattleScreen() {
   const dropResultOf = (t: DropTarget) => (drag ? resolveDrop(g, registry, drag.iid, t, canControl) : null);
 
   function onCardPointerDown(iid: string, e: ReactPointerEvent) {
-    if (e.button !== 0 || !canControl(g.cards[iid].owner)) return;
+    if (e.button !== 0 || opponentTurn || !canControl(g.cards[iid].owner)) return;
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const sx = e.clientX;
     const sy = e.clientY;

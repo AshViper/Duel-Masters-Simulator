@@ -480,15 +480,39 @@ export function abilitiesIgnored(state: GameState, reg: CardRegistry, iid: strin
   const inst = state.cards[iid];
   if (!inst || inst.zone !== 'battle') return false;
   if (namedIgnored(state, reg, iid)) return true;
+  if (isCreatureType(def(state, reg, iid).type) && permanentIgnores(state, reg).some((g) => g.source !== iid && (!g.static.filter || matchFilter(state, reg, iid, g.static.filter, g.source, true)))) return true;
+  return turnIgnored(state, reg, iid);
+}
+
+function turnIgnored(state: GameState, reg: CardRegistry, iid: string): boolean {
+  const inst = state.cards[iid];
   if (!state.turnStatics?.length) return false;
   const creature = isCreatureType(def(state, reg, iid).type);
   return state.turnStatics.some((t) => {
     const st = t.static;
     if (st.type !== 'ignoreAbilities') return false;
     if (st.iids) return st.iids.includes(iid);
-    if ((st.who === 'self') !== (t.controller === inst.owner) || (!creature && !st.elements)) return false;
+    if ((st.who !== 'both' && (st.who === 'self') !== (t.controller === inst.owner)) || (!creature && !st.elements)) return false;
     return !st.filter || matchFilter(state, reg, iid, st.filter, t.source, true);
   });
+}
+
+/** バトルゾーンのクリーチャーが常に持つ「〜の能力を無視する」（《∞龍 ゲンムエンペラー》）。発生源は一時的な無視だけ見る（循環を避ける） */
+function permanentIgnores(state: GameState, reg: CardRegistry): { source: string; static: Extract<StaticAbility, { type: 'ignoreAbilities' }> }[] {
+  const out: { source: string; static: Extract<StaticAbility, { type: 'ignoreAbilities' }> }[] = [];
+  for (const p of state.players)
+    for (const b of p.zones.battle) {
+      const sts = (reg[state.cards[b].cardId]?.statics ?? []).filter((x): x is Extract<StaticAbility, { type: 'ignoreAbilities' }> => x.type === 'ignoreAbilities' && x.who === 'both');
+      if (sts.length && !turnIgnored(state, reg, b)) for (const st of sts) out.push({ source: b, static: st });
+    }
+  return out;
+}
+
+/** 唱えた呪文（その面）の効果が無視されるなら、その発生源を返す（「コスト5以下の呪文の効果を無視する」） */
+export function spellEffectsIgnored(state: GameState, reg: CardRegistry, iid: string, side?: 'main' | 'twin'): string | null {
+  const cost = playFace(def(state, reg, iid), side ?? 'main').cost;
+  for (const g of permanentIgnores(state, reg)) if (g.static.spells && (g.static.filter?.maxCost === undefined || cost <= g.static.filter.maxCost)) return g.source;
+  return null;
 }
 
 /** 「選んだ名前を持つクリーチャーの能力をすべて無視する」（《神聖龍 エモーショナル・ハードコア》） */
@@ -734,6 +758,7 @@ function effectiveCostImpl(state: GameState, reg: CardRegistry, player: PlayerId
     const sc = selfCost;
     const cnt = sc.perEvolve ? (state.evolveCountHint ?? evolveSourceCandidates(state, reg, player, iid).length) : countQuantity(state, reg, player, sc.per, true, iid);
     cost -= sc.amount * Math.floor(cnt / sc.unit);
+    for (const x of sc.extra ?? []) cost -= x.amount * Math.floor(countQuantity(state, reg, player, x.per, true, iid) / x.unit);
     floor = Math.min(face.cost, Math.max(floor, sc.min));
   }
   // ハイパーエナジー：コストが異なるクリーチャーを1体タップするごとに2少なくする（コストは0以下にならない）
@@ -1235,6 +1260,7 @@ export function validEvolveSources(state: GameState, reg: CardRegistry, player: 
   const cands = evolveSourceCandidates(state, reg, player, iid);
   if (new Set(sources).size !== sources.length || sources.some((x) => !cands.includes(x))) return false;
   if (spec.eachZone) return sources.length === spec.zones.length && spec.zones.every((z) => sources.filter((x) => state.cards[x].zone === z).length === 1);
+  if (spec.minCostTotal && sources.reduce((a, x) => a + def(state, reg, x).cost, 0) < spec.minCostTotal) return false;
   return spec.atLeast ? sources.length >= spec.count : sources.length === spec.count;
 }
 
@@ -1249,6 +1275,17 @@ export function defaultEvolveSources(state: GameState, reg: CardRegistry, player
   }
   // バトルゾーン以外のカードを先に使う
   const sorted = [...cands].sort((a, b) => Number(state.cards[a].zone === 'battle') - Number(state.cards[b].zone === 'battle'));
+  // コストの合計の条件：コストの大きいものから、合計が足りるまで選ぶ
+  if (spec.minCostTotal) {
+    const pick: string[] = [];
+    let total = 0;
+    for (const x of [...cands].sort((a, b) => def(state, reg, b).cost - def(state, reg, a).cost)) {
+      if (total >= spec.minCostTotal && pick.length >= spec.count) break;
+      pick.push(x);
+      total += def(state, reg, x).cost;
+    }
+    return total >= spec.minCostTotal && pick.length >= spec.count ? pick : null;
+  }
   return sorted.length >= spec.count ? sorted.slice(0, spec.count) : null;
 }
 
