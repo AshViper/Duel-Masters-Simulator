@@ -77,6 +77,7 @@ const C = {
   fireGear: mk('b6-35', 'ひのぎあ', ['クロスギア'], { civ: '火', ...GEAR, cost: '2' }),
   opp4: mk('b6-36', 'あいて4', [], { civ: '闇', cost: '4', power: '4000' }),
   samuraiEvo: mk('b6-37', 'さむらいしんか', [], { civ: '火', type: '進化クリーチャー', cost: '2', power: '5000', race: 'サムライ' }),
+  twinFree: convertOfficialCard({ id: 'b6-tw', detailUrl: '', faces: [face('ついんくりーちゃー', [], { cost: '7' }), face('ついんじゅもん', ['カードを１枚引く。'], { ...SPELL, cost: '3' })] } as never),
   armoredSpell: mk('b6-38', 'あーまーどじゅもん', ['カードを１枚引く。'], { civ: '火', ...SPELL, cost: '6' }),
 };
 const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(C)]);
@@ -477,5 +478,13 @@ describe('SD1その6の動作', () => {
     expect(cands.sort()).toEqual([sam, gear, tach].sort());
     expect(zone(s, evo)).toBe('hand');
     expect(zone(s, tach)).toBe('battle');
+  });
+
+  it('コスト3以下の呪文をコストを支払わずに唱える：ツインパクトは呪文側を唱える', () => {
+    let s = newGame();
+    const src = put(s, 0, C.small.id, 'battle');
+    const t = put(s, 0, C.twinFree.id, 'hand');
+    s = settle(effect(s, 0, src, { type: 'playFromHandFree', filter: { cardType: 'spell', maxCost: 3 } }), true, only(t));
+    expect(zone(s, t)).toBe('graveyard');
   });
 });

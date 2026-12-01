@@ -270,6 +270,17 @@ describe('攻撃', () => {
     expect(s.cards[tapped].zone).toBe('graveyard');
   });
 
+  it('与えられたスレイヤーもバトルで働く', () => {
+    let s = newGame();
+    const a = put(s, 0, 'S01-043', 'battle');
+    const t = put(s, 1, 'S01-043', 'battle', { tapped: true });
+    s.cards[a].powerModTurn = -100;
+    s.cards[a].keywordsTurn = { slayer: true };
+    s = act(s, { type: 'ATTACK', player: 0, attacker: a, target: { kind: 'creature', iid: t } });
+    expect(s.cards[a].zone).toBe('graveyard');
+    expect(s.cards[t].zone).toBe('graveyard');
+  });
+
   it('破壊時の誘発能力が働く', () => {
     let s = newGame();
     const g = put(s, 1, 'S01-023', 'battle', { tapped: true }); // 破壊時：墓地のクリーチャー回収（任意）

@@ -1713,7 +1713,7 @@ export class Ctx {
           if (pd >= pa) losers.push(attacker);
         }
         // スレイヤー：負けた時、相手も破壊 ／ 勝ったら自壊
-        const kw = (i: string) => def(s, this.reg, i).keywords ?? {};
+        const kw = (i: string) => keywords(s, this.reg, i);
         for (const [me, opp] of [[attacker, defender], [defender, attacker]] as const) {
           if (losers.includes(me) && !losers.includes(opp) && kw(me).slayer) losers.push(opp);
           if (!losers.includes(me) && losers.includes(opp) && kw(me).suicideOnWin) losers.push(me);
@@ -3206,7 +3206,7 @@ export class Ctx {
       }
       case 'playFree':
         return this.withTargets(controller, source, e.target, 'コストを支払わずに使う', false, (iid) => {
-          this.useFree(controller, iid);
+          this.useFree(controller, iid, undefined, e.target.filter);
         });
       case 'cancelAttack': {
         // ブロック・バトル・ブレイクの段階を取り除く（攻撃の終わりの処理は残す）
@@ -3519,7 +3519,7 @@ export class Ctx {
           picked = (r.selected ?? []).filter((x) => cands.includes(x));
         }
         this.insertFront({ kind: 'effect', controller, source, effect: { ...e, from: shown, rest: shown.filter((x) => !picked.includes(x)) } });
-        for (const x of [...picked].reverse()) this.useFree(controller, x);
+        for (const x of [...picked].reverse()) this.useFree(controller, x, undefined, e.filter);
         return false;
       }
       case 'ninjaChange': {
@@ -4071,15 +4071,20 @@ export class Ctx {
           return true;
         }
         const pick = r.selected?.[0];
-        if (pick) this.useFree(controller, pick, e.spellAfter);
+        if (pick) this.useFree(controller, pick, e.spellAfter, e.filter);
         return false;
       }
     }
   }
 
   /** カードの種類に合わせて、コストを支払わずに使う（クリーチャーは出す、呪文は唱える、それ以外はバトルゾーンに置く） */
-  private useFree(controller: PlayerId, iid: string, after?: 'deckBottom' | 'hand'): void {
+  private useFree(controller: PlayerId, iid: string, after?: 'deckBottom' | 'hand', filter?: CardFilter): void {
     const d = def(this.s, this.reg, iid);
+    // ツインパクト：選ぶ条件（「コスト3以下の呪文」など）に呪文側だけが合うなら、呪文側を唱える
+    if (filter && d.twin && this.s.cards[iid].zone !== 'battle' && !matchFilter(this.s, this.reg, iid, { ...filter, twinMainOnly: true } as CardFilter)) {
+      this.playFree(controller, iid, 'spell', after);
+      return;
+    }
     if (isNonCreaturePermanent(d.type)) {
       // 「相手はコスト5以下の、クリーチャーではないカードを使えない」
       const blocked = useBlocked(this.s, this.reg, controller, iid);
