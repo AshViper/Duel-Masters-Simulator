@@ -271,16 +271,20 @@ export function hyperizeCandidates(state: GameState, reg: CardRegistry, player: 
 const ALL_CIVS: Civilization[] = ['light', 'water', 'darkness', 'fire', 'nature'];
 
 /** 「自分のマナゾーンにあるカードは、すべての文明を持つ」がそのプレイヤーに効いているか（循環を避けるため、バトルゾーンのカードの元の能力を直接見る） */
-export function manaHasAllCivs(state: GameState, reg: CardRegistry, player: PlayerId, forIid?: string): boolean {
+/** manaIid：そのマナのカードだけに効くもの（which つき）も見る */
+export function manaHasAllCivs(state: GameState, reg: CardRegistry, player: PlayerId, forIid?: string, manaIid?: string): boolean {
   // filter つき：そのカードを支払う時だけ（「自分の生徒会組カードを実行する時」）
   return state.players[player].zones.battle.some(
-    (b) => !!reg[state.cards[b].cardId]?.statics?.some((x) => x.type === 'manaAllCivs' && (!x.filter || (!!forIid && matchFilter(state, reg, forIid, x.filter, b, true)))),
+    (b) =>
+      !!reg[state.cards[b].cardId]?.statics?.some(
+        (x) => x.type === 'manaAllCivs' && (!x.filter || (!!forIid && matchFilter(state, reg, forIid, x.filter, b, true))) && (!x.which || (!!manaIid && matchFilter(state, reg, manaIid, x.which, b, true))),
+      ),
   );
 }
 
 /** コストの支払いに使えるカード（マナゾーンのカードと、「マナゾーンにあるかのようにタップしてもよい」クリーチャー）の文明 */
 function payCivs(state: GameState, reg: CardRegistry, m: string, allCivs: boolean): Civilization[] {
-  if (allCivs || state.cards[m].zone === 'battle') return ALL_CIVS;
+  if (allCivs || state.cards[m].zone === 'battle' || manaHasAllCivs(state, reg, state.cards[m].owner, undefined, m)) return ALL_CIVS;
   // 裏向きのマナ（水晶チャージャー）は文明を持たない
   return state.cards[m].faceUp === false ? [] : manaCivilizations(def(state, reg, m));
 }
@@ -346,7 +350,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   // 城（G城）は呪文ではない
   if (f.cardType && (f.cardType === 'creature' ? !isCreatureType(d.type) : d.type !== f.cardType || (f.cardType === 'spell' && isCastleDef(d)))) return false;
   // 「自分のマナゾーンにあるカードは、すべての文明を持つ」
-  const civs = (f.civilization || f.civilizations || f.multicolor) && inst.zone === 'mana' && manaHasAllCivs(state, reg, inst.owner) ? ALL_CIVS : d.civilizations;
+  const civs = (f.civilization || f.civilizations || f.multicolor) && inst.zone === 'mana' && manaHasAllCivs(state, reg, inst.owner, undefined, iid) ? ALL_CIVS : d.civilizations;
   if (f.civilization && !civs.includes(f.civilization)) return false;
   if (f.civilizations && !f.civilizations.some((c) => civs.includes(c))) return false;
   if (f.race && !d.races.some((r) => r.includes(f.race!))) return false;
@@ -1338,7 +1342,7 @@ function assignCivs(civs: Civilization[], mana: string[], mciv: (m: string) => C
 export function altCost(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, alt: AltPlay, sacrifice: string[] = []): number {
   if (alt.cost === undefined) {
     const k = alt.reducePer ? Math.floor(countQuantity(state, reg, player, alt.reducePer.per, true, iid) / alt.reducePer.unit) : 1;
-    return Math.max(alt.min ?? 1, effectiveCost(state, reg, player, iid, 'main') - (alt.reduce ?? 0) * k);
+    return Math.max(alt.min ?? 1, effectiveCost(state, reg, player, iid, alt.twin ? 'twin' : 'main') - (alt.reduce ?? 0) * k);
   }
   if (alt.fushigi) {
     const sac = sacrifice[0];
@@ -1351,7 +1355,7 @@ export function altCost(state: GameState, reg: CardRegistry, player: PlayerId, i
 }
 
 export function altPayment(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, alt: AltPlay, preferred?: string[], sacrifice: string[] = []): string[] | null {
-  return payMana(state, reg, player, altCost(state, reg, player, iid, alt, sacrifice), alt.civilizations ?? def(state, reg, iid).civilizations, preferred, iid);
+  return payMana(state, reg, player, altCost(state, reg, player, iid, alt, sacrifice), alt.civilizations ?? (alt.twin ? def(state, reg, iid).twin?.civilizations : undefined) ?? def(state, reg, iid).civilizations, preferred, iid);
 }
 
 /** その使い方の条件（ゾーン・条件・使用制限・支払い）を満たしているか。タイミングは見ない */
@@ -1360,10 +1364,10 @@ export function altUsable(state: GameState, reg: CardRegistry, player: PlayerId,
   if (!inst || inst.owner !== player) return false;
   const d = def(state, reg, iid);
   const alt = d.altPlays?.[idx];
-  if (!alt || inst.zone !== (alt.from ?? 'hand') || d.type === 'evolution') return false;
+  if (!alt || inst.zone !== (alt.from ?? 'hand') || (d.type === 'evolution' && !alt.twin) || (alt.twin && !d.twin)) return false;
   if (alt.condition && !evalCondition(state, reg, player, alt.condition, true, iid)) return false;
   // ギャラクシールドは出す（唱える）わけではないので、召喚・呪文の制限を受けない
-  if (!alt.toShield && !alt.toHyperspatial && playRestriction(state, reg, player, iid, 'main')) return false;
+  if (!alt.toShield && !alt.toHyperspatial && playRestriction(state, reg, player, iid, alt.twin ? 'twin' : 'main')) return false;
   if (alt.fushigi && !(sacrifice[0] && battleCards(state, reg, player).includes(sacrifice[0]))) return false;
   return altPayment(state, reg, player, iid, alt, undefined, sacrifice) !== null;
 }

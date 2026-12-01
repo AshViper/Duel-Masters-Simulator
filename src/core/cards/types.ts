@@ -825,7 +825,8 @@ export type StaticAbility = (
   | { type: 'shieldSpellsTrigger' }
   /** 自分のマナゾーンにあるカードは、すべての文明を持つ（《怪盗妖精カサブランカ》。裏向きのカードも） */
   /** filter: そのカードを実行する（支払う）時だけ（「自分の生徒会組カードを実行する時、〜すべての文明を持つかのようにタップしてもよい」） */
-  | { type: 'manaAllCivs'; filter?: CardFilter }
+  /** which: マナゾーンのカードのうち、これに合うものだけ（「自分のマナゾーンにあるツインパクトカードを、すべての文明のカードとして扱う」） */
+  | { type: 'manaAllCivs'; filter?: CardFilter; which?: CardFilter }
   /** このクリーチャーが出た時に選んだ名前（chooseName）を持つクリーチャーの能力をすべて無視する（《神聖龍 エモーショナル・ハードコア》） */
   | { type: 'ignoreNamed' }
   /** 相手のクリーチャーがシールドを1つ以上ブレイクする時、かわりにこの（城の）シールドをブレイクさせてもよい（《我竜塔第一層 セイント・キャッスル》） */
@@ -1145,7 +1146,9 @@ export interface AltPlay {
   /** 少なくした後のコストの下限（省略時は1） */
   min?: number;
   /** 使う時にカードがあるゾーン（省略時は手札） */
-  from?: 'graveyard';
+  from?: 'graveyard' | 'battle';
+  /** ツインパクトの呪文側を、バトルゾーンに置いたまま唱える（輪廻∞。from: 'battle'） */
+  twin?: boolean;
   /** 使える条件（「自分の墓地にカードが6枚以上あれば」） */
   condition?: Condition;
   /** 呪文：唱えた後、墓地のかわりに置く場所 */

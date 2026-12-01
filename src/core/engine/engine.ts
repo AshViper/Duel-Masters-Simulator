@@ -723,15 +723,18 @@ export class Ctx {
     if (!pay) throw new IllegalAction(`マナが足りません（${alt.name}）`);
     const cost = altCost(s, this.reg, player, iid, alt, sacrifice);
     for (const m of pay) s.cards[m].tapped = true;
-    if (alt.cost === undefined) for (const src of oncePerTurnCostMods(s, this.reg, player, iid)) (s.usedThisTurn ??= []).push(`cmod:${src}`);
-    this.log(`${d.name} を${alt.name}で使う（${cost}マナ）`, player);
+    if (alt.cost === undefined) for (const src of oncePerTurnCostMods(s, this.reg, player, iid, alt.twin ? 'twin' : 'main')) (s.usedThisTurn ??= []).push(`cmod:${src}`);
+    this.log(`${alt.twin && d.twin ? d.twin.name : d.name} を${alt.name}で使う（${cost}マナ）`, player);
     const tasks: Task[] = [];
     // フシギバース：自分のクリーチャーを1体タップしてマナゾーンに置く
     if (alt.fushigi && sacrifice[0]) tasks.push({ kind: 'leave', iid: sacrifice[0], to: 'mana', cause: 'effect', tapped: true });
     // マナのかわりのコスト：カードを動かしてから出す（唱える）
     if (alt.payFirst) tasks.push(...this.effectTasks(player, iid, alt.payFirst));
     this.emit({ type: 'CARD_PLAYED', player, iid });
-    if (alt.toShield) {
+    if (alt.twin) {
+      // 輪廻∞：呪文側を、バトルゾーンに置いたまま唱える
+      tasks.push(...this.effectTasks(player, iid, [{ type: 'castOwnTwin' }]));
+    } else if (alt.toShield) {
       // ギャラクシールド：表向きでシールドゾーンに置く
       this.moveCard(iid, 'shield');
       inst.faceUp = true;

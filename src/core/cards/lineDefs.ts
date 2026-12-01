@@ -1261,6 +1261,46 @@ export const BUILT_IN_LINE_DEFS: LineDefs = {
     note: 'STARSCREAM -BOT MODE-',
     abilities: [{ when: 'onAttacked', optional: true, effects: [{ type: 'flipSelf', to: 'front', untap: true }, { type: 'cancelAttack' }] }],
   },
+  'ツインパクトカードを自分のマナゾーンに置いた時、自分のマナゾーンにあるカードを1枚アンタップする。': {
+    note: 'コンダマ（置いたツインパクト1枚ごとに誘発）',
+    abilities: [{ when: 'onManaPut', filter: { twinpact: true }, effects: [{ type: 'untap', target: { owner: 'self', zone: 'mana', count: 1 } }] }],
+  },
+  '各ターン、コスト5以下の呪文を自分の手札からはじめて捨てた時、その呪文をコストを支払わずに唱えてもよい。': {
+    note: '龍装艦 チェンジザ（各ターン、条件に合う呪文を捨てた最初の1回だけ誘発）',
+    abilities: [
+      {
+        when: 'onDiscard',
+        who: 'self',
+        optional: true,
+        oncePerTurn: true,
+        filter: { cardType: 'spell', maxCost: 5 },
+        effects: [{ type: 'playFree', target: { owner: 'any', zone: 'battle', count: 'all', ref: 'event', anyZone: true } }],
+      },
+    ],
+  },
+  '好きな数のクリーチャーを、自分の墓地から手札に戻す。': {
+    note: '魔刻の斬将オルゼキア',
+    abilities: [{ when: 'onCast', effects: [{ type: 'move', target: { owner: 'self', zone: 'graveyard', count: 99, upTo: true, filter: { cardType: 'creature' } }, to: 'hand' }] }],
+  },
+  '自分のマナゾーンにあるツインパクトカードを、すべての文明のカードとして扱う。': {
+    note: '虹出づる繭 ミノガミ',
+    statics: [{ type: 'manaAllCivs', which: { twinpact: true } }],
+  },
+  '自分の呪文を唱えるコストまたはオーラを使うコストを最大2少なくする。ただし、コストは0以下にはならない。': {
+    note: 'プロト・コア',
+    statics: [{ type: 'costMod', amount: -2, minCost: 1, appliesTo: { owner: 'self', filter: { anyOf: [{ cardType: 'spell' }, { typeLabelIncludes: 'オーラ' }] } } }],
+  },
+  '輪廻∞：このカードの呪文側を、バトルゾーンに置いたまま唱えてもよい（コストは支払う）。そうした時、バトルゾーンにある自分の《天地命動 バラギアラ》1体につき、自分の山札の上から1枚をマナゾーンに置く。': {
+    note: '天地命動 バラギアラ（自分のメインステップに、呪文側のコストを支払って唱える）',
+    altPlays: [
+      {
+        name: '輪廻∞',
+        from: 'battle',
+        twin: true,
+        then: [{ type: 'repeat', per: { who: 'self', zone: 'battle', filter: { nameEquals: '天地命動バラギアラ' } }, unit: 1, effects: [{ type: 'deckTopTo', count: 1, to: 'mana' }] }],
+      },
+    ],
+  },
 };
 
 /** 利用者が設定画面から取り込んだ定義（アプリに入っている定義より優先する） */
