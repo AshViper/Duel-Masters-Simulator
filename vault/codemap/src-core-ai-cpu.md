@@ -1,6 +1,6 @@
 ---
 tags: [codemap, generated]
-generated: 2026-11-30
+generated: 2026-12-01
 ---
 # src/core/ai/cpu.ts（251行）
 

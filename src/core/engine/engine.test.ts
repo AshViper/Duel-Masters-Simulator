@@ -112,6 +112,33 @@ describe('ターン進行', () => {
   });
 });
 
+describe('終わらない処理', () => {
+  it('処理が終わらなくても例外で止まらず、引き分けで対戦が終わる', () => {
+    const s = newGame();
+    const src = put(s, 0, 'S01-043', 'battle');
+    s.queue = Array.from({ length: 2500 }, () => ({ kind: 'effect' as const, controller: 0 as const, source: src, effect: { type: 'draw' as const, count: 0 } }));
+    expect(() => new Ctx(s, reg).run()).not.toThrow();
+    expect(s.winner).toBeNull();
+    expect(s.gameOverReason).toMatch(/引き分け/);
+  });
+});
+
+describe('誘発を1つずつ解決', () => {
+  it('設定した人は能力を解決する前に止まり、「残りはまとめて」で確認をやめる', () => {
+    let s = newGame();
+    s.players[0].stepTriggers = true;
+    const card = put(s, 0, 'S01-041', 'hand');
+    put(s, 0, 'S01-043', 'mana');
+    put(s, 0, 'S01-031', 'mana');
+    s = act(s, { type: 'PLAY_CARD', player: 0, iid: card });
+    expect(s.pending?.kind).toBe('chooseMode');
+    expect(s.players[0].zones.mana).toHaveLength(2);
+    s = act(s, { type: 'RESPOND', player: 0, selected: ['1'] });
+    expect(s.players[0].zones.mana).toHaveLength(3);
+    expect(s.players[0].stepTriggers).toBe(false);
+  });
+});
+
 describe('召喚・呪文', () => {
   it('文明とコストが足りれば召喚でき、マナがタップされる', () => {
     let s = newGame();

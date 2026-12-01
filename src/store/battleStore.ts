@@ -101,11 +101,12 @@ export const useBattle = create<BattleState>((set, get) => {
 
     start: ({ mode, decks, difficulty, firstPlayer }) => {
       const registry = useApp.getState().registry;
+      const stepTriggers = !!useApp.getState().settings.stepTriggers;
       const game = createGame(
         {
           players: [
-            { name: mode === 'cpu' ? 'あなた' : 'プレイヤー1', deck: expandDeck(decks[0]) },
-            { name: mode === 'cpu' ? 'CPU' : 'プレイヤー2', deck: expandDeck(decks[1]), isCpu: mode === 'cpu' },
+            { name: mode === 'cpu' ? 'あなた' : 'プレイヤー1', deck: expandDeck(decks[0]), stepTriggers },
+            { name: mode === 'cpu' ? 'CPU' : 'プレイヤー2', deck: expandDeck(decks[1]), isCpu: mode === 'cpu', stepTriggers },
           ],
           firstPlayer,
         },

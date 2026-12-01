@@ -1,6 +1,6 @@
 ---
 tags: [codemap, generated]
-generated: 2026-11-30
+generated: 2026-12-01
 ---
 # src/ui/screens/Home.tsx（304行）
 

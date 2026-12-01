@@ -30,6 +30,8 @@ export type Screen = 'home' | 'decks' | 'builder' | 'library' | 'coverage' | 'se
 export interface Settings {
   cpuDelayMs: number;
   confirmEndTurn: boolean;
+  /** 誘発した能力を1つずつ確認しながら解決する */
+  stepTriggers?: boolean;
   format: DeckFormat;
   /** オンライン対戦で相手に見せる名前 */
   playerName: string;

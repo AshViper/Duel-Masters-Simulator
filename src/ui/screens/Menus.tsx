@@ -41,6 +41,15 @@ export function SettingsScreen() {
             </div>
             <div className="setting-row">
               <div className="setting-label">
+                <b>誘発した能力を1つずつ解決</b>
+                <small>能力が続けて誘発した時、1つ解決するたびに止まって確認する（新しく始めた対戦から）</small>
+              </div>
+              <div className="setting-control">
+                <input type="checkbox" checked={!!settings.stepTriggers} onChange={(e) => void updateSettings({ stepTriggers: e.target.checked })} />
+              </div>
+            </div>
+            <div className="setting-row">
+              <div className="setting-label">
                 <b>プレイヤー名</b>
                 <small>オンライン対戦で相手に表示される名前</small>
               </div>

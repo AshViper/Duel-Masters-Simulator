@@ -838,22 +838,36 @@ export class Ctx {
   run(): void {
     const s = this.s;
     this.flushTriggers();
+    // ルール：止められない処理が無限に繰り返されたら引き分け。例外で止めると画面が操作できなくなるので、対戦を終わらせる
     let guard = 0;
-    while (!s.pending && s.gameOverReason === null && s.queue.length > 0) {
-      if (++guard > 2000) throw new Error('queue loop');
-      const task = s.queue.shift()!;
-      const waiting = this.exec(task);
-      if (waiting) {
-        s.queue.unshift(task);
-        break;
+    const loop = (): boolean => {
+      if (++guard <= 2000) return false;
+      s.queue = [];
+      s.waiting = [];
+      this.gameOver(null, '終わらない処理の繰り返し（引き分け）');
+      return true;
+    };
+    for (;;) {
+      while (!s.pending && s.gameOverReason === null && s.queue.length > 0) {
+        if (loop()) break;
+        const task = s.queue.shift()!;
+        const waiting = this.exec(task);
+        if (waiting) {
+          s.queue.unshift(task);
+          break;
+        }
+        this.flushTriggers();
+        this.checkStateBased();
       }
-      this.flushTriggers();
+      this.response = null;
       this.checkStateBased();
+      // パワー0以下で破壊が積まれたら続けて処理する
+      if (!s.pending && s.gameOverReason === null && s.queue.length > 0 && s.queue[0].kind === 'leave' && !loop()) {
+        this.flushTriggers();
+        continue;
+      }
+      break;
     }
-    this.response = null;
-    this.checkStateBased();
-    // パワー0以下で破壊が積まれたら続けて処理する
-    if (!s.pending && s.gameOverReason === null && s.queue.length > 0 && s.queue[0].kind === 'leave') this.run();
   }
 
   private insertFront(...tasks: Task[]): void {
@@ -1046,6 +1060,7 @@ export class Ctx {
     }
     s.waiting = all.filter((g) => g !== pick);
     this.insertFront(...pick.tasks, { kind: 'abilityEnd' });
+    if (s.players[player].stepTriggers) this.insertFront({ kind: 'stepTrigger', player, source: pick.source, label: `${cardLabel(s, this.reg, pick.source, player)}：${describeTrigger(pick)}` });
     return false;
   }
 
@@ -1535,6 +1550,18 @@ export class Ctx {
 
       case 'pickTrigger':
         return this.execPickTrigger(task.player);
+
+      case 'stepTrigger': {
+        // 誘発を1つずつ確認する：解決する前に止まる。「残りはまとめて」で確認をやめる
+        if (!s.players[task.player].stepTriggers) return false;
+        const r = this.takeResponse();
+        if (!r) {
+          s.pending = { kind: 'chooseMode', player: task.player, source: task.source, prompt: `次の能力を解決します：${task.label}`, options: ['この能力を解決する', '残りはまとめて自動で解決する'] };
+          return true;
+        }
+        if (Number(r.selected?.[0]) === 1) s.players[task.player].stepTriggers = false;
+        return false;
+      }
 
       case 'abilityEnd':
         return false;

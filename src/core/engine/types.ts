@@ -82,6 +82,8 @@ export interface PlayerState {
   id: PlayerId;
   name: string;
   isCpu: boolean;
+  /** 誘発した能力を1つずつ確認しながら解決する（「残りはまとめて」を選ぶと false に戻る） */
+  stepTriggers?: boolean;
   zones: Record<ZoneName, string[]>;
   chargedThisTurn: boolean;
   /** このターン、次に召喚するクリーチャーのコスト軽減（召喚したら消える） */
@@ -243,6 +245,7 @@ export type Task =
   | { kind: 'attackSwapOrder'; player: PlayerId }
   /** 解決を待っている誘発能力のうち、player のものを1つ選んで解決を始める（2つ以上あれば順番を選ぶ） */
   | { kind: 'pickTrigger'; player: PlayerId }
+  | { kind: 'stepTrigger'; player: PlayerId; source: string; label: string }
   /** 能力（呪文）1つの解決の終わりの印。これがキューにある間は、新しく誘発した能力は解決を待つ */
   | { kind: 'abilityEnd' }
   /** キリフダッシュを使うか聞く（攻撃の終わり、その攻撃でシールドをブレイクしていた時） */

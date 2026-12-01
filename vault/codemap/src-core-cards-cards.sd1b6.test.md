@@ -1,8 +1,8 @@
 ---
 tags: [codemap, generated]
-generated: 2026-11-30
+generated: 2026-12-01
 ---
-# src/core/cards/cards.sd1b6.test.ts（482行）
+# src/core/cards/cards.sd1b6.test.ts（491行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -10,5 +10,5 @@ generated: 2026-11-30
 
 ## describe
 
-- L136 SD1その6の読み取り
-- L171 SD1その6の動作
+- L137 SD1その6の読み取り
+- L172 SD1その6の動作

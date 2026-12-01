@@ -9,6 +9,8 @@ export interface PlayerSetup {
   /** cardId の配列（展開済みデッキ） */
   deck: string[];
   isCpu?: boolean;
+  /** 誘発した能力を1つずつ確認しながら解決する */
+  stepTriggers?: boolean;
 }
 
 export interface NewGameOptions {
@@ -30,6 +32,7 @@ export function createGame(opts: NewGameOptions, reg: CardRegistry): GameState {
     id: i as PlayerId,
     name: p.name,
     isCpu: !!p.isCpu,
+    ...(p.stepTriggers && !p.isCpu ? { stepTriggers: true } : {}),
     zones: emptyZones(),
     chargedThisTurn: false,
     extraTurns: 0,
