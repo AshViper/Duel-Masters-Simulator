@@ -124,6 +124,19 @@ describe('終わらない処理', () => {
 });
 
 describe('誘発を1つずつ解決', () => {
+  it('能力の連鎖が長く続くと、1つずつ確認しながら進む', () => {
+    let s = newGame();
+    const src = put(s, 0, 'S01-043', 'battle');
+    s.waiting = Array.from({ length: 40 }, () => ({ controller: 0 as const, source: src, tasks: [{ kind: 'effect' as const, controller: 0 as const, source: src, effect: { type: 'draw' as const, count: 0 } }] }));
+    const ctx = new Ctx(s, reg);
+    ctx.run();
+    expect(s.pending && 'prompt' in s.pending ? s.pending.prompt : '').toMatch(/連鎖/);
+    s = act(s, { type: 'RESPOND', player: 0, selected: ['0'] });
+    expect(s.pending && 'prompt' in s.pending ? s.pending.prompt : '').toMatch(/連鎖/);
+    s = act(s, { type: 'RESPOND', player: 0, selected: ['1'] });
+    expect(s.gameOverReason).toMatch(/引き分け/);
+  });
+
   it('設定した人は能力を解決する前に止まり、「残りはまとめて」で確認をやめる', () => {
     let s = newGame();
     s.players[0].stepTriggers = true;

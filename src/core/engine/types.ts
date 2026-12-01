@@ -245,7 +245,7 @@ export type Task =
   | { kind: 'attackSwapOrder'; player: PlayerId }
   /** 解決を待っている誘発能力のうち、player のものを1つ選んで解決を始める（2つ以上あれば順番を選ぶ） */
   | { kind: 'pickTrigger'; player: PlayerId }
-  | { kind: 'stepTrigger'; player: PlayerId; source: string; label: string }
+  | { kind: 'stepTrigger'; player: PlayerId; source: string; label: string; /** 連鎖が長く続いた時の確認（続ける／引き分けにする） */ chain?: boolean }
   /** 能力（呪文）1つの解決の終わりの印。これがキューにある間は、新しく誘発した能力は解決を待つ */
   | { kind: 'abilityEnd' }
   /** キリフダッシュを使うか聞く（攻撃の終わり、その攻撃でシールドをブレイクしていた時） */
@@ -345,6 +345,8 @@ export interface GameState {
   queue: Task[];
   /** 誘発して、解決を待っている能力（ターンプレイヤーのものから、1つずつキューに移して解決する） */
   waiting?: TriggerGroup[];
+  /** 処理が終わるまでに続けて解決した誘発の数（連鎖が長いと1つずつ確認する） */
+  chained?: number;
   pending: Pending | null;
   combat: CombatState | null;
   turnStatics: TurnStatic[];

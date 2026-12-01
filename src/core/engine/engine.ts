@@ -266,6 +266,9 @@ function bindEvent(effects: EffectDef[], subject: string | undefined): EffectDef
   });
 }
 
+/** 処理が止まらずにこれより多く誘発が続いたら、1つずつ確認する */
+const CHAIN_PAUSE = 30;
+
 export class Ctx {
   events: GameEvent[] = [];
   private response: Response | null = null;
@@ -868,6 +871,7 @@ export class Ctx {
       }
       break;
     }
+    if (!s.pending && !s.queue.length) delete s.chained;
   }
 
   private insertFront(...tasks: Task[]): void {
@@ -1060,7 +1064,9 @@ export class Ctx {
     }
     s.waiting = all.filter((g) => g !== pick);
     this.insertFront(...pick.tasks, { kind: 'abilityEnd' });
-    if (s.players[player].stepTriggers) this.insertFront({ kind: 'stepTrigger', player, source: pick.source, label: `${cardLabel(s, this.reg, pick.source, player)}：${describeTrigger(pick)}` });
+    // 連鎖が長く続いたら、止まって1つずつ確認する（終わらない連鎖でも画面が固まらない）。CPU は確認せず、上限で引き分け
+    const chain = (s.chained = (s.chained ?? 0) + 1) > CHAIN_PAUSE && !s.players[player].isCpu;
+    if (s.players[player].stepTriggers || chain) this.insertFront({ kind: 'stepTrigger', player, source: pick.source, label: `${cardLabel(s, this.reg, pick.source, player)}：${describeTrigger(pick)}`, ...(chain ? { chain } : {}) });
     return false;
   }
 
@@ -1553,6 +1559,19 @@ export class Ctx {
 
       case 'stepTrigger': {
         // 誘発を1つずつ確認する：解決する前に止まる。「残りはまとめて」で確認をやめる
+        if (task.chain) {
+          const r = this.takeResponse();
+          if (!r) {
+            s.pending = { kind: 'chooseMode', player: task.player, source: task.source, prompt: `能力の連鎖が続いています。次の能力：${task.label}`, options: ['この能力を解決して続ける', 'ここで止める（終わらない連鎖なら引き分け）'] };
+            return true;
+          }
+          if (Number(r.selected?.[0]) === 1) {
+            s.queue = [];
+            s.waiting = [];
+            this.gameOver(null, '終わらない能力の連鎖（引き分け）');
+          }
+          return false;
+        }
         if (!s.players[task.player].stepTriggers) return false;
         const r = this.takeResponse();
         if (!r) {
