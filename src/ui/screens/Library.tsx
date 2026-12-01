@@ -27,6 +27,20 @@ export function LibraryScreen() {
   const [msg, setMsg] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   const results = useMemo(() => searchCards(cards, q), [cards, q]);
+  // 同名カード（公式の別イラスト版）は1枚にまとめ、絵を切り替えられるようにする
+  const looks = useCardLooks((s) => s.looks);
+  const groups = useMemo(() => {
+    const by = new Map<string, CardDefinition[]>();
+    for (const c of results) by.set(c.name, [...(by.get(c.name) ?? []), c]);
+    return [...by.values()];
+  }, [results]);
+  const printsOf = (g: CardDefinition[]) => [...new Set(g.map((c) => c.imageRef).filter((r): r is string => !!r))];
+  const flip = (g: CardDefinition[], d: number) => {
+    const prints = printsOf(g);
+    const cur = Math.max(0, prints.indexOf(looks[g[0].name]?.art ?? g[0].imageRef ?? ''));
+    const next = prints[(cur + d + prints.length) % prints.length];
+    useCardLooks.getState().setArt(g[0].name, next === g[0].imageRef ? undefined : next);
+  };
   const coverage = useMemo(() => {
     const by = { full: 0, partial: 0, manual: 0 };
     for (const c of cards) by[c.support]++;
@@ -137,9 +151,9 @@ export function LibraryScreen() {
           </div>
         </aside>
         <main className="panel library-main">
-          <div className="result-count muted small">{results.length}件　クリックで詳細・右クリックで拡大</div>
+          <div className="result-count muted small">{groups.length}種類（{results.length}枚）　クリックで詳細・右クリックで拡大</div>
           <div className="pool-grid lib">
-            {results.map((c) => (
+            {groups.map(([c, ...rest]) => (
               <div key={c.id} className="pool-cell">
                 <CardView
                   card={c}
@@ -153,6 +167,15 @@ export function LibraryScreen() {
                   onHover={(on) => setHover(on ? c : null)}
                   testId={`lib-${c.id}`}
                 />
+                {rest.length > 0 && printsOf([c, ...rest]).length > 1 && (
+                  <div className="print-switch" data-testid="print-switch">
+                    <button title="前の絵" onClick={() => flip([c, ...rest], -1)}>◀</button>
+                    <span className="small">
+                      {Math.max(0, printsOf([c, ...rest]).indexOf(looks[c.name]?.art ?? c.imageRef ?? '')) + 1}/{printsOf([c, ...rest]).length}
+                    </span>
+                    <button title="次の絵" onClick={() => flip([c, ...rest], 1)}>▶</button>
+                  </div>
+                )}
               </div>
             ))}
           </div>
