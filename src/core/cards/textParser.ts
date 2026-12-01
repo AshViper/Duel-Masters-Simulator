@@ -183,6 +183,8 @@ export function normalizeText(s: string): string {
     // オーラ：「これをクリーチャーに付けた時」「このオーラが離れた時」
     .replace(/^これをクリーチャーに付けた時(?:また|、または)はこのオーラが(?:バトルゾーンを)?離れた時、/, 'このクリーチャーがクリーチャーに付けられた時またはバトルゾーンを離れた時、')
     .replace(/^これをクリーチャーに付けた時、/, 'このクリーチャーがクリーチャーに付けられた時、')
+    // 「自分の呪文を唱えた時、またはオーラを使った時、」（《機動基盤 コア・キャリバー》）：主語をそろえて2つの誘発にする
+    .replace(/^(自分|相手)の呪文を唱えた時、または(?:(?:自分|相手)が)?オーラを使った時、/, '$1が呪文を唱えた時、または$1がオーラを使った時、')
     // ジェネレート：クロスギアをバトルゾーンに出すこと（「自分の手札にあるクロスギアを1枚、コストを支払わずにジェネレートしてもよい」）
     .replace(/自分の手札にある(クロスギア)を(\d+)枚、コストを支払わずにジェネレート/g, '$1を$2枚、自分の手札からコストを支払わずにジェネレート')
     .replace(/ジェネレートしてもよい/g, 'バトルゾーンに出してもよい')
@@ -504,6 +506,7 @@ type ParsedTrigger = { when: TriggerEvent[]; who?: TriggeredAbility['who']; filt
 const PLAYER_EVENTS: { re: RegExp; when: TriggerEvent; filter?: CardFilter }[] = [
   { re: /^(自分|相手)がカードを(?:実行|使用)した時、/, when: 'onPlay' },
   { re: /^(自分|相手)が呪文を唱えた時、/, when: 'onSpellCast' },
+  { re: /^(自分|相手)がオーラを使った時、/, when: 'onPlay', filter: { typeLabelIncludes: 'オーラ' } },
   { re: /^(自分|相手)の墓地に、?(?:どこからでも、?)?カードが置かれた時、/, when: 'onGravePut' },
   { re: /^(自分|相手)が(?:自身の)?手札を(?:1枚)?捨てた時、/, when: 'onDiscard' },
   { re: /^(自分|相手)の手札を(?:1枚)?捨てた時、/, when: 'onDiscard' },
@@ -1930,6 +1933,14 @@ function parseBody(body: string, options: string[], allowPartial = false): Group
     if (/^プレイヤーを1人選(?:ぶ|んでもよい)$/.test(s) && /^そのプレイヤーは、?自身の墓地(?:にある(?:カードの枚数を数え、|カードをすべて、?)|を)シャッフル(?:して|し、)(?:自身の)?山札の(?:一番)?下に置く$/.test(sentences[i + 1] ?? '')) {
       i++;
       pushGroup(groups, s.endsWith('もよい'), [{ type: 'graveToDeckBottom', who: 'choose' }], chain);
+      continue;
+    }
+    // 「プレイヤーを1人選ぶ。そのプレイヤーは、自身の山札の上から2枚をマナゾーンに置く」（《ラルド・ワースピーダ》）
+    const chTop = s === 'プレイヤーを1人選ぶ' && (sentences[i + 1] ?? '').match(/^そのプレイヤーは、?自身の山札の上から(\d+)枚(?:目)?を、?(タップして)?マナゾーンに置く$/);
+    if (chTop) {
+      i++;
+      const top = (who: 'self' | 'opponent'): EffectDef => ({ type: 'deckTopTo', count: n(chTop[1]), to: 'mana', who, ...(chTop[2] ? { tapped: true } : {}) });
+      pushGroup(groups, false, [{ type: 'chooseOne', options: [{ label: `自分の山札の上から${chTop[1]}枚をマナゾーンに置く`, effects: [top('self')] }, { label: `相手の山札の上から${chTop[1]}枚をマナゾーンに置く`, effects: [top('opponent')] }] }], chain);
       continue;
     }
     // 「プレイヤーを1人選ぶ。そのプレイヤーは、自身の墓地のカードをすべて山札に加えてシャッフルする」
@@ -4370,6 +4381,16 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
     out.replacements.push({ event: 'leaveBattle', subject: 'otherOwn', filter: { nameIncludes: us[1] }, instead: 'destroySelf', optional: true });
     return true;
   }
+  // 「セイバー：グランセクト（自分のグランセクト1体が破壊される時、このクリーチャーをかわりに破壊してもよい）」
+  const saver = t.match(/^セイバー[:：]([^《》(（:：、。]+?)(?:[（(][^）)]*[）)])?。?$/);
+  if (saver && kind === 'creature') {
+    const filter = parseSwapCondition(saver[1]);
+    if (!filter) return false;
+    out.replacements.push({ event: 'destroyed', subject: 'otherOwn', filter: { ...filter, cardType: 'creature' }, instead: 'destroySelf', optional: true });
+    return true;
+  }
+  // ラスト・バースト（補足説明なし）：このクリーチャーが破壊された時、呪文側をコストを支払わずに唱えてもよい
+  if (/^ラスト・バースト。?$/.test(t) && kind === 'creature') return parseLine('このクリーチャーが破壊された時、このカードの呪文側をコストを支払わずに唱えてもよい', options, kind, out);
   // 「ウルトラ・セイバー：ジャイアント」：自分の他のジャイアントが離れる時、かわりにこのクリーチャーを破壊してもよい
   const usRace = t.match(/^ウルトラ・セイバー[:：]([^《》(（:：、。]+?)。?$/);
   if (usRace && kind === 'creature') {
@@ -4625,8 +4646,8 @@ function parseAltPlay(t: string, rawLine: string, kind: 'creature' | 'spell'): A
   const recital = body.match(/^この呪文を(?:自分の)?墓地からコスト(\d+)を支払って唱えてもよい(。そうして唱えた後、墓地に置くかわりに(?:自分の)?山札の(?:一番)?下に置く)?$/);
   if (recital && kind === 'spell') return { name: `墓地からコスト${n(recital[1])}で唱える`, cost: n(recital[1]), from: 'graveyard', ...(recital[2] ? { spellAfter: 'deckBottom' as const } : {}) };
   // 「この呪文を、自分の墓地から唱えてもよい。そうしたら、唱えた後、墓地に置くかわりに自分の山札の一番下に置く」：コストはふつうに支払う
-  const fromGrave = body.match(/^この呪文を、?(?:自分の)?墓地から唱えてもよい(。(?:そうしたら|そうして唱えた|そうした場合)、?(?:唱えた後、?)?墓地に置くかわりに(?:自分の)?山札の(?:一番)?下に置く)?$/);
-  if (fromGrave && kind === 'spell') return { name: '墓地から唱える', from: 'graveyard', ...(fromGrave[1] ? { spellAfter: 'deckBottom' as const } : {}) };
+  const fromGrave = body.match(/^この呪文を、?(?:自分の)?(墓地|マナゾーン)から唱えてもよい(。(?:そうしたら|そうして唱えた|そうした場合)、?(?:唱えた後、?)?墓地に置くかわりに(?:自分の)?山札の(?:一番)?下に置く)?$/);
+  if (fromGrave && kind === 'spell') return { name: `${fromGrave[1]}から唱える`, from: fromGrave[1] === '墓地' ? 'graveyard' : 'mana', ...(fromGrave[2] ? { spellAfter: 'deckBottom' as const } : {}) };
   // 「自分の墓地にカードが6枚以上あれば、この呪文を[wdf04]支払って唱えてもよい」「この呪文を[ll04]支払って唱えてもよい。そうしたら、〜」
   // 「自分のマナゾーンに光、水、自然の各文明があれば、このクリーチャーを[cc02]支払って召喚してもよい」（アカネ&アサギ&コハク）も同じ形
   const m = body.match(/^(?:(.+)、)?この(呪文|クリーチャー)を\[([a-z]+)(\d+)\]支払って(?:唱え|召喚し)てもよい(?:。そうしたら、(.+))?$/);

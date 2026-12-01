@@ -47,6 +47,8 @@ export async function saveOfficialCard(id: string): Promise<'saved' | 'skipped'>
 function isStaleOfficial(card: CardDefinition): boolean {
   // 空白なしの「A/B」の名前を分けられなかった版で保存したツインパクト：呪文側がハイパーモードと取り違えられて消えている
   if (!card.twin && card.hyperText && card.type !== 'spell' && splitTwinName(card.name)) return true;
+  // 公式サイトに呪文側のデータがないツインパクトを、missing の印なしで保存した版（呪文側がコスト0で唱えられてしまう）
+  if (card.twin && !card.twin.missing && !card.twin.cost && !card.twin.text) return true;
   return (!!card.forbidden && card.forbidden.creature.power === undefined) || (!!card.psychic && card.psychic.back.power === undefined) || (!!card.twin && /サイキック/.test(card.typeLabel ?? ''));
 }
 

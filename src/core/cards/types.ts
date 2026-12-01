@@ -1109,6 +1109,8 @@ export interface ForbiddenSide {
 /** ツインパクトの呪文側 */
 export interface TwinSide {
   name: string;
+  /** 公式サイトに呪文側のデータ（コスト・本文）がない（《レレディ・バ・グーバ / ツインパクト・マップ》の一部の版）。唱えられない */
+  missing?: boolean;
   cost: number;
   civilizations: Civilization[];
   text: string;
@@ -1146,7 +1148,7 @@ export interface AltPlay {
   /** 少なくした後のコストの下限（省略時は1） */
   min?: number;
   /** 使う時にカードがあるゾーン（省略時は手札） */
-  from?: 'graveyard' | 'battle';
+  from?: 'graveyard' | 'battle' | 'mana';
   /** ツインパクトの呪文側を、バトルゾーンに置いたまま唱える（輪廻∞。from: 'battle'） */
   twin?: boolean;
   /** 使える条件（「自分の墓地にカードが6枚以上あれば」） */

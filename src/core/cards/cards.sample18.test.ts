@@ -159,6 +159,18 @@ describe('例文18', () => {
     expect(s.players[0].zones.mana.filter((m) => s.cards[m].tapped).length).toBe(3);
   });
 
+  it('公式サイトに呪文側のデータがないツインパクト：呪文側はコスト0で唱えられない（全自動にもならない）', () => {
+    const s = newGame();
+    const card = convertOfficialCard({ id: 's18-20', detailUrl: '', faces: [face('ぐーば / まっぷ', [], { civ: '自然', cost: '7' }), { ...face('ぐーば / まっぷ', [], { type: '呪文', power: '', race: '', civ: '' }), cost: '' }] } as never);
+    expect(card.twin?.missing).toBe(true);
+    expect(card.support).not.toBe('full');
+    const r2 = buildRegistry([...SAMPLE_CARDS, ...Object.values(C), card]);
+    const iid = `t${s.nextIid++}`;
+    s.cards[iid] = { iid, cardId: card.id, owner: 0, zone: 'hand', tapped: false, enteredTurn: 0, powerModTurn: 0, under: [], faceUp: false };
+    s.players[0].zones.hand.push(iid);
+    expect(canPlay(s, r2, 0, iid, 'twin')).toBe(false);
+  });
+
   it('輪廻∞：マナが足りなければ使えない', () => {
     const s = newGame();
     const b1 = put(s, 0, C.baragiara.id, 'battle');

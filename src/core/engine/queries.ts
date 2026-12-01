@@ -884,6 +884,7 @@ export function crossCost(state: GameState, reg: CardRegistry, player: PlayerId,
 export function playRestriction(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, side: 'main' | 'twin' = 'main'): string | null {
   const d = def(state, reg, iid);
   const face = playFace(d, side);
+  if (side === 'twin' && d.twin?.missing) return '呪文側のデータが公式サイトにありません';
   // オーラは付ける自分のクリーチャーがいないと使えない
   if (side === 'main' && isAura(d) && !battleCards(state, reg, player).length && !state.players[player].zones.grZone.length) return 'オーラを付ける自分のクリーチャーがいません';
   // 城（G城）は呪文として数えない（呪文の回数制限・「呪文を唱えられない」に当たらない）
@@ -1302,7 +1303,8 @@ export function payMana(state: GameState, reg: CardRegistry, player: PlayerId, c
   const civs: Civilization[] = needCivs.filter((cv) => cv !== 'zero');
   // 《極楽鳥》：マナゾーンにあり、すべての文明を持つかのようにタップしてもよいクリーチャーも使える
   const birds = battleCards(state, reg, player).filter((b) => !state.cards[b].tapped && keywords(state, reg, b).tapAsMana);
-  const untapped = [...state.players[player].zones.mana.filter((m) => !state.cards[m].tapped), ...birds];
+  // マナゾーンから使うカード自身は、支払いに使えない
+  const untapped = [...state.players[player].zones.mana.filter((m) => !state.cards[m].tapped && m !== forIid), ...birds];
   const allCivs = manaHasAllCivs(state, reg, player, forIid);
   const mciv = (m: string) => payCivs(state, reg, m, allCivs);
   if (preferred) {

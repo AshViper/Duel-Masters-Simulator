@@ -119,6 +119,7 @@ export function convertOfficialCard(d: OfficialCardDetail): CardDefinition {
         cost: parseNumber(spellFace.cost) ?? 0,
         civilizations: parseCivs(spellFace.civilization || main.civilization),
         text: faceText(spellFace),
+        ...(!spellFace.cost && !spellFace.abilities.length ? { missing: true } : {}),
       }
     : undefined;
 
@@ -301,6 +302,7 @@ export function applyParsedEffects(card: CardDefinition): CardDefinition {
     };
   }
   const manual =
+    (twin?.missing ? 1 : 0) +
     main.manualLines.length +
     manualEffectCount(main.abilities) +
     (twinParsed ? twinParsed.manualLines.length + manualEffectCount(twinParsed.abilities) : 0) +
