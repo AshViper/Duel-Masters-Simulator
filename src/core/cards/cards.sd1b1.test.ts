@@ -66,6 +66,7 @@ const C = {
   bloodo: spell('b1-15', 'ぶらっどぅ', BLOODO, { civ: '水', cost: '2' }),
   // 動作を確かめるための部品
   draw1: spell('b1-20', 'どろー', ['カードを１枚引く。'], { civ: '水', cost: '1' }),
+  chargeDraw: spell('b1-99', 'ちゃーじどろー', ['カードを１枚引く。', 'チャージャー'], { civ: '水', cost: '2' }),
   etbDraw: mk('b1-21', 'でたらひく', ['このクリーチャーが出た時、カードを１枚引く。'], { civ: '水', cost: '3', power: '3000' }),
   dark3: mk('b1-22', 'やみ3', [], { cost: '3', power: '3000' }),
   dark5: mk('b1-23', 'やみ5', [], { cost: '5', power: '5000' }),
@@ -408,6 +409,18 @@ describe('SD1その1の動作', () => {
     const b = put(s, 0, C.draw1.id, 'hand');
     s = settle(cast(s, 0, b), true);
     expect([zone(s, a), zone(s, b)]).toEqual(['graveyard', 'deck']);
+  });
+
+  it('墓地のかわりに置く効果が2つ（サイクルペディアとチャージャー）あれば、持ち主が選ぶ', () => {
+    for (const [mode, want] of [['0', 'deck'], ['1', 'mana']] as const) {
+      let s = newGame();
+      put(s, 0, C.cycle.id, 'battle');
+      const sp = put(s, 0, C.chargeDraw.id, 'hand');
+      s = runTask(s, { kind: 'castSpell', player: 0, iid: sp, side: 'main', from: 'graveyard' });
+      expect(s.pending?.kind).toBe('chooseMode');
+      s = settle(s, true, undefined, undefined, [mode]);
+      expect(zone(s, sp)).toBe(want);
+    }
   });
 
   it('百鬼の邪王門：シールドがないプレイヤーがいて、マナに闇と火があれば、クリーチャーの攻撃時に手札から唱えられる', () => {

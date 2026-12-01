@@ -708,7 +708,10 @@ export class Ctx {
     const verb = face.type === 'spell' ? '唱える' : face.type === 'field' ? 'バトルゾーンに出す' : face.type === 'tamaseed' ? '使う' : inst.zone === 'hand' ? '召喚' : `${inst.zone === 'graveyard' ? '墓地' : inst.zone === 'deck' ? '山札の上' : 'マナゾーン'}から召喚`;
     this.log(`${face.name} を${verb}（${cost}マナ）`, player);
     this.emit({ type: 'CARD_PLAYED', player, iid });
-    s.queue.push(face.type === 'spell' ? { kind: 'castSpell', player, iid, side, paid: cost > 0, from: inst.zone } : { kind: 'enterBattle', player, iid, evolveOn, ...(evolveFrom?.length ? { evolveFrom } : {}), ...(mspec?.deckTop ? { evolveDeck: mspec.deckTop } : {}), paid: cost > 0, ...(isCreatureType(face.type) ? { summoned: true } : {}) });
+    const playedFrom = inst.zone;
+    // 手札以外（墓地など）から唱える呪文も、唱え終わったら墓地（または山札の下）へ置くため、いったん手札を経由する
+    if (face.type === 'spell' && playedFrom !== 'hand') this.moveCard(iid, 'hand');
+    s.queue.push(face.type === 'spell' ? { kind: 'castSpell', player, iid, side, paid: cost > 0, from: playedFrom } : { kind: 'enterBattle', player, iid, evolveOn, ...(evolveFrom?.length ? { evolveFrom } : {}), ...(mspec?.deckTop ? { evolveDeck: mspec.deckTop } : {}), paid: cost > 0, ...(isCreatureType(face.type) ? { summoned: true } : {}) });
     if (zoneSrc && zoneThen) s.queue.push(...this.effectTasks(player, zoneSrc, zoneThen));
     this.run();
   }
@@ -1191,38 +1194,43 @@ export class Ctx {
           this.log(`${this.name(task.iid)} を表向きでシールド化した`, s.cards[task.iid].owner);
           return false;
         }
+        // 唱えた後の「墓地のかわりに〜」（置換効果）。2つ以上あてはまる時は、持ち主がどれを使うか選ぶ
+        const owner = s.cards[task.iid].owner;
+        const d = def(s, this.reg, task.iid);
+        const kw = task.side === 'twin' ? d.twin?.keywords : d.keywords;
+        const charger = kw?.charger || kw?.crystalCharger;
+        const opts: { label: string; optional?: boolean; apply: () => void }[] = [];
         // 「それを唱えた後、墓地のかわりに山札の下に置く」
         // 「唱えた後、墓地に置くかわりに自分の手札に加える」（唱えている間は手札を経由しているので、そのまま残す）
-        if (task.after === 'hand') {
-          this.log(`${this.name(task.iid)} を手札に加えた`, s.cards[task.iid].owner);
-          return false;
-        }
-        if (task.after === 'deckBottom') {
-          this.moveCard(task.iid, 'deck', { toTop: false });
-          this.log(`${this.name(task.iid)} を山札の下に置いた`, s.cards[task.iid].owner);
-          return false;
-        }
+        if (task.after === 'hand') opts.push({ label: '手札に加える', apply: () => this.log(`${this.name(task.iid)} を手札に加えた`, owner) });
+        if (task.after === 'deckBottom')
+          opts.push({
+            label: '山札の下に置く',
+            apply: () => {
+              this.moveCard(task.iid, 'deck', { toTop: false });
+              this.log(`${this.name(task.iid)} を山札の下に置いた`, owner);
+            },
+          });
         // 《龍素記号ｗD サイクルペディア》：「自分の墓地から呪文を唱えた時、唱えた後で、墓地のかわりに山札の下に置く」
-        if (task.from === 'graveyard') {
-          const owner = s.cards[task.iid].owner;
+        if (task.from === 'graveyard' && task.after !== 'deckBottom') {
           const by = activeStatics(s, this.reg).find((a) => a.static.type === 'graveCastToDeckBottom' && a.controller === owner && s.cards[a.source]?.zone === 'battle');
-          if (by) {
-            this.moveCard(task.iid, 'deck', { toTop: false });
-            this.log(`${this.name(task.iid)} を、墓地に置くかわりに山札の下に置いた（${this.name(by.source)}）`, owner);
-            return false;
-          }
+          if (by)
+            opts.push({
+              label: `山札の下に置く（${this.name(by.source)}）`,
+              apply: () => {
+                this.moveCard(task.iid, 'deck', { toTop: false });
+                this.log(`${this.name(task.iid)} を、墓地に置くかわりに山札の下に置いた（${this.name(by.source)}）`, owner);
+              },
+            });
         }
         // 卍 新世壊 卍：「自分の魔導具呪文を唱えた時、唱えた後で墓地に置くかわりに、このフィールドの下に置いてカードを1枚引いてもよい」
-        {
-          const owner = s.cards[task.iid].owner;
-          const host = activeStatics(s, this.reg).find((a) => a.static.type === 'spellToUnder' && a.controller === owner && s.cards[a.source]?.zone === 'battle' && matchFilter(s, this.reg, task.iid, a.static.filter));
-          if (host && host.static.type === 'spellToUnder') {
-            const r = this.takeResponse();
-            if (!r) {
-              s.pending = { kind: 'confirm', player: owner, source: host.source, prompt: `${this.name(task.iid)} を墓地に置くかわりに ${this.name(host.source)} の下に置いて、カードを${host.static.draw}枚引きますか？` };
-              return true;
-            }
-            if (r.accept) {
+        const host = activeStatics(s, this.reg).find((a) => a.static.type === 'spellToUnder' && a.controller === owner && s.cards[a.source]?.zone === 'battle' && matchFilter(s, this.reg, task.iid, a.static.filter));
+        if (host && host.static.type === 'spellToUnder') {
+          const draw = host.static.draw;
+          opts.push({
+            label: `${this.name(host.source)} の下に置いて、カードを${draw}枚引く`,
+            optional: true,
+            apply: () => {
               const list = s.players[owner].zones.hand;
               const k = list.indexOf(task.iid);
               if (k >= 0) list.splice(k, 1);
@@ -1230,35 +1238,64 @@ export class Ctx {
               s.cards[task.iid].faceUp = true;
               s.cards[host.source].under.push(task.iid);
               this.log(`${this.name(task.iid)} を ${this.name(host.source)} の下に置いた`, owner);
-              this.draw(owner, host.static.draw);
-              return false;
-            }
-          }
+              this.draw(owner, draw);
+            },
+          });
         }
-        const d = def(s, this.reg, task.iid);
-        // チャージャー：墓地のかわりにマナゾーンに置く
-        const kw = task.side === 'twin' ? d.twin?.keywords : d.keywords;
-        const charger = kw?.charger || kw?.crystalCharger;
         // サイクロンなど：唱えた後、墓地のかわりに手札に戻す（afterSummon：この呪文の直前に使ったカードが召喚したクリーチャー）
         if (kw?.spellToHand) {
-          const played = s.players[s.cards[task.iid].owner].playedThisTurn ?? [];
+          const played = s.players[owner].playedThisTurn ?? [];
           const before = played[played.lastIndexOf(task.iid) - 1];
           const ok = kw.spellToHand === 'always' || (!!before && s.cards[before]?.zone === 'battle' && isCreatureType(def(s, this.reg, before).type));
-          if (ok) {
-            this.moveCard(task.iid, 'hand');
-            this.log(`${this.name(task.iid)} を、唱えた後に手札に戻した`, s.cards[task.iid].owner);
-            return false;
-          }
+          if (ok)
+            opts.push({
+              label: '手札に戻す',
+              apply: () => {
+                this.moveCard(task.iid, 'hand');
+                this.log(`${this.name(task.iid)} を、唱えた後に手札に戻した`, owner);
+              },
+            });
         }
-        if (kw?.spellToHyperspatial) {
-          this.moveCard(task.iid, 'hyperspatial');
-          this.log(`${this.name(task.iid)} を、唱えた後に超次元ゾーンに置いた`, s.cards[task.iid].owner);
+        if (kw?.spellToHyperspatial)
+          opts.push({
+            label: '超次元ゾーンに置く',
+            apply: () => {
+              this.moveCard(task.iid, 'hyperspatial');
+              this.log(`${this.name(task.iid)} を、唱えた後に超次元ゾーンに置いた`, owner);
+            },
+          });
+        // チャージャー：墓地のかわりにマナゾーンに置く（水晶チャージャーは裏向き＝文明を持たないマナ）
+        if (charger)
+          opts.push({
+            label: `${kw?.crystalCharger ? '裏向きで' : ''}マナゾーンに置く（${kw?.crystalCharger ? '水晶' : ''}チャージャー）`,
+            apply: () => {
+              this.moveCard(task.iid, 'mana', { resolving: true });
+              if (kw?.crystalCharger) s.cards[task.iid].faceUp = false;
+              this.log(`${this.name(task.iid)} を${kw?.crystalCharger ? '裏向きにして' : ''}マナゾーンに置いた（${kw?.crystalCharger ? '水晶' : ''}チャージャー）`, owner);
+            },
+          });
+        const toGrave = { label: '墓地に置く', apply: () => this.moveCard(task.iid, 'graveyard', { resolving: true }) };
+        // 「〜てもよい」だけなら、使わずに墓地に置くこともできる
+        const choices = opts.length && opts.every((o) => o.optional) ? [...opts, toGrave] : opts;
+        if (opts.length === 1 && opts[0].optional) {
+          const r = this.takeResponse();
+          if (!r) {
+            s.pending = { kind: 'confirm', player: owner, source: task.iid, prompt: `${this.name(task.iid)} を墓地に置くかわりに、${opts[0].label}？` };
+            return true;
+          }
+          (r.accept ? opts[0] : toGrave).apply();
           return false;
         }
-        this.moveCard(task.iid, charger ? 'mana' : 'graveyard', { resolving: true });
-        // 水晶チャージャー：裏向きでマナゾーンに置く（文明を持たないマナになる）
-        if (kw?.crystalCharger) s.cards[task.iid].faceUp = false;
-        if (charger) this.log(`${this.name(task.iid)} を${kw?.crystalCharger ? '裏向きにして' : ''}マナゾーンに置いた（${kw?.crystalCharger ? '水晶' : ''}チャージャー）`, s.cards[task.iid].owner);
+        if (choices.length > 1) {
+          const r = this.takeResponse();
+          if (!r) {
+            s.pending = { kind: 'chooseMode', player: owner, source: task.iid, prompt: `${this.name(task.iid)} を唱えた後の置き場所を選んでください（墓地のかわりに置く効果が複数あります）`, options: choices.map((o) => o.label) };
+            return true;
+          }
+          (choices[Number(r.selected?.[0])] ?? choices[0]).apply();
+          return false;
+        }
+        (choices[0] ?? toGrave).apply();
         return false;
       }
 
