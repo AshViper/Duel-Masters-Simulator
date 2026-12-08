@@ -45,6 +45,15 @@ describe('カード検索', () => {
   });
 });
 
+describe('同名の別イラスト版', () => {
+  it('枚数制限は名前で合計して数える', () => {
+    const card = SAMPLE_CARDS[0];
+    const reg = { a: { ...card, id: 'a' }, b: { ...card, id: 'b' } };
+    const errors = validateDeck({ cards: { a: 3, b: 2 } }, DEFAULT_FORMAT, reg).filter((i) => i.message.includes('4枚まで'));
+    expect(errors).toHaveLength(1);
+  });
+});
+
 describe('何枚入れてもよいカード', () => {
   it('「このカードをデッキに何枚入れてもよい」なら上限なし。殿堂の指定は優先', () => {
     const hachi = { text: 'このカードをデッキに何枚入れてもよい。' };

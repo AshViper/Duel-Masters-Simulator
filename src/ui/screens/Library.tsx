@@ -5,7 +5,7 @@ import { useCardLooks } from '../cardLooks';
 import { useSleeves } from '../sleeves';
 import { imageCacheStats } from '../../db/imageCache';
 import { deleteAllOfficialCards } from '../../store/officialCards';
-import { parseCardJson, searchCards, type CardQuery } from '../../core/cards/registry';
+import { groupByName, parseCardJson, searchCards, type CardQuery } from '../../core/cards/registry';
 import type { CardDefinition } from '../../core/cards/types';
 import { useApp } from '../../store/appStore';
 import { CardDetail, CardInfoPanel } from '../components/CardDetail';
@@ -29,11 +29,7 @@ export function LibraryScreen() {
   const results = useMemo(() => searchCards(cards, q), [cards, q]);
   // 同名カード（公式の別イラスト版）は1枚にまとめ、絵を切り替えられるようにする
   const looks = useCardLooks((s) => s.looks);
-  const groups = useMemo(() => {
-    const by = new Map<string, CardDefinition[]>();
-    for (const c of results) by.set(c.name, [...(by.get(c.name) ?? []), c]);
-    return [...by.values()];
-  }, [results]);
+  const groups = useMemo(() => groupByName(results), [results]);
   const printsOf = (g: CardDefinition[]) => [...new Set(g.map((c) => c.imageRef).filter((r): r is string => !!r))];
   const flip = (g: CardDefinition[], d: number) => {
     const prints = printsOf(g);

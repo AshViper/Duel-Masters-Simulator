@@ -372,6 +372,30 @@ export function applyParsedEffects(card: CardDefinition): CardDefinition {
   };
 }
 
+/**
+ * 同名の公式カード（再録・別イラスト版）は能力の書き方が違うことがあり、版によって読み取り結果が変わる。
+ * いちばん読めた版（同じなら本文の長い版）の本文と効果にそろえる。ID・絵・収録パック・レアリティはその版のまま。
+ * 名前が同じでもコストなどが違うものは別のカードとして扱う。
+ */
+export function unifySameName(cards: CardDefinition[]): CardDefinition[] {
+  const key = (c: CardDefinition) => JSON.stringify([c.name, c.cost, c.type, c.power, [...c.civilizations].sort(), c.twin?.name, c.psychic?.back.name, c.forbidden?.creature.name]);
+  const rank: Record<SupportLevel, number> = { full: 2, partial: 1, manual: 0 };
+  // 裏面のパワーがない版（古い保存）や呪文側がない版は、お手本にしない
+  const complete = (c: CardDefinition) => (c.twin?.missing || (c.psychic && c.psychic.back.power === undefined) || (c.forbidden && c.forbidden.creature.power === undefined) ? 0 : 1);
+  const better = (a: CardDefinition, b: CardDefinition) => complete(a) - complete(b) || rank[a.support] - rank[b.support] || a.text.length - b.text.length || a.id.localeCompare(b.id);
+  const best = new Map<string, CardDefinition>();
+  for (const c of cards) {
+    if (!c.id.startsWith(OFFICIAL_PREFIX)) continue;
+    const cur = best.get(key(c));
+    if (!cur || better(c, cur) > 0) best.set(key(c), c);
+  }
+  return cards.map((c) => {
+    const b = c.id.startsWith(OFFICIAL_PREFIX) ? best.get(key(c))! : c;
+    if (b === c) return c;
+    return { ...b, id: c.id, imageRef: c.imageRef, imageUrl: c.imageUrl, set: c.set, rarity: c.rarity, reading: c.reading };
+  });
+}
+
 type AbilitySet = NonNullable<ParsedAbilities['soul']>;
 function hasAny(a: AbilitySet): boolean {
   return Object.keys(a.keywords).length > 0 || a.abilities.length > 0 || a.statics.length > 0 || a.replacements.length > 0;

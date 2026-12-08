@@ -28,6 +28,8 @@ export interface OfficialSearchQuery {
   twinpact?: string;
   sort?: string;
   page?: number;
+  /** true なら同名の別イラスト版も1枚ずつ返す。指定しなければ同名は1枚にまとまる */
+  sameName?: boolean;
 }
 
 export interface OfficialCardThumb {
@@ -178,8 +180,7 @@ export function buildSearchBody(q: OfficialSearchQuery): URLSearchParams {
   set('format', q.format);
   set('twinpact', q.twinpact);
   set('sort', q.sort);
-  // 同名の別イラスト版も1枚ずつ返させる（公式サイトの既定。付けないと同名は1枚にまとめられる）
-  set('samename', 'show');
+  set('samename', q.sameName ? 'show' : undefined);
   set('pagenum', Math.max(1, Math.floor(q.page ?? 1)));
   return p;
 }

@@ -1,8 +1,8 @@
 ---
 tags: [codemap, generated]
-generated: 2026-12-01
+generated: 2026-12-08
 ---
-# src/server/dmOfficial.ts（344行）
+# src/server/dmOfficial.ts（345行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -12,30 +12,30 @@ generated: 2026-12-01
 
 - L9 **export** const `DM_ORIGIN`
 - L12 **export** interface `OfficialSearchQuery`
-- L33 **export** interface `OfficialCardThumb`
-- L39 **export** interface `OfficialSearchResult`
-- L45 **export** interface `OfficialCardFace`
-- L61 **export** interface `OfficialCardDetail`
-- L69 **export** interface `SelectOption`
-- L74 **export** type `OfficialOptions`
-- L80 **export** fn `decodeEntities`
-- L88 **export** fn `htmlToText`
-- L96 **export** fn `parseSearchResult`
-- L113 fn `td`
-- L118 **export** fn `parseCardDetail`
-- L148 **export** fn `parseOptions`
-- L161 **export** fn `buildSearchBody`
-- L196 fn `cached`
-- L206 **export** interface `OfficialFetchInit`
-- L211 **export** type `OfficialFetcher`
-- L224 **export** fn `setOfficialFetcher`
-- L229 fn `politeFetchRaw`
-- L243 fn `politeFetch`
-- L248 **export** fn `isCardImagePath`
-- L253 **export** fn `fetchOfficialImage`
-- L258 **export** fn `searchOfficial`
-- L271 **export** fn `fetchOfficialDetail`
-- L276 **export** fn `fetchOfficialOptions`
-- L282 **export** interface `ResolvedCandidate`
-- L301 **export** fn `resolveCardName`
+- L35 **export** interface `OfficialCardThumb`
+- L41 **export** interface `OfficialSearchResult`
+- L47 **export** interface `OfficialCardFace`
+- L63 **export** interface `OfficialCardDetail`
+- L71 **export** interface `SelectOption`
+- L76 **export** type `OfficialOptions`
+- L82 **export** fn `decodeEntities`
+- L90 **export** fn `htmlToText`
+- L98 **export** fn `parseSearchResult`
+- L115 fn `td`
+- L120 **export** fn `parseCardDetail`
+- L150 **export** fn `parseOptions`
+- L163 **export** fn `buildSearchBody`
+- L197 fn `cached`
+- L207 **export** interface `OfficialFetchInit`
+- L212 **export** type `OfficialFetcher`
+- L225 **export** fn `setOfficialFetcher`
+- L230 fn `politeFetchRaw`
+- L244 fn `politeFetch`
+- L249 **export** fn `isCardImagePath`
+- L254 **export** fn `fetchOfficialImage`
+- L259 **export** fn `searchOfficial`
+- L272 **export** fn `fetchOfficialDetail`
+- L277 **export** fn `fetchOfficialOptions`
+- L283 **export** interface `ResolvedCandidate`
+- L302 **export** fn `resolveCardName`
 

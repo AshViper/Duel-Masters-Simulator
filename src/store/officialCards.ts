@@ -146,7 +146,7 @@ export async function saveOfficialCards(ids: string[], onProgress: (done: number
 export async function saveAllPrintsOf(name: string, onProgress?: (done: number, total: number) => void): Promise<number> {
   const ids: string[] = [];
   for (let page = 1, last = 1; page <= last && page <= 10; page++) {
-    const res = await apiFetch('/dm-api/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ keyword: name, keywordTypes: ['card_name'], page }) });
+    const res = await apiFetch('/dm-api/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ keyword: name, keywordTypes: ['card_name'], page, sameName: true }) });
     if (isProxyMissing(res)) throw new Error(NO_PROXY_MESSAGE);
     const r = (await res.json()) as { cards: { id: string }[]; lastPage: number; error?: string };
     if (!res.ok) throw new Error(r.error ?? `検索に失敗しました（${res.status}）`);

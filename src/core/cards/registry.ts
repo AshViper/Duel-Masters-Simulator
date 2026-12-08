@@ -9,6 +9,13 @@ export function buildRegistry(cards: CardDefinition[]): CardRegistry {
   return reg;
 }
 
+/** 同名カード（公式の別イラスト版など）をまとめる。並びは渡した順 */
+export function groupByName(cards: CardDefinition[]): CardDefinition[][] {
+  const by = new Map<string, CardDefinition[]>();
+  for (const c of cards) by.set(c.name, [...(by.get(c.name) ?? []), c]);
+  return [...by.values()];
+}
+
 export interface CardQuery {
   name?: string;
   text?: string;

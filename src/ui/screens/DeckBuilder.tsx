@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
-import { searchCards, type CardQuery } from '../../core/cards/registry';
+import { groupByName, searchCards, type CardQuery } from '../../core/cards/registry';
 import { CIVILIZATIONS, CIV_LABEL, type CardDefinition } from '../../core/cards/types';
-import { copyLimit, deckCount, finalForbiddenCount, GR_MAX_COPIES, GR_ZONE_SIZE, grCount, HYPERSPATIAL_MAX, hyperspatialCount, isGrDef, validateDeck, type Deck } from '../../core/deck/rules';
+import { copyLimit, deckCount, finalForbiddenCount, GR_MAX_COPIES, GR_ZONE_SIZE, grCount, HYPERSPATIAL_MAX, hyperspatialCount, isGrDef, sameNameCount, validateDeck, type Deck } from '../../core/deck/rules';
 import { deckToText } from '../../core/deck/deckText';
 import { useApp } from '../../store/appStore';
 import { Header } from '../components/AppShell';
@@ -65,7 +65,7 @@ export function DeckBuilderScreen() {
   const [printing, setPrinting] = useState(false);
   const [copied, setCopied] = useState(false);
   const [sleeveOpen, setSleeveOpen] = useState(false);
-  const results = useMemo(() => searchCards(cards, q), [cards, q]);
+  const groups = useMemo(() => groupByName(searchCards(cards, q)), [cards, q]);
 
   const entries = useMemo(
     () =>
@@ -108,11 +108,13 @@ export function DeckBuilderScreen() {
     setDeck((d) => (d ? { ...d, cards: fn(d.cards) } : d));
     setSaved(false);
   };
+  // 公式から保存した直後のカードも名前で数えられるよう、最新の辞書を見る
+  const countIn = (cards: Record<string, number>, id: string) => sameNameCount(cards, id, useApp.getState().registry);
+  const count = (id: string) => countIn(deck.cards, id);
   const add = (id: string) => {
-    if ((deck.cards[id] ?? 0) < max(id)) setLastAdded((l) => ({ id, seq: (l?.seq ?? 0) + 1 }));
+    if (count(id) < max(id)) setLastAdded((l) => ({ id, seq: (l?.seq ?? 0) + 1 }));
     update((cards) => {
-      const n = cards[id] ?? 0;
-      return n >= max(id) ? cards : { ...cards, [id]: n + 1 };
+      return countIn(cards, id) >= max(id) ? cards : { ...cards, [id]: (cards[id] ?? 0) + 1 };
     });
   };
   const remove = (id: string) =>
@@ -234,12 +236,12 @@ export function DeckBuilderScreen() {
             <button className={source === 'official' ? 'on' : ''} onClick={() => setSource('official')} data-testid="source-official">公式から探す</button>
           </div>
           {source === 'official' ? (
-            <OfficialPicker onPick={add} count={(id) => deck.cards[id] ?? 0} max={max} onDetail={(id) => registry[id] && setZoom(registry[id])} onHover={(id) => setHover(id ? registry[id] ?? null : null)} />
+            <OfficialPicker onPick={add} count={count} max={max} onDetail={(id) => registry[id] && setZoom(registry[id])} onHover={(id) => setHover(id ? registry[id] ?? null : null)} />
           ) : (
             <>
               <CardFilter q={q} onChange={setQ} cards={cards} full />
               <div className="result-count muted small">
-                {results.length}件　<span>クリックで追加・右クリックで拡大・デッキへドラッグでも追加</span>
+                {groups.length}種類　<span>クリックで追加・右クリックで拡大・デッキへドラッグでも追加</span>
               </div>
               {cards.length === 0 && (
                 <p className="muted small">
@@ -247,8 +249,10 @@ export function DeckBuilderScreen() {
                 </p>
               )}
               <div className="pool-grid">
-                {results.map((c) => {
-                  const n = deck.cards[c.id] ?? 0;
+                {groups.map((group) => {
+                  // 同名は1枚にまとめる。デッキに入っている版があればそれを出す
+                  const c = group.find((x) => deck.cards[x.id]) ?? group[0];
+                  const n = count(c.id);
                   const full = n >= max(c.id);
                   return (
                     <div key={c.id} className={'pool-cell' + (full ? ' maxed' : '')} title={full ? `${c.name}：上限（${maxLabel(c.id)}枚）まで入っています` : undefined}>
@@ -355,10 +359,10 @@ export function DeckBuilderScreen() {
           actions={
             info && (
               <>
-                <button className="primary" onClick={() => add(info.id)} disabled={(deck.cards[info.id] ?? 0) >= max(info.id)}>＋ デッキに追加</button>
+                <button className="primary" onClick={() => add(info.id)} disabled={count(info.id) >= max(info.id)}>＋ デッキに追加</button>
                 <button onClick={() => remove(info.id)} disabled={!deck.cards[info.id]}>－ 1枚減らす</button>
                 {coverButton(info.id)}
-                <span className="muted small">{deck.cards[info.id] ?? 0}/{maxLabel(info.id)}枚</span>
+                <span className="muted small">{count(info.id)}/{maxLabel(info.id)}枚</span>
               </>
             )
           }

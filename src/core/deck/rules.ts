@@ -90,6 +90,13 @@ export function copyLimit(id: string, format: DeckFormat, registry: CardRegistry
   return format.restricted[id] ?? (anyCopiesAllowed(registry[id]) ? Infinity : format.maxCopies);
 }
 
+/** デッキに入っている同名カード（別イラスト版を含む）の合計枚数。枚数制限は名前で数える */
+export function sameNameCount(cards: Record<string, number>, id: string, registry: CardRegistry): number {
+  const name = registry[id]?.name;
+  if (name === undefined) return cards[id] ?? 0;
+  return Object.entries(cards).reduce((a, [other, n]) => a + (registry[other]?.name === name ? n : 0), 0);
+}
+
 export function validateDeck(deck: Pick<Deck, 'cards'>, format: DeckFormat, registry: CardRegistry): DeckIssue[] {
   const issues: DeckIssue[] = [];
   // サイキック・クリーチャーは山札ではなく超次元ゾーンに入れる（8枚まで）
@@ -102,10 +109,15 @@ export function validateDeck(deck: Pick<Deck, 'cards'>, format: DeckFormat, regi
   if (gr && gr !== GR_ZONE_SIZE) issues.push({ level: 'error', message: `超GRゾーンは${GR_ZONE_SIZE}枚ちょうどにしてください（現在${gr}枚）` });
   if (star > 1) issues.push({ level: 'error', message: `最終禁断フィールドは1枚までです（現在${star}枚）` });
   if (hyper > HYPERSPATIAL_MAX) issues.push({ level: 'error', message: `超次元ゾーンのカードは${HYPERSPATIAL_MAX}枚までです（現在${hyper}枚）` });
-  for (const [id, n] of Object.entries(deck.cards)) {
+  const checked = new Set<string>();
+  for (const [id] of Object.entries(deck.cards)) {
     const card = registry[id];
     const label = card?.name ?? id;
     if (!card) issues.push({ level: 'error', message: `未登録のカードが含まれています: ${id}` });
+    // 同名の別イラスト版は1回だけ、合計の枚数で調べる
+    if (card && checked.has(card.name)) continue;
+    if (card) checked.add(card.name);
+    const n = sameNameCount(deck.cards, id, registry);
     const limit = isGrDef(card) ? Math.min(GR_MAX_COPIES, copyLimit(id, format, registry)) : copyLimit(id, format, registry);
     if (n > limit) {
       const kind = limit === 0 ? 'プレミアム殿堂' : limit === 1 ? '殿堂' : '枚数制限';

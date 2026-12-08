@@ -1,8 +1,8 @@
 ---
 tags: [codemap, generated]
-generated: 2026-12-01
+generated: 2026-12-08
 ---
-# src/core/cards/officialConvert.ts（400行）
+# src/core/cards/officialConvert.ts（424行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -29,8 +29,9 @@ generated: 2026-12-01
 - L229 **export** fn `isCastle`
 - L233 **export** fn `faceKind`
 - L247 **export** fn `applyParsedEffects`
-- L375 type `AbilitySet`
-- L376 fn `hasAny`
-- L380 fn `compact`
-- L390 fn `twinKeywords`
+- L380 **export** fn `unifySameName`
+- L399 type `AbilitySet`
+- L400 fn `hasAny`
+- L404 fn `compact`
+- L414 fn `twinKeywords`
 

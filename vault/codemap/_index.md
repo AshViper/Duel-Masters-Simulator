@@ -1,8 +1,8 @@
 ---
 tags: [codemap, generated]
-generated: 2026-12-01
+generated: 2026-12-08
 ---
-# コード地図（109ファイル）
+# コード地図（108ファイル）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -12,7 +12,6 @@ generated: 2026-12-01
 |---|---|---|---|
 | `e2e/smoke.spec.ts` | 18 |  |  |
 | `src/core/ai/cpu.ts` | 251 | CPU AI。ゲーム状態を見て合法なアクションを1つ返す（1回の呼び出しで1手）。 | [[codemap/src-core-ai-cpu\|地図]] |
-| `src/core/cards/__scratch.test.ts` | 17 |  |  |
 | `src/core/cards/abilityWordList.ts` | 35 | 能力語の一覧（design/ability-coverage.md の「特殊能力」352種から作った、並びは文字コード順）。 |  |
 | `src/core/cards/cards.basic.test.ts` | 1324 | textParser / 能力テキストの読み取り / 読み取った効果がエンジンで動く / 能力テキストの読み取り（公式の書式・キーワード・フィルター） | [[codemap/src-core-cards-cards.basic.test\|地図]] |
 | `src/core/cards/cards.deck13.test.ts` | 101 | ウラギリダムスの読み取り / ウラギリダムスの処理 / 追加の言い回し |  |
@@ -24,7 +23,7 @@ generated: 2026-12-01
 | `src/core/cards/cards.sample11.test.ts` | 303 | 例文11の読み取り / 例文11の動作 | [[codemap/src-core-cards-cards.sample11.test\|地図]] |
 | `src/core/cards/cards.sample12.test.ts` | 308 | 例文12の読み取り / 例文12の動作 | [[codemap/src-core-cards-cards.sample12.test\|地図]] |
 | `src/core/cards/cards.sample13.test.ts` | 463 | 例文13の読み取り / 例文13の動作 | [[codemap/src-core-cards-cards.sample13.test\|地図]] |
-| `src/core/cards/cards.sample14.test.ts` | 174 | 例文14 |  |
+| `src/core/cards/cards.sample14.test.ts` | 197 | 例文14 / 言い方の揺れ（別表記） |  |
 | `src/core/cards/cards.sample15.test.ts` | 330 | 例文15 | [[codemap/src-core-cards-cards.sample15.test\|地図]] |
 | `src/core/cards/cards.sample16.test.ts` | 269 | 例文16 | [[codemap/src-core-cards-cards.sample16.test\|地図]] |
 | `src/core/cards/cards.sample17.test.ts` | 154 | 例文17 |  |
@@ -45,17 +44,17 @@ generated: 2026-12-01
 | `src/core/cards/effects.ts` | 52 | 移動先ごとの情報。新しい移動先を足す時はここと MoveDest に1行足すだけで、 |  |
 | `src/core/cards/grammar.ts` | 2591 | 能力テキストの構文解析：字句解析（lexer.ts）で分けた語の並びを、誘発・条件・目的語・動詞の部品として読み、効果定義を組み立てる。 | [[codemap/src-core-cards-grammar\|地図]] |
 | `src/core/cards/lexer.ts` | 501 | 能力テキストの字句解析：カードの能力の文を「語」に分け、語ごとに品詞（種類）と意味を付ける。 | [[codemap/src-core-cards-lexer\|地図]] |
-| `src/core/cards/lineDefs.ts` | 1353 | 能力の文ごとの効果定義。 | [[codemap/src-core-cards-lineDefs\|地図]] |
-| `src/core/cards/officialConvert.ts` | 400 | 公式カード検索の詳細（OfficialCardDetail）を、デッキ構築・対戦で使うカード定義に変換する。 | [[codemap/src-core-cards-officialConvert\|地図]] |
-| `src/core/cards/registry.ts` | 82 | カードIDからカード定義を引く辞書。エンジン・UI 共通で使う。 |  |
-| `src/core/cards/textParser.ts` | 4994 | 公式カードの能力テキスト（日本語）を、エンジンが処理できる効果定義に変換する。 | [[codemap/src-core-cards-textParser\|地図]] |
+| `src/core/cards/lineDefs.ts` | 1366 | 能力の文ごとの効果定義。 | [[codemap/src-core-cards-lineDefs\|地図]] |
+| `src/core/cards/officialConvert.ts` | 424 | 公式カード検索の詳細（OfficialCardDetail）を、デッキ構築・対戦で使うカード定義に変換する。 | [[codemap/src-core-cards-officialConvert\|地図]] |
+| `src/core/cards/registry.ts` | 89 | カードIDからカード定義を引く辞書。エンジン・UI 共通で使う。 |  |
+| `src/core/cards/textParser.ts` | 5002 | 公式カードの能力テキスト（日本語）を、エンジンが処理できる効果定義に変換する。 | [[codemap/src-core-cards-textParser\|地図]] |
 | `src/core/cards/types.ts` | 1376 | カードの基本情報（カードデータ）の型定義。 | [[codemap/src-core-cards-types\|地図]] |
 | `src/core/deck/deckText.test.ts` | 106 | parseDeckText / カード名の照合 / deckToText |  |
 | `src/core/deck/deckText.ts` | 196 | AI やメモで書いたデッキリスト（表・箇条書き）のテキストから「カード名と枚数」を読み取る。 |  |
 | `src/core/deck/defaultDecks.test.ts` | 24 | DEFAULT_DECKS |  |
 | `src/core/deck/defaultDecks.ts` | 681 | 最初から用意しておくデッキ（デッキ一覧の「デフォルトデッキ」から追加する）。 | [[codemap/src-core-deck-defaultDecks\|地図]] |
-| `src/core/deck/rules.test.ts` | 77 | デッキ構成チェック / カード検索 / 何枚入れてもよいカード / 超GRゾーン |  |
-| `src/core/deck/rules.ts` | 137 | デッキ構成ルール。フォーマットごとに差し替えられる。 |  |
+| `src/core/deck/rules.test.ts` | 86 | デッキ構成チェック / カード検索 / 同名の別イラスト版 / 何枚入れてもよいカード |  |
+| `src/core/deck/rules.ts` | 149 | デッキ構成ルール。フォーマットごとに差し替えられる。 |  |
 | `src/core/engine/effects.test.ts` | 425 | 常在効果 / 置換効果 / 誘発タイミング / ツインパクト | [[codemap/src-core-engine-effects.test\|地図]] |
 | `src/core/engine/engine.test.ts` | 430 | ゲーム開始 / ターン進行 / 終わらない処理 / 誘発を1つずつ解決 | [[codemap/src-core-engine-engine.test\|地図]] |
 | `src/core/engine/engine.ts` | 5711 | ゲームエンジン本体。applyAction(state, action) で新しい状態を返す純粋な入口を持ち、 | [[codemap/src-core-engine-engine\|地図]] |
@@ -79,8 +78,8 @@ generated: 2026-12-01
 | `src/net/protocol.test.ts` | 49 | online protocol helpers |  |
 | `src/net/protocol.ts` | 73 | オンライン対戦（PeerJS）でやり取りするメッセージ。 |  |
 | `src/server/dmApi.ts` | 43 | 公式カード検索の中継の本体（Vite のサーバーと、Pages 版のブラウザ内ブリッジで共有する）。 |  |
-| `src/server/dmOfficial.test.ts` | 103 | 公式カード検索の解析 / 公式カードの変換 / 画像の中継 |  |
-| `src/server/dmOfficial.ts` | 344 | デュエル・マスターズ公式カード検索（https://dm.takaratomy.co.jp/card/）の | [[codemap/src-server-dmOfficial\|地図]] |
+| `src/server/dmOfficial.test.ts` | 117 | 公式カード検索の解析 / 公式カードの変換 / 画像の中継 / 同名カードの効果をそろえる |  |
+| `src/server/dmOfficial.ts` | 345 | デュエル・マスターズ公式カード検索（https://dm.takaratomy.co.jp/card/）の | [[codemap/src-server-dmOfficial\|地図]] |
 | `src/server/vitePlugin.ts` | 39 | 公式カード検索の中継。開発サーバー（npm run dev）とプレビュー（npm run preview）で動く。経路は dmApi.ts を参照。 |  |
 | `src/store/appStore.ts` | 197 | 保存済みの公式カードは、読み込むたびに能力テキストを読み直す（読み取りの改良を反映するため） |  |
 | `src/store/battleStore.ts` | 200 | BattleMode, NetBridge, setNetBridge, isCpuTurnPlayer, useBattle |  |
@@ -108,9 +107,9 @@ generated: 2026-12-01
 | `src/ui/screens/Battle.tsx` | 1325 | BattleScreen | [[codemap/src-ui-screens-Battle\|地図]] |
 | `src/ui/screens/BattleSetup.tsx` | 103 | BattleSetupScreen |  |
 | `src/ui/screens/Coverage.tsx` | 123 | CoverageScreen |  |
-| `src/ui/screens/DeckBuilder.tsx` | 412 | DeckBuilderScreen | [[codemap/src-ui-screens-DeckBuilder\|地図]] |
+| `src/ui/screens/DeckBuilder.tsx` | 416 | DeckBuilderScreen | [[codemap/src-ui-screens-DeckBuilder\|地図]] |
 | `src/ui/screens/Home.tsx` | 304 | HomeScreen, DeckListScreen | [[codemap/src-ui-screens-Home\|地図]] |
-| `src/ui/screens/Library.tsx` | 189 | LibraryScreen |  |
+| `src/ui/screens/Library.tsx` | 185 | LibraryScreen |  |
 | `src/ui/screens/Menus.tsx` | 286 | SettingsScreen, HistoryScreen | [[codemap/src-ui-screens-Menus\|地図]] |
 | `src/ui/screens/OfficialSearch.tsx` | 294 | OfficialSearchScreen | [[codemap/src-ui-screens-OfficialSearch\|地図]] |
 | `src/ui/screens/Online.tsx` | 133 | OnlineScreen |  |

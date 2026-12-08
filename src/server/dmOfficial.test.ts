@@ -100,3 +100,17 @@ describe('画像の中継', () => {
     expect(isCardImagePath('https://evil.example/a.jpg')).toBe(false);
   });
 });
+
+describe('同名カードの効果をそろえる', () => {
+  it('いちばん読めた版の本文と効果を使い、ID と絵は版ごとに残す', async () => {
+    const { applyParsedEffects, unifySameName } = await import('../core/cards/officialConvert');
+    const base = { name: 'A', cost: 3, civilizations: ['fire' as const], type: 'creature' as const, power: 1000, races: [], support: 'manual' as const };
+    const good = applyParsedEffects({ ...base, id: 'dm:1', imageRef: 'i1', text: 'ブロッカー' });
+    const bad = applyParsedEffects({ ...base, id: 'dm:2', imageRef: 'i2', text: '読めない書き方の能力。' });
+    const other = applyParsedEffects({ ...base, id: 'dm:3', cost: 5, text: '読めない書き方の能力。' });
+    const [a, b, c] = unifySameName([good, bad, other]);
+    expect(a).toBe(good);
+    expect(b).toMatchObject({ id: 'dm:2', imageRef: 'i2', text: 'ブロッカー', support: 'full', keywords: good.keywords });
+    expect(c).toBe(other);
+  });
+});

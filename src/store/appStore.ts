@@ -1,12 +1,12 @@
 import { create } from 'zustand';
 import { buildRegistry, type CardRegistry } from '../core/cards/registry';
 import type { CardDefinition } from '../core/cards/types';
-import { applyParsedEffects, OFFICIAL_PREFIX } from '../core/cards/officialConvert';
+import { applyParsedEffects, OFFICIAL_PREFIX, unifySameName } from '../core/cards/officialConvert';
 import { setUserLineDefs, type LineDefs } from '../core/cards/lineDefs';
 
 /** 保存済みの公式カードは、読み込むたびに能力テキストを読み直す（読み取りの改良を反映するため） */
 function withParsedEffects(cards: CardDefinition[]): CardDefinition[] {
-  return cards.map((c) => (c.id.startsWith(OFFICIAL_PREFIX) ? applyParsedEffects(c) : c));
+  return unifySameName(cards.map((c) => (c.id.startsWith(OFFICIAL_PREFIX) ? applyParsedEffects(c) : c)));
 }
 
 /** オンライン対戦中に相手から受け取ったカード。手元のカードを読み直しても辞書から消さない（消すと盤面が描けない） */
