@@ -2314,6 +2314,10 @@ export class Ctx {
       inst.flipped = true;
       this.log(`${d.name} の封印がすべてなくなった。禁断解放！ ${d.forbidden.creature.name} に裏返る`, inst.owner);
       this.triggerFrom(holder, 'onUnleash');
+    } else if (d?.type === 'field') {
+      // 禁断フィールド（FORBIDDEN SUNRISE）：「このフィールドから封印がすべて外された時」＝禁断爆発
+      this.log(`${this.name(holder)} の封印がすべてなくなった。禁断爆発！`, inst.owner);
+      this.triggerFrom(holder, 'onUnleash');
     } else {
       this.log(`${this.name(holder)} の封印がすべてなくなった`, inst.owner);
     }

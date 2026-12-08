@@ -99,6 +99,8 @@ export function normalizeText(s: string): string {
     .replace(/_(?=\d)/g, '-')
     .replace(/そのターン、そのクリーチャー/g, 'このターン、そのクリーチャー')
     .replace(/^この(クリーチャー|ドラグハート)をバトルゾーンに出した時/, 'この$1が出た時')
+    // 禁断フィールド：「禁断爆発：このフィールドから封印がすべて外された時、山札に加えてシャッフルする」（目的語のない文はこのカード）
+    .replace(/^禁断爆発[:：]この(?:フィールド|カード)から封印がすべて外された時、(山札に加えて)?/, (_, d) => `このクリーチャーが禁断爆発した時、${d ? 'このクリーチャーを山札に加えて' : ''}`)
     // 《お清めシャラップ》「自身の山札の上から1枚目をマナゾーンに置く」：主語のない「自身の」は唱えたプレイヤー
     .replace(/^自身の山札の上から/, '自分の山札の上から')
     .replace(/ひとつ/g, '1つ')
@@ -1005,6 +1007,11 @@ function parseSubject(t: string, filter: CardFilter): boolean {
   // 「自分の《弾丸超邪 クロスファイア》がなければ」：その名前のカード（名前に含むだけのカードは合わない）
   const named = t.match(/^《([^》]+)》$/);
   if (named) return !!(filter.nameEquals = named[1]);
+  // 「闇のコマンド、火のコマンド、名前に《禁断》とあるクリーチャー」：どれかに合うもの
+  if (t.includes('、') && !/[「」]/.test(t)) {
+    const parts = t.split('、').map((x) => { const f: CardFilter = {}; return x && parseSubject(x, f) ? f : null; });
+    if (parts.length > 1 && parts.every(Boolean)) return !!(filter.anyOf = parts as CardFilter[]);
+  }
   if (t.endsWith('クリーチャー')) {
     const tmp: CardFilter = {};
     if (parseMods(t.slice(0, -'クリーチャー'.length), tmp)) return !!Object.assign(filter, tmp);
@@ -1390,8 +1397,9 @@ function parseSentenceByRegex(s: string): EffectDef[] | null {
   }
   // 「クリーチャーすべてに封印を1つ付ける」「このクリーチャーに封印を3つ付ける」
   if (/^クリーチャーすべてに(?:、?それぞれ)?封印を1つ(?:ずつ)?付ける$/.test(s)) return [{ type: 'seal', target: { owner: 'any', zone: 'battle', count: 'all' } }];
-  if ((m = s.match(/^このクリーチャーに封印を(\d+)つ付ける$/)))
-    return Array.from({ length: n(m[1]) }, (): EffectDef => ({ type: 'seal', target: { owner: 'self', zone: 'battle', count: 'all', filter: { selfOnly: true } } }));
+  // 禁断フィールド「このフィールドが出た時、封印を4つ付ける」：目的語のない文はこのカード
+  if ((m = s.match(/^(?:このクリーチャーに)?封印を(\d+)つ付ける$/)))
+    return Array.from({ length: n(m[1]) }, (): EffectDef => ({ type: 'seal', target: { owner: 'self', zone: 'battle', count: 'all', element: true, filter: { selfOnly: true } } }));
   // 「このターン、このクリーチャーはアンタップしているクリーチャーを攻撃できる」：このクリーチャーにキーワードを与える
   if ((m = s.match(/^(このターン|次の自分のターンのはじめまで)、(このクリーチャーは.+)$/))) {
     const kw: Keywords = {};
@@ -1464,6 +1472,10 @@ function parseSentenceByRegex(s: string): EffectDef[] | null {
   // 天使と悪魔の墳墓：「バトルゾーンに同じ名前のクリーチャーが2体以上あれば、それらをすべて破壊する」
   if (/^バトルゾーンに同じ名前のクリーチャーが2体以上あれば、それらをすべて破壊する$/.test(s)) return [{ type: 'destroyDuplicates', zone: 'battle' }];
   if (/^マナゾーンに同じ名前のカードが2枚以上あれば、それらをすべて(?:持ち主の)?墓地に置く$/.test(s)) return [{ type: 'destroyDuplicates', zone: 'mana' }];
+  // 「このクリーチャーを山札に加えてシャッフルする」（禁断フィールドの禁断爆発）
+  if (/^このクリーチャーを(?:自分の|持ち主の)?山札に(?:加えて|戻して)シャッフルする$/.test(s)) {
+    return [{ type: 'selfAction', action: 'deckBottom' }, { type: 'shuffleDeck' }];
+  }
   // 「自分の他のクリーチャーをすべて山札に加えてシャッフルする」
   if ((m = s.match(/^(.+?をすべて)、?(?:自分の|持ち主の)?山札に(?:加えて|戻して)シャッフルする$/))) {
     const r = parseTargeted(`${m[1]}山札の下に置く`);
@@ -2863,11 +2875,9 @@ function parseStatic(t: string): StaticAbility[] | null {
   if (m) {
     const filter: CardFilter = m[3] === 'カード' ? {} : { cardType: m[3] === '呪文' ? 'spell' : 'creature' };
     // 「自分の魔導具クリーチャーを召喚するコスト」：修飾語でなければ種族
-    if (!parseMods(m[2], filter)) {
-      if (!/^[^、のをにがで「」]+$/.test(m[2])) return null;
-      setRaces(filter, m[2].replace(/・$/, ''));
-    }
-    return [{ type: 'costMod', amount: m[5] === '多く' ? n(m[4]) : -n(m[4]), appliesTo: { owner: owner(m[1]), ...(Object.keys(filter).length ? { filter } : {}) } }];
+    const ok = parseMods(m[2], filter) || (/^[^、のをにがで「」]+$/.test(m[2]) && (setRaces(filter, m[2].replace(/・$/, '')), true));
+    // 読めなければ下の「〜の召喚コスト」（主語の並び）で読む
+    if (ok) return [{ type: 'costMod', amount: m[5] === '多く' ? n(m[4]) : -n(m[4]), appliesTo: { owner: owner(m[1]), ...(Object.keys(filter).length ? { filter } : {}) } }];
   }
   // 「自分のマフィ・ギャングを召喚するコストを1少なくする。ただし、コストは0以下にならない」「自分のゼニスを召喚するコストは3少なくなる。ただし、コストは5より少なくならない」
   m = t.match(/^(自分|相手)の(.+?)(?:を召喚する|の召喚)コスト(?:を(?:最大)?(\d+)(多く|少なく)(?:する|してもよい)|は(\d+)(多く|少なく)なる)(?:。ただし、?コストは(\d+)(以下|より少なく)(?:には|に)?ならない)?$/);

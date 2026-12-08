@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { chooseAction } from '../ai/cpu';
 import { DEFAULT_FORMAT, validateDeck } from '../deck/rules';
 import { applyAction, Ctx } from '../engine/engine';
-import { battleCards, canAttackWith, def, evalCondition, isIgnored, isUntargetable, keywords, power, targetCandidates } from '../engine/queries';
+import { battleCards, canAttackWith, def, effectiveCost, evalCondition, isIgnored, isUntargetable, keywords, power, targetCandidates } from '../engine/queries';
 import { nextRandom } from '../engine/rng';
 import { createGame } from '../engine/setup';
 import type { Action, GameState, PlayerId } from '../engine/types';
@@ -882,6 +882,80 @@ describe('禁断の鼓動の処理', () => {
     s = act(s, { type: 'PLAY_CARD', player: 1, iid: cmd });
     expect(s.cards[victim].seals).toBeUndefined();
     expect(isIgnored(s, reg, victim)).toBe(false);
+  });
+});
+
+describe('禁断フィールド（FORBIDDEN SUNRISE）', () => {
+  const SUNRISE = convertOfficialCard({
+    id: 'dm25ex3-TF30',
+    detailUrl: '',
+    faces: [{ ...base, name: 'FORBIDDEN SUNRISE', type: '禁断フィールド', civilization: '闇/火', power: '', cost: '2', race: '', abilities: [
+      'このフィールドが出た時、封印を４つ付ける。',
+      '自分の闇のコマンド、火のコマンド、名前に《禁断》とあるクリーチャーの召喚コストを２少なくする。ただし、コストは０以下にはならない。',
+      '禁断爆発：このフィールドから封印がすべて外された時、山札に加えてシャッフルする。その後、カードを１枚、自分の墓地から手札に戻す。（カードを封印するには、自分の山札の上から１枚目を裏向きのままそのカードの上に置く。コマンドが出た時、その持ち主はそのコマンドと同じ文明を持つ自身のカードから封印を１つ、墓地に置く。封印されているクリーチャーは無視される）',
+    ] }],
+  });
+  const kinName = mk('k-6', '禁断の小兵', [], { cost: '5', race: 'テスト' });
+  const cheapCmd = mk('k-7', '安いコマンド', [], { cost: '2', race: 'コマンド' });
+  const reg2 = buildRegistry([...SAMPLE_CARDS, SUNRISE, kinName, cheapCmd, ...Object.values(C)]);
+  const put2 = (s: GameState, p: PlayerId, id: string, z: ZoneName) => {
+    const iid = `t${s.nextIid++}`;
+    s.cards[iid] = { iid, cardId: id, owner: p, zone: 'deck', tapped: false, enteredTurn: 0, powerModTurn: 0, under: [], faceUp: false };
+    s.players[p].zones.deck.unshift(iid);
+    new Ctx(s, reg2).moveCard(iid, z);
+    return iid;
+  };
+  const act2 = (s: GameState, a: Action) => {
+    const r = applyAction(s, a, reg2);
+    if (r.error) throw new Error(r.error);
+    return r.state;
+  };
+  const start = () => {
+    let s = createGame({ players: [{ name: 'A', deck: filler.concat('S01-043') }, { name: 'B', deck: filler.concat('S01-043') }], seed: 3, firstPlayer: 0 }, reg2);
+    const f = put2(s, 0, SUNRISE.id, 'hand');
+    put2(s, 0, 'S01-031', 'mana');
+    put2(s, 0, 'S01-021', 'mana');
+    s = act2(s, { type: 'PLAY_CARD', player: 0, iid: f });
+    return { s, f };
+  };
+
+  it('3文とも自動で読める', () => {
+    expect(SUNRISE.type).toBe('field');
+    expect(SUNRISE.support).toBe('full');
+  });
+
+  it('出た時に封印を4つ付ける', () => {
+    const { s, f } = start();
+    expect(s.cards[f].zone).toBe('battle');
+    expect(s.cards[f].seals).toHaveLength(4);
+  });
+
+  it('封印があっても、闇・火のコマンドと名前に《禁断》とあるクリーチャーの召喚コストを2少なくする（0以下にはならない）', () => {
+    const { s } = start();
+    const fireCmd = put2(s, 0, C.command.id, 'hand'); // 火のドラゴン・コマンド コスト1 → 1のまま
+    const kin = put2(s, 0, kinName.id, 'hand');
+    const cheap = put2(s, 0, cheapCmd.id, 'hand'); // 火のコマンド コスト2 → 1（0以下にならない）
+    const water = put2(s, 0, C.waterCommand.id, 'hand');
+    const plain = put2(s, 0, C.plain.id, 'hand');
+    expect(effectiveCost(s, reg2, 0, kin)).toBe(3);
+    expect(effectiveCost(s, reg2, 0, cheap)).toBe(1);
+    expect(effectiveCost(s, reg2, 0, fireCmd)).toBe(1);
+    expect(effectiveCost(s, reg2, 0, water)).toBe(1);
+    expect(effectiveCost(s, reg2, 0, plain)).toBe(1);
+  });
+
+  it('封印がすべて外れたら禁断爆発：山札に加えてシャッフルし、墓地から1枚手札に戻す', () => {
+    let { s, f } = start();
+    const ctx = new Ctx(s, reg2);
+    while (s.cards[f].seals!.length > 1) ctx.moveCard(s.cards[f].seals![0], 'graveyard');
+    const cmd = put2(s, 0, C.command.id, 'hand');
+    put2(s, 0, 'S01-031', 'mana');
+    const hand = s.players[0].zones.hand.length;
+    s = act2(s, { type: 'PLAY_CARD', player: 0, iid: cmd });
+    while (s.pending) s = act2(s, { type: 'RESPOND', player: s.pending.player, selected: (s.pending as { candidates?: string[] }).candidates?.slice(0, 1) ?? [] } as Action);
+    expect(s.cards[f].zone).toBe('deck');
+    expect(s.players[0].zones.hand.length).toBe(hand); // コマンドを出して-1、墓地から+1
+    expect(s.log.some((l) => l.text.includes('禁断爆発'))).toBe(true);
   });
 });
 
