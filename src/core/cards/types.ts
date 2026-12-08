@@ -137,6 +137,8 @@ export interface CardFilter {
   enteredFrom?: ZoneName;
   /** コストが、直前に選んだ（動かした）カードの枚数以下（「こうして山札の下に置かれたカードの枚数以下のコストを持つ」） */
   maxCostChosenCount?: boolean;
+  /** 文明がすべて、持ち主のマナゾーンにある */
+  civsInOwnerMana?: boolean;
   /** 名前がこの文字列と同じ（「《ボルメテウス・武者・ドラゴン》に」。名前に含むだけのカードは合わない） */
   nameEquals?: string;
 }
@@ -322,7 +324,9 @@ export type EffectDef =
   /** endOfTurn: バトルゾーンに出したクリーチャーを、このターンの終わりに破壊する／山札の下に置く／山札の下に置いて1枚引く（「このターンの終わりに、それらを山札の下に置き、〜1体につき、カードを1枚引く」） */
   /** deckPos: to が deckTop の時、持ち主の山札の上から何枚目の位置に置くか。sideways: 横向きに刺す（《Q.Q.QX.》） */
   /** endOfTurn: deckBottomIfAttacked は「そのターン中に攻撃したら、ターンの終わりに山札の下に置く」（《邪幽 ジャガイスト》） */
-  | { type: 'move'; target: TargetSpec; to: MoveDest; tapped?: boolean; faceUp?: boolean; grant?: { keywords: Keywords; untilNextTurn?: boolean }; withGears?: boolean; endOfTurn?: EndOfTurnLeave; deckPos?: number; sideways?: boolean; /** バトルゾーンに出すオーラを、効果の発生源（このクリーチャー）に付ける（「〜からこのクリーチャーに付ける」） */ attachToSource?: boolean }
+  | { type: 'move'; target: TargetSpec; to: MoveDest; tapped?: boolean; faceUp?: boolean; grant?: { keywords: Keywords; untilNextTurn?: boolean }; withGears?: boolean; endOfTurn?: EndOfTurnLeave; deckPos?: number; sideways?: boolean; /** バトルゾーンに出すオーラを、効果の発生源（このクリーチャー）に付ける（「〜からこのクリーチャーに付ける」） */ attachToSource?: boolean; /** 対象（すべて）の順番を混ぜて置く（「シャッフルして山札の下に置く」） */ shuffled?: boolean }
+  /** 跳次元召喚N：コストN以下で文明がすべて自分のマナゾーンにあるクリーチャーを1体、超次元ゾーンから召喚してもよい */
+  | { type: 'warpSummon'; maxCost: number }
   /**
    * 選んだクロスギアを、コストを支払わずにクロスする。to: self はこのクリーチャーに、choose は自分のクリーチャーを1つずつ選んで。
    * iids: エンジン内部用（クロス先を聞いているクロスギア）
@@ -417,7 +421,7 @@ export type EffectDef =
   /** 同じ名前のカードが2枚以上あるものをすべて、バトルゾーンなら破壊し、マナゾーンなら持ち主の墓地に置く */
   | { type: 'destroyDuplicates'; zone: 'battle' | 'mana' }
   /** エンジン内部用：公開したカードを出す／唱える（てもよい）。しなければそのまま */
-  | { type: 'playRevealed'; invasionZero?: boolean; iid: string; as: 'creature' | 'spell'; confirmed?: boolean; after?: 'deckBottom' | 'hand'; /** 進化クリーチャーを効果で出す：進化元を選んで重ねる */ evolve?: boolean }
+  | { type: 'playRevealed'; invasionZero?: boolean; iid: string; as: 'creature' | 'spell'; confirmed?: boolean; after?: 'deckBottom' | 'hand'; /** 進化クリーチャーを効果で出す：進化元を選んで重ねる */ evolve?: boolean; /** evolve：出る時に付ける条件 */ enter?: { endOfTurn?: EndOfTurnLeave; grant?: { keywords: Keywords; untilNextTurn?: boolean; by: 0 | 1 }; summoned?: boolean; paid?: boolean } }
   /** 相手のシールドをブレイクする（S・トリガー可） */
   /** self: 自分のシールドをブレイクする（G・ブレイカーの「その攻撃の後、自分のシールドをすべてブレイクする」） */
   | { type: 'breakShields'; count: number; self?: boolean }
@@ -688,6 +692,8 @@ export const TRIGGER_EVENTS = [
   'onNinjaStrike',
   /** このクリーチャーの下のカードが underReach 枚になった時（下に置かれた時） */
   'onUnderReach',
+  /** カードが超次元ゾーンに置かれた時（who で誰の超次元ゾーンか） */
+  'onHyperPut',
 ] as const;
 export type TriggerEvent = (typeof TRIGGER_EVENTS)[number];
 

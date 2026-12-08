@@ -372,6 +372,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.evolution && d.type !== 'evolution' && !(inst.zone === 'battle' && inst.under.length > 0)) return false;
   if (f.nameIncludes && !d.name.replace(/\s/g, '').includes(f.nameIncludes.replace(/\s/g, ''))) return false;
   if (f.nameEquals !== undefined && d.name.replace(/\s/g, '') !== f.nameEquals.replace(/\s/g, '')) return false;
+  if (f.civsInOwnerMana && !d.civilizations.every((c) => c === 'zero' || state.players[inst.owner].zones.mana.some((m) => payCivs(state, reg, m, false).includes(c)))) return false;
   // 「このクリーチャーよりパワーが小さい」：効果の発生源と比べる
   if (f.relativeToSource && source && state.cards[source]) {
     const val = (x: string) => (f.relativeToSource!.stat === 'cost' ? def(state, reg, x).cost : state.cards[x].zone === 'battle' && !noPower ? power(state, reg, x) : (def(state, reg, x).power ?? 0));
