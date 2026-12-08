@@ -552,7 +552,7 @@ export class Ctx {
             for (const ht of hd.handTriggers ?? []) {
               const timing = ht.when === 'anyTurnEnd' || (ht.when === 'opponentTurnEnd' && hp !== pl) || (ht.when === 'ownTurnEnd' && hp === pl);
               if (!timing || (ht.condition && !evalCondition(s, this.reg, hp, ht.condition, false, h))) continue;
-              this.addTrigger(hp, h, this.effectTasks(hp, h, [{ type: 'playRevealed', iid: h, as: isCreatureType(hd.type) ? 'creature' : 'spell' }]));
+              this.addTrigger(hp, h, this.effectTasks(hp, h, [{ type: 'playRevealed', iid: h, as: isCreatureType(hd.type) ? 'creature' : 'spell', ...(ht.invasionZero ? { invasionZero: true } : {}) }]));
             }
           }
         }
@@ -1242,6 +1242,7 @@ export class Ctx {
               s.cards[task.iid].faceUp = true;
               s.cards[host.source].under.push(task.iid);
               this.log(`${this.name(task.iid)} を ${this.name(host.source)} の下に置いた`, owner);
+              this.underPlaced(host.source);
               this.draw(owner, draw);
             },
           });
@@ -1533,6 +1534,7 @@ export class Ctx {
         inst.enteredBySummon = !!task.summoned;
         inst.enteredFrom = fromZone;
         inst.enteredByRevolution = !!task.byRevolution;
+        inst.enteredByInvasionZero = !!task.byInvasionZero;
         if (!task.paid && isCreatureType(def(s, this.reg, task.iid).type)) s.players[inst.owner].freeEntriesThisTurn = (s.players[inst.owner].freeEntriesThisTurn ?? 0) + 1;
         // 出したクリーチャーに能力を与える
         if (task.grant) {
@@ -2206,7 +2208,7 @@ export class Ctx {
     const final = this.finalField(player);
     if (final) {
       const u = this.reg[s.cards[final].cardId].forbidden!.final!.unseal;
-      if (!task.summoned || !cd || cd.cost < u.minCost || !civs.some((c) => u.civilizations.includes(c)) || (s.usedThisTurn ?? []).includes(`unseal:${player}`)) return false;
+      if (!(task.summoned || s.cards[command]?.enteredByInvasionZero) || !cd || cd.cost < u.minCost || !civs.some((c) => u.civilizations.includes(c)) || (s.usedThisTurn ?? []).includes(`unseal:${player}`)) return false;
     }
     const candidates = s.players[player].zones.battle.filter((iid) => s.cards[iid].seals?.length && (final || def(s, this.reg, iid).civilizations.some((c) => civs.includes(c))));
     if (candidates.length === 0 || this.sealsLocked(player)) return false;
@@ -3074,6 +3076,12 @@ export class Ctx {
         this.log(`山札の上から${revealed.length}枚を表向きにした：${revealed.map((x) => this.name(x)).join('、') || 'なし'}`, controller);
         const tasks: Task[] = [];
         for (const iid of hits) {
+          // 「それをこのクリーチャーの下に置く」
+          if (e.to === 'under') {
+            if (this.deckToGrave(controller)) this.moveCard(iid, 'graveyard');
+            else this.putUnder(iid, source, controller);
+            continue;
+          }
           const t = e.to === 'battle' ? this.putIntoBattle(iid, controller) : undefined;
           if (t) tasks.push(t);
           else {
@@ -3370,6 +3378,7 @@ export class Ctx {
           // 表がクリーチャーでないカード（ドラグハート）は、裏返ってクリーチャーになる。このターンに出たものとして扱う
           if (!isCreatureType(d0.type)) inst.enteredTurn = s.turn;
           this.triggerFrom(source, 'onAwaken');
+          this.fireHyperspatialTriggers(inst.owner, source, true);
         }
         return false;
       }
@@ -4173,7 +4182,7 @@ export class Ctx {
         }
         if (inst.zone === 'deck' || inst.zone === 'shield') inst.faceUp = false;
         if (!r.accept) return false;
-        this.playFree(controller, e.iid, e.as);
+        this.playFree(controller, e.iid, e.as, undefined, e.invasionZero);
         return false;
       }
       case 'soulRaid':
@@ -4269,7 +4278,7 @@ export class Ctx {
   }
 
   /** コストを支払わずにクリーチャーを出す／呪文を唱える（山札・シールド・手札から） */
-  private playFree(controller: PlayerId, iid: string, as: 'creature' | 'spell', after?: 'deckBottom' | 'hand'): void {
+  private playFree(controller: PlayerId, iid: string, as: 'creature' | 'spell', after?: 'deckBottom' | 'hand', invasionZero?: boolean): void {
     const s = this.s;
     const d = def(s, this.reg, iid);
     s.cards[iid].faceUp = true;
@@ -4280,7 +4289,7 @@ export class Ctx {
         return;
       }
       const t = this.putIntoBattle(iid, controller);
-      if (t) this.insertFront(t);
+      if (t) this.insertFront(t.kind === 'enterBattle' && invasionZero ? { ...t, byInvasionZero: true } : t);
       return;
     }
     const side: 'main' | 'twin' = d.type === 'spell' ? 'main' : 'twin';
@@ -4449,6 +4458,28 @@ export class Ctx {
     inst.faceUp = true;
     h.under.push(iid);
     this.log(`${this.name(iid)} を ${this.name(host)} の下に置いた`, controller);
+    this.underPlaced(host);
+  }
+
+  /** 「このクリーチャーの下にN枚目のカードが置かれた時」 */
+  private underPlaced(host: string): void {
+    const count = this.s.cards[host].under.length;
+    this.triggerFrom(host, 'onUnderReach', (ab) => ab.underReach === count);
+  }
+
+  /** 超次元ゾーンにある間の誘発：「自分の〜が出た時、または覚醒した時、このクリーチャーを自分の超次元ゾーンから出してもよい」 */
+  private fireHyperspatialTriggers(player: PlayerId, subject: string, awakened: boolean): void {
+    const s = this.s;
+    for (const h of [...s.players[player].zones.hyperspatial]) {
+      const d = def(s, this.reg, h);
+      for (const ht of d.handTriggers ?? []) {
+        if (ht.when !== 'ownSummon' || !ht.zones?.includes('hyperspatial') || (awakened && !ht.orAwaken)) continue;
+        if (!matchFilter(s, this.reg, subject, ht.filter)) continue;
+        // 進化元がそろわない時は聞かない
+        if (multiEvolveSpec(d) && !defaultEvolveSources(s, this.reg, player, h)) continue;
+        this.addTrigger(player, h, this.effectTasks(player, h, [{ type: 'playRevealed', iid: h, as: 'creature' }]));
+      }
+    }
   }
 
   /** タップする（効果・攻撃以外）。アンタップ状態からタップした時だけ「タップした時」を誘発させる */
@@ -4695,6 +4726,7 @@ export class Ctx {
     inst.tapped = inst.tapped && cells.every((c) => s.cards[c].tapped);
     inst.links = cells;
     inst.flipped = true;
+    this.fireHyperspatialTriggers(controller, source, true);
     this.log(`覚醒リンク！ ${[source, ...cells].map((c) => this.reg[s.cards[c].cardId].name).join('・')} が ${def(s, this.reg, source).name} になった`, controller);
   }
 
@@ -4782,6 +4814,7 @@ export class Ctx {
       p.tapped = false;
       src.under.push(picked);
       this.log(`${this.name(picked)} を ${this.name(source)} の下に置いた`, controller);
+      this.underPlaced(source);
     }
     for (const iid of top) if (iid !== picked) this.moveCard(iid, 'deck', { toTop: false });
     return false;
@@ -4800,7 +4833,7 @@ export class Ctx {
     const srcDef = src && src.zone === 'hand' ? def(s, this.reg, source) : undefined;
     const spellCost = srcDef ? (srcDef.type === 'spell' ? srcDef.cost : srcDef.twin?.cost) : undefined;
     // 能力を使っているクリーチャーのコスト（「コスト5以下のクリーチャーの能力によって選べない」の判定用）
-    const creatureCost = src && src.zone === 'battle' && isCreatureType(def(s, this.reg, source).type) ? def(s, this.reg, source).cost : undefined;
+    const creatureCost = src && src.zone !== 'hand' && isCreatureType(def(s, this.reg, source).type) ? def(s, this.reg, source).cost : undefined;
     const candidates = targetCandidates(s, this.reg, controller, spec, source).filter(
       (c) =>
         // 解決中の呪文（手札にある）は、手札を含む選択（extraZones も）の候補にしない。「それ」などで決まった相手は除外しない
@@ -5024,13 +5057,14 @@ export class Ctx {
         if (s.cards[e.iid] && s.cards[e.iid].owner === e.player) {
           for (const h of [...s.players[e.player].zones.hand]) {
             for (const ht of def(s, this.reg, h).handTriggers ?? []) {
-              if (ht.when !== 'ownSummon' || !matchFilter(s, this.reg, e.iid, ht.filter)) continue;
+              if (ht.when !== 'ownSummon' || (ht.zones && !ht.zones.includes('hand')) || !matchFilter(s, this.reg, e.iid, ht.filter)) continue;
               if (ht.condition && !evalCondition(s, this.reg, e.player, ht.condition, false, h)) continue;
               this.addTrigger(e.player, h, this.effectTasks(e.player, h, [{ type: 'playRevealed', iid: h, as: 'creature' }]));
             }
           }
         }
         if (s.cards[e.iid]?.owner === e.player) {
+          this.fireHyperspatialTriggers(e.player, e.iid, false);
           this.fireZoneGates(e.player, 'enter', e.iid);
           if (e.summoned) this.fireZoneGates(e.player, 'summon', e.iid);
         }

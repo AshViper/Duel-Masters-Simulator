@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-08
 ---
-# src/core/engine/queries.ts（1502行）
+# src/core/engine/queries.ts（1505行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -90,34 +90,34 @@ generated: 2026-12-08
 - L1023 **export** fn `blockersFor`
 - L1048 **export** fn `targetCandidates`
 - L1075 **export** fn `countQuantity`
-- L1093 **export** fn `evalCondition`
-- L1234 fn `simpleSpec`
-- L1239 **export** fn `multiEvolveSpec`
-- L1244 **export** fn `evolveSourceCandidates`
-- L1257 **export** fn `validEvolveSources`
-- L1268 **export** fn `defaultEvolveSources`
-- L1292 **export** fn `evolutionBases`
-- L1308 fn `matchesEvolvesFrom`
-- L1317 **export** fn `canBeEvolutionSource`
-- L1330 **export** fn `choosePayment`
-- L1337 **export** fn `untappedPaySources`
-- L1345 **export** fn `payMana`
-- L1372 fn `assignCivs`
-- L1390 **export** fn `altCost`
-- L1405 **export** fn `altPayment`
-- L1410 **export** fn `altUsable`
-- L1424 **export** fn `canPlayAlt`
-- L1432 **export** fn `fushigiCandidates`
-- L1436 **export** fn `canPlay`
-- L1440 fn `canPlayImpl`
-- L1460 **export** fn `untappedManaCount`
-- L1464 **export** fn `isIdle`
-- L1468 **export** fn `instancesIn`
-- L1473 **export** fn `attackSwapCandidates`
-- L1498 **export** fn `sClassCards`
+- L1096 **export** fn `evalCondition`
+- L1237 fn `simpleSpec`
+- L1242 **export** fn `multiEvolveSpec`
+- L1247 **export** fn `evolveSourceCandidates`
+- L1260 **export** fn `validEvolveSources`
+- L1271 **export** fn `defaultEvolveSources`
+- L1295 **export** fn `evolutionBases`
+- L1311 fn `matchesEvolvesFrom`
+- L1320 **export** fn `canBeEvolutionSource`
+- L1333 **export** fn `choosePayment`
+- L1340 **export** fn `untappedPaySources`
+- L1348 **export** fn `payMana`
+- L1375 fn `assignCivs`
+- L1393 **export** fn `altCost`
+- L1408 **export** fn `altPayment`
+- L1413 **export** fn `altUsable`
+- L1427 **export** fn `canPlayAlt`
+- L1435 **export** fn `fushigiCandidates`
+- L1439 **export** fn `canPlay`
+- L1443 fn `canPlayImpl`
+- L1463 **export** fn `untappedManaCount`
+- L1467 **export** fn `isIdle`
+- L1471 **export** fn `instancesIn`
+- L1476 **export** fn `attackSwapCandidates`
+- L1501 **export** fn `sClassCards`
 
 ## switch の case（`ラベル:行`）
 
 ### evalCondition
-not:1095 · and:1097 · or:1099 · compare:1101 · attackedThisTurn:1106 · selfIsEvolution:1108 · summonedThisTurn:1114 · castThisTurn:1116 · turnTally:1118 · chosenDistinctNames:1128 · didNot:1132 · leftBattleThisTurn:1134 · enteredFreeThisTurn:1136 · nthAttackThisTurn:1138 · enteredNamedThisTurn:1140 · firstAttackThisTurn:1142 · crossed:1144 · entry:1148 · godLinked:1157 · shieldForce:1159 · selfPower:1163 · selfAttacking:1168 · civsInBattle:1170 · gearAttached:1182 · selfTapped:1186 · wonBattleThisTurn:1188 · selfEnteredThisTurn:1190 · attackedWithPower:1192 · subjectEnteredFree:1196 · enteredThisTurn:1198 · underCount:1202 · opponentTurn:1204 · inExtraTurn:1206 · shieldsBrokenThisTurn:1208 · playedFreeThisTurn:1210 · enteredByRevolution:1214 · usedThisTurn:1216 · chosenMatches:1218 · firstTapThisTurn:1222
+not:1098 · and:1100 · or:1102 · compare:1104 · attackedThisTurn:1109 · selfIsEvolution:1111 · summonedThisTurn:1117 · castThisTurn:1119 · turnTally:1121 · chosenDistinctNames:1131 · didNot:1135 · leftBattleThisTurn:1137 · enteredFreeThisTurn:1139 · nthAttackThisTurn:1141 · enteredNamedThisTurn:1143 · firstAttackThisTurn:1145 · crossed:1147 · entry:1151 · godLinked:1160 · shieldForce:1162 · selfPower:1166 · selfAttacking:1171 · civsInBattle:1173 · gearAttached:1185 · selfTapped:1189 · wonBattleThisTurn:1191 · selfEnteredThisTurn:1193 · attackedWithPower:1195 · subjectEnteredFree:1199 · enteredThisTurn:1201 · underCount:1205 · opponentTurn:1207 · inExtraTurn:1209 · shieldsBrokenThisTurn:1211 · playedFreeThisTurn:1213 · enteredByRevolution:1217 · usedThisTurn:1219 · chosenMatches:1221 · firstTapThisTurn:1225
 

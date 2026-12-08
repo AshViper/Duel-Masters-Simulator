@@ -1,6 +1,6 @@
 ---
 tags: [status]
-updated: 2026-12-01
+updated: 2026-12-08
 ---
 # 今の状況
 

@@ -334,7 +334,7 @@ function parseNP(c: Cur): NP | null {
         return w && c.lit('で', 'は', 'ない') ? w : null;
       });
       if (notRace) {
-        np.filter.not = { race: notRace.text };
+        np.filter.not = TYPE_LABEL_WORDS.includes(notRace.text) ? { typeLabelIncludes: notRace.text } : { race: notRace.text };
         continue;
       }
       if (c.lit('表向き', 'の')) {
@@ -429,8 +429,9 @@ function parseNP(c: Cur): NP | null {
       np.filter.typeLabelIncludes = 'ドラグハート';
       return np;
     }
-    // 「サイキック・クリーチャー」：バトルゾーンのサイキック・クリーチャー（textParser と同じく条件は付けない）
+    // 「サイキック・クリーチャー」：バトルゾーンのサイキック・クリーチャー（textParser と同じ typeLabelIncludes）
     if (c.kind('noun', (t) => t.noun === 'psychic')) {
+      np.filter.typeLabelIncludes = 'サイキック';
       np.noun = 'creature';
       return np;
     }

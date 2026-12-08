@@ -417,7 +417,7 @@ export type EffectDef =
   /** 同じ名前のカードが2枚以上あるものをすべて、バトルゾーンなら破壊し、マナゾーンなら持ち主の墓地に置く */
   | { type: 'destroyDuplicates'; zone: 'battle' | 'mana' }
   /** エンジン内部用：公開したカードを出す／唱える（てもよい）。しなければそのまま */
-  | { type: 'playRevealed'; iid: string; as: 'creature' | 'spell'; confirmed?: boolean; after?: 'deckBottom' | 'hand'; /** 進化クリーチャーを効果で出す：進化元を選んで重ねる */ evolve?: boolean }
+  | { type: 'playRevealed'; invasionZero?: boolean; iid: string; as: 'creature' | 'spell'; confirmed?: boolean; after?: 'deckBottom' | 'hand'; /** 進化クリーチャーを効果で出す：進化元を選んで重ねる */ evolve?: boolean }
   /** 相手のシールドをブレイクする（S・トリガー可） */
   /** self: 自分のシールドをブレイクする（G・ブレイカーの「その攻撃の後、自分のシールドをすべてブレイクする」） */
   | { type: 'breakShields'; count: number; self?: boolean }
@@ -542,7 +542,7 @@ export type EffectDef =
    * countChosen: 数は直前の効果で選んだカードのうち、実際にバトルゾーンを離れた数（「〜をすべて破壊する。その後、それと同じ数の〜が出るまで」）。
    * chosen: エンジン内部用（直前に選んだカード）
    */
-  | { type: 'revealUntil'; filter: CardFilter; count: number; to: 'hand' | 'battle'; restTo: 'graveyard' | 'shuffle' | 'deckBottom'; countChosen?: boolean; chosen?: string[] }
+  | { type: 'revealUntil'; filter: CardFilter; count: number; to: 'hand' | 'battle' | 'under'; restTo: 'graveyard' | 'shuffle' | 'deckBottom'; countChosen?: boolean; chosen?: string[] }
   /**
    * 山札の上から count 枚を表向きにし、それがすべて filter に合えば（sameCost: さらに全部同じコストなら）すべて to へ。
    * そうでなければ全部を restTo へ（「それがすべて同じコストのクリーチャーなら出す。そうでなければ、好きな順序で山札の下に置く」）
@@ -686,6 +686,8 @@ export const TRIGGER_EVENTS = [
   'onGravePut',
   /** 自分の（filter に合う）カードの「ニンジャ・ストライク」能力を使った時（使うと決めた時。そのカードはまだ手札にある） */
   'onNinjaStrike',
+  /** このクリーチャーの下のカードが underReach 枚になった時（下に置かれた時） */
+  'onUnderReach',
 ] as const;
 export type TriggerEvent = (typeof TRIGGER_EVENTS)[number];
 
@@ -706,6 +708,8 @@ export interface TriggeredAbility {
   minDrawCount?: number;
   /** onOwnNthEnter：そのターンの何体目のクリーチャーが出た時か */
   nthEnter?: number;
+  /** onUnderReach：下のカードがこの枚数になった時 */
+  underReach?: number;
   /** 発動条件（「〜なら」） */
   condition?: Condition;
   /** onSelfMoved：移る前・移った後のゾーン（どちらも省略できる） */
@@ -1214,7 +1218,11 @@ export interface HandTrigger {
   condition?: Condition;
   filter?: CardFilter;
   /** 手札のほかに使えるゾーン（アタック・チャンスR は墓地からも） */
-  zones?: ('hand' | 'graveyard' | 'mana')[];
+  zones?: ('hand' | 'graveyard' | 'mana' | 'hyperspatial')[];
+  /** zones が超次元ゾーンの ownSummon：出た時に加えて、覚醒した時にも */
+  orAwaken?: boolean;
+  /** 侵略ZERO で出す（最終禁断の封印を外せる） */
+  invasionZero?: boolean;
   /** 出したクリーチャーを、そのターンの終わりに山札の下に置く（ニンジャ・ストライク） */
   endOfTurn?: 'deckBottom';
   /** 攻撃の後（攻撃の終わりに）出す。攻撃の最中には出さない */

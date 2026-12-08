@@ -1076,6 +1076,9 @@ export function countQuantity(state: GameState, reg: CardRegistry, controller: P
   const players: PlayerId[] = q.who === 'self' ? [controller] : q.who === 'opponent' ? [other(controller)] : [controller, other(controller)];
   // フィールド・タマシードを数える時はクリーチャー以外も見る
   const inBattle = (p: PlayerId) => (q.withPermanents || (q.filter?.cardType && isNonCreaturePermanent(q.filter.cardType)) ? battleAndFields(state, reg, p) : battleCards(state, reg, p));
+  // 裏返る前の最終禁断フィールドは、封印があってもフィールドとして数える（選ぶ対象にはならない）
+  const finalFields = (p: PlayerId) =>
+    q.filter?.cardType === 'field' ? state.players[p].zones.battle.filter((iid) => !state.cards[iid].flipped && !!reg[state.cards[iid].cardId]?.forbidden?.final) : [];
   // 「このクリーチャーの下にあるカード」
   // includeSource：「このクリーチャーに含まれるカード」＝下のカードとこのクリーチャー自身（バトルゾーンにある時）
   if (q.zone === 'under') {
@@ -1084,7 +1087,7 @@ export function countQuantity(state: GameState, reg: CardRegistry, controller: P
     return inst.under.filter((iid) => matchFilter(state, reg, iid, q.filter, source, noPower)).length + (q.includeSource && inst.zone === 'battle' ? 1 : 0);
   }
   const zones = [q.zone, ...(q.extraZones ?? [])].filter((z, i, a) => a.indexOf(z) === i) as Exclude<Quantity['zone'], 'under'>[];
-  const hits = players.flatMap((p) => zones.flatMap((zone) => (zone === 'battle' ? inBattle(p) : state.players[p].zones[zone]).filter((iid) => matchFilter(state, reg, iid, q.filter, source, noPower))));
+  const hits = players.flatMap((p) => zones.flatMap((zone) => (zone === 'battle' ? [...inBattle(p), ...finalFields(p)] : state.players[p].zones[zone]).filter((iid) => matchFilter(state, reg, iid, q.filter, source, noPower))));
   // 「コストが異なる〜1体につき」：コストの種類の数
   if (q.distinctCost) return new Set(hits.map((iid) => def(state, reg, iid).cost)).size;
   return hits.length;

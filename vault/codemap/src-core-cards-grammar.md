@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-08
 ---
-# src/core/cards/grammar.ts（2591行）
+# src/core/cards/grammar.ts（2592行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -24,51 +24,51 @@ generated: 2026-12-08
 - L167 fn `addCost`
 - L176 fn `parsePowerRel`
 - L193 fn `parseNP`
-- L469 fn `toTarget`
-- L491 interface `Obj`
-- L499 fn `parseFrom`
-- L525 fn `parseCount`
-- L534 fn `parseObject`
-- L549 interface `VerbPhrase`
-- L555 fn `endMay`
-- L560 fn `parseDest`
-- L587 fn `parseVerbPhrase`
-- L709 interface `Ctx`
-- L719 interface `Group`
-- L725 fn `refTarget`
-- L731 fn `parseEffectSentence`
-- L868 fn `parseFixedSentence`
-- L1185 fn `parseDeckTopClause`
-- L1213 fn `parseClause`
-- L1267 fn `parseSpecialSentence`
-- L1324 fn `parseDeckTopShield`
-- L1347 fn `parseLookSentences`
-- L1450 fn `parseEffectSentences`
-- L1511 fn `flatten`
-- L1518 interface `Trig`
-- L1540 fn `parseTrigger`
-- L1691 fn `parseTriggerList`
-- L1732 interface `Cond`
-- L1741 fn `parseOneCondition`
-- L1901 fn `zoneHere`
-- L1916 fn `parseConditions`
-- L1939 fn `parseRestriction`
-- L1951 fn `parseDuration`
-- L1968 fn `parseStaticSentence`
-- L2062 fn `parseRestrictionSentence`
-- L2077 fn `parseEnterInstead`
-- L2120 fn `parseInsteadBody`
-- L2149 fn `parseReplacementSentence`
-- L2196 fn `parsePer`
-- L2220 fn `parseSelfCost`
-- L2262 fn `parsePlaySelf`
-- L2278 **export** fn `parseByGrammar`
-- L2351 **export** fn `diagnoseFirstSentence`
-- L2368 fn `parseEvolveHead`
-- L2390 fn `merge`
-- L2401 fn `parseReminderAsAbility`
-- L2417 fn `readAbility`
-- L2580 **export** fn `probeGrammar`
+- L470 fn `toTarget`
+- L492 interface `Obj`
+- L500 fn `parseFrom`
+- L526 fn `parseCount`
+- L535 fn `parseObject`
+- L550 interface `VerbPhrase`
+- L556 fn `endMay`
+- L561 fn `parseDest`
+- L588 fn `parseVerbPhrase`
+- L710 interface `Ctx`
+- L720 interface `Group`
+- L726 fn `refTarget`
+- L732 fn `parseEffectSentence`
+- L869 fn `parseFixedSentence`
+- L1186 fn `parseDeckTopClause`
+- L1214 fn `parseClause`
+- L1268 fn `parseSpecialSentence`
+- L1325 fn `parseDeckTopShield`
+- L1348 fn `parseLookSentences`
+- L1451 fn `parseEffectSentences`
+- L1512 fn `flatten`
+- L1519 interface `Trig`
+- L1541 fn `parseTrigger`
+- L1692 fn `parseTriggerList`
+- L1733 interface `Cond`
+- L1742 fn `parseOneCondition`
+- L1902 fn `zoneHere`
+- L1917 fn `parseConditions`
+- L1940 fn `parseRestriction`
+- L1952 fn `parseDuration`
+- L1969 fn `parseStaticSentence`
+- L2063 fn `parseRestrictionSentence`
+- L2078 fn `parseEnterInstead`
+- L2121 fn `parseInsteadBody`
+- L2150 fn `parseReplacementSentence`
+- L2197 fn `parsePer`
+- L2221 fn `parseSelfCost`
+- L2263 fn `parsePlaySelf`
+- L2279 **export** fn `parseByGrammar`
+- L2352 **export** fn `diagnoseFirstSentence`
+- L2369 fn `parseEvolveHead`
+- L2391 fn `merge`
+- L2402 fn `parseReminderAsAbility`
+- L2418 fn `readAbility`
+- L2581 **export** fn `probeGrammar`
 
 ## メソッド
 

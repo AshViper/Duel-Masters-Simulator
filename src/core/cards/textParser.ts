@@ -272,6 +272,11 @@ export function normalizeText(s: string): string {
     // 「山札の上から10枚を表向きにし、その中から〜」「4枚を見て、そのうちの〜」は2つの文として読む
     .replace(/(山札(?:の上|を、?上)から\d+枚(?:目まで)?を)見て、(?=その)/g, '$1見る。')
     .replace(/表向きにし、(?=その(?:中|うち|\d+体))/g, '表向きにする。')
+    .replace(/出るまで表向きにし、(?=それを)/g, '出るまで表向きにする。')
+    // 「下のカードを墓地に置いてもよい。そのカードがクリーチャーなら、自分の墓地から出す」：置かなかった時は出さない
+    .replace(/(下にあるカードを[0-9０-９]+枚、?墓地に置いてもよい。)(そのカードがクリーチャーなら、)(?=自分の墓地から)/g, '$1そうしたら、$2それを')
+    // 「自分の〜はすべてパワーを+N」＝「自分の〜すべてのパワーを+N」
+    .replace(/((?:自分|相手)の[^、。]+?)はすべて、?パワーを(?=[+＋-－])/g, '$1すべてのパワーを')
     // 「マナゾーンのカードが5枚以下であれば」＝「〜以下なら」。「こうして見せたカードが〜なら」＝「それが〜なら」
     .replace(/(\d+(?:枚|体|つ)(?:以下|以上))であれば、/g, '$1なら、')
     .replace(/こうして(?:見せた|表向きにした)カードが((?:光|水|闇|火|自然)(?:または(?:光|水|闇|火|自然))*)なら、/g, 'それが$1のカードなら、')
@@ -407,6 +412,8 @@ const KEYWORD_LINES: [string | string[] | RegExp, Keywords | ((m: RegExpMatchArr
   [/^このクリーチャーは(?:パワーがこのクリーチャーより小さい|このクリーチャーよりパワーが小さい)クリーチャーにブロックされない$/, { unblockableBySmaller: true }],
   ['このクリーチャーはこれよりコストが小さいクリーチャーに攻撃されない', { cannotBeAttackedBySmallerCost: true }],
   ['バトルゾーンに置く時、このカードはタップして置く', { entersTapped: true }],
+  [/^このクリーチャーは、?(?:バトルゾーンに)?タップして(?:バトルゾーンに)?出る$/, { entersTapped: true }],
+  [/^このクリーチャーは、?コスト(\d+)以下の、?クリーチャーの能力または呪文によって相手に選ばれない$/, (m) => ({ untargetableByCreatureCost: Number(m[1]), untargetableBySpellCost: Number(m[1]) })],
   [/^このクリーチャーは(?:バトルゾーンを)?離れない$/, { cannotLeave: true }],
   // クロスギアの種類だけを書いた行（クロスの仕方はエンジンが処理する）
   ['クロスギア', {}],
@@ -743,7 +750,7 @@ function parseMods(mods: string, filter: CardFilter): boolean {
     [/^(?:その捨てたカード|それ|そのクリーチャー)以下のコストの/, () => (filter.refCost = 'le')],
     [/^(?:その捨てたカード|それ|そのクリーチャー)と同じ文明を持つ/, () => (filter.refCivs = true)],
     // 「サイキック・クリーチャー」：超次元ゾーンから出すクリーチャー（種族ではない）
-    [/^サイキック・(?:スーパー・)?$/, () => undefined],
+    [/^サイキック・(?:スーパー・)?$/, () => (filter.typeLabelIncludes = 'サイキック')],
     // 「ドラゴン以外の」：その種族を持たない（文明・サイキック・進化クリーチャーは上の規則で読む）
     [/^(?!この|その|それ|自分|相手|他)([^、のをにがで「」《》]+?)以外の/, (x) => {
       if (/クリーチャー|カード|呪文|ゾーン/.test(x[1])) throw new Error('not a race');
@@ -1233,7 +1240,7 @@ function parseSentenceByRegex(s: string): EffectDef[] | null {
   // 「コストの合計が7以下になるよう、水のサイキック・クリーチャーを2体まで選び、自分の超次元ゾーンからバトルゾーンに出す」
   const psyTotal = s.match(/^コストの合計が(\d+)以下になるよう(?:に)?、(.*?)サイキック・クリーチャーを(\d+)体まで選び、自分の超次元ゾーンから(?:バトルゾーンに)?出す$/);
   if (psyTotal) {
-    const filter: CardFilter = { cardType: 'creature' };
+    const filter: CardFilter = { cardType: 'creature', typeLabelIncludes: 'サイキック' };
     if (!parseMods(psyTotal[2], filter)) return null;
     return [{ type: 'move', target: { owner: 'self', zone: 'hyperspatial', count: n(psyTotal[3]), upTo: true, maxTotalCost: n(psyTotal[1]), filter }, to: 'battle' }];
   }
@@ -1356,7 +1363,7 @@ function parseSentenceByRegex(s: string): EffectDef[] | null {
     if (one) return [{ type: 'repeat', per: 'chosen', unit: 1, effects: one }];
   }
   // 「自分の山札の上から1枚を表向きにしてこのクリーチャーの下に置く」
-  if ((m = s.match(/^自分の山札の上から(\d+)枚(?:目)?を、?(?:表向きにして|裏向きのまま)?、?このクリーチャーの下に置く$/))) return [{ type: 'deckTopTo', count: n(m[1]), to: 'under' }];
+  if ((m = s.match(/^自分の山札の上から(\d+)枚(?:目)?を、?(?:表向きにして|表向きにし|裏向きのまま)?、?このクリーチャーの下に置く$/))) return [{ type: 'deckTopTo', count: n(m[1]), to: 'under' }];
   // 「自分の手札を1枚表向きにして、新しいシールドとしてシールドゾーンに置く」
   if ((m = s.match(/^自分の手札を(\d+)枚、?表向きにして、?(?:新しい)?シールドとして(?:自分の)?シールドゾーンに(?:置く|加える)$/)))
     return [{ type: 'move', target: { owner: 'self', zone: 'hand', count: n(m[1]) }, to: 'shield', faceUp: true }];
@@ -1781,7 +1788,7 @@ function parseBody(body: string, options: string[], allowPartial = false): Group
       const prevU = lastGU?.effects[lastGU.effects.length - 1];
       if (sameNum && (until[2] || prevU?.type !== 'destroy')) return null;
       if (!parsePickWhat(sameNum ? sameNum[1] : until[1], filter)) return null;
-      const then = (sentences[i + 1] ?? '').match(/^(?:その(?:\d+体|カード|クリーチャー)を|こうして(?:見せた|表向きにした).+?をすべて、?)(?:自分の)?(手札に加える|(?:バトルゾーンに)?出す|(?:バトルゾーンに)?出し、残りを(?:自分の)?墓地に置く)$/);
+      const then = (sentences[i + 1] ?? '').match(/^(?:その(?:\d+体|カード|クリーチャー)を|こうして(?:見せた|表向きにした).+?をすべて、?)(?:自分の)?(手札に加える|(?:バトルゾーンに)?出す|(?:バトルゾーンに)?出し、残りを(?:自分の)?墓地に置く)$/) ?? (sentences[i + 1] ?? '').match(/^それを(このクリーチャーの下に置く)$/);
       if (!then) return null;
       i++;
       let restTo: 'graveyard' | 'shuffle' | 'deckBottom' = then[1].includes('墓地') ? 'graveyard' : 'deckBottom';
@@ -1792,7 +1799,7 @@ function parseBody(body: string, options: string[], allowPartial = false): Group
         else return null;
         i++;
       }
-      pushGroup(groups, untilS.optional, [{ type: 'revealUntil', filter, count: until[2] ? n(until[2]) : 1, to: then[1].startsWith('手札') ? 'hand' : 'battle', restTo, ...(sameNum ? { countChosen: true } : {}) }], chain);
+      pushGroup(groups, untilS.optional, [{ type: 'revealUntil', filter, count: until[2] ? n(until[2]) : 1, to: then[1].startsWith('手札') ? 'hand' : then[1].startsWith('この') ? 'under' : 'battle', restTo, ...(sameNum ? { countChosen: true } : {}) }], chain);
       continue;
     }
     // 「次の能力を2回行う」：▶ の行がその能力。決まった回数、同じ効果を続けて行う
@@ -2520,6 +2527,17 @@ function parseSelfCost(t: string): ParsedAbilities['selfCost'] | null {
 }
 
 function parseStatic(t: string): StaticAbility[] | null {
+  // 下にある（含まれる）カードの枚数で働く制限：「カードが6枚以上含まれていなければ、攻撃できず、相手に選ばれない」「下のカードが7枚以下なら、このクリーチャーは離れず、アンタップしない」
+  const stack = t.match(/^(?:このクリーチャーは、)?(?:カードが(\d+)枚以上含まれていなければ|このクリーチャーの下のカードが(\d+)枚以下なら)、(?:このクリーチャーは、?)?(.+?)。?$/);
+  if (stack) {
+    const WORDS: Record<string, Keywords> = { 攻撃できず: { cannotAttack: true }, 攻撃できない: { cannotAttack: true }, 相手に選ばれず: { untargetable: true }, 相手に選ばれない: { untargetable: true }, 離れず: { cannotLeave: true }, 離れない: { cannotLeave: true }, アンタップしない: { noUntap: true } };
+    const parts = stack[3].split('、');
+    if (parts.every((p) => WORDS[p])) {
+      // 「含まれる」カードは自身を含む枚数
+      const min = stack[1] ? n(stack[1]) - 1 : n(stack[2]) + 1;
+      return [{ type: 'grantKeyword', keywords: Object.assign({}, ...parts.map((p) => WORDS[p])), appliesTo: { owner: 'self', onlySelf: true }, condition: { type: 'not', condition: { type: 'underCount', min } } }];
+    }
+  }
   // 「自分のエイリアンはすべて「スレイヤー」を得る」＝「〜すべてに「スレイヤー」を与える」
   t = t.replace(/^(.+?)は、?すべて、?((?:「[^「」]+」と?)+)を得る$/, '$1すべてに$2を与える');
   // 「その数字と同じコストの相手のクリーチャーは〜」：持ち主より前に書かれた条件を後ろへ
@@ -3777,6 +3795,42 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
   const t = normalizeText(line);
   const opts = options.map(normalizeText);
   if (kind === 'other') return false;
+  const sub = (): ParsedAbilities => ({ keywords: {}, abilities: [], statics: [], replacements: [], manualLines: [], parsedLines: [] });
+  const clean = (p: ParsedAbilities) => p.abilities.length > 0 && !p.statics.length && !p.replacements.length && !JSON.stringify(p.abilities).includes('"type":"manual"');
+  // 禁断スター進化：進化元を必要としないスター進化。コロンの後は通常の能力
+  const forbiddenStar = kind === 'creature' ? t.match(/^禁断スター進化[:：](.+)$/) : null;
+  if (forbiddenStar) {
+    const tmp = sub();
+    if (!parseLine(forbiddenStar[1], options, kind, tmp) || !clean(tmp)) return false;
+    out.evolveSpec = { zones: [], count: 0, optional: true };
+    out.replacements.push({ event: 'leaveBattle', subject: 'self', instead: 'shedTop' });
+    out.abilities.push(...tmp.abilities);
+    return true;
+  }
+  // 「このクリーチャーに含まれるカードが6枚になった時」（自身を含む）・「このクリーチャーの下に8枚目のカードが置かれた時」
+  const reach = kind === 'creature' ? t.match(/^このクリーチャー(?:に含まれるカードが(\d+)枚になった時|の下に(\d+)枚目のカードが置かれた時)、(.+)$/) : null;
+  if (reach) {
+    const tmp = sub();
+    if (!parseLine(`このクリーチャーが出た時、${reach[3]}`, options, kind, tmp) || !clean(tmp)) return false;
+    const underReach = reach[1] ? n(reach[1]) - 1 : n(reach[2]);
+    out.abilities.push(...tmp.abilities.map((a) => ({ ...a, when: 'onUnderReach' as const, underReach })));
+    return true;
+  }
+  // 「〜時または自分のターンのはじめに、〜」：同じ本文の能力2つにする
+  const orStart = t.match(/^(.+?時)、?または、?((?:自分|相手)のターンのはじめに)、(.+)$/);
+  if (orStart) {
+    const tmp = sub();
+    if (parseLine(`${orStart[1]}、${orStart[3]}`, options, kind, tmp) && parseLine(`${orStart[2]}、${orStart[3]}`, options, kind, tmp) && tmp.abilities.length >= 2 && clean(tmp)) {
+      out.abilities.push(...tmp.abilities);
+      return true;
+    }
+  }
+  // 超次元ゾーンにある間の誘発：「自分のサイキック・クリーチャーが出た時、または覚醒した時、このクリーチャーを自分の超次元ゾーンから出してもよい」
+  const fromHyper = kind === 'creature' ? t.match(/^自分の(サイキック・)?クリーチャーが(?:バトルゾーンに)?出た時(、?または覚醒した時)?、このクリーチャーを(?:自分の)?超次元ゾーンから(?:バトルゾーンに)?出してもよい。?$/) : null;
+  if (fromHyper) {
+    (out.handTriggers ??= []).push({ when: 'ownSummon', zones: ['hyperspatial'], filter: { cardType: 'creature', ...(fromHyper[1] ? { typeLabelIncludes: 'サイキック' } : {}) }, ...(fromHyper[2] ? { orAwaken: true } : {}) });
+    return true;
+  }
   // デッキを組む時のきまり（デッキの枚数の制限はデッキのルールで処理する）。ゲーム中の効果はない
   if (/^このカードは、?(?:4枚より多くデッキに入れることができる|デッキに何枚入れてもよい)。?$/.test(t)) return true;
   // バラエティ・ブレイカー：コストが異なる自分のクリーチャーの数だけシールドをブレイクする
@@ -4121,7 +4175,8 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
     return true;
   }
   // 「各ターンの終わりに、〜があれば、このクリーチャーをコストを支払わずに召喚してもよい」（リベンジ・チャンス・侵略ZERO）
-  const ht = t.match(/^(相手|自分|各)のターンの終わりに、(?:(.+)、)?この(?:呪文|クリーチャー|カード)を(?:自分の手札から)?コストを支払わずに(?:唱え|召喚し|使っ|実行し)てもよい。?$/) ?? t.match(/^(各)ターンの終わりに、(?:(.+)、)?この(?:呪文|クリーチャー|カード)を(?:自分の手札から)?コストを支払わずに(?:唱え|召喚し|使っ|実行し)てもよい。?$/);
+  const htLine = t.replace(/^侵略ZERO[:：]/, '').replace(/このクリーチャーを自分の手札から(?:バトルゾーンに)?出してもよい/, 'このクリーチャーをコストを支払わずに召喚してもよい');
+  const ht = htLine.match(/^(相手|自分|各)のターンの終わりに、(?:(.+)、)?この(?:呪文|クリーチャー|カード)を(?:自分の手札から)?コストを支払わずに(?:唱え|召喚し|使っ|実行し)てもよい。?$/) ?? htLine.match(/^(各)ターンの終わりに、(?:(.+)、)?この(?:呪文|クリーチャー|カード)を(?:自分の手札から)?コストを支払わずに(?:唱え|召喚し|使っ|実行し)てもよい。?$/);
   if (ht) {
     let condition: Condition | undefined;
     if (ht[2]) {
@@ -4129,7 +4184,7 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
       if (!c.condition || c.body !== 'x') return false;
       condition = c.condition;
     }
-    (out.handTriggers ??= []).push({ when: ht[1] === '相手' ? 'opponentTurnEnd' : ht[1] === '自分' ? 'ownTurnEnd' : 'anyTurnEnd', ...(condition ? { condition } : {}) });
+    (out.handTriggers ??= []).push({ when: ht[1] === '相手' ? 'opponentTurnEnd' : ht[1] === '自分' ? 'ownTurnEnd' : 'anyTurnEnd', ...(condition ? { condition } : {}), ...(/^侵略ZERO/.test(t) ? { invasionZero: true } : {}) });
     return true;
   }
   // 「自分のエグザイル・クリーチャーが破壊された時、このクリーチャーを自分の手札からバトルゾーンに出してもよい」（ドロン・ゴーの仲間）
@@ -4759,6 +4814,7 @@ function parseEvolveSpec(t: string): { spec: EvolveSpec; star: boolean; gneo: bo
   const OUT = 'このクリーチャーをその上に重ねつつ(?:バトルゾーンに)?出す';
   const make = (zones: EvolveSpec['zones'], what: string, count: number, extra: Partial<EvolveSpec> = {}): EvolveSpec | null => {
     const f = evolveFilter(what);
+    if (f && what.includes('サイキック')) f.typeLabelIncludes = 'サイキック';
     return f && { zones, ...(Object.keys(f).length ? { filter: f } : {}), count, ...extra, ...(optional ? { optional: true } : {}) };
   };
   let m: RegExpMatchArray | null;

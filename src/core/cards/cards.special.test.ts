@@ -1,3 +1,4 @@
+import { countQuantity } from '../engine/queries';
 // 特殊なカード：超次元（サイキック・ドラグハート）・超魂・禁断・ジェニーのデッキ
 // 元は別々のテストファイル。ファイルごとに describe（元のファイル名）で包んであるので、補助関数（mk・put・reg など）は同じ名前でもぶつからない
 import { describe, expect, it } from 'vitest';
@@ -555,6 +556,7 @@ const C = {
   a: cell('p-a', ['覚醒(サイキック)リンク - 自分のターンのはじめに、バトルゾーンに自分の《セルB》と《セルC》があれば、そのクリーチャーとこのクリーチャーを裏返しリンクさせる。(ゲーム開始時、サイキック・クリーチャーは山札には含めず、自身の超次元ゾーンに置き、バトルゾーン以外のゾーンに行った場合、そこに戻す)']),
   b: cell('p-b', ['W・ブレイカー']),
   c: cell('p-c', ['ブロッカー']),
+  waiter: mk('s-6', ['自分のサイキック・クリーチャーが出た時、または覚醒した時、このクリーチャーを自分の超次元ゾーンから出してもよい。']),
   hyperSpell: mk('s-5', ['コスト５以下のサイキック・クリーチャーを１体、自分の超次元ゾーンから出す。'], { type: '呪文', power: '', cost: '1' }),
 };
 const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(C)]);
@@ -658,6 +660,16 @@ describe('サイキック・クリーチャー', () => {
     s = act(s, { type: 'MANUAL_MOVE', player: 0, iid: b, to: 'graveyard', raw: true });
     expect(s.cards[b].zone).toBe('hyperspatial');
     expect(s.log[s.log.length - 1].text).toBe('［手動］セルB ＜1＞ を バトルゾーン → 超次元ゾーン に移動（墓地のかわりに）');
+  });
+
+  it('覚醒リンクした時も「覚醒した時」として超次元ゾーンから出せる', () => {
+    let s = newGame();
+    const w = put(s, 0, C.waiter.id, 'hyperspatial');
+    for (const x of [C.a, C.b, C.c]) put(s, 0, x.id, 'battle');
+    s = act(s, { type: 'END_TURN', player: 0 });
+    s = act(s, { type: 'END_TURN', player: 1 });
+    while (s.pending) s = act(s, { type: 'RESPOND', player: s.pending.player, accept: true });
+    expect(s.cards[w].zone).toBe('battle');
   });
 
   it('覚醒リンク：自分のターンのはじめにそろっていればリンクし、リンク解除で1枚だけ超次元ゾーンに戻る', () => {
@@ -1322,6 +1334,13 @@ function answer(s: GameState, pick = 0): GameState {
 }
 const newGame = () => createGame({ players: [{ name: 'A', deck: [STAR.id, ...filler] }, { name: 'B', deck: filler }], seed: 7, firstPlayer: 0 }, reg);
 const star = (s: GameState) => s.players[0].zones.battle.find((i) => s.cards[i].cardId === STAR.id)!;
+
+it('封印があってもフィールドとして数える', () => {
+  const s = newGame();
+  const count = (cardType: 'field' | 'creature') => countQuantity(s, reg, 0, { who: 'self', zone: 'battle', filter: { cardType } });
+  expect(count('field')).toBe(1);
+  expect(count('creature')).toBe(0);
+});
 function summonBig(s: GameState): GameState {
   const big = put(s, 0, C.big.id, 'hand');
   for (let i = 0; i < 5; i++) put(s, 0, 'S01-031', 'mana');
@@ -1378,6 +1397,18 @@ it('コスト5以上の闇か火のコマンドを召喚すると、選んだ隅
   s = summonBig(s);
   while (s.pending) s = answer(s);
   expect(s.cards[k].seals).toHaveLength(3);
+});
+
+it('「侵略ZERO」で出したコマンドでも封印が外れる（ほかの効果で出しただけでは外れない）', () => {
+  for (const zero of [false, true]) {
+    let s = newGame();
+    const k = star(s);
+    const big = put(s, 0, C.big.id, 'hand');
+    s.queue.push({ kind: 'enterBattle', player: 0, iid: big, ...(zero ? { byInvasionZero: true } : {}) });
+    new Ctx(s, reg).run();
+    while (s.pending) s = answer(s);
+    expect(s.cards[k].seals).toHaveLength(zero ? 3 : 4);
+  }
 });
 
 it('最後の封印が外れると禁断爆発し、相手のクリーチャーを封印する。離れる時は禁断コア2枚とシールド1つでとどまる', () => {
