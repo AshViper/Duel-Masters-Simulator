@@ -633,18 +633,30 @@
 /* スマホ：盤面を画面いっぱい、右パネルはその下へ（縦スクロール） */
 @media (max-width: 760px) {
   .battle-screen {
-    grid-template-columns: minmax(0, 1fr); grid-template-rows: 100dvh auto; overflow: hidden auto;
+    grid-template-columns: minmax(0, 1fr);
     --c-field: clamp(48px, 11vh, 90px); --c-hand: clamp(52px, 10vh, 80px); --c-zone: clamp(30px, 5vh, 46px); --c-opp-hand: 26px;
     font-size: 13px;
   }
-  .board { padding: env(safe-area-inset-top) 4px env(safe-area-inset-bottom); gap: 3px; }
+  .board { grid-template-columns: minmax(0, 1fr); padding: env(safe-area-inset-top) 4px env(safe-area-inset-bottom); gap: 3px; }
   .side-row, .side-row:has(.piles.has-hyper) { grid-template-columns: 76px minmax(0, 1fr) minmax(0, 1.2fr) 52px; gap: 3px; }
   .zone { padding: 15px 3px 3px; }
-  .side-panel { border-left: none; border-top: 1px solid var(--border-light); padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
-  .preview { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); justify-items: stretch; }
-  .preview-head { grid-row: 1; grid-column: 2; }
-  .preview-text { grid-row: 2; }
+  /* パネルは下から出るシート（中央バーの「パネルを閉じる」は上に残る） */
+  .side-panel { position: fixed; left: 0; right: 0; bottom: 0; height: 50dvh; z-index: 30; overflow: auto; border-left: none; border-top: 1px solid var(--border-light); border-radius: 12px 12px 0 0; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .battle-screen .preview { display: none; }
   .plate-stats { flex-wrap: wrap; }
+  .battle-screen .plate { padding: 4px 3px; gap: 3px; }
+  .battle-screen .plate-avatar { width: 24px; height: 24px; font-size: 11px; }
+  .battle-screen .plate-stats b { font-size: 12px; }
+  /* 中央バー：今のフェーズだけ見せ、ボタンは詰めて1行に収める */
+  .center-bar { gap: 4px; padding: 3px 4px; flex-wrap: wrap; height: auto; justify-content: center; }
+  .battle-screen .center-lastlog, .phase:not(.on) { display: none; }
+  .battle-screen .center-hint { order: 9; flex: 1 1 100%; font-size: 11px; -webkit-line-clamp: 1; gap: 0; }
+  .battle-screen .center-hint > :not(:first-child) { display: none; }
+  .phase-track { flex: none; }
+  .phase.on { font-size: 11px; padding: 3px 6px; }
+  .turn-badge { transform: scale(.8); margin: 0 -4px; }
+  .center-bar button { flex: 0 1 auto; min-width: 0; min-height: 36px; padding: 4px 7px; font-size: 11px; white-space: nowrap; }
+  .battle-screen .center-bar .end-turn-btn { flex: 1 1 auto; font-size: 13px; min-width: 0; padding: 4px 10px; height: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .battle-screen *,.battle-screen *::before, .battle-screen *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
