@@ -745,7 +745,7 @@ a.bookmarklet, .official a.bookmarklet { display: inline-block; padding: 2px 10p
 .card.shaped::before, .card.shaped::after { -webkit-mask: var(--shape) center / 100% 100% no-repeat; mask: var(--shape) center / 100% 100% no-repeat; }
 
 /* ───── スマホ（iPhone など）：ナビを下に、各画面の段組みを1列にして縦スクロール ───── */
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 500px) {
   :root { --content-padding: 10px; }
   html { -webkit-text-size-adjust: 100%; }
   .app-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
@@ -787,4 +787,22 @@ a.bookmarklet, .official a.bookmarklet { display: inline-block; padding: 2px 10p
   button { min-height: 36px; }
   .setting-row { flex-wrap: wrap; }
   .setting-row > :first-child { flex: 1 1 100%; }
+}
+
+/* スマホ横向き：高さが足りないので、ナビは左の細い列（アイコンのみ）に戻す */
+@media (max-height: 500px) and (min-width: 761px) {
+  .app-shell { grid-template-columns: 52px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .app-main { grid-row: 1; grid-column: 2; }
+  .app-nav {
+    grid-row: 1; grid-column: 1; flex-direction: column; overflow-x: hidden; overflow-y: auto;
+    padding: env(safe-area-inset-top) 0 0 env(safe-area-inset-left); border-top: none; border-right: 1px solid var(--line);
+  }
+  .app-nav-item { flex: none; min-height: 40px; padding: 4px 2px; }
+  .app-nav-label { display: none; }
+  .app-nav-item.on::before { left: 0; right: auto; top: 6px; bottom: 6px; width: 3px; height: auto; border-radius: 0 3px 3px 0; }
+  .screen-header { height: 40px; padding-top: 0; }
+  .screen > :not(.screen-header) { padding-right: max(var(--content-padding), env(safe-area-inset-right)); }
+  .home-menu { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .home-tile.primary { grid-column: span 2; grid-row: span 2; }
+  .builder-body > *, .library > * { max-height: none; }
 }

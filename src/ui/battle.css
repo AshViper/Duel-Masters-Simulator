@@ -631,7 +631,7 @@
   .preview-text { grid-row: 3; }
 }
 /* スマホ：盤面を画面いっぱい、右パネルはその下へ（縦スクロール） */
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 500px) {
   .battle-screen {
     grid-template-columns: minmax(0, 1fr);
     --c-field: clamp(48px, 11vh, 90px); --c-hand: clamp(52px, 10vh, 80px); --c-zone: clamp(30px, 5vh, 46px); --c-opp-hand: 26px;
@@ -657,6 +657,27 @@
   .turn-badge { transform: scale(.8); margin: 0 -4px; }
   .center-bar button { flex: 0 1 auto; min-width: 0; min-height: 36px; padding: 4px 7px; font-size: 11px; white-space: nowrap; }
   .battle-screen .center-bar .end-turn-btn { flex: 1 1 auto; font-size: 13px; min-width: 0; padding: 4px 10px; height: auto; }
+}
+/* スマホ横向き：列を広げて各段を低くし、バトルゾーンに高さを回す */
+@media (max-height: 500px) and (min-width: 761px) {
+  .battle-screen { --c-zone: 30px; --c-hand: 58px; --c-opp-hand: 18px; }
+  .side-row, .side-row:has(.piles.has-hyper) { grid-template-columns: 150px minmax(0, 1fr) minmax(0, 1.3fr) 96px; max-height: 54px; }
+  .side-row > * { min-height: 0; overflow: hidden; }
+  .battle-screen .plate-stats { flex-wrap: nowrap; }
+  .battle-screen .center-hint { display: none; }
+  .board { gap: 2px; }
+  .battle-screen .zone.field { padding: 2px 4px; }
+  .battle-screen .side-row .zone { padding: 13px 4px 2px; }
+  .battle-screen .side-row .zone-label { font-size: 9px; top: 0; }
+  .battle-screen .side-row .zone-label b { font-size: 11px; }
+  .battle-screen .zone.field .zone-label { opacity: .5; }
+  .battle-screen .field-cards .card { --w: min(var(--c-field), calc((100cqh - 6px) / 1.397), calc((100cqw - 12px * (var(--n) - 1)) / (var(--n) + var(--nt, 0) * 0.3))); }
+  .center-bar { flex-wrap: nowrap; padding: 1px 4px; }
+  .center-bar button { min-height: 30px; }
+  /* 手札は上半分だけ見せる（押せば詳細） */
+  .battle-screen .zone.hand:not(.opp) { height: 52px; overflow: hidden; padding-top: 2px; }
+  /* 左から出す（右端の「パネルを閉じる」を隠さない） */
+  .side-panel { top: 0; height: auto; right: auto; width: min(380px, 50vw); border-radius: 0 12px 12px 0; border-top: none; border-right: 1px solid var(--border-light); }
 }
 @media (prefers-reduced-motion: reduce) {
   .battle-screen *,.battle-screen *::before, .battle-screen *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
