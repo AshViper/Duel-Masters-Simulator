@@ -206,6 +206,8 @@ export interface TriggerGroup {
   controller: PlayerId;
   source: string;
   tasks: Task[];
+  /** 「各ターンに1度」の能力の名前（同時に起きた分をまとめる） */
+  onceKey?: string;
 }
 
 export type Task =

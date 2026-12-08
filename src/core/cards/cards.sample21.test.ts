@@ -251,3 +251,138 @@ describe('効果の文の「サイキック」の絞り込み', () => {
     expect(matchFilter(s, r2, p, filter)).toBe(false);
   });
 });
+
+describe('レッドゾーン系の手動だった能力', () => {
+  const R = {
+    sss: mk('rz-1', 'カリスマ', [
+      'SSS級侵略[覇道]：水、火、または自然の進化コマンド（自分の指定のクリーチャーが攻撃する時、バトルゾーン、自分の手札、マナゾーンにあるこのカードをその上に置いてもよい）',
+      'このクリーチャーが出た時、相手はこのクリーチャーよりパワーが小さい自身のクリーチャーをすべて、シャッフルして山札の下に置く。',
+    ], { type: '進化クリーチャー', civ: '水/火/自然', power: '14000', race: 'ソニック・コマンド' }),
+    tele: mk('rz-2', 'テレポート', [
+      'このクリーチャーが出た時、相手は自身のパワーが一番大きいクリーチャーをすべて、超次元ゾーンに置く。',
+      '各ターンに１度、相手の超次元ゾーンにカードが置かれた時、跳次元召喚４する。（コスト４以下で、その文明がすべて自分のマナゾーンにあるクリーチャーを１体、自分の超次元ゾーンからコストを支払ったものとして召喚してもよい）',
+    ], { civ: '火', power: '11000' }),
+    neo: mk('rz-3', 'レッドネオ', ['このクリーチャーの、各ターン最初の攻撃の終わりに、このクリーチャーをアンタップする。'], { civ: '火' }),
+    scar: mk('rz-4', 'スカー', ['各ターンに１度、コスト５以下のクリーチャーがどこからでも自分の墓地に置かれた時、それを出してもよい。'], { cost: '8' }),
+    mill: mk('rz-5', 'ほる', ['自分の山札の上から３枚を墓地に置く。'], { type: '呪文', power: '', race: '' }),
+    evo: mk('rz-6', 'しんかこまんど', [], { type: '進化クリーチャー', civ: '火', race: 'ソニック・コマンド' }),
+    big: mk('rz-7', 'でかい', [], { power: '20000' }),
+    warpFire: mk('rz-8', 'わーぷ火', [], { type: 'サイキック・クリーチャー', civ: '火', cost: '4' }),
+    warpWater: mk('rz-9', 'わーぷ水', [], { type: 'サイキック・クリーチャー', civ: '水', cost: '4' }),
+    fire: mk('rz-10', 'ひ', [], { civ: '火' }),
+    smallEvo: mk('rz-11', 'ちいさいしんか', ['進化：自分の火のクリーチャー1体の上に置く。'], { type: '進化クリーチャー', cost: '3' }),
+    warpEvo: mk('rz-12', 'わーぷしんか', [], { type: '進化サイキック・クリーチャー', civ: '火', cost: '4' }),
+  };
+  const reg2 = buildRegistry([...SAMPLE_CARDS, ...Object.values(C), ...Object.values(R)]);
+  const game = () => {
+    const s = createGame({ players: [{ name: 'A', deck: filler }, { name: 'B', deck: filler }], seed: 7, firstPlayer: 0 }, reg2);
+    s.phase = 'main';
+    s.turn = 3;
+    return s;
+  };
+  const add = (s: GameState, p: PlayerId, id: string, zone: ZoneName) => {
+    const iid = `r${s.nextIid++}`;
+    s.cards[iid] = { iid, cardId: id, owner: p, zone: 'deck', tapped: false, enteredTurn: 0, powerModTurn: 0, under: [], faceUp: false };
+    s.players[p].zones.deck.unshift(iid);
+    new Ctx(s, reg2).moveCard(iid, zone);
+    s.cards[iid].enteredTurn = 0;
+    return iid;
+  };
+  const run = (s: GameState, a: Action) => {
+    const r = applyAction(s, a, reg2);
+    if (r.error) throw new Error(r.error);
+    let n = r.state;
+    for (let i = 0; i < 30 && n.pending; i++) {
+      const p = n.pending as { kind: string; player: PlayerId; candidates?: string[]; max?: number };
+      const res = p.kind === 'selectCards' ? { selected: (p.candidates ?? []).slice(0, p.max ?? 1) } : p.kind === 'chooseMode' ? { selected: ['0'] } : { accept: true };
+      const next = applyAction(n, { type: 'RESPOND', player: p.player, ...res }, reg2);
+      if (next.error) throw new Error(next.error);
+      n = next.state;
+    }
+    return n;
+  };
+  const summon = (s: GameState, id: string, mana: number, manaCard = R.fire.id) => {
+    const iid = add(s, 0, id, 'hand');
+    for (let i = 0; i < mana; i++) add(s, 0, manaCard, 'mana');
+    return { s: run(s, { type: 'PLAY_CARD', player: 0, iid }), iid };
+  };
+  const attack = (s: GameState, attacker: string) => run(s, { type: 'ATTACK', player: 0, attacker, target: { kind: 'player' } });
+
+  it('すべて全自動で読める', () => {
+    for (const c of [R.sss, R.tele, R.neo, R.scar]) expect(c.support, c.name).toBe('full');
+  });
+
+  it('SSS級侵略[覇道]：マナゾーンから進化コマンドの上に置き、出た時にパワーが小さい相手を山札の下に置く', () => {
+    const s = game();
+    const atk = add(s, 0, R.evo.id, 'battle');
+    const sss = add(s, 0, R.sss.id, 'mana');
+    const small = [add(s, 1, C.plain.id, 'battle'), add(s, 1, C.plain.id, 'battle')];
+    const big = add(s, 1, R.big.id, 'battle');
+    const n = attack(s, atk);
+    expect(n.cards[sss].zone).toBe('battle');
+    expect(n.cards[sss].under).toContain(atk);
+    // 重ねる前の攻撃も、このターンの攻撃に数える
+    expect(n.usedThisTurn).toContain(`atk:${sss}`);
+    expect(n.players[1].zones.deck.slice(0, 2).concat(n.players[1].zones.deck.slice(-2))).toEqual(expect.arrayContaining(small));
+    expect(small.map((x) => n.cards[x].zone)).toEqual(['deck', 'deck']);
+    expect(n.cards[big].zone).toBe('battle');
+  });
+
+  it('一番大きいクリーチャーをすべて超次元ゾーンに置き、跳次元召喚する（マナにある文明だけ）', () => {
+    const s = game();
+    const bigs = [add(s, 1, R.big.id, 'battle'), add(s, 1, R.big.id, 'battle')];
+    const small = add(s, 1, C.plain.id, 'battle');
+    const water = add(s, 0, R.warpWater.id, 'hyperspatial');
+    const fire = add(s, 0, R.warpFire.id, 'hyperspatial');
+    const n = summon(s, R.tele.id, 1).s;
+    expect(bigs.map((x) => n.cards[x].zone)).toEqual(['hyperspatial', 'hyperspatial']);
+    expect(n.cards[small].zone).toBe('battle');
+    expect(n.cards[fire].zone).toBe('battle');
+    expect(n.cards[water].zone).toBe('hyperspatial');
+  });
+
+  it('各ターン最初の攻撃の終わりだけアンタップする', () => {
+    const s = game();
+    const neo = add(s, 0, R.neo.id, 'battle');
+    let n = attack(s, neo);
+    expect(n.cards[neo].tapped).toBe(false);
+    n = attack(n, neo);
+    expect(n.cards[neo].tapped).toBe(true);
+  });
+
+  it('墓地に置かれたコスト5以下を出す：同時に置かれた中から選べて、各ターンに1度', () => {
+    const s = game();
+    add(s, 0, R.scar.id, 'battle');
+    const milled = [0, 1, 2].map(() => {
+      const x = add(s, 0, C.plain.id, 'hand');
+      new Ctx(s, reg2).moveCard(x, 'deck', { toTop: true });
+      return x;
+    });
+    let n = summon(s, R.mill.id, 1, C.plain.id).s;
+    expect(milled.filter((x) => n.cards[x].zone === 'battle').length).toBe(1);
+    n = summon(n, R.mill.id, 1, C.plain.id).s;
+    expect(n.players[0].zones.battle.length).toBe(2);
+  });
+
+  it('墓地に置かれた進化クリーチャーは、進化元に重ねて出す。進化元がいなければ出ない', () => {
+    for (const hasBase of [true, false]) {
+      const s = game();
+      add(s, 0, R.scar.id, 'battle');
+      const base = hasBase ? add(s, 0, R.fire.id, 'battle') : undefined;
+      const evo = add(s, 0, R.smallEvo.id, 'hand');
+      new Ctx(s, reg2).moveCard(evo, 'deck', { toTop: true });
+      const n = summon(s, R.mill.id, 1, C.plain.id).s;
+      expect(n.cards[evo].zone).toBe(hasBase ? 'battle' : 'graveyard');
+      if (base) expect(n.cards[evo].under).toContain(base);
+    }
+  });
+
+  it('跳次元召喚は進化サイキックも進化元に重ねて召喚する', () => {
+    const s = game();
+    const evo = add(s, 0, R.warpEvo.id, 'hyperspatial');
+    add(s, 1, R.big.id, 'battle');
+    const n = summon(s, R.tele.id, 1).s;
+    expect(n.cards[evo].zone).toBe('battle');
+    expect(n.cards[evo].under.length).toBe(1);
+  });
+});

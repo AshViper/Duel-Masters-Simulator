@@ -396,6 +396,7 @@ const KEYWORD_LINES: [string | string[] | RegExp, Keywords | ((m: RegExpMatchArr
   // 「自分の」が付かない書き方もある（「墓地に置くかわりに手札に戻す」）
   [/^この呪文を唱えた後、墓地に置くかわりに(?:自分の)?マナゾーンに置く$/, { charger: true }],
   [/^この呪文を唱えた後、墓地に置くかわりに(?:自分の)?超次元ゾーンに置く$/, { spellToHyperspatial: true }],
+  [/^このクリーチャーの、?各ターン最初の攻撃の終わりに、このクリーチャーをアンタップする$/, { untapAtFirstAttackEnd: true }],
   [/^この呪文を唱えた後、墓地に置くかわりに(?:自分の)?手札に(?:戻す|加える)$/, { spellToHand: 'always' }],
   // サイクロン
   ['このターン、この呪文を唱える直前にクリーチャーを召喚していれば、この呪文を唱えた後、墓地に置くかわりに自分の手札に戻す', { spellToHand: 'afterSummon' }],
@@ -525,6 +526,7 @@ const PLAYER_EVENTS: { re: RegExp; when: TriggerEvent; filter?: CardFilter }[] =
   { re: /^(自分|相手)が呪文を唱えた時、/, when: 'onSpellCast' },
   { re: /^(自分|相手)がオーラを使った時、/, when: 'onPlay', filter: { typeLabelIncludes: 'オーラ' } },
   { re: /^(自分|相手)の墓地に、?(?:どこからでも、?)?カードが置かれた時、/, when: 'onGravePut' },
+  { re: /^(自分|相手)の超次元ゾーンにカードが置かれた時、/, when: 'onHyperPut' },
   { re: /^(自分|相手)が(?:自身の)?手札を(?:1枚)?捨てた時、/, when: 'onDiscard' },
   { re: /^(自分|相手)の手札を(?:1枚)?捨てた時、/, when: 'onDiscard' },
   { re: /^(自分|相手)のシールドゾーンのカードが離れた時、/, when: 'onShieldLeft' },
@@ -582,6 +584,12 @@ function parseTrigger(t: string): ParsedTrigger | null {
   if (first) {
     const r = parseTrigger(first[1] + first[2]);
     return r && { ...r, oncePerTurn: true };
+  }
+  // 「コスト5以下のクリーチャーがどこからでも自分の墓地に置かれた時、」
+  const toGrave = t.match(/^([^、。]*?)クリーチャーが、?どこからでも、?(自分|相手)の墓地に置かれた時、(.+)$/);
+  if (toGrave) {
+    const filter: CardFilter = { cardType: 'creature' };
+    if (!toGrave[1] || parseMods(toGrave[1], filter)) return { when: ['onGravePut'], who: toGrave[2] === '自分' ? 'self' : 'opponent', filter, subject: true, rest: toGrave[3] };
   }
   // 「カードがこのクリーチャーの下を離れた時、」「カードが自分のクリーチャーの下を離れた時、」
   const under = t.match(/^カードが(この|自分の)クリーチャーの下を離れた時、(.+)$/);
@@ -1557,6 +1565,13 @@ function parseSentenceByRegex(s: string): EffectDef[] | null {
   if ((m = s.match(/^相手は自身の手札を(\d+)枚選び、捨てる$/)))
     return [move({ owner: 'opponent', zone: 'hand', count: n(m[1]), chooser: 'owner' }, 'graveyard')];
   if ((m = s.match(/^(?:自分の)?手札を(\d+)枚(?:選び、)?捨て(?:る)?$/))) return [move({ owner: 'self', zone: 'hand', count: n(m[1]) }, 'graveyard')];
+  // 「相手は〜自身の〜クリーチャーをすべて、〜に置く」：選ばないので「相手の〜をすべて」と同じ。「シャッフルして」は置く順番を混ぜる
+  if ((m = s.match(/^相手は、?([^、。]*?)自身の([^、。]*?クリーチャー)をすべて、?(シャッフルして)?(.+)$/))) {
+    const r = parseSentence(`${m[1]}相手の${m[2]}をすべて、${m[4]}`);
+    const shuffled = !!m[3];
+    return r && r.map((e) => (shuffled && e.type === 'move' ? { ...e, shuffled } : e));
+  }
+  if ((m = s.match(/^跳次元召喚(\d+)(?:する)?$/))) return [{ type: 'warpSummon', maxCost: n(m[1]) }];
   // 「相手は自身のクリーチャーを1体選び、破壊する」：相手が選ぶ
   if ((m = s.match(/^相手は、?自身の([^、。]*?を\d+(?:体|つ|枚)(?:選び|選んで)、?.+)$/))) {
     const r = parseTargeted(`相手の${m[1]}`);
@@ -4567,7 +4582,10 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
     const { body, condition } = splitCondition(trig ? trig.rest : t);
     refCtx.event = !!trig?.subject;
     refCtx.chosen = false;
-    const parsedGroups = unsafe || body === null ? null : parseBody(body, opts, true);
+    let parsedGroups = unsafe || body === null ? null : parseBody(body, opts, true);
+    // 「墓地に置かれた時、それを出す」：「それ」は墓地にある置かれたカード1枚
+    if (whens[0] === 'onGravePut')
+      parsedGroups = parsedGroups?.map((g) => ({ ...g, effects: g.effects.map((e) => (e.type === 'move' && e.to === 'battle' && e.target.ref === 'event' ? { ...e, target: { owner: 'any' as const, zone: 'graveyard' as const, count: 1, ref: 'event' as const } } : e)) })) ?? null;
     // 手動処理の文だけになったら、読めた能力としては扱わない（補足説明や行定義の読み取りを試す）
     const groups = parsedGroups && parsedGroups.some((g) => g.effects.some(hasRealEffect)) ? parsedGroups : null;
     refCtx.event = false;
@@ -4854,7 +4872,7 @@ const S_CLASS_ZONES: Record<string, { zones: NonNullable<AttackSwap['zones']>; c
  */
 function sClassZones(line: string, variant: string): { zones: NonNullable<AttackSwap['zones']>; cardOnly?: boolean } | null {
   const raw = line.normalize('NFKC').replace(/\s+/g, '');
-  const m = raw.match(/\(([^()]*?)にあるこの(カード|クリーチャー)をその(?:クリーチャーの)?上に重ね/);
+  const m = raw.match(/\(([^()]*?)にあるこの(カード|クリーチャー)をその(?:クリーチャーの)?上に(?:重ね|置い)/);
   if (m) {
     const zones: NonNullable<AttackSwap['zones']> = [];
     if (m[1].includes('墓地')) zones.push('graveyard');
@@ -4904,9 +4922,12 @@ function parseSwapCondition(text: string): CardFilter | null {
     return { anyOf };
   }
   if (!parseMods(mods, filter)) return null;
-  if (tail && tail !== 'クリーチャー') {
-    if (!/^[^、のをにがで「」]+$/.test(tail)) return null;
-    setRaces(filter, tail);
+  // 「進化コマンド」「進化クリーチャー」：進化であることと、残りの種族
+  const race = tail.replace(/^進化/, '');
+  if (race !== tail) filter.evolution = true;
+  if (race && race !== 'クリーチャー') {
+    if (!/^[^、のをにがで「」]+$/.test(race)) return null;
+    setRaces(filter, race);
   }
   return filter;
 }
