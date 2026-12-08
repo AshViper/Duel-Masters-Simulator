@@ -743,3 +743,44 @@ a.bookmarklet, .official a.bookmarklet { display: inline-block; padding: 2px 10p
 .card.shaped { background: transparent; box-shadow: none; filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.7)); }
 .card.shaped .card-full-img { border-radius: 0; }
 .card.shaped::before, .card.shaped::after { -webkit-mask: var(--shape) center / 100% 100% no-repeat; mask: var(--shape) center / 100% 100% no-repeat; }
+
+/* ───── スマホ（iPhone など）：ナビを下に、各画面の段組みを1列にして縦スクロール ───── */
+@media (max-width: 760px) {
+  :root { --content-padding: 10px; }
+  html { -webkit-text-size-adjust: 100%; }
+  .app-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .app-main { grid-row: 1; }
+  .app-nav {
+    grid-row: 2; flex-direction: row; overflow-x: auto; overflow-y: hidden; padding: 0 0 env(safe-area-inset-bottom);
+    border-right: none; border-top: 1px solid var(--line);
+  }
+  .app-nav-logo { display: none; }
+  .app-nav-item { flex: 1 0 56px; padding: 6px 2px; min-height: 48px; justify-content: center; }
+  .app-nav-item.on::before { left: 8px; right: 8px; top: 0; bottom: auto; width: auto; height: 3px; border-radius: 0 0 3px 3px; }
+  .screen-header { padding: 0 10px; gap: 8px; padding-top: env(safe-area-inset-top); height: calc(var(--topbar-height) + env(safe-area-inset-top)); }
+  .screen-header-sub { overflow-x: auto; }
+  .screen-header-actions { flex-wrap: nowrap; overflow-x: auto; max-width: 60%; }
+  .header-search { width: 120px; }
+  .screen-header-actions button { white-space: nowrap; padding: 4px 8px; flex: none; }
+  .screen-header h1 { font-size: 14px; }
+  .screen.fill { overflow: auto; }
+  .home-body, .builder-body, .library, .setup-body, .setup-body.online, .settings-body, .restricted-split {
+    flex: none; grid-template-columns: minmax(0, 1fr); grid-template-rows: none;
+  }
+  .home-body > *, .builder-body > *, .library > *, .setup-body > *, .settings-body > * { grid-column: 1; grid-row: auto; min-height: 0; }
+  .builder-search, .builder-deck, .library-side, .settings-col { overflow: visible; }
+  .builder-body > *, .library > * { max-height: 80dvh; }
+  .home-menu { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: minmax(90px, auto); }
+  .home-tile.primary { grid-column: span 2; grid-row: auto; min-height: 130px; }
+  .home-manual { max-height: none; }
+  .deck-grid { grid-template-columns: minmax(0, 1fr); }
+  .official-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+  .hyper-cards { grid-template-columns: repeat(4, 1fr); }
+  .modal { max-width: calc(100vw - 16px); max-height: 90dvh; padding: 14px; }
+  .modal.wide { width: calc(100vw - 16px); }
+  /* iOS は 16px 未満の入力欄でズームするため */
+  input, select, textarea { font-size: 16px; }
+  button { min-height: 36px; }
+  .setting-row { flex-wrap: wrap; }
+  .setting-row > :first-child { flex: 1 1 100%; }
+}
