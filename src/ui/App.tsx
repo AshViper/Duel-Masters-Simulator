@@ -13,6 +13,7 @@ import { useBridgeConnected, useBridgeKind } from './officialBridge';
 import { BridgeImport } from './components/BridgeImport';
 import { AppShell } from './components/AppShell';
 import { useDeckSleeve } from './sleeves';
+import { deckNameFromText, readDeckShareHash } from '../core/deck/deckShare';
 
 export function App() {
   return (
@@ -50,6 +51,20 @@ function CurrentScreen() {
     // 起動後、裏面の画像が抜けている公式カード（禁断・サイキック）の画像を裏で取り直す
     void init().then(() => repairBackImages());
   }, [init]);
+  // 共有 URL（#deck=…）で開かれたら、新しいデッキを作ってテキスト取込を開く
+  useEffect(() => {
+    if (!ready) return;
+    const open = () => {
+      const text = readDeckShareHash(location.hash);
+      if (!text) return;
+      history.replaceState(null, '', location.pathname + location.search);
+      useApp.setState({ pendingTextImport: text });
+      void useApp.getState().newDeck(deckNameFromText(text));
+    };
+    open();
+    window.addEventListener('hashchange', open);
+    return () => window.removeEventListener('hashchange', open);
+  }, [ready]);
   // ブックマークレットで公式サイトから開かれたら、ホームから公式カード検索へ進む
   // （ユーザースクリプトは開くたびに自動でつながるので、その時は進まない）
   const bridged = useBridgeConnected();
