@@ -185,7 +185,8 @@ export function forbiddenDef(d: CardDefinition): CardDefinition {
 export function isIgnored(state: GameState, reg: CardRegistry, iid: string): boolean {
   const inst = state.cards[iid];
   if (!inst || inst.zone !== 'battle') return false;
-  if (inst.seals?.length) return true;
+  // 無視されるのは封印された「クリーチャー」だけ（禁断フィールドは封印があっても働く）
+  if (inst.seals?.length && reg[inst.cardId]?.type !== 'field') return true;
   return !!reg[inst.cardId]?.forbidden && !inst.flipped;
 }
 
