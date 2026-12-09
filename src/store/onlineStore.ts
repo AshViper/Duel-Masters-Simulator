@@ -48,6 +48,13 @@ interface OnlineState {
   /** ゲスト：切断後に同じ部屋へ入り直す */
   reconnect: () => Promise<void>;
   leave: () => void;
+  /** 相手からのお知らせ（デッキ変更など）。表示したら clearNotice */
+  notice: string;
+  clearNotice: () => void;
+  /** 対戦中に自分のデッキを変える（次の対戦から）。相手に知らせる */
+  changeDeck: (deck: Deck) => void;
+  /** 相手に一言知らせる（デッキ編集中など） */
+  sendNotice: (message: string) => void;
 }
 
 let peer: Peer | null = null;
@@ -110,6 +117,10 @@ async function sendImages(keys: string[]): Promise<void> {
 }
 
 function handleCommon(m: NetMessage): boolean {
+  if (m.t === 'notice') {
+    useOnline.setState({ notice: m.message });
+    return true;
+  }
   if (m.t === 'needImages') {
     void sendImages(m.keys);
     return true;
@@ -184,6 +195,24 @@ export const useOnline = create<OnlineState>((set, get) => {
       case 'action': {
         const err = battle.applyRemote(m.action);
         if (err) link?.send({ t: 'error', message: err });
+        return;
+      }
+      case 'deck': {
+        const base = useApp.getState();
+        const { deck } = get();
+        applyBattleRegistry([...m.cards, ...(deck ? deckCardDefs(deck, buildRegistry(base.cards)) : [])]);
+        if (!isDeckLegal(m.deck, base.settings.format, useApp.getState().registry)) {
+          link?.send({ t: 'error', message: '構築ルールを満たしていないため、デッキを変更できませんでした' });
+          return;
+        }
+        guestDeck = m.deck;
+        guestCards = m.cards;
+        guestSleeve = typeof m.sleeve === 'string' ? m.sleeve : guestSleeve;
+        guestLooks = sanitizeLooks(m.looks);
+        void requestMissingImages(m.cards);
+        void requestSleeveImage(guestSleeve);
+        set({ notice: `${get().opponentName || '相手'}がデッキを「${m.deck.name}」に変更しました（次の対戦から）` });
+        link?.send({ t: 'notice', message: `デッキを「${m.deck.name}」に変更しました（次の対戦から）` });
         return;
       }
       case 'rematch':
@@ -270,6 +299,23 @@ export const useOnline = create<OnlineState>((set, get) => {
     message: '',
     opponentName: '',
     deck: null,
+    notice: '',
+    clearNotice: () => set({ notice: '' }),
+
+    sendNotice: (message) => link?.send({ t: 'notice', message }),
+
+    changeDeck: (deck) => {
+      const { role } = get();
+      set({ deck });
+      if (!role || !link) return;
+      const registry = buildRegistry(useApp.getState().cards);
+      if (role === 'guest') {
+        link.send({ t: 'deck', deck, cards: deckCardDefs(deck, registry), sleeve: mySleeve(deck), looks: myLooks(deck, registry) });
+        return;
+      }
+      link.send({ t: 'notice', message: `${myName('ホスト')}がデッキを「${deck.name}」に変更しました（次の対戦から）` });
+      set({ notice: `デッキを「${deck.name}」に変更しました（次の対戦から）` });
+    },
 
     host: async (deck) => {
       get().leave();
@@ -324,7 +370,7 @@ export const useOnline = create<OnlineState>((set, get) => {
       guestLooks = {};
       useCardLooks.getState().setRemote(null, null);
       if (get().role) restoreRegistry();
-      set({ role: null, status: 'idle', code: '', message: '', opponentName: '' });
+      set({ role: null, status: 'idle', code: '', message: '', opponentName: '', notice: '' });
     },
   };
 });

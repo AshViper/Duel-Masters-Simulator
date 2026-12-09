@@ -25,7 +25,11 @@ export type NetMessage =
   /** 画像1枚 */
   | { t: 'image'; key: string; mime: string; data: ArrayBuffer }
   /** ゲスト → ホスト：再戦の申し込み */
-  | { t: 'rematch' };
+  | { t: 'rematch' }
+  /** ゲスト → ホスト：対戦中にデッキを変える（次の対戦から使う） */
+  | { t: 'deck'; deck: Deck; cards: CardDefinition[]; sleeve?: string; looks?: Record<string, { art?: string; foil?: string }> }
+  /** 相手へのお知らせ（デッキを変えた・編集中など） */
+  | { t: 'notice'; message: string };
 
 /** デッキに入っているカードの定義（ツインパクトなども定義ごと送る） */
 export function deckCardDefs(deck: Deck, registry: CardRegistry): CardDefinition[] {

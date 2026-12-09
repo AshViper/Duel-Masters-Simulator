@@ -8,6 +8,7 @@ import { useApp } from '../../store/appStore';
 import { isCpuTurnPlayer, useBattle } from '../../store/battleStore';
 import { useOnline } from '../../store/onlineStore';
 import { CardDetail, Modal } from '../components/CardDetail';
+import { OnlineDeckChange } from '../components/OnlineDeckChange';
 import { CardView, CIV_COLOR, type CardSize } from '../components/CardView';
 import { useDeckSleeve } from '../sleeves';
 import { LookOwnerContext } from '../cardLooks';
@@ -66,6 +67,19 @@ export function BattleScreen() {
   const [pickManaOn, setPickManaOn] = useState(() => localStorage.getItem('battle.pickMana') === '1');
   const [manaPick, setManaPick] = useState<{ action: Action; cands: string[]; chosen: string[] } | null>(null);
   const [toast, setToast] = useState('');
+  const [deckChangeOpen, setDeckChangeOpen] = useState(false);
+  // 相手からのお知らせ（デッキ変更など）をトーストで出す
+  useEffect(() => {
+    if (!net.notice) return;
+    setToast(net.notice);
+    net.clearNotice();
+  }, [net.notice, net]);
+  // 対戦中に編集から戻ったら、編集後のデッキを相手に送り直す
+  useEffect(() => {
+    if (mode !== 'online' || !net.deck) return;
+    const cur = decks.find((d) => d.id === net.deck!.id);
+    if (cur && cur !== net.deck) net.changeDeck(cur);
+  }, [mode, decks, net]);
   const [banner, setBanner] = useState<{ text: string; key: number } | null>(null);
   const [flash, setFlash] = useState<PlayerId | null>(null);
   /** 右のパネル（拡大表示・ログ・操作ボタン）。盤面を広く使うため、既定では閉じておく */
@@ -653,6 +667,7 @@ export function BattleScreen() {
               if (f) void bg.setImage(f).then(() => setToast('背景を変更しました'), (err: Error) => setToast(err.message));
             }}
           />
+          {mode === 'online' && <button onClick={() => setDeckChangeOpen(true)} title="次の対戦で使うデッキを変える・編集する（相手に知らせます）" data-testid="online-deck-change-open">デッキ変更</button>}
           {mode !== 'online' && <button onClick={() => void saveGame().then(() => setToast('保存しました'))}>中断保存</button>}
           <button className="danger" onClick={() => confirm('投了しますか？') && act({ type: 'CONCEDE', player: mode === 'solo' ? active : me })}>投了</button>
           <button onClick={() => confirm(mode === 'online' ? '対戦を終了してホームに戻りますか？（相手との接続も切れます）' : 'ホームに戻りますか？（保存していない進行は失われます）') && quit()}>ホーム</button>
@@ -825,6 +840,7 @@ export function BattleScreen() {
           </Modal>
         );
       })()}
+      {deckChangeOpen && <OnlineDeckChange onClose={() => setDeckChangeOpen(false)} />}
       {toast && <div className="toast">{toast}</div>}
       {over && (
         <div className="modal-backdrop">
@@ -848,6 +864,7 @@ export function BattleScreen() {
                 もう一度
               </button>
               )}
+              {mode === 'online' && <button onClick={() => setDeckChangeOpen(true)}>デッキ変更</button>}
               <button onClick={quit}>ホームへ</button>
             </div>
           </div>

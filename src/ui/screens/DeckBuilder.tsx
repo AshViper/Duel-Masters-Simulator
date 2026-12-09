@@ -5,6 +5,8 @@ import { copyLimit, deckCount, finalForbiddenCount, GR_MAX_COPIES, GR_ZONE_SIZE,
 import { deckToText } from '../../core/deck/deckText';
 import { deckShareUrl } from '../../core/deck/deckShare';
 import { useApp } from '../../store/appStore';
+import { useBattle } from '../../store/battleStore';
+import { useOnline } from '../../store/onlineStore';
 import { Header } from '../components/AppShell';
 import { CardDetail, CardInfoPanel, Modal } from '../components/CardDetail';
 import { CardFilter } from '../components/CardFilter';
@@ -48,6 +50,9 @@ function useDeckLayout(slotCount: number) {
 
 export function DeckBuilderScreen() {
   const { decks, editingDeckId, cards, registry, settings, saveDeck, duplicateDeck, deleteDeck, editDeck, go } = useApp();
+  const onlineBattle = useBattle((b) => b.mode === 'online' && b.game !== null);
+  const onlineRole = useOnline((o) => o.role);
+  const inOnlineBattle = onlineBattle && onlineRole !== null;
   const original = decks.find((d) => d.id === editingDeckId);
   const [deck, setDeck] = useState<Deck | undefined>(original);
   const [q, setQ] = useState<CardQuery>({});
@@ -235,6 +240,11 @@ export function DeckBuilderScreen() {
         >
           {urlCopied ? '✓ コピーしました' : 'URLで共有'}
         </button>
+        {inOnlineBattle && (
+          <button className="primary" onClick={() => { useOnline.getState().sendNotice(`相手がデッキの編集を終えました`); go('battle'); }} data-testid="back-to-battle">
+            対戦に戻る
+          </button>
+        )}
         <button onClick={() => go('decks')}>一覧へ</button>
         <button onClick={() => setPrinting(true)} disabled={total + hyper === 0} data-testid="proxy-pdf">プロキシPDF</button>
         <button className="danger" onClick={() => { if (confirm('このデッキを削除しますか？')) { void deleteDeck(deck.id); go('decks'); } }}>削除</button>
