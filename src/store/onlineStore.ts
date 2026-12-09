@@ -29,6 +29,8 @@ export type OnlineStatus =
   | 'waiting'
   /** ゲスト：接続中 */
   | 'connecting'
+  /** 相手と接続済み・対戦開始前（ふたりが準備OKを押すのを待つ） */
+  | 'lobby'
   /** 対戦中（接続あり） */
   | 'playing'
   /** 対戦中に接続が切れた */
@@ -50,6 +52,13 @@ interface OnlineState {
   leave: () => void;
   /** 相手からのお知らせ（デッキ変更など）。表示したら clearNotice */
   notice: string;
+  /** 待合室：自分が準備OKか */
+  ready: boolean;
+  /** 待合室：相手が準備OKか・相手のデッキ名 */
+  opponentReady: boolean;
+  opponentDeckName: string;
+  /** 待合室：準備OKを切り替える */
+  setReady: (ready: boolean) => void;
   clearNotice: () => void;
   /** 対戦中に自分のデッキを変える（次の対戦から）。相手に知らせる */
   changeDeck: (deck: Deck) => void;
@@ -116,7 +125,23 @@ async function sendImages(keys: string[]): Promise<void> {
   }
 }
 
+let maybeStart: () => void = () => {};
+
+/** 待合室の自分の状態を相手に送る */
+function sendPeerInfo() {
+  const { deck, ready } = useOnline.getState();
+  link?.send({ t: 'peerInfo', name: myName(useOnline.getState().role === 'host' ? 'ホスト' : 'ゲスト'), deckName: deck?.name ?? '', ready });
+}
+
 function handleCommon(m: NetMessage): boolean {
+  if (m.t === 'peerInfo') {
+    const st = useOnline.getState();
+    const enterLobby = st.role === 'guest' && st.status === 'connecting';
+    useOnline.setState({ opponentName: m.name, opponentDeckName: m.deckName, opponentReady: m.ready, ...(enterLobby ? { status: 'lobby' as const, ready: false } : {}) });
+    if (enterLobby) sendPeerInfo();
+    if (useOnline.getState().role === 'host') maybeStart();
+    return true;
+  }
   if (m.t === 'notice') {
     useOnline.setState({ notice: m.message });
     return true;
@@ -151,7 +176,11 @@ export const useOnline = create<OnlineState>((set, get) => {
     const deckNames: [string, string] = [deck.name, guestDeck.name];
     const sleeves: [string, string | undefined] = [mySleeve(deck), guestSleeve];
     link.send({ t: 'start', state: game, cards, deckNames, sleeves, looks: [myLooks(deck, buildRegistry(useApp.getState().cards)), guestLooks] });
+    set({ status: 'playing', ready: false, opponentReady: false });
     useBattle.getState().startOnline(game, deckNames, 0, sleeves);
+  };
+  maybeStart = () => {
+    if (get().status === 'lobby' && get().ready && get().opponentReady) startHostGame();
   };
 
   const hostMessage = (m: NetMessage) => {
@@ -179,17 +208,19 @@ export const useOnline = create<OnlineState>((set, get) => {
         guestCards = m.cards;
         guestSleeve = typeof m.sleeve === 'string' ? m.sleeve : undefined;
         guestStepTriggers = m.stepTriggers === true;
-        set({ opponentName: m.name, status: 'playing', message: '' });
+        set({ opponentName: m.name, message: '' });
         void requestMissingImages(m.cards);
         void requestSleeveImage(guestSleeve);
         guestLooks = sanitizeLooks(m.looks);
         void applyRemoteLooks(1, guestLooks);
         // 対戦中の再接続なら続きから
         if (battle.mode === 'online' && battle.game && battle.game.gameOverReason === null) {
+          set({ status: 'playing' });
           link?.send({ t: 'start', state: battle.game, cards: [...m.cards, ...hostCards], deckNames: battle.deckNames, sleeves: battle.sleeves, looks: [myLooks(deck, buildRegistry(base.cards)), guestLooks] });
           return;
         }
-        startHostGame();
+        set({ status: 'lobby', ready: false, opponentReady: false, opponentDeckName: m.deck.name });
+        sendPeerInfo();
         return;
       }
       case 'action': {
@@ -211,8 +242,10 @@ export const useOnline = create<OnlineState>((set, get) => {
         guestLooks = sanitizeLooks(m.looks);
         void requestMissingImages(m.cards);
         void requestSleeveImage(guestSleeve);
-        set({ notice: `${get().opponentName || '相手'}がデッキを「${m.deck.name}」に変更しました（次の対戦から）` });
-        link?.send({ t: 'notice', message: `デッキを「${m.deck.name}」に変更しました（次の対戦から）` });
+        const inLobby = get().status === 'lobby';
+        const when = inLobby ? '' : '（次の対戦から）';
+        set({ notice: `${get().opponentName || '相手'}がデッキを「${m.deck.name}」に変更しました${when}`, opponentDeckName: m.deck.name });
+        link?.send({ t: 'notice', message: `デッキを「${m.deck.name}」に変更しました${when}` });
         return;
       }
       case 'rematch':
@@ -226,7 +259,7 @@ export const useOnline = create<OnlineState>((set, get) => {
     switch (m.t) {
       case 'start':
         applyBattleRegistry(m.cards);
-        set({ status: 'playing', message: '', opponentName: m.state.players[0].name });
+        set({ status: 'playing', message: '', opponentName: m.state.players[0].name, ready: false, opponentReady: false });
         useBattle.getState().startOnline(m.state, m.deckNames, 1, m.sleeves);
         void requestMissingImages(m.cards);
         void requestSleeveImage(m.sleeves?.[0]);
@@ -251,7 +284,7 @@ export const useOnline = create<OnlineState>((set, get) => {
     const { role, status } = get();
     if (status === 'error' || status === 'idle') return;
     if (inBattle) set({ status: 'disconnected', message: role === 'host' ? '相手との接続が切れました。再接続を待っています' : 'ホストとの接続が切れました' });
-    else if (role === 'host') set({ status: 'waiting', message: '' });
+    else if (role === 'host') set({ status: 'waiting', message: '', ready: false, opponentReady: false, opponentName: '', opponentDeckName: '' });
     else set({ status: 'error', message: 'ホストとの接続が切れました' });
   };
 
@@ -300,21 +333,33 @@ export const useOnline = create<OnlineState>((set, get) => {
     opponentName: '',
     deck: null,
     notice: '',
+    ready: false,
+    opponentReady: false,
+    opponentDeckName: '',
+    setReady: (ready) => {
+      if (get().status !== 'lobby') return;
+      set({ ready });
+      sendPeerInfo();
+      if (get().role === 'host') maybeStart();
+    },
     clearNotice: () => set({ notice: '' }),
 
     sendNotice: (message) => link?.send({ t: 'notice', message }),
 
     changeDeck: (deck) => {
-      const { role } = get();
-      set({ deck });
+      const { role, status } = get();
+      const inLobby = status === 'lobby';
+      set(inLobby ? { deck, ready: false } : { deck });
       if (!role || !link) return;
+      if (inLobby) sendPeerInfo();
       const registry = buildRegistry(useApp.getState().cards);
       if (role === 'guest') {
         link.send({ t: 'deck', deck, cards: deckCardDefs(deck, registry), sleeve: mySleeve(deck), looks: myLooks(deck, registry) });
         return;
       }
-      link.send({ t: 'notice', message: `${myName('ホスト')}がデッキを「${deck.name}」に変更しました（次の対戦から）` });
-      set({ notice: `デッキを「${deck.name}」に変更しました（次の対戦から）` });
+      const when = inLobby ? '' : '（次の対戦から）';
+      link.send({ t: 'notice', message: `${myName('ホスト')}がデッキを「${deck.name}」に変更しました${when}` });
+      set({ notice: `デッキを「${deck.name}」に変更しました${when}` });
     },
 
     host: async (deck) => {
@@ -370,7 +415,7 @@ export const useOnline = create<OnlineState>((set, get) => {
       guestLooks = {};
       useCardLooks.getState().setRemote(null, null);
       if (get().role) restoreRegistry();
-      set({ role: null, status: 'idle', code: '', message: '', opponentName: '', notice: '' });
+      set({ role: null, status: 'idle', code: '', message: '', opponentName: '', notice: '', ready: false, opponentReady: false, opponentDeckName: '' });
     },
   };
 });

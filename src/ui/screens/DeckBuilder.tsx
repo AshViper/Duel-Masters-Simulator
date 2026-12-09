@@ -52,7 +52,8 @@ export function DeckBuilderScreen() {
   const { decks, editingDeckId, cards, registry, settings, saveDeck, duplicateDeck, deleteDeck, editDeck, go } = useApp();
   const onlineBattle = useBattle((b) => b.mode === 'online' && b.game !== null);
   const onlineRole = useOnline((o) => o.role);
-  const inOnlineBattle = onlineBattle && onlineRole !== null;
+  const onlineStatus = useOnline((o) => o.status);
+  const inOnlineBattle = onlineRole !== null && (onlineBattle || onlineStatus === 'lobby');
   const original = decks.find((d) => d.id === editingDeckId);
   const [deck, setDeck] = useState<Deck | undefined>(original);
   const [q, setQ] = useState<CardQuery>({});
@@ -241,8 +242,8 @@ export function DeckBuilderScreen() {
           {urlCopied ? '✓ コピーしました' : 'URLで共有'}
         </button>
         {inOnlineBattle && (
-          <button className="primary" onClick={() => { useOnline.getState().sendNotice(`相手がデッキの編集を終えました`); go('battle'); }} data-testid="back-to-battle">
-            対戦に戻る
+          <button className="primary" onClick={() => { useOnline.getState().sendNotice(`相手がデッキの編集を終えました`); go(onlineBattle ? 'battle' : 'online'); }} data-testid="back-to-battle">
+            {onlineBattle ? '対戦に戻る' : '待合室に戻る'}
           </button>
         )}
         <button onClick={() => go('decks')}>一覧へ</button>

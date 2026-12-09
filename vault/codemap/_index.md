@@ -80,7 +80,7 @@ generated: 2026-12-09
 | `src/main.tsx` | 14 |  |  |
 | `src/net/peer.ts` | 100 | PeerJS の薄いラッパー。シグナリングには PeerJS の公開サーバー（0.peerjs.com）を使い、 |  |
 | `src/net/protocol.test.ts` | 49 | online protocol helpers |  |
-| `src/net/protocol.ts` | 77 | オンライン対戦（PeerJS）でやり取りするメッセージ。 |  |
+| `src/net/protocol.ts` | 79 | オンライン対戦（PeerJS）でやり取りするメッセージ。 |  |
 | `src/server/dmApi.ts` | 43 | 公式カード検索の中継の本体（Vite のサーバーと、Pages 版のブラウザ内ブリッジで共有する）。 |  |
 | `src/server/dmOfficial.test.ts` | 117 | 公式カード検索の解析 / 公式カードの変換 / 画像の中継 / 同名カードの効果をそろえる |  |
 | `src/server/dmOfficial.ts` | 345 | デュエル・マスターズ公式カード検索（https://dm.takaratomy.co.jp/card/）の | [[codemap/src-server-dmOfficial\|地図]] |
@@ -88,7 +88,7 @@ generated: 2026-12-09
 | `src/store/appStore.ts` | 197 | 保存済みの公式カードは、読み込むたびに能力テキストを読み直す（読み取りの改良を反映するため） |  |
 | `src/store/battleStore.ts` | 200 | BattleMode, NetBridge, setNetBridge, isCpuTurnPlayer, useBattle |  |
 | `src/store/officialCards.ts` | 172 | isOfficialSaved, saveOfficialCard, repairBackImages, saveOfficialCards, saveAllPrintsOf, d |  |
-| `src/store/onlineStore.ts` | 377 | OnlineRole, OnlineStatus, useOnline | [[codemap/src-store-onlineStore\|地図]] |
+| `src/store/onlineStore.ts` | 422 | OnlineRole, OnlineStatus, useOnline | [[codemap/src-store-onlineStore\|地図]] |
 | `src/ui/App.tsx` | 107 | App |  |
 | `src/ui/battleBackground.ts` | 56 | 対戦画面の背景画像（ユーザーが選んだ画像）。IndexedDB の images テーブルに Blob で保存する。 |  |
 | `src/ui/cardLooks.ts` | 137 | カードの見た目の好み（カード名ごと）：どのイラストで表示するか、キラ加工をかけるか。 |  |
@@ -112,12 +112,12 @@ generated: 2026-12-09
 | `src/ui/screens/Battle.tsx` | 1342 | BattleScreen | [[codemap/src-ui-screens-Battle\|地図]] |
 | `src/ui/screens/BattleSetup.tsx` | 103 | BattleSetupScreen |  |
 | `src/ui/screens/Coverage.tsx` | 123 | CoverageScreen |  |
-| `src/ui/screens/DeckBuilder.tsx` | 436 | DeckBuilderScreen | [[codemap/src-ui-screens-DeckBuilder\|地図]] |
+| `src/ui/screens/DeckBuilder.tsx` | 437 | DeckBuilderScreen | [[codemap/src-ui-screens-DeckBuilder\|地図]] |
 | `src/ui/screens/Home.tsx` | 304 | HomeScreen, DeckListScreen | [[codemap/src-ui-screens-Home\|地図]] |
 | `src/ui/screens/Library.tsx` | 185 | LibraryScreen |  |
 | `src/ui/screens/Menus.tsx` | 286 | SettingsScreen, HistoryScreen | [[codemap/src-ui-screens-Menus\|地図]] |
 | `src/ui/screens/OfficialSearch.tsx` | 294 | OfficialSearchScreen | [[codemap/src-ui-screens-OfficialSearch\|地図]] |
-| `src/ui/screens/Online.tsx` | 133 | OnlineScreen |  |
+| `src/ui/screens/Online.tsx` | 189 | OnlineScreen |  |
 | `src/ui/screens/battleDrag.test.ts` | 65 | B・A・D を手札から出す時に使い方を選ぶ / 支払うマナを自分で選ぶ |  |
 | `src/ui/screens/battleDrag.ts` | 124 | ドラッグの落とし先。盤面の要素に data-drop="zone:0:mana" / "card:<iid>" / "plate:1" で付ける |  |
 | `src/ui/screens/battleFlights.tsx` | 199 | CardFlights |  |

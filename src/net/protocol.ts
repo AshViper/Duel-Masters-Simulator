@@ -7,7 +7,7 @@ import type { Action, GameState } from '../core/engine/types';
 // ホスト（部屋を作った側）がエンジンを動かし、ゲストは Action を送って GameState を受け取る。
 // ホストは常にプレイヤー0、ゲストは常にプレイヤー1。
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 export type NetMessage =
   /** ゲスト → ホスト：参加。自分のデッキとそのカード定義を送る */
@@ -29,7 +29,9 @@ export type NetMessage =
   /** ゲスト → ホスト：対戦中にデッキを変える（次の対戦から使う） */
   | { t: 'deck'; deck: Deck; cards: CardDefinition[]; sleeve?: string; looks?: Record<string, { art?: string; foil?: string }> }
   /** 相手へのお知らせ（デッキを変えた・編集中など） */
-  | { t: 'notice'; message: string };
+  | { t: 'notice'; message: string }
+  /** 待合室：自分の名前・デッキ名・準備OKかを相手に知らせる（変わるたびに送る）。ふたりとも準備OKでホストが対戦を始める */
+  | { t: 'peerInfo'; name: string; deckName: string; ready: boolean };
 
 /** デッキに入っているカードの定義（ツインパクトなども定義ごと送る） */
 export function deckCardDefs(deck: Deck, registry: CardRegistry): CardDefinition[] {

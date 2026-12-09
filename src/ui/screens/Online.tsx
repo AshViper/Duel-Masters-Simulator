@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { isDeckLegal } from '../../core/deck/rules';
 import { useApp } from '../../store/appStore';
 import { useOnline, type OnlineStatus } from '../../store/onlineStore';
@@ -10,6 +10,7 @@ const STATUS_LABEL: Record<OnlineStatus, string> = {
   opening: '部屋を作成中…',
   waiting: '相手を待っています',
   connecting: '接続中…',
+  lobby: '対戦相手と接続しました',
   playing: '対戦中',
   disconnected: '接続が切れました',
   error: 'エラー',
@@ -17,9 +18,29 @@ const STATUS_LABEL: Record<OnlineStatus, string> = {
 
 /** オンライン対戦：プレイヤーとデッキ（左）｜部屋を作る／部屋に入る（右） */
 export function OnlineScreen() {
-  const { decks, registry, settings, updateSettings, touchRecent, go } = useApp();
-  const { role, status, code, message, host, join, leave } = useOnline();
-  const [deckId, setDeckId] = useState(decks[0]?.id ?? '');
+  const { decks, registry, settings, updateSettings, touchRecent, go, editDeck } = useApp();
+  const net = useOnline();
+  const { role, status, code, message, host, join, leave } = net;
+  const [deckId, setDeckId] = useState(net.deck?.id ?? decks[0]?.id ?? '');
+  const lobby = status === 'lobby';
+  // 相手からのお知らせ（デッキ変更など）
+  const [notice, setNotice] = useState('');
+  useEffect(() => {
+    if (!net.notice) return;
+    setNotice(net.notice);
+    net.clearNotice();
+  }, [net.notice, net]);
+  // 待合室で編集から戻ったら、編集後のデッキを相手に送り直す
+  useEffect(() => {
+    if (!lobby || !net.deck) return;
+    const cur = decks.find((d) => d.id === net.deck!.id);
+    if (cur && cur !== net.deck) net.changeDeck(cur);
+  }, [lobby, decks, net]);
+  const pickDeck = (id: string) => {
+    setDeckId(id);
+    const d = decks.find((x) => x.id === id);
+    if (lobby && d && isDeckLegal(d, settings.format, registry)) net.changeDeck(d);
+  };
   const [input, setInput] = useState('');
   const [copied, setCopied] = useState(false);
   const deck = decks.find((d) => d.id === deckId);
@@ -50,18 +71,53 @@ export function OnlineScreen() {
               placeholder={role === 'guest' ? 'ゲスト' : 'ホスト'}
               maxLength={20}
               onChange={(e) => void updateSettings({ playerName: e.target.value })}
-              disabled={busy}
+              disabled={busy || lobby}
               data-testid="online-name"
             />
           </section>
-          <DeckPicker label="使うデッキ" value={deckId} onChange={setDeckId} disabled={busy} testId="online-deck" />
+          <DeckPicker label="使うデッキ" value={deckId} onChange={pickDeck} disabled={busy} testId="online-deck" />
         </div>
 
         <section className="panel online-room">
           <div className="panel-title">部屋</div>
-          {status === 'waiting' && role === 'host' ? (
+          {lobby ? (
+            <div className="room-waiting" data-testid="online-lobby">
+              <p>対戦相手と接続しました。<br />ふたりとも「準備OK」を押すと対戦が始まります。デッキはここで変更・編集できます。</p>
+              <div className="lobby-players">
+                <div className={'lobby-player' + (net.ready ? ' ready' : '')} data-testid="lobby-me">
+                  <b>あなた（{settings.playerName.trim() || (role === 'host' ? 'ホスト' : 'ゲスト')}）</b>
+                  <span>{net.deck?.name ?? '—'}</span>
+                  <em>{net.ready ? '✓ 準備OK' : '準備中…'}</em>
+                </div>
+                <div className={'lobby-player' + (net.opponentReady ? ' ready' : '')} data-testid="lobby-opponent">
+                  <b>相手（{net.opponentName || '—'}）</b>
+                  <span>{net.opponentDeckName || '—'}</span>
+                  <em>{net.opponentReady ? '✓ 準備OK' : '準備中…'}</em>
+                </div>
+              </div>
+              {notice && <p className="small" data-testid="lobby-notice">{notice}</p>}
+              <div className="row center">
+                <button className={net.ready ? '' : 'gold big'} disabled={!net.ready && !legal} onClick={() => net.setReady(!net.ready)} data-testid="online-ready">
+                  {net.ready ? '準備OKを取り消す' : '準備OK'}
+                </button>
+                <button
+                  disabled={!net.deck}
+                  onClick={() => {
+                    if (!net.deck) return;
+                    net.setReady(false);
+                    net.sendNotice('相手がデッキを編集しています');
+                    editDeck(net.deck.id);
+                  }}
+                  data-testid="online-lobby-edit"
+                >
+                  デッキを編集
+                </button>
+                <button className="danger" onClick={leave}>退出</button>
+              </div>
+            </div>
+          ) : status === 'waiting' && role === 'host' ? (
             <div className="room-waiting" data-testid="online-waiting">
-              <p>この部屋コードを相手に伝えてください。<br />相手が入ると対戦が始まります。</p>
+              <p>この部屋コードを相手に伝えてください。<br />相手が入ったら、ふたりで「準備OK」を押すと対戦が始まります。</p>
               <div className="room-code" data-testid="room-code">{code}</div>
               <div className="row center">
                 <button className="primary" onClick={() => void navigator.clipboard?.writeText(code).then(() => setCopied(true))}>
