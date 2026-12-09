@@ -351,6 +351,10 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
     const sum = (state.lastChosen ?? []).filter((x) => state.cards[x]).reduce((a, x) => a + def(state, reg, x).cost, 0);
     if (d.cost > sum) return false;
   }
+  if (f.ltCostOfChosen) {
+    const c = (state.lastChosen ?? []).filter((x) => state.cards[x]).map((x) => def(state, reg, x).cost);
+    if (!c.length || d.cost >= Math.min(...c)) return false;
+  }
   if (f.sameNameAsEquipped) {
     const host = source ? state.cards[source]?.equippedTo : undefined;
     if (!host || !state.cards[host] || def(state, reg, host).name !== d.name) return false;

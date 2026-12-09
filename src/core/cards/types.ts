@@ -122,6 +122,8 @@ export interface CardFilter {
   wasUnderSource?: boolean;
   /** コストが、直前に選んだカードのコストの合計以下（「そのJトルネードされたクリーチャーのコストの合計以下のコストを持つ」） */
   maxCostSumOfChosen?: boolean;
+  /** 「そのカードよりコストが小さい」：直前に動かした・選んだカード（lastChosen）よりコストが小さい */
+  ltCostOfChosen?: boolean;
   /** その出来事の能力を持つ（キズナ：[P] 能力を持つクリーチャー） */
   hasAbilityWhen?: TriggerEvent;
   /**

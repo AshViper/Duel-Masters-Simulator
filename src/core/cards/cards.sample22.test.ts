@@ -29,6 +29,9 @@ const C = {
   mid: mk('s22-8', 'なか', [], { power: '7000' }),
   revive: mk('s22-9', 'よみがえり', ['自分の墓地からクリーチャーを1体出す。'], { type: '呪文', power: '', race: '' }),
   seed: mk('s22-10', 'たましーど', [], { type: 'タマシード', power: '' }),
+  redmud: mk('s22-12', 'れっどまっど', ['このクリーチャーが出た時、自分の山札の上から１枚をマナゾーンに置く。その後、そのカードよりコストが小さい相手のエレメントを１つ選び、破壊してもよい。'], { power: '8000', cost: '5' }),
+  c4: mk('s22-13', 'こすと4', [], { cost: '4' }),
+  c3: mk('s22-14', 'こすと3', [], { cost: '3' }),
   seedRevive: mk('s22-11', 'たましーど蘇生', ['自分の墓地からエレメントを1つ選び、バトルゾーンに出す。'], { type: '呪文', power: '', race: '' }),
 };
 const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(C)]);
@@ -129,5 +132,17 @@ describe('例文22', () => {
     s = play(s, 1, C.seedRevive.id, 1);
     expect(s.cards[seed].zone).toBe('graveyard');
     expect(s.players[1].zones.battle).not.toContain(seed);
+  });
+
+  it('レッドマッド：山札の上をマナに置き、そのカードよりコストが小さい相手のエレメントだけ破壊できる', () => {
+    expect(C.redmud.support).toBe('full');
+    let s = newGame();
+    const top = put(s, 0, C.c4.id, 'deck');
+    const ok = put(s, 1, C.c3.id, 'battle');
+    const ng = put(s, 1, C.c4.id, 'battle');
+    s = play(s, 0, C.redmud.id, 5, 0, (c) => { expect(c).not.toContain(ng); return c.slice(0, 1); });
+    expect(s.cards[top].zone).toBe('mana');
+    expect(s.cards[ok].zone).toBe('graveyard');
+    expect(s.cards[ng].zone).toBe('battle');
   });
 });
