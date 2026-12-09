@@ -127,6 +127,14 @@ async function sendImages(keys: string[]): Promise<void> {
 
 let maybeStart: () => void = () => {};
 
+/** 準備OKを押して始める段階か（待合室、または対戦が終わって再戦を待っている） */
+function canReady(): boolean {
+  const { status } = useOnline.getState();
+  if (status === 'lobby') return true;
+  const b = useBattle.getState();
+  return status === 'playing' && b.mode === 'online' && !!b.game && b.game.gameOverReason !== null;
+}
+
 /** 待合室の自分の状態を相手に送る */
 function sendPeerInfo() {
   const { deck, ready } = useOnline.getState();
@@ -180,7 +188,7 @@ export const useOnline = create<OnlineState>((set, get) => {
     useBattle.getState().startOnline(game, deckNames, 0, sleeves);
   };
   maybeStart = () => {
-    if (get().status === 'lobby' && get().ready && get().opponentReady) startHostGame();
+    if (canReady() && get().ready && get().opponentReady) startHostGame();
   };
 
   const hostMessage = (m: NetMessage) => {
@@ -242,14 +250,16 @@ export const useOnline = create<OnlineState>((set, get) => {
         guestLooks = sanitizeLooks(m.looks);
         void requestMissingImages(m.cards);
         void requestSleeveImage(guestSleeve);
-        const inLobby = get().status === 'lobby';
+        const inLobby = canReady();
         const when = inLobby ? '' : '（次の対戦から）';
         set({ notice: `${get().opponentName || '相手'}がデッキを「${m.deck.name}」に変更しました${when}`, opponentDeckName: m.deck.name });
         link?.send({ t: 'notice', message: `デッキを「${m.deck.name}」に変更しました${when}` });
         return;
       }
       case 'rematch':
-        if (battle.game?.gameOverReason !== null) startHostGame();
+        // 古い申し込み方。準備OKと同じに扱う
+        set({ opponentReady: true });
+        maybeStart();
         return;
     }
   };
@@ -318,10 +328,7 @@ export const useOnline = create<OnlineState>((set, get) => {
       else useBattle.getState().setError('相手と接続されていません');
     },
     broadcast: (state) => link?.send({ t: 'state', state }),
-    rematch: () => {
-      if (get().role === 'host') startHostGame();
-      else link?.send({ t: 'rematch' });
-    },
+    rematch: () => get().setReady(!get().ready),
     leave: () => get().leave(),
   });
 
@@ -337,7 +344,7 @@ export const useOnline = create<OnlineState>((set, get) => {
     opponentReady: false,
     opponentDeckName: '',
     setReady: (ready) => {
-      if (get().status !== 'lobby') return;
+      if (!canReady()) return;
       set({ ready });
       sendPeerInfo();
       if (get().role === 'host') maybeStart();
@@ -347,8 +354,8 @@ export const useOnline = create<OnlineState>((set, get) => {
     sendNotice: (message) => link?.send({ t: 'notice', message }),
 
     changeDeck: (deck) => {
-      const { role, status } = get();
-      const inLobby = status === 'lobby';
+      const { role } = get();
+      const inLobby = canReady();
       set(inLobby ? { deck, ready: false } : { deck });
       if (!role || !link) return;
       if (inLobby) sendPeerInfo();

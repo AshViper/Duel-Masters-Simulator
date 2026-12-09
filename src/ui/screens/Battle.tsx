@@ -850,9 +850,14 @@ export function BattleScreen() {
             <p>{g.gameOverReason}（{g.turn}ターン）</p>
             <div className="row center">
               {mode === 'online' ? (
-                <button className="primary" disabled={net.status !== 'playing'} onClick={rematch} data-testid="rematch">
-                  {seat === 0 ? 'もう一度' : '再戦を申し込む'}
-                </button>
+                <>
+                  <button className={net.ready ? '' : 'primary'} disabled={net.status !== 'playing'} onClick={rematch} data-testid="rematch">
+                    {net.ready ? '準備OKを取り消す' : '再戦の準備OK'}
+                  </button>
+                  <span className="small" data-testid="rematch-status">
+                    あなた：{net.ready ? '✓ 準備OK' : '準備中'}／相手：{net.opponentReady ? '✓ 準備OK' : '準備中'}
+                  </span>
+                </>
               ) : (
               <button
                 className="primary"
