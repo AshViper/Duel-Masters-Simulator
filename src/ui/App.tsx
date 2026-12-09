@@ -54,14 +54,16 @@ function CurrentScreen() {
   // 共有 URL（#deck=…）で開かれたら、新しいデッキを作ってテキスト取込を開く
   useEffect(() => {
     if (!ready) return;
-    const open = () => {
-      const text = readDeckShareHash(location.hash);
-      if (!text) return;
+    const open = async () => {
+      const hash = location.hash;
+      if (!hash.startsWith('#deck=')) return;
       history.replaceState(null, '', location.pathname + location.search);
+      const text = await readDeckShareHash(hash);
+      if (!text) return;
       useApp.setState({ pendingTextImport: text });
       void useApp.getState().newDeck(deckNameFromText(text));
     };
-    open();
+    void open();
     window.addEventListener('hashchange', open);
     return () => window.removeEventListener('hashchange', open);
   }, [ready]);

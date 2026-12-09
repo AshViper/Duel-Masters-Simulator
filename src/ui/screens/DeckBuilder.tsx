@@ -228,7 +228,7 @@ export function DeckBuilderScreen() {
           {copied ? '✓ コピーしました' : 'テキストでコピー'}
         </button>
         <button
-          onClick={() => void navigator.clipboard?.writeText(deckShareUrl(deckToText(deck, registry), location.href)).then(() => { setUrlCopied(true); setTimeout(() => setUrlCopied(false), 1500); })}
+          onClick={() => void deckShareUrl(deckToText(deck, registry), location.href).then((url) => navigator.clipboard?.writeText(url)).then(() => { setUrlCopied(true); setTimeout(() => setUrlCopied(false), 1500); })}
           disabled={total + hyper === 0}
           title="デッキ構成を URL でコピーする（開いた人はテキスト取込で新しいデッキにできます）"
           data-testid="copy-deck-url"
