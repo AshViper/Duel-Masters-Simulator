@@ -1563,7 +1563,11 @@ function parseTrigger(c: Cur): Trig | null {
     c.try((): Trig | null => {
       // 「このクリーチャー（タマシード）が（バトルゾーンに）出た時」「〜をバトルゾーンに出した時」「〜が「革命チェンジ」によって出た時」
       // 「このタマシードを自分の手札からマナゾーンに置いた時」「〜出た時または自分の超次元ゾーンに置かれた時」
-      if (!c.lit('この') || !c.kind('noun', (t) => t.noun === 'creature' || t.noun === 'tamaseed')) return null;
+      if (!c.lit('この')) return null;
+      const subj = c.kind('noun', (t) => t.noun === 'creature' || t.noun === 'tamaseed' || t.noun === 'card');
+      if (!subj) return null;
+      // 「このカードを自分の手札からマナゾーンに置いた時」（呪文にも書ける）：「このカード」はゾーンを移る形だけ
+      if (subj.noun === 'card' && c.text() !== 'を') return null;
       if (c.lit('を')) {
         const moved = c.try(() => {
           if (!c.lit('自分', 'の')) return null;

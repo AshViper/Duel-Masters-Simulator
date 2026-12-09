@@ -1,8 +1,8 @@
 ---
 tags: [codemap, generated]
-generated: 2026-12-08
+generated: 2026-12-09
 ---
-# src/core/cards/grammar.ts（2592行）
+# src/core/cards/grammar.ts（2596行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -47,28 +47,28 @@ generated: 2026-12-08
 - L1512 fn `flatten`
 - L1519 interface `Trig`
 - L1541 fn `parseTrigger`
-- L1692 fn `parseTriggerList`
-- L1733 interface `Cond`
-- L1742 fn `parseOneCondition`
-- L1902 fn `zoneHere`
-- L1917 fn `parseConditions`
-- L1940 fn `parseRestriction`
-- L1952 fn `parseDuration`
-- L1969 fn `parseStaticSentence`
-- L2063 fn `parseRestrictionSentence`
-- L2078 fn `parseEnterInstead`
-- L2121 fn `parseInsteadBody`
-- L2150 fn `parseReplacementSentence`
-- L2197 fn `parsePer`
-- L2221 fn `parseSelfCost`
-- L2263 fn `parsePlaySelf`
-- L2279 **export** fn `parseByGrammar`
-- L2352 **export** fn `diagnoseFirstSentence`
-- L2369 fn `parseEvolveHead`
-- L2391 fn `merge`
-- L2402 fn `parseReminderAsAbility`
-- L2418 fn `readAbility`
-- L2581 **export** fn `probeGrammar`
+- L1696 fn `parseTriggerList`
+- L1737 interface `Cond`
+- L1746 fn `parseOneCondition`
+- L1906 fn `zoneHere`
+- L1921 fn `parseConditions`
+- L1944 fn `parseRestriction`
+- L1956 fn `parseDuration`
+- L1973 fn `parseStaticSentence`
+- L2067 fn `parseRestrictionSentence`
+- L2082 fn `parseEnterInstead`
+- L2125 fn `parseInsteadBody`
+- L2154 fn `parseReplacementSentence`
+- L2201 fn `parsePer`
+- L2225 fn `parseSelfCost`
+- L2267 fn `parsePlaySelf`
+- L2283 **export** fn `parseByGrammar`
+- L2356 **export** fn `diagnoseFirstSentence`
+- L2373 fn `parseEvolveHead`
+- L2395 fn `merge`
+- L2406 fn `parseReminderAsAbility`
+- L2422 fn `readAbility`
+- L2585 **export** fn `probeGrammar`
 
 ## メソッド
 

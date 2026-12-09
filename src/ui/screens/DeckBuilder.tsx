@@ -3,6 +3,7 @@ import { groupByName, searchCards, type CardQuery } from '../../core/cards/regis
 import { CIVILIZATIONS, CIV_LABEL, type CardDefinition } from '../../core/cards/types';
 import { copyLimit, deckCount, finalForbiddenCount, GR_MAX_COPIES, GR_ZONE_SIZE, grCount, HYPERSPATIAL_MAX, hyperspatialCount, isGrDef, sameNameCount, validateDeck, type Deck } from '../../core/deck/rules';
 import { deckToText } from '../../core/deck/deckText';
+import { deckShareUrl } from '../../core/deck/deckShare';
 import { useApp } from '../../store/appStore';
 import { Header } from '../components/AppShell';
 import { CardDetail, CardInfoPanel, Modal } from '../components/CardDetail';
@@ -64,6 +65,7 @@ export function DeckBuilderScreen() {
   }, []);
   const [printing, setPrinting] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [urlCopied, setUrlCopied] = useState(false);
   const [sleeveOpen, setSleeveOpen] = useState(false);
   const groups = useMemo(() => groupByName(searchCards(cards, q)), [cards, q]);
 
@@ -224,6 +226,14 @@ export function DeckBuilderScreen() {
           data-testid="copy-deck-text"
         >
           {copied ? '✓ コピーしました' : 'テキストでコピー'}
+        </button>
+        <button
+          onClick={() => void deckShareUrl(deckToText(deck, registry), location.href).then((url) => navigator.clipboard?.writeText(url)).then(() => { setUrlCopied(true); setTimeout(() => setUrlCopied(false), 1500); })}
+          disabled={total + hyper === 0}
+          title="デッキ構成を URL でコピーする（開いた人はテキスト取込で新しいデッキにできます）"
+          data-testid="copy-deck-url"
+        >
+          {urlCopied ? '✓ コピーしました' : 'URLで共有'}
         </button>
         <button onClick={() => go('decks')}>一覧へ</button>
         <button onClick={() => setPrinting(true)} disabled={total + hyper === 0} data-testid="proxy-pdf">プロキシPDF</button>

@@ -9,7 +9,11 @@ interface Props {
 }
 
 /** デッキをプロキシカードとして A4 の PDF にする */
-export function ProxyPrintDialog({ deckName, entries, onClose }: Props) {
+export function ProxyPrintDialog({ deckName, entries: allEntries, onClose }: Props) {
+  // カードごとに印刷する枚数（0 ならプロキシにしない）
+  const [counts, setCounts] = useState<Record<string, number>>(() => Object.fromEntries(allEntries.map((e) => [e.id, e.count])));
+  const entries = allEntries.map((e) => ({ ...e, count: counts[e.id] ?? e.count })).filter((e) => e.count > 0);
+  const setAll = (on: boolean) => setCounts(Object.fromEntries(allEntries.map((e) => [e.id, on ? e.count : 0])));
   const [gapMm, setGapMm] = useState(0);
   const [scalePct, setScalePct] = useState(100);
   const [marks, setMarks] = useState(true);
@@ -43,6 +47,23 @@ export function ProxyPrintDialog({ deckName, entries, onClose }: Props) {
         <p className="muted small">
           {total}枚 → A4 {layout.pages.length}ページ（1ページ {layout.cols}×{layout.rows} = {layout.cols * layout.rows}枚、カード {layout.cardW.toFixed(1)}×{layout.cardH.toFixed(1)}mm）
         </p>
+        <div className="proxy-pick" data-testid="proxy-pick">
+          <div className="toolbar">
+            <span className="small">印刷するカード（持っているカードは 0 に）</span>
+            <button onClick={() => setAll(true)} disabled={busy}>全部</button>
+            <button onClick={() => setAll(false)} disabled={busy}>なし</button>
+          </div>
+          <ul>
+            {allEntries.map((e) => (
+              <li key={e.id}>
+                <span className={counts[e.id] ? '' : 'muted'}>{e.card?.name ?? e.id}</span>
+                <select value={counts[e.id] ?? e.count} onChange={(ev) => setCounts({ ...counts, [e.id]: Number(ev.target.value) })} disabled={busy}>
+                  {Array.from({ length: e.count + 1 }, (_, i) => <option key={i} value={i}>{i}/{e.count}</option>)}
+                </select>
+              </li>
+            ))}
+          </ul>
+        </div>
         <label>
           カードの間隔
           <select value={gapMm} onChange={(e) => setGapMm(Number(e.target.value))} disabled={busy}>

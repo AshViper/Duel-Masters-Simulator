@@ -725,6 +725,8 @@ export interface TriggeredAbility {
   byEffect?: boolean;
   /** onOtherSummon：マナゾーンのカードをタップせずに（コストを支払わずに）出た時だけ（「相手がマナゾーンのカードをタップせずにクリーチャーを出した時」） */
   freeEntryOnly?: boolean;
+  /** onOtherSummon：クリーチャー以外のエレメント（フィールド・タマシード・ドラグハートなど）が出た時も誘発する（「相手のエレメントが出た時」） */
+  elements?: boolean;
   /** onSummon：進化ではないクリーチャーの上に置いた（進化した）時だけ */
   evolvedOnNonEvolution?: boolean;
   /** Dスイッチ：ゲーム中に一度だけ（使ったら二度と聞かない） */

@@ -1581,11 +1581,13 @@ export class Ctx {
           }
           // 「このドラグハートが出た時」「このフィールドが出た時」
           this.triggerFrom(task.iid, 'onSummon');
+          this.fireElementEntered(task.iid, task.player);
           return false;
         }
         // タマシードはクリーチャーではないので、召喚としては扱わない（「このタマシードが出た時」だけ誘発する）
         if (enteredDef.type === 'tamaseed') {
           this.triggerFrom(task.iid, 'onSummon');
+          this.fireElementEntered(task.iid, task.player);
           return false;
         }
         // G・リンク：選んだゴッドとリンクして1体になる（出た時の能力はこの後）
@@ -5015,6 +5017,17 @@ export class Ctx {
   }
 
   /** subject: 誘発の原因になったカード（「そのクリーチャー」） */
+  /** クリーチャー以外のエレメントが出た時：「〜エレメントが出た時」（elements）の誘発だけを起こす（クリーチャーは CREATURE_SUMMONED で起こす） */
+  private fireElementEntered(iid: string, player: PlayerId): void {
+    const s = this.s;
+    for (const p of [0, 1] as PlayerId[]) {
+      for (const x of [...s.players[p].zones.battle]) {
+        if (x === iid) continue;
+        this.triggerFrom(x, 'onOtherSummon', (ab) => !!ab.elements && this.whoMatches(ab.who, s.cards[x].owner, player) && matchFilter(s, this.reg, iid, ab.filter), iid);
+      }
+    }
+  }
+
   private triggerFrom(iid: string, when: TriggeredAbility['when'], extra?: (ab: TriggeredAbility) => boolean, subject?: string): void {
     const s = this.s;
     const inst = s.cards[iid];
@@ -5023,7 +5036,8 @@ export class Ctx {
     if (abilitiesIgnored(s, this.reg, iid)) return;
     const d = def(s, this.reg, iid);
     const castle = isCastleDef(d) && inst.zone === 'shield' && inst.faceUp;
-    if (!isCreatureType(d.type) && !isNonCreaturePermanent(d.type) && !castle) return;
+    // 呪文も「このカードを手札からマナゾーンに置いた時」（自身がゾーンを移った時）は誘発する
+    if (!isCreatureType(d.type) && !isNonCreaturePermanent(d.type) && !castle && when !== 'onSelfMoved') return;
     (d.abilities ?? []).forEach((ab, i) => {
       // 「これを装備したクリーチャーが〜時」は、装備先の出来事でだけ誘発する（下で処理）
       if (ab.viaEquip) return;

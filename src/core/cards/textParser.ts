@@ -137,7 +137,9 @@ export function normalizeText(s: string): string {
     .replace(/^(自分のターンに)?相手のクリーチャーが召喚以外の方法で(?:バトルゾーンに)?出た時、/, '相手のクリーチャーが出た時、そのクリーチャーが$1召喚以外の方法で出ていたら、')
     // 「コスト6以下の進化ではないアウトレイジまたはデスパペットを1体」：種族の後にクリーチャーを補う
     .replace(/進化ではない((?!クリーチャー|カード|クロスギア|ドラグハート|エレメント)[ァ-ヶー][ァ-ヶー・]*(?:または[ァ-ヶー][ァ-ヶー・]*)*)を/g, '進化ではない$1・クリーチャーを')
-    .replace(/^相手のクリーチャーが、?(?:相手の)?手札以外(?:のどこ)?から(?:でも)?(?:バトルゾーンに)?出た時、/, '相手のクリーチャーが出た時、そのクリーチャーが手札以外から出ていたら、')
+    .replace(/^相手の(クリーチャー|エレメント)が、?(?:相手の)?手札以外(?:のどこ)?から(?:でも)?(?:バトルゾーンに)?出た時、/, '相手の$1が出た時、そのクリーチャーが手札以外から出ていたら、')
+    // 「自分の手札を1枚捨て、次の中から1回選ぶ」：捨ててから選ぶ2つの文
+    .replace(/^(自分の手札を\d+枚)捨て、(次の(?:中から|うち))/, '$1捨てる。$2')
     .replace(/^このクリーチャーを(?:自分の)?(墓地|マナゾーン)から(?:バトルゾーンに)?出した時、/, 'このクリーチャーが出た時、このクリーチャーが$1から出ていたら、')
     .replace(/^このクリーチャーを召喚して(?:バトルゾーンに)?出した時、/, 'このクリーチャーが出た時、このクリーチャーが召喚によって出ていたら、')
     .replace(/^自分の他のクリーチャーをバトルゾーンに出す時、/, '自分の他のクリーチャーが出た時、')
@@ -517,7 +519,7 @@ const TURN_EVENTS: [RegExp, TriggerEvent][] = [
 ];
 
 /** subject: 誘発の原因になったカードがある（本文の「そのクリーチャー」で指せる） */
-type ParsedTrigger = { when: TriggerEvent[]; who?: TriggeredAbility['who']; filter?: CardFilter; minDrawCount?: number; nthEnter?: number; oncePerTurn?: boolean; subject?: boolean; duringTurn?: 'self' | 'opponent'; rest: string; /** 「このクリーチャーまたは自分の他の〜」：filter は他のクリーチャーの誘発（when の2つ目）だけにかける */ orSelf?: boolean };
+type ParsedTrigger = { when: TriggerEvent[]; /** 「エレメントが出た時」：クリーチャー以外のエレメントが出た時も */ elements?: boolean; who?: TriggeredAbility['who']; filter?: CardFilter; minDrawCount?: number; nthEnter?: number; oncePerTurn?: boolean; subject?: boolean; duringTurn?: 'self' | 'opponent'; rest: string; /** 「このクリーチャーまたは自分の他の〜」：filter は他のクリーチャーの誘発（when の2つ目）だけにかける */ orSelf?: boolean };
 
 /**
  * プレイヤーが主語の誘発：「相手がカードを実行した時」「相手が自身の手札を1枚捨てた時」「カードが自分のシールドゾーンに置かれた時」。
@@ -559,8 +561,12 @@ function parseOtherTrigger(t: string): ParsedTrigger | null {
     const rest = after.slice(after.match(ev.re)![0].length);
     if (!rest.startsWith('、')) continue;
     const filter: CardFilter = {};
-    if (!parseSubject(body.slice(head[0].length, i), filter)) return null;
+    const subj = body.slice(head[0].length, i);
+    const elements = subj.endsWith('エレメント') && ev.other === 'onOtherSummon';
+    const subjMods = elements ? subj.slice(0, -'エレメント'.length) : subj;
+    if (subjMods && !parseSubject(subjMods, filter)) return null;
     if (head[2]) filter.excludeSelf = true;
+    if (elements) return { when: [ev.other!], who: owner === '自分' ? 'self' : owner === '相手' ? 'opponent' : 'any', ...(Object.keys(filter).length ? { filter } : {}), elements: true, subject: true, rest: rest.slice(1) };
     const who: TriggeredAbility['who'] = owner === '自分' ? 'self' : owner === '相手' ? 'opponent' : 'any';
     const f = Object.keys(filter).length ? { filter } : {};
     if (orSelf) return { when: [ev.self!, ev.other!], who, ...f, subject: true, orSelf: true, rest: rest.slice(1) };
@@ -3375,6 +3381,8 @@ function readByGrammar(line: string, options: string[], kind: 'creature' | 'spel
   const labeled = line
     .replace(/^(\s*[^、。:：\-−‐－–「」\s]{2,12})\s*[-−‐－–]\s*(?=(?:この|自分の|相手の)[^。]*?時、)/, '$1：')
     .replace(/選び(?=(?:自分の)?(?:墓地|手札|マナゾーン|山札)に)/g, '選び、')
+    // 「自分の手札にあるソニック・コマンド・カードを1枚、表向きにしてもよい。そうしたら、このカードをアンタップする」：見せるだけで手札に残るので、手札にそのカードがあればアンタップする（不利にならないので必ず見せる扱い。decisions 2026-12-09）
+    .replace(/、自分の手札にある([^、。]+?)カードを[1１]枚、?(?:表向きにして|相手に見せて)もよい。そうしたら、(この(?:カード|クリーチャー)をアンタップする)。?$/, '、自分の手札に$1カードが1枚以上あれば、$2')
     .replace(/コストを支払わずに、?(自分の(?:手札|墓地|マナゾーン)から)/g, '$1コストを支払わずに')
     // 「コスト5以下のゴッドまたはコスト5以下のオリジン」＝「コスト5以下のゴッドまたはオリジン」（同じ条件のくり返し）
     .replace(/(コスト[0-9０-９]+(?:以下|以上)の)([^、。を]+?)または\1/g, '$1$2または')
@@ -4584,6 +4592,7 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
       ...(trig?.filter ? { filter: trig.filter } : {}),
       ...(trig?.minDrawCount ? { minDrawCount: trig.minDrawCount } : {}),
       ...(trig?.nthEnter ? { nthEnter: trig.nthEnter } : {}),
+      ...(trig?.elements ? { elements: true } : {}),
       ...(trig?.oncePerTurn ? { oncePerTurn: true } : {}),
       // 「各ターンに1度、自分の多色クリーチャーが出た時」：自分自身と他に分けた誘発を、合わせて1度にする
       ...(trig?.oncePerTurn && whens.length > 1 ? { onceKey: whens.join('+') } : {}),

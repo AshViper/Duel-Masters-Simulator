@@ -528,6 +528,8 @@ a.btn { display: inline-block; padding: 6px 12px; border: 1px solid var(--line);
 .proxy-dialog { width: 440px; display: flex; flex-direction: column; gap: 10px; }
 .proxy-dialog label { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .proxy-dialog h2 { margin: 0; }
+.proxy-pick ul { list-style: none; margin: 0; padding: 0; max-height: 240px; overflow-y: auto; }
+.proxy-pick li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 2px 0; }
 .center-bar button { white-space: nowrap; flex: none; }
 .phase-track { flex-wrap: wrap; min-width: 0; row-gap: 2px; }
 .center-hint { flex: 1 1 100px; }
