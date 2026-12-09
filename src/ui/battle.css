@@ -657,6 +657,34 @@
   .turn-badge { transform: scale(.8); margin: 0 -4px; }
   .center-bar button { flex: 0 1 auto; min-width: 0; min-height: 36px; padding: 4px 7px; font-size: 11px; white-space: nowrap; }
   .battle-screen .center-bar .end-turn-btn { flex: 1 1 auto; font-size: 13px; min-width: 0; padding: 4px 10px; height: auto; }
+  /* 判断パネル：画面幅いっぱいの下シート。元カードは小さく横並び、候補は横スクロール、決定ボタンは下に固定 */
+  .decision-panel { left: 0; right: 0; bottom: 0; transform: none; width: auto; max-height: 72dvh; border-radius: 12px 12px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+  .decision-panel.collapsed { left: auto; right: 8px; bottom: 8px; border-radius: 12px; }
+  .decision-head { padding: 6px 10px; gap: 6px; }
+  .decision-badge { font-size: 12px; padding: 2px 8px; }
+  .decision-who { font-size: 12px; }
+  .decision-main { flex-direction: column; gap: 8px; padding: 8px 10px; }
+  .decision-source { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); column-gap: 8px; align-items: start; }
+  .decision-source .card { --w: 56px; grid-row: 1 / 3; }
+  .decision-source-name { text-align: left; font-size: 13px; }
+  .decision-source-text { max-height: 4.6em; font-size: 11px; line-height: 1.45; }
+  .decision-prompt { font-size: 15px; }
+  .decision-body .muted.small { font-size: 11px; margin: 0; }
+  .decision-cards { max-height: none; padding: 6px 2px; gap: 8px; }
+  .decision-cards .card, .battle-screen .modal .zone-cards .card { --w: clamp(80px, 26vw, 110px); }
+  .decision-body .row { flex-wrap: wrap; gap: 6px; }
+  .decision-body .row:has([data-testid="pending-ok"]) { position: sticky; bottom: -8px; z-index: 2; padding: 6px 0; background: rgba(12, 18, 30, 0.97); }
+  .decision-body button { font-size: 14px; padding: 10px 14px; min-height: 44px; }
+  .decision-body .row .primary { flex: 1 1 auto; }
+  .col-buttons button { width: 100%; }
+  .decision-panel kbd { display: none; }
+}
+/* 横向きスマホ：高さが無いので候補を低く */
+@media (max-height: 500px) {
+  .decision-panel { max-height: 92dvh; }
+  .decision-main { flex-direction: row; }
+  .decision-source { width: 150px; }
+  .decision-cards .card { --w: clamp(64px, 22vh, 90px); }
 }
 /* スマホ横向き：列を広げて各段を低くし、バトルゾーンに高さを回す */
 @media (max-height: 500px) and (min-width: 761px) {
