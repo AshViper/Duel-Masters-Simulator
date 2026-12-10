@@ -3908,6 +3908,12 @@ export class Ctx {
       }
       case 'lookAtTop':
         return this.lookAtTop(controller, source, e);
+      case 'mekuraidDone': {
+        const s = this.s;
+        const all = [...s.players[0].zones.battle, ...s.players[1].zones.battle, ...castleShields(s, this.reg, 0), ...castleShields(s, this.reg, 1)];
+        for (const b of all) this.triggerFrom(b, 'onMekuraid', (ab) => this.whoMatches(ab.who, s.cards[b].owner, controller), source);
+        return false;
+      }
       case 'powerMod': {
         // 「自分の墓地にあるクリーチャー1体につき-1000」：使った時の数で決める
         const amount = e.perCount ? e.amount * countQuantity(s, this.reg, controller, e.perCount, true, source) : e.amount;
@@ -4716,7 +4722,9 @@ export class Ctx {
       this.log(`${this.name(lock)} の能力：${s.players[deckOwner].name} は自身の山札を見られない`, deckOwner);
       return false;
     }
-    const top = e.from ? e.from.filter((iid) => s.cards[iid]?.zone === 'deck' && s.cards[iid].owner === deckOwner) : deck.slice(-e.count).reverse();
+    // 「自分がメクレイドする時、3枚のかわりに4枚を見る」：一番多いものを使う
+    const count = e.mekuraid && e.count === 3 ? Math.max(3, ...activeStatics(s, this.reg).flatMap((a) => (a.static.type === 'mekuraidLook' && a.controller === controller ? [a.static.count] : []))) : e.count;
+    const top = e.from ? e.from.filter((iid) => s.cards[iid]?.zone === 'deck' && s.cards[iid].owner === deckOwner) : deck.slice(-count).reverse();
     if (top.length === 0) return false;
     const candidates = top.filter((iid) => matchFilter(s, this.reg, iid, e.pickFilter, source));
     let picked: string[] = [];

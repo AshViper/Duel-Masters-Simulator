@@ -353,6 +353,8 @@ export type EffectDef =
   | {
       type: 'lookAtTop';
       count: number;
+      /** メクレイドで見る（「メクレイドする時、3枚のかわりに4枚を見る」の対象） */
+      mekuraid?: boolean;
       pickCount: number;
       pickFilter?: CardFilter;
       /** none: 選ぶだけで動かさない（後の文の「選んだ呪文を唱える」で使う） */
@@ -596,6 +598,8 @@ export type EffectDef =
    * jbig: 「Jビッグ」の能力は使わない
    */
   /** thenDeckBottom: その後、選んだカードを持ち主の山札の下に置く（能力がなくても置く。《深淵の壊炉 マーダン=ロウ》） */
+  /** メクレイドし終えた：「自分がメクレイドした時」を誘発させる（パーサーがメクレイドの後ろに足す） */
+  | { type: 'mekuraidDone' }
   | { type: 'useAbilityOf'; target: TargetSpec; when: TriggerEvent; jbig?: boolean; thenDeckBottom?: boolean }
   /**
    * 「〜1体につき、〜する」：数えた数だけ effects を行う（引く枚数・選ぶ数は掛け算にする）。
@@ -699,6 +703,7 @@ export const TRIGGER_EVENTS = [
   'onUnderReach',
   /** カードが超次元ゾーンに置かれた時（who で誰の超次元ゾーンか） */
   'onHyperPut',
+  'onMekuraid',
 ] as const;
 export type TriggerEvent = (typeof TRIGGER_EVENTS)[number];
 
@@ -779,6 +784,8 @@ export type StaticAbility = (
   | { type: 'extraTurnDraw' }
   /** 「自分がカードを1枚引く時、1枚のかわりに2枚引いてもよい。そうした場合、自分の手札を1枚捨てる」 */
   | { type: 'drawTwoDiscard' }
+  /** 「自分がメクレイドする時、山札の上から3枚のかわりに4枚を見る」（W・メクレイドの6枚には効かない） */
+  | { type: 'mekuraidLook'; count: number }
   /** 誰も、自身のマナゾーンの呪文カードをアンタップできない */
   | { type: 'manaSpellsStayTapped' }
   /** 相手のクリーチャーが出て、相手のクリーチャーの能力がトリガーする時、かわりにその能力はトリガーしない */

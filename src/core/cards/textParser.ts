@@ -533,6 +533,7 @@ const PLAYER_EVENTS: { re: RegExp; when: TriggerEvent; filter?: CardFilter }[] =
   { re: /^(自分|相手)がオーラを使った時、/, when: 'onPlay', filter: { typeLabelIncludes: 'オーラ' } },
   { re: /^(自分|相手)の墓地に、?(?:どこからでも、?)?カードが置かれた時、/, when: 'onGravePut' },
   { re: /^(自分|相手)の超次元ゾーンにカードが置かれた時、/, when: 'onHyperPut' },
+  { re: /^(自分|相手)がメクレイドした時、/, when: 'onMekuraid' },
   { re: /^(自分|相手)が(?:自身の)?手札を(?:1枚)?捨てた時、/, when: 'onDiscard' },
   { re: /^(自分|相手)の手札を(?:1枚)?捨てた時、/, when: 'onDiscard' },
   { re: /^(自分|相手)のシールドゾーンのカードが離れた時、/, when: 'onShieldLeft' },
@@ -1228,10 +1229,14 @@ function parseSentenceByRegex(s: string): EffectDef[] | null {
   if (/^このクリーチャーの下にあるカードをすべて、?(?:自分の)?墓地に置く$/.test(s)) return [{ type: 'discardUnder', count: 0 }];
   // メクレイド：「アビス・メクレイド5する」＝山札の上から3枚を見て、コスト5以下のアビスを1枚（W・メクレイドは6枚を見て2枚まで）、コストを支払わずに使ってもよい。残りは山札の下
   if ((m = s.match(/^(?:自分は)?(.+?)・(W・)?メクレイド(\d+|∞)する$/))) {
-    const pickFilter: CardFilter = { race: m[1], ...(m[3] === '∞' ? {} : { maxCost: n(m[3]) }) };
+    // 「火・メクレイド」「クリーチャー・メクレイド」「火のクリーチャー・メクレイド」は種族ではなく文明・カードの種類
+    const kind = m[1].match(/^(?:(光|水|闇|火|自然)の?)?(クリーチャー)?$/);
+    const what: CardFilter = kind && (kind[1] || kind[2]) ? { ...(kind[1] ? { civilization: CIV[kind[1]] } : {}), ...(kind[2] ? { cardType: 'creature' as const } : {}) } : { race: m[1] };
+    const pickFilter: CardFilter = { ...what, ...(m[3] === '∞' ? {} : { maxCost: n(m[3]) }) };
     return [
-      { type: 'lookAtTop', count: m[2] ? 6 : 3, pickCount: m[2] ? 2 : 1, pickFilter, pickTo: 'none', restTo: 'deckBottom' },
+      { type: 'lookAtTop', count: m[2] ? 6 : 3, pickCount: m[2] ? 2 : 1, pickFilter, pickTo: 'none', restTo: 'deckBottom', mekuraid: true },
       { type: 'playFree', target: { owner: 'self', zone: 'deck', count: 'all', ref: 'chosen', anyZone: true } },
+      { type: 'mekuraidDone' },
     ];
   }
   // 「自分のツインパクトクリーチャー1体の呪文側を、バトルゾーンに置いたままコストを支払わずに唱える」
@@ -2777,6 +2782,9 @@ function parseStatic(t: string): StaticAbility[] | null {
     return out;
   }
   if (/^自分のターンに1枚目のカードを引く時、もう1枚余分に引いてもよい$/.test(t)) return [{ type: 'extraTurnDraw' }];
+  // 「自分がメクレイドする時、山札の上から3枚のかわりに4枚を見る」「〜かわりに山札の上から5枚を見てもよい」
+  const mekLook = t.match(/^自分がメクレイドする時、?(?:(?:自分の)?山札の上から3枚のかわりに|かわりに(?:自分の)?山札の上から)(\d+)枚を見(?:る|てもよい)$/);
+  if (mekLook) return [{ type: 'mekuraidLook', count: n(mekLook[1]) }];
   // 「自分がカードを1枚引く時、1枚のかわりに2枚引いてもよい。そうした場合、自分の手札を1枚捨てる」
   if (/^自分がカードを1枚引く時、1枚のかわりに2枚引いてもよい。そう(?:した場合|したら)、自分の手札を1枚捨てる$/.test(t)) return [{ type: 'drawTwoDiscard' }];
   if (/^誰も、?(?:自分)?自身のマナゾーンの呪文カードをアンタップできない$/.test(t)) return [{ type: 'manaSpellsStayTapped' }];

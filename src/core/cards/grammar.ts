@@ -873,7 +873,7 @@ function parseFixedSentence(c: Cur, ctx: Ctx): VerbPhrase | null {
     c.try(() => {
       // 「テスト・メクレイド」：辞書にない種族名は別の語に分かれる
       const raceWord = c.try(() => {
-        const w = c.kind('word', (t) => t.script === 'katakana' || t.script === 'kanji');
+        const w = c.kind('word', (t) => t.script === 'katakana' || t.script === 'kanji') ?? c.kind('civ', () => true);
         return w && c.lit('・') ? w.text : null;
       });
       const k = c.kind('keyword', (t) => /メクレイド$/.test(t.keyword));
@@ -881,11 +881,16 @@ function parseFixedSentence(c: Cur, ctx: Ctx): VerbPhrase | null {
       if (!k || !n || !c.verb('する', ['plain'])) return null;
       const w = /W・メクレイド$/.test(k.keyword);
       const race = raceWord ?? k.keyword.replace(/・?(?:W・)?メクレイド$/, '');
+      // 「火・メクレイド」「クリーチャー・メクレイド」「火のクリーチャー・メクレイド」は種族ではなく文明・カードの種類
+      const kind = race.match(/^(?:(光|水|闇|火|自然)の?)?(クリーチャー)?$/);
+      const civ = kind?.[1] && ({ 光: 'light', 水: 'water', 闇: 'darkness', 火: 'fire', 自然: 'nature' } as Record<string, Civilization>)[kind[1]];
+      const what: CardFilter = !race ? {} : kind && (kind[1] || kind[2]) ? { ...(civ ? { civilization: civ } : {}), ...(kind[2] ? { cardType: 'creature' as const } : {}) } : { race };
       return c.done
         ? {
             effects: [
-              { type: 'lookAtTop', count: w ? 6 : 3, pickCount: w ? 2 : 1, pickFilter: { ...(race ? { race } : {}), maxCost: n.n }, pickTo: 'none', restTo: 'deckBottom' },
+              { type: 'lookAtTop', count: w ? 6 : 3, pickCount: w ? 2 : 1, pickFilter: { ...what, maxCost: n.n }, pickTo: 'none', restTo: 'deckBottom', mekuraid: true },
               { type: 'playFree', target: { owner: 'self', zone: 'deck', count: 'all', ref: 'chosen', anyZone: true } },
+              { type: 'mekuraidDone' },
             ] as EffectDef[],
             optional: false,
           }

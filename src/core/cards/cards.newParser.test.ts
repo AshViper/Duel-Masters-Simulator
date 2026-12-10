@@ -673,8 +673,9 @@ describe('grammar だけで読む（textParser と同じ結果になる形）', 
     ]);
     expect(fx('相手の、パワーが一番小さいクリーチャーをすべて破壊する。')).toEqual([{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 'all', filter: { extremePower: 'lowest' } } }]);
     expect(fx('ハンター・W・メクレイド10する。')).toEqual([
-      { type: 'lookAtTop', count: 6, pickCount: 2, pickFilter: { race: 'ハンター', maxCost: 10 }, pickTo: 'none', restTo: 'deckBottom' },
+      { type: 'lookAtTop', count: 6, pickCount: 2, pickFilter: { race: 'ハンター', maxCost: 10 }, pickTo: 'none', restTo: 'deckBottom', mekuraid: true },
       { type: 'playFree', target: { owner: 'self', zone: 'deck', count: 'all', ref: 'chosen', anyZone: true } },
+      { type: 'mekuraidDone' },
     ]);
     expect(fx('自分の山札の一番下のカードを墓地に置く。')).toEqual([{ type: 'deckTopTo', count: 1, to: 'graveyard', fromBottom: true }]);
     expect(fx('自分の墓地からカードを1枚、手札に戻す。')).toEqual([{ type: 'move', target: { owner: 'self', zone: 'graveyard', count: 1 }, to: 'hand' }]);

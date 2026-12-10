@@ -952,8 +952,9 @@ describe('能力語を補足説明から読む・メクレイド', () => {
     expect(withReminder.manualLines).toHaveLength(0);
     const bare = parseAbilityText('このクリーチャーが出た時、アビス・メクレイド５する。', 'creature');
     expect(bare.abilities[0].effects).toEqual([
-      { type: 'lookAtTop', count: 3, pickCount: 1, pickFilter: { race: 'アビス', maxCost: 5 }, pickTo: 'none', restTo: 'deckBottom' },
+      { type: 'lookAtTop', count: 3, pickCount: 1, pickFilter: { race: 'アビス', maxCost: 5 }, pickTo: 'none', restTo: 'deckBottom', mekuraid: true },
       { type: 'playFree', target: { owner: 'self', zone: 'deck', count: 'all', ref: 'chosen', anyZone: true } },
+      { type: 'mekuraidDone' },
     ]);
   });
 
@@ -979,6 +980,40 @@ describe('能力語を補足説明から読む・メクレイド', () => {
     s = res.state;
     expect(res.error).toBeFalsy();
     expect(s.cards[target].zone).toBe('battle');
+  });
+
+  it('「火・メクレイド」「クリーチャー・メクレイド」は文明・カードの種類で選ぶ', () => {
+    const pick = (t: string) => (parseAbilityText(t, 'creature').abilities[0].effects[0] as { pickFilter?: unknown }).pickFilter;
+    expect(pick('このクリーチャーが出た時、火・メクレイド8する。')).toEqual({ civilization: 'fire', maxCost: 8 });
+    expect(pick('このクリーチャーが出た時、クリーチャー・メクレイド5する。')).toEqual({ cardType: 'creature', maxCost: 5 });
+    expect(pick('このクリーチャーが出た時、水のクリーチャー・メクレイド5する。')).toEqual({ civilization: 'water', cardType: 'creature', maxCost: 5 });
+  });
+
+  it('「メクレイドする時、3枚のかわりに4枚を見る」「メクレイドした時」の誘発', () => {
+    const mek = mk('m-96', ['このクリーチャーが出た時、テスト・メクレイド５する。']);
+    const boost = mk('m-97', ['自分がメクレイドする時、山札の上から3枚のかわりに4枚を見る。', '自分がメクレイドした時、カードを1枚引く。']);
+    expect(boost.support).toBe('full');
+    const r = buildRegistry([...SAMPLE_CARDS, ...Object.values(C), mek, boost]);
+    let s = createGame({ players: [{ name: 'A', deck: filler }, { name: 'B', deck: filler }], seed: 11, firstPlayer: 0 }, r);
+    const add = (cardId: string, zone: ZoneName) => {
+      const iid = `t${s.nextIid++}`;
+      s.cards[iid] = { iid, cardId, owner: 0, zone: 'deck', tapped: false, enteredTurn: 0, powerModTurn: 0, under: [], faceUp: false };
+      s.players[0].zones.deck.unshift(iid);
+      new Ctx(s, r).moveCard(iid, zone);
+      return iid;
+    };
+    add(boost.id, 'battle');
+    const c = add(mek.id, 'hand');
+    add(C.vanilla.id, 'mana');
+    let res = applyAction(s, { type: 'PLAY_CARD', player: 0, iid: c }, r);
+    while (res.state.pending?.kind === 'selectCards' && !res.state.pending.ordered) res = applyAction(res.state, { type: 'RESPOND', player: 0, selected: [] }, r);
+    const p = res.state.pending as { ordered?: boolean; candidates: string[] };
+    expect(p.ordered && p.candidates.length).toBe(4);
+    const hand = res.state.players[0].zones.hand.length;
+    res = applyAction(res.state, { type: 'RESPOND', player: 0, selected: p.candidates }, r);
+    s = res.state;
+    expect(res.error).toBeFalsy();
+    expect(s.players[0].zones.hand.length).toBe(hand + 1);
   });
 });
 
