@@ -1069,7 +1069,9 @@ export function targetCandidates(state: GameState, reg: CardRegistry, controller
     for (const zone of zones) {
       // 「エレメント」「バトルゾーンにあるカード」・クリーチャー以外の種類の指定：フィールドなども選べる
       const inBattle = spec.element || (spec.filter?.cardType && isNonCreaturePermanent(spec.filter.cardType)) || spec.filter?.typeLabelIncludes ? battleAndFields(state, reg, o) : battleCards(state, reg, o);
-      for (const iid of zone === 'battle' ? (spec.allCards ? state.players[o].zones.battle : inBattle) : state.players[o].zones[zone]) {
+      // 「自身のカードをすべて」：バトルゾーンのカードを例外なく。ただし裏返る前の禁断の鼓動・最終禁断フィールドは「バトルゾーンを離れない」
+      const all = () => state.players[o].zones.battle.filter((b) => !(reg[state.cards[b].cardId]?.forbidden && !state.cards[b].flipped));
+      for (const iid of zone === 'battle' ? (spec.allCards ? all() : inBattle) : state.players[o].zones[zone]) {
         if (matchFilter(state, reg, iid, spec.filter, source)) out.push(iid);
       }
     }

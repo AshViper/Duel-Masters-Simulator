@@ -4408,7 +4408,7 @@ export class Ctx {
     }
     // 「自身のカードをすべて山札に加える」：バトルゾーンのカードに付いている封印も、持ち主の山札へ（封印もバトルゾーンにあるカード）。
     // FORBIDDEN STAR の「封印は〜によってのみ外せる」はこの効果を止めない。
-    // 封印が外れても、付いていたカードも同時に山札に入るので、禁断解放してもクリーチャーにはならない（裏返さない・負けない）
+    // ここは一緒に山札に入るカード（封印されたクリーチャーなど）の封印。裏返る前の禁断のカードは対象に入らず、後でまとめて外す
     if (e.target.allCards && e.target.count === 'all' && (e.to === 'deckBottom' || e.to === 'deckTop') && [e.target.zone, ...(e.target.extraZones ?? [])].includes('battle')) {
       for (const h of targetCandidates(s, this.reg, controller, e.target, source)) {
         const inst = s.cards[h];
@@ -4432,7 +4432,7 @@ export class Ctx {
       this.insertFront(...ids.map((id) => this.moveTo(id, 'deck', controller, false)).filter((t): t is Task => !!t));
       return false;
     }
-    return this.withTargets(controller, source, e.target, info.verb, info.harmful(e.target.zone), (iid) => {
+    const r = this.withTargets(controller, source, e.target, info.verb, info.harmful(e.target.zone), (iid) => {
       // 「そのクリーチャーとそれにクロスされているクロスギアをすべて」：クロスギアも同じところへ
       if (e.withGears && s.cards[iid]?.zone === 'battle') {
         const gearTasks = gearsOn(s, this.reg, iid)
@@ -4486,6 +4486,21 @@ export class Ctx {
         }
       }
     });
+    // 裏返る前の禁断の鼓動・最終禁断フィールドは離れない（対象に入らない）。封印だけ持ち主の山札へ入り、すべて外れれば禁断解放・禁断爆発する。
+    // 動かすカードを決めた後で外す（裏返ったクリーチャーは、この効果では動かない）
+    if (e.target.allCards && e.target.count === 'all' && (e.to === 'deckBottom' || e.to === 'deckTop') && [e.target.zone, ...(e.target.extraZones ?? [])].includes('battle')) {
+      const owners: PlayerId[] = e.target.owner === 'any' ? [0, 1] : [e.target.owner === 'self' ? controller : other(controller)];
+      for (const o of owners) {
+        for (const h of [...s.players[o].zones.battle]) {
+          const inst = s.cards[h];
+          if (!this.reg[inst.cardId]?.forbidden || inst.flipped || !inst.seals?.length) continue;
+          const seals = [...inst.seals];
+          this.log(`${this.name(h)} の封印${seals.length}枚を山札に加えた（${this.name(h)} はバトルゾーンを離れない）`, inst.owner);
+          for (const x of seals) if (s.cards[x]?.zone === 'seal') this.moveCard(x, 'deck', { toTop: e.to === 'deckTop' });
+        }
+      }
+    }
+    return r;
   }
 
   /**

@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-10
 ---
-# src/core/cards/cards.special.test.ts（1741行）
+# src/core/cards/cards.special.test.ts（1743行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -26,16 +26,16 @@ generated: 2026-12-10
 - L703 forbidden
 - L766 禁断の鼓動の読み取り
 - L789 禁断の鼓動の処理
-- L912 禁断フィールド（FORBIDDEN SUNRISE）
-- L986 禁断入りデッキの CPU 対戦
-- L1018 jennyDeck
-- L1104 読み取り
-- L1113 各プレイヤーが自身のカードを選ぶ
-- L1149 常在効果
-- L1199 逆転撃と－∞
-- L1233 呪文
-- L1258 S-MAX進化
-- L1297 ハイパーモード
-- L1308 エレメント（クリーチャー以外のバトルゾーンのカードも含む）
-- L1370 forbiddenStar
-- L1562 forbiddenDecks
+- L913 禁断フィールド（FORBIDDEN SUNRISE）
+- L987 禁断入りデッキの CPU 対戦
+- L1019 jennyDeck
+- L1105 読み取り
+- L1114 各プレイヤーが自身のカードを選ぶ
+- L1150 常在効果
+- L1200 逆転撃と－∞
+- L1234 呪文
+- L1259 S-MAX進化
+- L1298 ハイパーモード
+- L1309 エレメント（クリーチャー以外のバトルゾーンのカードも含む）
+- L1371 forbiddenStar
+- L1564 forbiddenDecks

@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-10
 ---
-# src/core/engine/engine.ts（5915行）
+# src/core/engine/engine.ts（5930行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -22,7 +22,7 @@ generated: 2026-12-10
 - L272 fn `bindCondition`
 - L279 fn `bindEvent`
 - L300 **export** class `Ctx`
-- L5910 **export** fn `cancelableSource`
+- L5925 **export** fn `cancelableSource`
 
 ## メソッド
 
@@ -76,48 +76,48 @@ generated: 2026-12-10
 - L4322 `useFree`
 - L4369 `playFree`
 - L4399 `execMove`
-- L4495 `popTop`
-- L4514 `faceUpShields`
-- L4520 `removeFromShield`
-- L4538 `placeOnShield`
-- L4562 `putUnder`
-- L4580 `underPlaced`
-- L4586 `fireHyperspatialTriggers`
-- L4601 `setTapped`
-- L4609 `moveTo`
-- L4619 `putEvolutionFree`
-- L4666 `evolveTask`
-- L4670 `putIntoBattle`
-- L4692 `lookAtTop`
-- L4836 `awakenLink`
-- L4868 `unlink`
-- L4890 `removeOwnSeals`
-- L4925 `soulRaid`
-- L4958 `withTargets`
-- L5096 `abilityTasks`
-- L5111 `fireElementEntered`
-- L5121 `triggerFrom`
-- L5176 `addSimultaneousSubject`
-- L5187 `triggerOthers`
-- L5195 `whoMatches`
-- L5200 `emit`
-- L5459 `random`
-- L5465 `shuffle`
-- L5480 `topOfDeck`
-- L5485 `draw`
-- L5518 `deckToGrave`
-- L5525 `moveCard`
-- L5697 `deckLockedBy`
-- L5702 `checkStateBased`
-- L5747 `gameOver`
-- L5767 `sendUnderToDeckBottom`
-- L5782 `avertLossFromHand`
-- L5799 `avertLossDestroySelf`
-- L5830 `avertLossDestroyOwn`
-- L5855 `avertLossUnder`
-- L5871 `avertLoss`
-- L5896 `name`
-- L5904 `log`
+- L4510 `popTop`
+- L4529 `faceUpShields`
+- L4535 `removeFromShield`
+- L4553 `placeOnShield`
+- L4577 `putUnder`
+- L4595 `underPlaced`
+- L4601 `fireHyperspatialTriggers`
+- L4616 `setTapped`
+- L4624 `moveTo`
+- L4634 `putEvolutionFree`
+- L4681 `evolveTask`
+- L4685 `putIntoBattle`
+- L4707 `lookAtTop`
+- L4851 `awakenLink`
+- L4883 `unlink`
+- L4905 `removeOwnSeals`
+- L4940 `soulRaid`
+- L4973 `withTargets`
+- L5111 `abilityTasks`
+- L5126 `fireElementEntered`
+- L5136 `triggerFrom`
+- L5191 `addSimultaneousSubject`
+- L5202 `triggerOthers`
+- L5210 `whoMatches`
+- L5215 `emit`
+- L5474 `random`
+- L5480 `shuffle`
+- L5495 `topOfDeck`
+- L5500 `draw`
+- L5533 `deckToGrave`
+- L5540 `moveCard`
+- L5712 `deckLockedBy`
+- L5717 `checkStateBased`
+- L5762 `gameOver`
+- L5782 `sendUnderToDeckBottom`
+- L5797 `avertLossFromHand`
+- L5814 `avertLossDestroySelf`
+- L5845 `avertLossDestroyOwn`
+- L5870 `avertLossUnder`
+- L5886 `avertLoss`
+- L5911 `name`
+- L5919 `log`
 
 ## switch の case（`ラベル:行`）
 
@@ -140,5 +140,5 @@ draw:2780 · addManaFromDeck:2803 · addShieldFromDeck:2805 · choose:2807 · ne
 battle:4444 · under:4456 · deckTop:4459 · deckBottom:4471 · shieldTop:4473
 
 ### emit
-CARD_DRAWN:5206 · CREATURE_SUMMONED:5211 · CREATURE_DESTROYED:5287 · CARD_MOVED:5312 · CREATURE_LEFT:5330 · ATTACK_DECLARED:5342 · CREATURE_TAPPED:5352 · SHIELD_LEFT:5359 · UNDER_LEFT:5371 · CARD_TARGETED:5378 · BLOCKED:5381 · BATTLE_WON:5386 · TURN_STARTED:5399 · TURN_ENDED:5402 · BROKE_SHIELDS:5405 · SHIELD_BROKEN:5409 · SHIELD_ADDED:5414 · CARD_DISCARDED:5418 · CARD_PLAYED:5436 · SPELL_CAST:5443
+CARD_DRAWN:5221 · CREATURE_SUMMONED:5226 · CREATURE_DESTROYED:5302 · CARD_MOVED:5327 · CREATURE_LEFT:5345 · ATTACK_DECLARED:5357 · CREATURE_TAPPED:5367 · SHIELD_LEFT:5374 · UNDER_LEFT:5386 · CARD_TARGETED:5393 · BLOCKED:5396 · BATTLE_WON:5401 · TURN_STARTED:5414 · TURN_ENDED:5417 · BROKE_SHIELDS:5420 · SHIELD_BROKEN:5424 · SHIELD_ADDED:5429 · CARD_DISCARDED:5433 · CARD_PLAYED:5451 · SPELL_CAST:5458
 
