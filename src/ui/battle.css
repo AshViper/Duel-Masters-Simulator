@@ -681,10 +681,18 @@
 }
 /* 横向きスマホ：高さが無いので候補を低く */
 @media (max-height: 500px) {
-  .decision-panel { max-height: 92dvh; }
-  .decision-main { flex-direction: row; }
-  .decision-source { width: 150px; }
-  .decision-cards .card { --w: clamp(64px, 22vh, 90px); }
+  /* 横向きスマホ：左右のノッチを避け、元カードは左の細い列、候補は1行の横スクロールで大きく */
+  .decision-panel { max-height: calc(100dvh - 8px); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+  .decision-head { padding: 4px 10px; }
+  .decision-main { flex-direction: row; gap: 10px; padding: 6px 10px; }
+  .decision-source { width: 130px; flex: none; display: flex; flex-direction: column; }
+  .decision-source .card { --w: 64px; }
+  .decision-source-text { max-height: 5.8em; }
+  .decision-prompt { font-size: 14px; }
+  .decision-panel .decision-cards.wrap { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; padding: 4px 2px; -webkit-overflow-scrolling: touch; }
+  .decision-cards > * { flex: none; }
+  .decision-cards .card { --w: clamp(70px, 30dvh, 110px); }
+  .decision-body button { min-height: 40px; padding: 6px 14px; }
 }
 /* スマホ横向き：列を広げて各段を低くし、バトルゾーンに高さを回す */
 @media (max-height: 500px) and (min-width: 761px) {
