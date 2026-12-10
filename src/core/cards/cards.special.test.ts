@@ -871,7 +871,7 @@ describe('禁断の鼓動の処理', () => {
     expect(s.winner).toBe(1);
   });
 
-  it('「各プレイヤーは、バトルゾーン…にある自身のカードをすべて山札に加える」は、禁断の鼓動と封印も山札に入れる。封印が外れて禁断解放し、ドキンダムXが山札にあるので負ける', () => {
+  it('「各プレイヤーは、バトルゾーン…にある自身のカードをすべて山札に加える」は、禁断の鼓動と封印も山札に入れる。鼓動も同時に山札に入るのでクリーチャーにはならず、負けない', () => {
     let s = newGame();
     s.phase = 'main';
     const k = kodou(s);
@@ -884,14 +884,14 @@ describe('禁断の鼓動の処理', () => {
     put(s, 0, 'S01-031', 'mana');
     s = act(s, { type: 'PLAY_CARD', player: 0, iid: spell });
     for (let i = 0; i < 10 && s.pending; i++) s = act(s, { type: 'RESPOND', player: s.pending.player, accept: true });
-    expect(s.log.some((l) => l.text.includes('禁断解放'))).toBe(true);
     expect(s.cards[k].zone).toBe('deck');
+    expect(s.cards[k].flipped).toBeUndefined();
     for (const x of seals) expect(s.cards[x].zone).toBe('deck');
     expect(s.players[0].zones.seal).toHaveLength(0);
-    // 相手のクリーチャーの封印も外れる（その後、ドキンダムXが山札に入った時点でゲームが終わる）
+    expect(s.cards[victim].zone).toBe('deck');
     expect(s.cards[vSeal].zone).toBe('deck');
-    expect(s.cards[victim].seals).toBeUndefined();
-    expect(s.winner).toBe(1);
+    expect(s.players[1].zones.seal).toHaveLength(0);
+    expect(s.winner).toBeNull();
   });
 
   it('封印されたクリーチャーは、その持ち主のコマンドで封印が外れて元に戻る', () => {
@@ -1537,7 +1537,7 @@ it('最後の封印が外れると禁断爆発し、相手のクリーチャー�
   expect(s.players[0].zones.shield).toHaveLength(shields - 1);
   expect(s.gameOverReason).toBeNull();
 });
-it('「自身のカードをすべて山札に加える」（各プレイヤー／LOVE＆ABYSS）は、封印を外す条件に関係なく封印もフィールドも山札に入れ、禁断爆発してから負ける', () => {
+it('「自身のカードをすべて山札に加える」（各プレイヤー／LOVE＆ABYSS）は、封印を外す条件に関係なく封印もフィールドも山札に入れる。クリーチャーにはならないので負けない', () => {
   for (const [spellId, mode] of [[C.reset.id, 0], [C.abyss.id, 1]] as const) {
     let s = newGame();
     s.phase = 'main';
@@ -1547,13 +1547,12 @@ it('「自身のカードをすべて山札に加える」（各プレイヤー�
     const spell = put(s, 1, spellId, 'hand');
     put(s, 1, 'S01-031', 'mana');
     s = act(s, { type: 'PLAY_CARD', player: 1, iid: spell });
-    // ドルマゲドンXの「離れる時、かわりに禁断コアを2枚下に置いてもよい」は使わない
-    for (let i = 0; i < 20 && s.pending; i++) s = s.pending.kind === 'chooseMode' || s.pending.kind === 'selectCards' ? answer(s, mode) : act(s, { type: 'RESPOND', player: s.pending.player, selected: [], accept: false });
-    expect(s.log.some((l) => l.text.includes('禁断爆発') || l.text.includes('禁断解放')), spellId).toBe(true);
+    for (let i = 0; i < 20 && s.pending; i++) s = answer(s, mode);
+    expect(s.cards[k].flipped, spellId).toBeUndefined();
     expect(s.cards[k].zone, spellId).toBe('deck');
     for (const x of seals) expect(s.cards[x].zone, spellId).toBe('deck');
     expect(s.players[0].zones.seal, spellId).toHaveLength(0);
-    expect(s.winner, spellId).toBe(1);
+    expect(s.winner, spellId).toBeNull();
   }
 });
 

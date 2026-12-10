@@ -4407,14 +4407,17 @@ export class Ctx {
       }
     }
     // 「自身のカードをすべて山札に加える」：バトルゾーンのカードに付いている封印も、持ち主の山札へ（封印もバトルゾーンにあるカード）。
-    // 封印は外れたことになる（すべて外れれば禁断解放する）。FORBIDDEN STAR の「封印は〜によってのみ外せる」はこの効果を止めない。付いていたカードより先に動かす
+    // FORBIDDEN STAR の「封印は〜によってのみ外せる」はこの効果を止めない。
+    // 封印が外れても、付いていたカードも同時に山札に入るので、禁断解放してもクリーチャーにはならない（裏返さない・負けない）
     if (e.target.allCards && e.target.count === 'all' && (e.to === 'deckBottom' || e.to === 'deckTop') && [e.target.zone, ...(e.target.extraZones ?? [])].includes('battle')) {
       for (const h of targetCandidates(s, this.reg, controller, e.target, source)) {
         const inst = s.cards[h];
         if (inst.zone !== 'battle' || !inst.seals?.length) continue;
         const seals = [...inst.seals];
-        this.log(`${this.name(h)} の封印${seals.length}枚を山札に加える`, inst.owner);
+        delete inst.seals;
+        delete inst.cornerSeals;
         for (const x of seals) if (s.cards[x]?.zone === 'seal') this.moveCard(x, 'deck', { toTop: e.to === 'deckTop' });
+        this.log(`${this.name(h)} の封印${seals.length}枚を山札に加えた（${this.name(h)} も山札に入る）`, inst.owner);
       }
     }
     const info = MOVE_DEST[e.to];
@@ -5562,6 +5565,7 @@ export class Ctx {
     // バトルゾーンを離れたカードの封印は墓地へ
     const seals = from === 'battle' && to !== 'battle' ? (inst.seals ?? []) : [];
     if (from === 'battle' && to !== 'battle') {
+      if (inst.flipped && this.reg[inst.cardId]?.forbidden) inst.forbiddenLeft = true;
       delete inst.seals;
       delete inst.flipped;
       delete inst.cornerSeals;
@@ -5712,6 +5716,8 @@ export class Ctx {
     for (const inst of Object.values(s.cards)) {
       if (inst.zone === 'battle') continue;
       const d = this.reg[inst.cardId];
+      // 禁断のカードは、クリーチャーとして（禁断解放した後で）バトルゾーンを離れた時だけ
+      if (d?.forbidden && !inst.forbiddenLeft) continue;
       const kw = d?.forbidden?.creature.keywords ?? d?.keywords;
       if (kw?.loseIfNotInBattle) {
         if (!losers.has(inst.owner)) this.log(`${d.forbidden?.creature.name ?? d.name} がバトルゾーン以外のゾーンにある`, inst.owner);

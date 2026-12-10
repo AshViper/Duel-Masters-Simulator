@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-10
 ---
-# src/core/cards/cards.special.test.ts（1742行）
+# src/core/cards/cards.special.test.ts（1741行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -38,4 +38,4 @@ generated: 2026-12-10
 - L1297 ハイパーモード
 - L1308 エレメント（クリーチャー以外のバトルゾーンのカードも含む）
 - L1370 forbiddenStar
-- L1563 forbiddenDecks
+- L1562 forbiddenDecks
