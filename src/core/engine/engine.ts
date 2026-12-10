@@ -157,7 +157,7 @@ const INSTEAD_LABEL: Record<ReplacementAbility['instead'], string> = {
 const CHOOSING_EFFECTS = new Set<EffectDef['type']>(['move', 'destroy', 'tap', 'untap', 'discardUnder', 'discardRandom', 'bounce', 'toHand', 'toGraveyard', 'toMana', 'toShield', 'toDeckBottom', 'toDeckTop', 'shieldToHand', 'graveyardToHand', 'putIntoBattle', 'seal', 'choose']);
 
 /** 山札を見て選んだカードの行き先（選ぶ時の説明用） */
-const LOOK_DEST_LABEL = { hand: '手札へ', battle: 'バトルゾーンへ', mana: 'マナゾーンへ', shield: 'シールドゾーンへ', graveyard: '墓地へ', deckBottom: '山札の下へ', none: 'この後の効果で使う' } as const;
+const LOOK_DEST_LABEL = { hand: '手札へ', battle: 'バトルゾーンへ', mana: 'マナゾーンへ', shield: 'シールドゾーンへ', graveyard: '墓地へ', deckBottom: '山札の下へ', deckTop: '山札の一番上へ（シャッフルの後）', none: 'この後の効果で使う' } as const;
 
 /** 順番を選ぶ時に出す、能力のかんたんな説明 */
 const EFFECT_HINT: Partial<Record<EffectDef['type'], string>> = {
@@ -4176,8 +4176,26 @@ export class Ctx {
         const d = def(s, this.reg, top);
         s.cards[top].faceUp = true;
         this.log(`山札の上から ${d.name} を公開`, controller);
-        const creature = isCreatureType(d.type) && d.type !== 'evolution';
+        // elements：呪文以外ならすべて出せる（進化は進化元に重ねる。playFree が扱う）
+        const creature = e.elements ? d.type !== 'spell' : isCreatureType(d.type) && d.type !== 'evolution';
         const spell = d.type === 'spell' || !!d.twin;
+        // ツインパクト：出すか唱えるかを選ぶ（どちらもしなくてよい）
+        if (e.elements && creature && spell && e.ifCreature && e.ifSpell && !d.twin?.missing) {
+          s.cards[top].faceUp = false;
+          this.insertFront(
+            ...this.effectTasks(controller, source, [
+              {
+                type: 'chooseOne',
+                options: [
+                  { label: `${d.name} を出す`, effects: [{ type: 'playRevealed', iid: top, as: 'creature', confirmed: true }] },
+                  { label: `${d.twin!.name} をコストを支払わずに唱える`, effects: [{ type: 'playRevealed', iid: top, as: 'spell', confirmed: true }] },
+                  { label: 'どちらもしない', effects: [] },
+                ],
+              },
+            ]),
+          );
+          return false;
+        }
         // 「それがクリーチャーなら、バトルゾーンに出す」：確認せずに出す
         if (isCreatureType(d.type) && e.ifCreature && e.mustPlay) {
           // 進化元がいなければ山札の上に残る（クリーチャーなので「それ以外なら」にもならない）
@@ -4682,11 +4700,11 @@ export class Ctx {
     }
     const followUps: Task[] = [];
     // 「手札に加えるかマナゾーンに置く」：行き先は1枚ずつ後で選ぶ
-    if (e.pickToAlt && picked.length) followUps.push(...this.effectTasks(controller, source, [{ type: 'chooseDest', iids: picked, options: [e.pickTo === 'deckBottom' || e.pickTo === 'none' ? 'hand' : e.pickTo, e.pickToAlt] }]));
+    if (e.pickToAlt && picked.length) followUps.push(...this.effectTasks(controller, source, [{ type: 'chooseDest', iids: picked, options: [e.pickTo === 'deckBottom' || e.pickTo === 'deckTop' || e.pickTo === 'none' ? 'hand' : e.pickTo, e.pickToAlt] }]));
     // 選んだカードは、後の文の「選んだ呪文」「そのカード」で指せる
     s.lastChosen = [...picked];
     for (const iid of e.pickToAlt ? [] : picked) {
-      if (e.pickTo === 'none') continue;
+      if (e.pickTo === 'none' || e.pickTo === 'deckTop') continue;
       if (e.pickTo === 'deckBottom') {
         this.moveCard(iid, 'deck', { toTop: false });
         this.log('カード1枚を山札の下に置いた', controller);
@@ -4717,8 +4735,21 @@ export class Ctx {
       this.insertFront(...followUps, ...this.effectTasks(controller, source, [{ type: 'lookAtTop', count: rest.length, ...next, restTo: e.restTo, from: rest, ...(more.length ? { more } : {}) }]));
       return false;
     }
-    if (e.restTo === 'shuffle') this.shuffle(deckOwner);
-    else if (e.restTo === 'top') {
+    if (e.restTo === 'shuffle') {
+      this.shuffle(deckOwner);
+      // 「その後山札をシャッフルし、その呪文を山札の一番上に置く」：選んだカードを山札の一番上（配列の末尾）へ
+      if (e.pickTo === 'deckTop' && picked.length) {
+        const deck = s.players[deckOwner].zones.deck;
+        for (const iid of picked) {
+          const k = deck.indexOf(iid);
+          if (k < 0) continue;
+          deck.splice(k, 1);
+          deck.push(iid);
+          s.cards[iid].faceUp = false;
+        }
+        this.log(`${picked.map((x) => this.name(x)).join('・')} を山札の一番上に置いた`, controller);
+      }
+    } else if (e.restTo === 'top') {
       for (const iid of rest) s.cards[iid].faceUp = false;
     } else if (e.restTo === 'topOrBottom') {
       // 「残りを山札の上または下に置く」：残りから山札の下に置くカードを選ぶ（選ばなかったカードは上に残る）

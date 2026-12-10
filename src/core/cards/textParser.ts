@@ -1933,12 +1933,17 @@ function parseBody(body: string, options: string[], allowPartial = false): Group
       continue;
     }
     // 「自分の山札をシャッフルし、上から1枚目をすべてのプレイヤーに見せる。そのカードがクリーチャーであれば、出してもよい…」
-    if (/^自分の山札をシャッフルし、上から1枚目を(?:すべてのプレイヤーに見せる|表向きにする)$/.test(s)) {
+    if (/^自分の山札をシャッフルし、上から1枚目?を(?:すべてのプレイヤーに見せる|表向きにする)$/.test(s)) {
       const e: Extract<EffectDef, { type: 'revealTopCard' }> = { type: 'revealTopCard' };
       let j = i + 1;
       for (; j < sentences.length; j++) {
         const x = sentences[j];
         if (/^(?:そのカードが|それが)?クリーチャー(?:であれば|なら)、?(?:それを)?(?:バトルゾーンに)?出してもよい$/.test(x)) e.ifCreature = 'battle';
+        // 「それがエレメントなら、出してもよい」：フィールド・タマシード・進化クリーチャーも出せる
+        else if (/^(?:そのカードが|それが)?エレメント(?:であれば|なら)、?(?:それを)?(?:バトルゾーンに)?出してもよい$/.test(x)) {
+          e.ifCreature = 'battle';
+          e.elements = true;
+        }
         // 「それがクリーチャーなら、バトルゾーンに出す。それ以外なら、自分のマナゾーンに置く」
         else if (/^(?:そのカードが|それが)?クリーチャー(?:であれば|なら)、?(?:それを)?(?:バトルゾーンに)?出す$/.test(x)) {
           e.ifCreature = 'battle';
@@ -2007,6 +2012,17 @@ function parseBody(body: string, options: string[], allowPartial = false): Group
       continue;
     }
     // 「プレイヤーを1人選ぶ。そのプレイヤーは、自身の墓地のカードをすべて山札に加えてシャッフルする」
+    // 「プレイヤーを1人選ぶ。そのプレイヤーはバトルゾーン、手札、墓地にある自身のカードをすべて山札に加えてシャッフルする」
+    const pz = s === 'プレイヤーを1人選ぶ' ? (sentences[i + 1] ?? '').match(/^そのプレイヤーは、?((?:(?:バトルゾーン|手札|シールドゾーン|マナゾーン|墓地)(?:、|と|および)?){2,})にある自身のカードをすべて(?:自身の)?山札に(?:加えて|戻して)シャッフルする$/) : null;
+    if (pz) {
+      const Z: Record<string, TargetSpec['zone']> = { バトルゾーン: 'battle', 手札: 'hand', シールドゾーン: 'shield', マナゾーン: 'mana', 墓地: 'graveyard' };
+      const zones = pz[1].split(/、|と|および/).filter(Boolean).map((z) => Z[z]);
+      if (zones.some((z) => !z)) return null;
+      const reset = (owner: 'self' | 'opponent'): EffectDef[] => [move({ owner, zone: zones[0], extraZones: zones.slice(1), count: 'all', filter: { excludeSelf: true } }, 'deckBottom'), { type: 'shuffleDeck', ...(owner === 'opponent' ? { who: 'opponent' as const } : {}) }];
+      i++;
+      pushGroup(groups, false, [{ type: 'chooseOne', options: [{ label: `自分（${pz[1]}のカードをすべて山札に加えてシャッフル）`, effects: reset('self') }, { label: `相手（${pz[1]}のカードをすべて山札に加えてシャッフル）`, effects: reset('opponent') }] }], chain);
+      continue;
+    }
     if (s === 'プレイヤーを1人選ぶ' && /^そのプレイヤーは、?自身の墓地(?:にある|の)カードをすべて、?(?:自身の)?山札に加え(?:て|、)(?:山札を)?シャッフルする$/.test(sentences[i + 1] ?? '')) {
       i++;
       pushGroup(groups, false, [{ type: 'graveyardToDeck', who: 'choose' }], chain);
@@ -2219,6 +2235,13 @@ function parseLook(count: number, next: string[]): { effect: EffectDef; used: nu
     const firstDest = alt[2] === '手札に加える' ? (cont ? '手札に加え' : '手札に加える') : cont ? 'マナゾーンに置き' : 'マナゾーンに置く';
     text = `${alt[1]}${firstDest}${alt[5] ?? ''}`;
     pickToAlt = alt[3].startsWith('マナ') ? 'mana' : alt[3].startsWith('シールド') ? 'shield' : 'hand';
+  }
+  // 「その中から呪文を1枚選び、相手に見せてもよい。その後山札をシャッフルし、その呪文を山札の一番上に置く」
+  const toTop = count === 99 ? text.match(/^その中から、?(.+?)を(\d+)(?:枚|体)選び、?(?:相手に見せ(?:て|てもよい)?)?$/) : null;
+  if (toTop && /^その後、?(?:自分の)?山札をシャッフルし、?(?:その(?:カード|呪文|クリーチャー)|選んだカード)を、?(?:自分の)?山札の(?:一番)?上に(?:置く|戻す)$/.test(next[1] ?? '')) {
+    const f: CardFilter = {};
+    if (!parsePickWhat(toTop[1], f)) return null;
+    return { effect: { type: 'lookAtTop', count: 99, pickCount: n(toTop[2]), ...(Object.keys(f).length ? { pickFilter: f } : {}), pickTo: 'deckTop', restTo: 'shuffle', mustPick: true }, used: 2, optional: false };
   }
   const DEST = '(手札に加え(?:る)?|(?:バトルゾーンに)?出(?:し|す)|(?:タップして)?(?:自分の)?マナゾーンに置(?:き|く)|墓地に置(?:き|く)|(?:表向きで)?シールド化(?:し|する))';
   // 選ぶ時の決まり文句（「表向きにして」「相手に見せてから」）
@@ -4401,11 +4424,14 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
   }
   // 「このクリーチャーを召喚する時、自分の手札にある他のコスト9のカードを好きな数、相手に見せてもよい。こうして見せたカード1枚につき、このクリーチャーの召喚コストを1少なくする」
   // 見せるカードは、条件に合う手札すべて（見せるほど軽くなるので、すべて見せたものとする）
-  const reveal = t.match(/^このクリーチャーを召喚する時、自分の手札にある(他の)?(.*?)カードを好きな数、相手に見せてもよい。こうして見せたカード1枚につき、このクリーチャーの召喚コストを(\d+)少なくする。ただし、コストは0以下に(?:は)?ならない。?$/);
+  // 「自分の手札から好きな枚数のサイバー・カードを表向きにしてもよい。こうして表向きにしたカード1枚につき〜」も同じ（召喚するこのカード自身は数えない）
+  const reveal =
+    t.match(/^このクリーチャーを召喚する時、自分の手札にある(他の)?(.*?)カードを好きな数、相手に見せてもよい。こうして見せたカード1枚につき、このクリーチャーの召喚コストを(\d+)少なくする。ただし、コストは0以下に(?:は)?ならない。?$/) ??
+    t.match(/^このクリーチャーを召喚する時、自分の手札から(他の)?好きな(?:数|枚数)の(.*?)カードを(?:表向きにして|相手に見せて)もよい。こうして(?:表向きにした|見せた)カード1枚につき、このクリーチャーの召喚コストを(\d+)少なくする。ただし、コストは0以下に(?:は)?ならない。?$/);
   if (reveal && kind === 'creature') {
     const filter: CardFilter = {};
     if (!parseMods(reveal[2], filter)) return false;
-    if (reveal[1]) filter.excludeSelf = true;
+    if (reveal[1] || !reveal[0].includes('手札にある')) filter.excludeSelf = true;
     out.selfCost = { amount: n(reveal[3]), per: { who: 'self', zone: 'hand', filter }, unit: 1, min: 1 };
     return true;
   }

@@ -354,7 +354,8 @@ export type EffectDef =
       pickCount: number;
       pickFilter?: CardFilter;
       /** none: 選ぶだけで動かさない（後の文の「選んだ呪文を唱える」で使う） */
-      pickTo: 'hand' | 'battle' | 'mana' | 'shield' | 'graveyard' | 'deckBottom' | 'none';
+      /** deckTop: 残りをシャッフルしてから、選んだカードを山札の一番上に置く */
+      pickTo: 'hand' | 'battle' | 'mana' | 'shield' | 'graveyard' | 'deckBottom' | 'deckTop' | 'none';
       /** 選んだカードをタップして置く（マナゾーン） */
       pickTapped?: boolean;
       /** 選んだカードを表向きで置く（シールドゾーン） */
@@ -406,7 +407,7 @@ export type EffectDef =
   | { type: 'keepOneEachToDeck'; step?: number; kept?: string[]; moved?: string[] }
   /** 山札の上から1枚目を公開し、クリーチャーなら出してもよい／呪文なら唱えてもよい／それ以外は otherwise へ */
   /** mustPlay: クリーチャーなら確認せずに出す（「それがクリーチャーなら、バトルゾーンに出す」） */
-  | { type: 'revealTopCard'; ifCreature?: 'battle'; ifSpell?: 'cast'; otherwise?: 'mana'; mustPlay?: boolean }
+  | { type: 'revealTopCard'; ifCreature?: 'battle'; ifSpell?: 'cast'; otherwise?: 'mana'; mustPlay?: boolean; /** ifCreature をエレメント（フィールド・タマシード・進化も）に広げる */ elements?: boolean }
   /** 相手に自分のシールドを1つ選ばせて見る。呪文ならコストを支払わずに唱えてもよい（ラッキー・ダーツ） */
   | { type: 'shieldGamble' }
   /** 超魂レイド：山札の上から3枚を表向きにし、このクリーチャーの進化元になれるカードを1枚この下に置いてもよい。残りは山札の下へ */

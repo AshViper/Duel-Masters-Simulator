@@ -1,6 +1,6 @@
 ---
 tags: [codemap, generated]
-generated: 2026-12-09
+generated: 2026-12-10
 ---
 # src/core/cards/cards.newParser.test.ts（1008行）
 
