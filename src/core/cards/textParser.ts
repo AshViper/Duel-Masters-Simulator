@@ -1211,6 +1211,14 @@ function parseSentenceByRegex(s: string): EffectDef[] | null {
     const inner = parseSentence(m[1]);
     return inner && [{ type: 'afterAttack', effects: inner }];
   }
+  // 「次の自分のターンのはじめまで、自分の手札に加えるシールドカードすべてに「S・トリガー」を与える」（ツインパクトはどちらの面も）
+  if ((m = s.match(/^(次の自分のターンのはじめまで|このターン)、?自分の(?:シールドゾーンから)?手札に加える(.+?)(?:すべて)?に「S・トリガー」を与える$/))) {
+    const filter: CardFilter = {};
+    if (!/^(?:シールド)?カード$/.test(m[2]) && !parseSubject(m[2], filter)) return null;
+    return [{ type: 'turnStatic', static: { type: 'shieldTriggerGrant', filter, allSides: true }, ...(m[1].startsWith('次') ? { untilNextTurn: true } : {}) }];
+  }
+  // ツインパクトの呪文側：「クリーチャー側を出す」＝このカードをクリーチャーとしてバトルゾーンに出す
+  if (/^(?:このカードの)?クリーチャー側を、?(?:バトルゾーンに)?出す$/.test(s)) return [{ type: 'putSelfIntoBattle' }];
   // 覚醒・龍解・解除・ループ覚醒：このカードを裏返す
   if (/^この(?:クリーチャー|ドラグハート)を、?(?:コスト(?:が|の)大きいほうに|クリーチャー側に)裏返す$/.test(s)) return [{ type: 'flipSelf', to: 'back' }];
   if (/^このドラグハートを、?クリーチャー側に裏返し、アンタップする$/.test(s)) return [{ type: 'flipSelf', to: 'back', untap: true }];
@@ -1891,6 +1899,17 @@ function parseBody(body: string, options: string[], allowPartial = false): Group
       i += 2;
       const pickTo = oppPick[2] === '墓地' ? 'graveyard' : oppPick[2] === '手札' ? 'hand' : 'mana';
       pushGroup(groups, false, [{ type: 'lookAtTop', count: 99, pickCount: n(oppPick[1]), pickTo, restTo: 'shuffle', deckOf: 'opponent' }], chain);
+      continue;
+    }
+    // 「自分の山札の上から5枚を表向きにする。その中からコスト9以下の各文明のカードを1枚ずつ、コストを支払わずに実行してもよい。残りを好きな順序で山札の下に置く」
+    const civTop = s.match(/^自分の山札の上から(\d+)枚を表向きにする$/);
+    const civUse = civTop ? (sentences[i + 1] ?? '').match(/^その中から、?(.*?)各文明のカードを1枚ずつ、?コストを支払わずに(?:実行|使用|使)(?:する|して(?:もよい)?|ってもよい)$/) : null;
+    const civRest = civUse ? (sentences[i + 2] ?? '').match(/^残りを、?(?:好きな順序で)?(?:自分の)?(山札の(?:一番)?下|マナゾーン)に置く$/) : null;
+    if (civTop && civUse && civRest) {
+      const filter: CardFilter = {};
+      if (civUse[1] && !parseMods(civUse[1], filter)) return null;
+      i += 2;
+      pushGroup(groups, false, [{ type: 'revealTopUse', count: n(civTop[1]), perCiv: true, ...(Object.keys(filter).length ? { filter } : {}), restTo: civRest[1] === 'マナゾーン' ? 'mana' : 'deckBottom' }], chain);
       continue;
     }
     const lookS = stripOptional(s);
@@ -3611,6 +3630,13 @@ function splitCondition(body: string): { body: string | null; condition?: Condit
   // ウェーブストライカー：「「ウェーブストライカー」を持つクリーチャーが他に2体以上あれば、」
   const wave = body.match(/^「ウェーブストライカー」を持つクリーチャーが他に(\d+)体以上あれば、(.+)$/);
   if (wave) return { body: wave[2], condition: { type: 'compare', left: { who: 'any', zone: 'battle', filter: { hasKeyword: 'waveStriker', excludeSelf: true } }, op: '>=', right: n(wave[1]) } };
+  // 「このターンが自分のターンなら、」「相手のターン中なら、」
+  const turnIs = body.match(/^(?:(?:この|その)ターンが(自分|相手)のターン|(自分|相手)のターン中)(なら|であれば|でなければ)、(.+)$/);
+  if (turnIs) {
+    const opp: Condition = { type: 'opponentTurn' };
+    const isOpp = (turnIs[1] ?? turnIs[2]) === '相手';
+    return { body: turnIs[4], condition: isOpp !== (turnIs[3] === 'でなければ') ? opp : { type: 'not', condition: opp } };
+  }
   // 「そのターン、相手のクリーチャーがコストを支払わずに出ていたら、」
   const freeIn = body.match(/^(?:その|この)ターン、?(自分|相手)のクリーチャーがコストを支払わずに(?:バトルゾーンに)?出ていたら、(.+)$/);
   if (freeIn) return { body: freeIn[2], condition: { type: 'enteredFreeThisTurn', who: freeIn[1] === '自分' ? 'self' : 'opponent' } };

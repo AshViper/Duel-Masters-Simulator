@@ -559,7 +559,7 @@ export type EffectDef =
    * 山札の上から count 枚を表向きにし（distinctCost: それらがすべて異なるコストなら）、その中から filter に合うカードを好きな数、コストを支払わずに使ってもよい。
    * 残りをすべて restTo に置く（《五輪の求道者 清永》。ツインパクトは両方のコストを持つものとして比べる）。from・rest はエンジン内部用
    */
-  | { type: 'revealTopUse'; count: number; distinctCost?: boolean; filter?: CardFilter; restTo: 'mana'; from?: string[]; rest?: string[] }
+  | { type: 'revealTopUse'; count: number; distinctCost?: boolean; /** 各文明のカードを1枚ずつ（選んだカードに別々の文明を割り当てられること） */ perCiv?: boolean; filter?: CardFilter; restTo: 'mana' | 'deckBottom'; from?: string[]; rest?: string[] }
   /**
    * 「自分の山札の上から1枚を見てもよい。それが手札の枚数以下のコストなら、コストを支払わずに使ってもよい。実行しないなら、手札に加える」（西方より来る激流の竜騎公）。
    * iid はエンジン内部用（見た後の確認の段階）
@@ -841,7 +841,7 @@ export type StaticAbility = (
   /** シールドゾーンから自分の手札に加えられる呪文はすべて「S・トリガー」を得る（《天雷龍姫エリザベス》。ツインパクトは呪文側） */
   | { type: 'shieldSpellsTrigger' }
   /** 「自分のシールドゾーンから手札に加えるドラゴンすべてに「S・トリガー」を与える」：filter に合うカード（表の面）が S・トリガーを得る */
-  | { type: 'shieldTriggerGrant'; filter: CardFilter }
+  | { type: 'shieldTriggerGrant'; filter: CardFilter; /** ツインパクトの呪文側にも与える（「手札に加えるシールドカードすべてに」） */ allSides?: boolean }
   /** 自分のマナゾーンにあるカードは、すべての文明を持つ（《怪盗妖精カサブランカ》。裏向きのカードも） */
   /** filter: そのカードを実行する（支払う）時だけ（「自分の生徒会組カードを実行する時、〜すべての文明を持つかのようにタップしてもよい」） */
   /** which: マナゾーンのカードのうち、これに合うものだけ（「自分のマナゾーンにあるツインパクトカードを、すべての文明のカードとして扱う」） */

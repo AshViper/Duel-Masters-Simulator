@@ -225,6 +225,23 @@ export function pendingEffectList(state: GameState, reg: CardRegistry, viewer?: 
   return out;
 }
 
+/** カードごとの文明の候補から、どのカードにも別々の文明を1つずつ割り当てられるか（二部マッチング） */
+function civAssignable(cards: string[][]): boolean {
+  const owner: Record<string, number> = {};
+  const tryAssign = (i: number, seen: Set<string>): boolean => {
+    for (const c of cards[i]) {
+      if (seen.has(c)) continue;
+      seen.add(c);
+      if (owner[c] === undefined || tryAssign(owner[c], seen)) {
+        owner[c] = i;
+        return true;
+      }
+    }
+    return false;
+  };
+  return cards.every((_, i) => tryAssign(i, new Set()));
+}
+
 /** 効果の対象の条件の中の「誘発の原因と比べる」部分を、そのカードの値に置き換える */
 function bindSubjectFilters<T>(x: T, subjectDef: CardDefinition | undefined, subjectPower: number): T {
   if (Array.isArray(x)) return x.map((y) => bindSubjectFilters(y, subjectDef, subjectPower)) as unknown as T;
@@ -2022,7 +2039,7 @@ export class Ctx {
     // 「シールドゾーンから自分の手札に加えられる呪文はすべて、「S・トリガー」を得る」：呪文の面（ツインパクトは呪文側）
     const granted = this.spellTriggerGranted(player, iid);
     const sides = (['main', 'twin'] as const).filter((side) =>
-      side === 'main' ? d.keywords?.shieldTrigger || this.conditionalTrigger(player, iid) || (granted && d.type === 'spell') : d.twin?.keywords?.shieldTrigger || (granted && !!d.twin),
+      side === 'main' ? d.keywords?.shieldTrigger || this.conditionalTrigger(player, iid) || (granted && d.type === 'spell') : d.twin?.keywords?.shieldTrigger || ((granted || this.conditionalTrigger(player, iid, true)) && !!d.twin),
     );
     // 「相手のエレメントの能力を無視する」：無視される面の「S・トリガー」は使えない
     const usable = sides.filter((x) => !shieldTriggerIgnored(s, this.reg, iid, x));
@@ -2082,10 +2099,11 @@ export class Ctx {
   }
 
   /** 「〜があれば、自分のシールドゾーンにあるこの呪文に「S・トリガー」を与える」の条件を満たすか */
-  private conditionalTrigger(player: PlayerId, iid: string): boolean {
+  private conditionalTrigger(player: PlayerId, iid: string, twinSide = false): boolean {
     const cond = def(this.s, this.reg, iid).shieldTriggerIf;
-    if (cond && evalCondition(this.s, this.reg, player, cond, false, iid)) return true;
-    return activeStatics(this.s, this.reg).some((a) => a.static.type === 'shieldTriggerGrant' && a.controller === player && matchFilter(this.s, this.reg, iid, a.static.filter, a.source));
+    if (!twinSide && cond && evalCondition(this.s, this.reg, player, cond, false, iid)) return true;
+    // twinSide：ツインパクトの呪文側にも与える効果（「手札に加えるシールドカードすべてに」）だけを見る
+    return activeStatics(this.s, this.reg).some((a) => a.static.type === 'shieldTriggerGrant' && (!twinSide || a.static.allSides) && a.controller === player && matchFilter(this.s, this.reg, iid, a.static.filter, a.source));
   }
 
   /** 侵略・革命チェンジ：攻撃中のクリーチャーが条件に合えば、手札のカードを使ってもよい（何度でも） */
@@ -3657,8 +3675,16 @@ export class Ctx {
         // 残りをすべてマナゾーンに置く（使ったカードの処理の後）
         if (e.rest) {
           const left = e.rest.filter((x) => s.cards[x]?.zone === 'deck');
-          for (const x of left) this.moveCard(x, e.restTo);
-          if (left.length) this.log(`残りの${left.length}枚（${left.map((x) => this.name(x)).join('・')}）を${ZONE_LABEL[e.restTo]}に置いた`, controller);
+          // 「残りを好きな順序で山札の下に置く」：2枚以上なら順序を選ぶ
+          if (e.restTo === 'deckBottom' && left.length >= 2) {
+            this.insertFront(...this.effectTasks(controller, source, [{ type: 'lookAtTop', count: left.length, pickCount: left.length, pickTo: 'deckBottom', restTo: 'deckBottom', from: left, ordered: true }]));
+            return false;
+          }
+          for (const x of left) {
+            if (e.restTo === 'deckBottom') this.moveCard(x, 'deck', { toTop: false });
+            else this.moveCard(x, e.restTo);
+          }
+          if (left.length) this.log(`残りの${left.length}枚（${left.map((x) => this.name(x)).join('・')}）を${e.restTo === 'deckBottom' ? '山札の下' : ZONE_LABEL[e.restTo]}に置いた`, controller);
           return false;
         }
         const shown = e.from ?? s.players[controller].zones.deck.slice(-e.count).reverse();
@@ -3669,16 +3695,31 @@ export class Ctx {
         });
         const distinct = !e.distinctCost || costs.every((c, i) => costs.every((c2, j) => i === j || !c.some((v) => c2.includes(v))));
         if (!distinct) this.log('コストが同じカードがあるので、使えない', controller);
-        const cands = distinct ? shown.filter((x) => s.cards[x]?.zone === 'deck' && matchFilter(s, this.reg, x, e.filter, source)) : [];
+        // 各文明のカードを1枚ずつ：文明を持たないカードは選べない
+        const civsOf = (x: string) => {
+          const d = def(s, this.reg, x);
+          return [...new Set([...d.civilizations, ...(d.twin?.civilizations ?? [])])].filter((c) => c !== 'zero');
+        };
+        const cands = distinct ? shown.filter((x) => s.cards[x]?.zone === 'deck' && matchFilter(s, this.reg, x, e.filter, source) && (!e.perCiv || civsOf(x).length > 0)) : [];
         let picked: string[] = [];
         if (cands.length) {
           const r = this.takeResponse();
           if (!r) {
             e.from = shown;
-            s.pending = { kind: 'selectCards', player: controller, source, prompt: `${this.name(source)}：コストを支払わずに使うカードを好きな数選んでください（残りはマナゾーンに置く）`, candidates: cands, min: 0, max: cands.length, harmful: false };
+            const restLabel = e.restTo === 'deckBottom' ? '山札の下' : 'マナゾーン';
+            const what = e.perCiv ? '各文明のカードを1枚ずつ（多色のカードはどれか1つの文明として数える）' : 'カードを好きな数';
+            s.pending = { kind: 'selectCards', player: controller, source, prompt: `${this.name(source)}：コストを支払わずに使う${what}選んでください（残りは${restLabel}に置く）`, candidates: cands, min: 0, max: e.perCiv ? Math.min(cands.length, 5) : cands.length, harmful: false };
             return true;
           }
           picked = (r.selected ?? []).filter((x) => cands.includes(x));
+          // 選んだカードに別々の文明を割り当てられる分だけ使う（割り当てられないカードは使わない）
+          if (e.perCiv) {
+            const ok: string[] = [];
+            for (const x of picked) if (civAssignable([...ok, x].map(civsOf))) ok.push(x);
+            const dropped = picked.filter((x) => !ok.includes(x));
+            if (dropped.length) this.log(`文明が重なるので使えない：${dropped.map((x) => this.name(x)).join('・')}`, controller);
+            picked = ok;
+          }
         }
         this.insertFront({ kind: 'effect', controller, source, effect: { ...e, from: shown, rest: shown.filter((x) => !picked.includes(x)) } });
         for (const x of [...picked].reverse()) this.useFree(controller, x, undefined, e.filter);
