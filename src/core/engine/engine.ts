@@ -4220,8 +4220,8 @@ export class Ctx {
         // elements：呪文以外ならすべて出せる（進化は進化元に重ねる。playFree が扱う）
         const creature = e.elements ? d.type !== 'spell' : isCreatureType(d.type) && d.type !== 'evolution';
         const spell = d.type === 'spell' || !!d.twin;
-        // ツインパクト：出すか唱えるかを選ぶ（どちらもしなくてよい）
-        if (e.elements && creature && spell && e.ifCreature && e.ifSpell && !d.twin?.missing) {
+        // ツインパクト：出すか唱えるかを選ぶ（どちらもしなくてよい）。クリーチャー側だけを確認すると呪文側を使えない
+        if (d.twin && creature && e.ifCreature && e.ifSpell && !d.twin.missing) {
           s.cards[top].faceUp = false;
           this.insertFront(
             ...this.effectTasks(controller, source, [
@@ -4230,7 +4230,8 @@ export class Ctx {
                 options: [
                   { label: `${d.name} を出す`, effects: [{ type: 'playRevealed', iid: top, as: 'creature', confirmed: true }] },
                   { label: `${d.twin!.name} をコストを支払わずに唱える`, effects: [{ type: 'playRevealed', iid: top, as: 'spell', confirmed: true }] },
-                  { label: 'どちらもしない', effects: [] },
+                  // 「クリーチャーなら、出す」（mustPlay）はどちらかを使う
+                  ...(e.mustPlay ? [] : [{ label: 'どちらもしない', effects: [] }]),
                 ],
               },
             ]),

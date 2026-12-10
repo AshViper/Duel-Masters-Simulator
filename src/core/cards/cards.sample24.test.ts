@@ -48,6 +48,9 @@ const C = {
   colorless: mk('s24-9', 'むしょく', [], { civ: 'ゼロ', cost: '1' }),
   rainbow: mk('s24-10', 'まな', [], { civ: '光/水/闇/火/自然' }),
   attacker: mk('s24-11', 'こうげき', [], { power: '5000', cost: '5' }),
+  // 山札の上を表向きにして「クリーチャーなら出してもよい。呪文なら唱えてもよい」：ツインパクトはどちらの面でも使える
+  revealer: mk('s24-12', 'めくる', ['自分の山札をシャッフルし、上から1枚目を表向きにする。そのカードがクリーチャーであれば、出してもよい。呪文であれば、コストを支払わずに唱えてもよい。'], { ...SPELL, cost: '1' }),
+  drawTwin: twin('s24-13', 'ひくついん', [], ['カードを２枚引く。'], { cost: '6' }, { cost: '3' }),
 };
 const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(C)]);
 const filler = Array.from({ length: 40 }, () => 'S01-043');
@@ -165,5 +168,29 @@ describe('例文24', () => {
     expect(cands).toContain(shown[1]);
     for (const x of shown) expect(s.cards[x].zone).toBe('deck');
     expect(s.players[0].zones.deck.slice(0, 5).sort()).toEqual([...shown].sort());
+  });
+
+  it('カード効果で山札の上のツインパクトを使う時、呪文側も選べる（「クリーチャーなら出し、呪文なら唱える」）', () => {
+    for (const mode of [0, 1]) {
+      let s = newGame();
+      // 山札をすべてツインパクトにする（シャッフルしても一番上がツインパクト）
+      for (const x of [...s.players[0].zones.deck]) delete s.cards[x];
+      s.players[0].zones.deck = [];
+      top(s, 0, Array(10).fill(C.drawTwin.id));
+      const iid = put(s, 0, C.revealer.id, 'hand');
+      s.cards[put(s, 0, C.rainbow.id, 'mana')].tapped = false;
+      s = act(s, { type: 'PLAY_CARD', player: 0, iid });
+      const p = s.pending as { kind: string; options?: string[] };
+      expect(p.kind).toBe('chooseMode');
+      expect(p.options).toHaveLength(3);
+      s = settle(s, undefined, true, mode);
+      if (mode === 0) expect(inBattle(s, 0, C.drawTwin.id)).toBe(1);
+      else {
+        // 呪文側を唱えて2枚引き、カードは墓地へ
+        expect(inBattle(s, 0, C.drawTwin.id)).toBe(0);
+        expect(s.players[0].zones.hand).toHaveLength(2);
+        expect(s.players[0].zones.graveyard.filter((x) => s.cards[x].cardId === C.drawTwin.id)).toHaveLength(1);
+      }
+    }
   });
 });
