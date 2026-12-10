@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deckNameFromText, deckShareUrl, readDeckShareHash } from './deckShare';
+import { deckNameFromText, deckShareIds, deckShareUrl, readDeckShare, readDeckShareHash } from './deckShare';
 
 describe('デッキの URL 共有', () => {
   it('テキストを URL にして読み戻せる', async () => {
@@ -21,5 +21,14 @@ describe('デッキの URL 共有', () => {
     const url = await deckShareUrl(text, 'https://example.com/');
     expect(url.length).toBeLessThan(Buffer.from(text).toString('base64url').length / 2);
     await expect(readDeckShareHash('#deck=' + Buffer.from(text).toString('base64url'))).resolves.toBe(text);
+  });
+  it('カード ID もいっしょに渡し、同じ名前の別カードを区別できる', async () => {
+    const registry = { 'dm:a': { name: 'ボルシャック・ドラゴン' }, 'official:x': { name: 'ボルシャック・ドラゴン' }, 'dm:b': { name: 'アクア・ハルカス' } };
+    const ids = deckShareIds({ 'dm:a': 2, 'official:x': 2, 'dm:b': 4, 'dm:c': 0 }, registry);
+    expect(ids).toEqual({ 'ボルシャックドラゴン': ['dm:a', 'official:x'], 'アクアハルカス': ['dm:b'] });
+    const text = '# t\n《ボルシャック・ドラゴン》×2\n《ボルシャック・ドラゴン》×2\n《アクア・ハルカス》×4\n';
+    const url = await deckShareUrl(text, 'https://example.com/', ids);
+    await expect(readDeckShare(new URL(url).hash)).resolves.toEqual({ text, ids });
+    await expect(readDeckShareHash(new URL(url).hash)).resolves.toBe(text);
   });
 });

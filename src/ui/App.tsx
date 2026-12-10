@@ -13,7 +13,7 @@ import { useBridgeConnected, useBridgeKind } from './officialBridge';
 import { BridgeImport } from './components/BridgeImport';
 import { AppShell } from './components/AppShell';
 import { useDeckSleeve } from './sleeves';
-import { deckNameFromText, readDeckShareHash } from '../core/deck/deckShare';
+import { deckNameFromText, readDeckShare } from '../core/deck/deckShare';
 
 export function App() {
   return (
@@ -58,10 +58,10 @@ function CurrentScreen() {
       const hash = location.hash;
       if (!hash.startsWith('#deck=')) return;
       history.replaceState(null, '', location.pathname + location.search);
-      const text = await readDeckShareHash(hash);
-      if (!text) return;
-      useApp.setState({ pendingTextImport: text });
-      void useApp.getState().newDeck(deckNameFromText(text));
+      const share = await readDeckShare(hash);
+      if (!share) return;
+      useApp.setState({ pendingTextImport: share.text, pendingTextImportIds: share.ids });
+      void useApp.getState().newDeck(deckNameFromText(share.text));
     };
     void open();
     window.addEventListener('hashchange', open);

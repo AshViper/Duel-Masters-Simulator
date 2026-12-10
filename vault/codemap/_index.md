@@ -32,7 +32,7 @@ generated: 2026-12-10
 | `src/core/cards/cards.sample20.test.ts` | 148 | 例文20：次の中から2回選ぶ（決断の呪文） / 手動で手札からバトルゾーンに出す時もマナを払う |  |
 | `src/core/cards/cards.sample21.test.ts` | 389 | 例文21 / 効果の文の「サイキック」の絞り込み / レッドゾーン系の手動だった能力 | [[codemap/src-core-cards-cards.sample21.test\|地図]] |
 | `src/core/cards/cards.sample22.test.ts` | 149 | 例文22 |  |
-| `src/core/cards/cards.sample23.test.ts` | 209 | 例文23 |  |
+| `src/core/cards/cards.sample23.test.ts` | 253 | 例文23 | [[codemap/src-core-cards-cards.sample23.test\|地図]] |
 | `src/core/cards/cards.sample7.test.ts` | 137 | 例文7の読み取り / 例文7の動作 |  |
 | `src/core/cards/cards.sample8.test.ts` | 127 | 例文8の読み取り / 例文8の動作 |  |
 | `src/core/cards/cards.sample9.test.ts` | 221 | 例文9の読み取り / 例文9の動作 |  |
@@ -45,15 +45,15 @@ generated: 2026-12-10
 | `src/core/cards/cards.sd1b7.test.ts` | 602 | SD1その7の読み取り / SD1その7の動作 | [[codemap/src-core-cards-cards.sd1b7.test\|地図]] |
 | `src/core/cards/cards.special.test.ts` | 1696 | hyperspatial / 読み取り / 覚醒・解除 / ドラグハート | [[codemap/src-core-cards-cards.special.test\|地図]] |
 | `src/core/cards/effects.ts` | 52 | 移動先ごとの情報。新しい移動先を足す時はここと MoveDest に1行足すだけで、 |  |
-| `src/core/cards/grammar.ts` | 2596 | 能力テキストの構文解析：字句解析（lexer.ts）で分けた語の並びを、誘発・条件・目的語・動詞の部品として読み、効果定義を組み立てる。 | [[codemap/src-core-cards-grammar\|地図]] |
+| `src/core/cards/grammar.ts` | 2598 | 能力テキストの構文解析：字句解析（lexer.ts）で分けた語の並びを、誘発・条件・目的語・動詞の部品として読み、効果定義を組み立てる。 | [[codemap/src-core-cards-grammar\|地図]] |
 | `src/core/cards/lexer.ts` | 501 | 能力テキストの字句解析：カードの能力の文を「語」に分け、語ごとに品詞（種類）と意味を付ける。 | [[codemap/src-core-cards-lexer\|地図]] |
 | `src/core/cards/lineDefs.ts` | 1366 | 能力の文ごとの効果定義。 | [[codemap/src-core-cards-lineDefs\|地図]] |
 | `src/core/cards/officialConvert.ts` | 424 | 公式カード検索の詳細（OfficialCardDetail）を、デッキ構築・対戦で使うカード定義に変換する。 | [[codemap/src-core-cards-officialConvert\|地図]] |
 | `src/core/cards/registry.ts` | 89 | カードIDからカード定義を引く辞書。エンジン・UI 共通で使う。 |  |
-| `src/core/cards/textParser.ts` | 5127 | 公式カードの能力テキスト（日本語）を、エンジンが処理できる効果定義に変換する。 | [[codemap/src-core-cards-textParser\|地図]] |
+| `src/core/cards/textParser.ts` | 5131 | 公式カードの能力テキスト（日本語）を、エンジンが処理できる効果定義に変換する。 | [[codemap/src-core-cards-textParser\|地図]] |
 | `src/core/cards/types.ts` | 1395 | カードの基本情報（カードデータ）の型定義。 | [[codemap/src-core-cards-types\|地図]] |
-| `src/core/deck/deckShare.test.ts` | 26 | デッキの URL 共有 |  |
-| `src/core/deck/deckShare.ts` | 49 | デッキ構成を URL で共有する。deckToText のテキストを URL のハッシュ（#deck=…）に入れる。 |  |
+| `src/core/deck/deckShare.test.ts` | 35 | デッキの URL 共有 |  |
+| `src/core/deck/deckShare.ts` | 75 | デッキ構成を URL で共有する。deckToText のテキストを URL のハッシュ（#deck=…）に入れる。 |  |
 | `src/core/deck/deckText.test.ts` | 106 | parseDeckText / カード名の照合 / deckToText |  |
 | `src/core/deck/deckText.ts` | 196 | AI やメモで書いたデッキリスト（表・箇条書き）のテキストから「カード名と枚数」を読み取る。 |  |
 | `src/core/deck/defaultDecks.test.ts` | 24 | DEFAULT_DECKS |  |
@@ -62,7 +62,7 @@ generated: 2026-12-10
 | `src/core/deck/rules.ts` | 149 | デッキ構成ルール。フォーマットごとに差し替えられる。 |  |
 | `src/core/engine/effects.test.ts` | 425 | 常在効果 / 置換効果 / 誘発タイミング / ツインパクト | [[codemap/src-core-engine-effects.test\|地図]] |
 | `src/core/engine/engine.test.ts` | 430 | ゲーム開始 / ターン進行 / 終わらない処理 / 誘発を1つずつ解決 | [[codemap/src-core-engine-engine.test\|地図]] |
-| `src/core/engine/engine.ts` | 5853 | ゲームエンジン本体。applyAction(state, action) で新しい状態を返す純粋な入口を持ち、 | [[codemap/src-core-engine-engine\|地図]] |
+| `src/core/engine/engine.ts` | 5857 | ゲームエンジン本体。applyAction(state, action) で新しい状態を返す純粋な入口を持ち、 | [[codemap/src-core-engine-engine\|地図]] |
 | `src/core/engine/legal.ts` | 62 | 入力待ちでない時にターンプレイヤーが取れる合法アクションの一覧。 |  |
 | `src/core/engine/order.test.ts` | 148 | 効果の処理順 / 置換効果が2つ以上ある時 |  |
 | `src/core/engine/queries.ts` | 1511 | ゲーム状態を読むだけの関数群（状態を変更しない）。UI・AI・エンジンで共用する。 | [[codemap/src-core-engine-queries\|地図]] |
@@ -86,7 +86,7 @@ generated: 2026-12-10
 | `src/server/dmOfficial.test.ts` | 117 | 公式カード検索の解析 / 公式カードの変換 / 画像の中継 / 同名カードの効果をそろえる |  |
 | `src/server/dmOfficial.ts` | 345 | デュエル・マスターズ公式カード検索（https://dm.takaratomy.co.jp/card/）の | [[codemap/src-server-dmOfficial\|地図]] |
 | `src/server/vitePlugin.ts` | 39 | 公式カード検索の中継。開発サーバー（npm run dev）とプレビュー（npm run preview）で動く。経路は dmApi.ts を参照。 |  |
-| `src/store/appStore.ts` | 197 | 保存済みの公式カードは、読み込むたびに能力テキストを読み直す（読み取りの改良を反映するため） |  |
+| `src/store/appStore.ts` | 199 | 保存済みの公式カードは、読み込むたびに能力テキストを読み直す（読み取りの改良を反映するため） |  |
 | `src/store/battleStore.ts` | 200 | BattleMode, NetBridge, setNetBridge, isCpuTurnPlayer, useBattle |  |
 | `src/store/officialCards.ts` | 172 | isOfficialSaved, saveOfficialCard, repairBackImages, saveOfficialCards, saveAllPrintsOf, d |  |
 | `src/store/onlineStore.ts` | 429 | OnlineRole, OnlineStatus, useOnline | [[codemap/src-store-onlineStore\|地図]] |
@@ -99,7 +99,7 @@ generated: 2026-12-10
 | `src/ui/components/CardFilter.tsx` | 62 | カード検索フォーム（デッキ構築・図鑑で共用）。2列にまとめて縦に伸ばさない |  |
 | `src/ui/components/CardView.tsx` | 129 | CIV_COLOR, civGradient, CardSize, CardView |  |
 | `src/ui/components/DeckPicker.tsx` | 94 | デッキの代表カード（指定したカード、なければコストが一番高いカード）と文明ごとの枚数 |  |
-| `src/ui/components/DeckTextImport.tsx` | 241 | DeckTextImport |  |
+| `src/ui/components/DeckTextImport.tsx` | 259 | DeckTextImport | [[codemap/src-ui-components-DeckTextImport\|地図]] |
 | `src/ui/components/OfficialBridgePanel.tsx` | 87 | 中継サーバーのない版（GitHub Pages）で、公式サイトとつなぐ手順とブックマークレットを出す。 |  |
 | `src/ui/components/OfficialPicker.tsx` | 170 | OfficialPicker |  |
 | `src/ui/components/OnlineDeckChange.tsx` | 49 | オンライン対戦中にデッキを変える・編集する（次の対戦から。相手に知らせる） |  |
@@ -113,7 +113,7 @@ generated: 2026-12-10
 | `src/ui/screens/Battle.tsx` | 1347 | BattleScreen | [[codemap/src-ui-screens-Battle\|地図]] |
 | `src/ui/screens/BattleSetup.tsx` | 103 | BattleSetupScreen |  |
 | `src/ui/screens/Coverage.tsx` | 123 | CoverageScreen |  |
-| `src/ui/screens/DeckBuilder.tsx` | 437 | DeckBuilderScreen | [[codemap/src-ui-screens-DeckBuilder\|地図]] |
+| `src/ui/screens/DeckBuilder.tsx` | 439 | DeckBuilderScreen | [[codemap/src-ui-screens-DeckBuilder\|地図]] |
 | `src/ui/screens/Home.tsx` | 304 | HomeScreen, DeckListScreen | [[codemap/src-ui-screens-Home\|地図]] |
 | `src/ui/screens/Library.tsx` | 185 | LibraryScreen |  |
 | `src/ui/screens/Menus.tsx` | 286 | SettingsScreen, HistoryScreen | [[codemap/src-ui-screens-Menus\|地図]] |

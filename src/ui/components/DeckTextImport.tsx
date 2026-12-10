@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { officialCardId } from '../../core/cards/officialConvert';
 import type { CardDefinition } from '../../core/cards/types';
-import { nameMatchScore, parseDeckText, type DeckTextEntry } from '../../core/deck/deckText';
+import { nameMatchScore, normalizeCardName, parseDeckText, type DeckTextEntry } from '../../core/deck/deckText';
 import { useCachedImage } from '../../db/imageCache';
 import type { ResolvedCandidate } from '../../server/dmOfficial';
 import { useApp } from '../../store/appStore';
@@ -44,7 +44,13 @@ function localChoices(name: string, cards: CardDefinition[]): Choice[] {
     .map(({ c, score }) => ({ key: c.id, label: c.name, local: c, score }));
 }
 
-export function DeckTextImport({ onClose, onApply, initialText }: { initialText?: string; onClose: () => void; onApply: (cards: Record<string, number>, mode: 'replace' | 'add') => void }) {
+/** 共有 URL で受け取った ID と同じカードを先頭にする（同じ名前の別カードより優先） */
+function preferHinted(choices: Choice[], hint: string | undefined): Choice[] {
+  if (!hint) return choices;
+  return choices.map((c) => (c.key === hint || c.local?.id === hint ? { ...c, score: 4 } : c)).sort((a, b) => b.score - a.score);
+}
+
+export function DeckTextImport({ onClose, onApply, initialText, initialIds }: { initialText?: string; initialIds?: Record<string, string[]>; onClose: () => void; onApply: (cards: Record<string, number>, mode: 'replace' | 'add') => void }) {
   const cards = useApp((s) => s.cards);
   const registry = useApp((s) => s.registry);
   const [text, setText] = useState(initialText ?? '');
@@ -60,10 +66,18 @@ export function DeckTextImport({ onClose, onApply, initialText }: { initialText?
     const parsed = parseDeckText(src);
     setSkipped(parsed.skipped);
     setError(parsed.entries.length === 0 ? 'カード名と枚数を読み取れませんでした。「《カード名》 4」や表の形で貼り付けてください。' : '');
+    // 共有 URL のカード ID は、貼り付けた時の最初のテキストを読む時だけ使う（同じ名前が複数行あれば書いた順に割り当てる）
+    const queue = src === initialText && initialIds ? Object.fromEntries(Object.entries(initialIds).map(([k, v]) => [k, [...v]])) : {};
+    const hints: (string | undefined)[] = [];
     const initial: Row[] = parsed.entries.map((entry) => {
-      const choices = localChoices(entry.name, cards);
-      // 保存済みで完全一致した時だけ公式検索を省く（片面一致だけなら、同じ名前の別カードが公式にあるかもしれない）
-      const exact = choices.some((c) => c.score === 3);
+      const hint = queue[normalizeCardName(entry.name)]?.shift();
+      hints.push(hint);
+      const local = hint ? registry[hint] : undefined;
+      const base = localChoices(entry.name, cards);
+      if (local && !base.some((c) => c.key === local.id)) base.push({ key: local.id, label: local.name, local, score: 0 });
+      const choices = preferHinted(base, hint);
+      // 保存済みで完全一致した時（共有元と同じカードを持っている時も）だけ公式検索を省く（片面一致だけなら、同じ名前の別カードが公式にあるかもしれない）
+      const exact = local !== undefined || (!hint && choices.some((c) => c.score === 3));
       return { entry, count: entry.count, choices, chosen: choices[0]?.key ?? '', state: exact ? 'done' : 'waiting' };
     });
     setRows(initial);
@@ -82,7 +96,11 @@ export function DeckTextImport({ onClose, onApply, initialText }: { initialText?
           return { key: local ? local.id : c.id, label: c.name, local, official: c, score: c.score };
         });
         const merged = [...initial[i].choices, ...official.filter((o) => !initial[i].choices.some((l) => l.key === o.key))];
-        const choices = merged.sort((a, b) => b.score - a.score);
+        const hint = hints[i];
+        const choices = preferHinted(
+          merged.map((c) => (hint && c.official && officialCardId(c.official.id) === hint ? { ...c, score: 4 } : c)),
+          hint,
+        );
         // 完全一致・片面一致なら自動で選ぶ。部分一致だけの時も先頭を選ぶが、確認を促す
         patch(i, { state: 'done', choices, chosen: choices[0]?.key ?? '' });
       } catch (e) {

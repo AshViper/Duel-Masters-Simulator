@@ -3,7 +3,7 @@ import { groupByName, searchCards, type CardQuery } from '../../core/cards/regis
 import { CIVILIZATIONS, CIV_LABEL, type CardDefinition } from '../../core/cards/types';
 import { copyLimit, deckCount, finalForbiddenCount, GR_MAX_COPIES, GR_ZONE_SIZE, grCount, HYPERSPATIAL_MAX, hyperspatialCount, isGrDef, sameNameCount, validateDeck, type Deck } from '../../core/deck/rules';
 import { deckToText } from '../../core/deck/deckText';
-import { deckShareUrl } from '../../core/deck/deckShare';
+import { deckShareIds, deckShareUrl } from '../../core/deck/deckShare';
 import { useApp } from '../../store/appStore';
 import { useBattle } from '../../store/battleStore';
 import { useOnline } from '../../store/onlineStore';
@@ -63,11 +63,12 @@ export function DeckBuilderScreen() {
   const [saved, setSaved] = useState(true);
   const [source, setSource] = useState<'saved' | 'official'>('saved');
   const [textImport, setTextImport] = useState(() => useApp.getState().pendingTextImport);
+  const [textImportIds] = useState(() => useApp.getState().pendingTextImportIds);
   const [lastAdded, setLastAdded] = useState<{ id: string; seq: number } | null>(null);
   const [dropOver, setDropOver] = useState<'deck' | 'search' | null>(null);
   const [showIssues, setShowIssues] = useState(false);
   useEffect(() => {
-    if (useApp.getState().pendingTextImport) useApp.setState({ pendingTextImport: false });
+    if (useApp.getState().pendingTextImport) useApp.setState({ pendingTextImport: false, pendingTextImportIds: undefined });
   }, []);
   const [printing, setPrinting] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -234,7 +235,7 @@ export function DeckBuilderScreen() {
           {copied ? '✓ コピーしました' : 'テキストでコピー'}
         </button>
         <button
-          onClick={() => void deckShareUrl(deckToText(deck, registry), location.href).then((url) => navigator.clipboard?.writeText(url)).then(() => { setUrlCopied(true); setTimeout(() => setUrlCopied(false), 1500); })}
+          onClick={() => void deckShareUrl(deckToText(deck, registry), location.href, deckShareIds(deck.cards, registry)).then((url) => navigator.clipboard?.writeText(url)).then(() => { setUrlCopied(true); setTimeout(() => setUrlCopied(false), 1500); })}
           disabled={total + hyper === 0}
           title="デッキ構成を URL でコピーする（開いた人はテキスト取込で新しいデッキにできます）"
           data-testid="copy-deck-url"
@@ -407,6 +408,7 @@ export function DeckBuilderScreen() {
       {textImport && (
         <DeckTextImport
           initialText={typeof textImport === 'string' ? textImport : undefined}
+          initialIds={typeof textImport === 'string' ? textImportIds : undefined}
           onClose={() => setTextImport(false)}
           onApply={(cards, mode) =>
             update((cur) => {

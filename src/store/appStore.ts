@@ -51,6 +51,8 @@ interface AppState {
   /** デッキ構築を開いた時に「テキストから取り込み」を開く */
   /** デッキ構築を開いた時に「テキストから作成」を開く。文字列なら、その内容を貼り付けた状態で読み取る */
   pendingTextImport: boolean | string;
+  /** 共有 URL で受け取ったカード ID（正規化したカード名 → ID）。同名の別カードを取り違えないために使う */
+  pendingTextImportIds?: Record<string, string[]>;
   settings: Settings;
   recentDeckIds: string[];
   go: (s: Screen) => void;
