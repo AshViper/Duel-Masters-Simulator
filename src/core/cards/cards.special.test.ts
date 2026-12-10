@@ -736,6 +736,7 @@ const C = {
   waterCommand: mk('k-2', '水のコマンド', [], { race: 'コマンド', civ: '水' }),
   plain: mk('k-3', 'ふつう', [], { power: '2000' }),
   cheapKill: mk('k-4', '安い除去', ['相手のクリーチャーを1体選び、破壊する。'], { type: '呪文', power: '', cost: '3' }),
+  reset: mk('k-90', 'リセット', ['各プレイヤーは、バトルゾーン、手札、シールドゾーン、墓地にある自身のカードをすべて山札に加えてシャッフルする。'], { type: '呪文', power: '', cost: '1' }),
 };
 const reg = buildRegistry([...SAMPLE_CARDS, KINDAN, ...Object.values(C)]);
 const filler = Array.from({ length: 39 }, () => 'S01-043');
@@ -867,6 +868,29 @@ describe('禁断の鼓動の処理', () => {
     // 手動で墓地に置くと負け
     s.activePlayer = 0;
     s = act(s, { type: 'MANUAL_MOVE', player: 0, iid: k, to: 'graveyard' });
+    expect(s.winner).toBe(1);
+  });
+
+  it('「各プレイヤーは、バトルゾーン…にある自身のカードをすべて山札に加える」は、禁断の鼓動と封印も山札に入れる。封印が外れて禁断解放し、ドキンダムXが山札にあるので負ける', () => {
+    let s = newGame();
+    s.phase = 'main';
+    const k = kodou(s);
+    const seals = [...s.cards[k].seals!];
+    // 相手のクリーチャーに付いた封印も、持ち主の山札へ
+    const victim = put(s, 1, C.plain.id, 'battle', true);
+    new Ctx(s, reg).sealCard(victim);
+    const vSeal = s.cards[victim].seals![0];
+    const spell = put(s, 0, C.reset.id, 'hand');
+    put(s, 0, 'S01-031', 'mana');
+    s = act(s, { type: 'PLAY_CARD', player: 0, iid: spell });
+    for (let i = 0; i < 10 && s.pending; i++) s = act(s, { type: 'RESPOND', player: s.pending.player, accept: true });
+    expect(s.log.some((l) => l.text.includes('禁断解放'))).toBe(true);
+    expect(s.cards[k].zone).toBe('deck');
+    for (const x of seals) expect(s.cards[x].zone).toBe('deck');
+    expect(s.players[0].zones.seal).toHaveLength(0);
+    // 相手のクリーチャーの封印も外れる（その後、ドキンダムXが山札に入った時点でゲームが終わる）
+    expect(s.cards[vSeal].zone).toBe('deck');
+    expect(s.cards[victim].seals).toBeUndefined();
     expect(s.winner).toBe(1);
   });
 
@@ -1383,6 +1407,8 @@ const C = {
   small: mk('fs-2', '火の小型コマンド', [], { race: 'コマンド', power: '1000', cost: '1' }),
   plain: mk('fs-3', 'ふつう', [], { power: '1000' }),
   kill: mk('fs-4', '除去', ['相手のクリーチャーを1体選び、破壊する。'], { type: '呪文', power: '', cost: '1' }),
+  reset: mk('fs-5', 'リセット', ['各プレイヤーは、バトルゾーン、手札、シールドゾーン、墓地にある自身のカードをすべて山札に加えてシャッフルする。'], { type: '呪文', power: '', cost: '1' }),
+  abyss: mk('fs-6', 'らぶあびす', ['プレイヤーを１人選ぶ。そのプレイヤーはバトルゾーン、手札、墓地にある自身のカードをすべて山札に加えてシャッフルする。'], { type: '呪文', power: '', cost: '1' }),
 };
 const reg = buildRegistry([...SAMPLE_CARDS, STAR, ...Object.values(C)]);
 const filler = Array.from({ length: 40 }, () => 'S01-043');
@@ -1511,6 +1537,26 @@ it('最後の封印が外れると禁断爆発し、相手のクリーチャー�
   expect(s.players[0].zones.shield).toHaveLength(shields - 1);
   expect(s.gameOverReason).toBeNull();
 });
+it('「自身のカードをすべて山札に加える」（各プレイヤー／LOVE＆ABYSS）は、封印を外す条件に関係なく封印もフィールドも山札に入れ、禁断爆発してから負ける', () => {
+  for (const [spellId, mode] of [[C.reset.id, 0], [C.abyss.id, 1]] as const) {
+    let s = newGame();
+    s.phase = 'main';
+    s.activePlayer = 1;
+    const k = star(s);
+    const seals = [...s.cards[k].seals!];
+    const spell = put(s, 1, spellId, 'hand');
+    put(s, 1, 'S01-031', 'mana');
+    s = act(s, { type: 'PLAY_CARD', player: 1, iid: spell });
+    // ドルマゲドンXの「離れる時、かわりに禁断コアを2枚下に置いてもよい」は使わない
+    for (let i = 0; i < 20 && s.pending; i++) s = s.pending.kind === 'chooseMode' || s.pending.kind === 'selectCards' ? answer(s, mode) : act(s, { type: 'RESPOND', player: s.pending.player, selected: [], accept: false });
+    expect(s.log.some((l) => l.text.includes('禁断爆発') || l.text.includes('禁断解放')), spellId).toBe(true);
+    expect(s.cards[k].zone, spellId).toBe('deck');
+    for (const x of seals) expect(s.cards[x].zone, spellId).toBe('deck');
+    expect(s.players[0].zones.seal, spellId).toHaveLength(0);
+    expect(s.winner, spellId).toBe(1);
+  }
+});
+
 });
 
 // ════════════════════════ 禁断のデフォルトデッキのカード ════════════════════════

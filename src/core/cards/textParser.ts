@@ -1471,7 +1471,7 @@ function parseSentenceByRegex(s: string): EffectDef[] | null {
     const zones = m[1].split(/、|と|および/).filter(Boolean).map((z) => Z[z]);
     if (!zones.length || zones.some((z) => !z)) return null;
     // 解決中の呪文（まだ手札にある）は含めない
-    return [move({ owner: 'any', zone: zones[0], extraZones: zones.slice(1), count: 'all', filter: { excludeSelf: true } }, 'deckBottom'), { type: 'shuffleDeck', both: true }];
+    return [move({ owner: 'any', zone: zones[0], extraZones: zones.slice(1), count: 'all', allCards: true, filter: { excludeSelf: true } }, 'deckBottom'), { type: 'shuffleDeck', both: true }];
   }
   // 「こうして捨てた、名前に《ボルシャック》とあるカード1枚につき、相手のクリーチャーを1体選び、破壊してもよい」：合うカードの数だけくり返す
   if ((m = s.match(/^こうして捨てた、?(.+?)カード1枚につき、(.+)$/)) && refCtx.chosen) {
@@ -2041,7 +2041,7 @@ function parseBody(body: string, options: string[], allowPartial = false): Group
       const Z: Record<string, TargetSpec['zone']> = { バトルゾーン: 'battle', 手札: 'hand', シールドゾーン: 'shield', マナゾーン: 'mana', 墓地: 'graveyard' };
       const zones = pz[1].split(/、|と|および/).filter(Boolean).map((z) => Z[z]);
       if (zones.some((z) => !z)) return null;
-      const reset = (owner: 'self' | 'opponent'): EffectDef[] => [move({ owner, zone: zones[0], extraZones: zones.slice(1), count: 'all', filter: { excludeSelf: true } }, 'deckBottom'), { type: 'shuffleDeck', ...(owner === 'opponent' ? { who: 'opponent' as const } : {}) }];
+      const reset = (owner: 'self' | 'opponent'): EffectDef[] => [move({ owner, zone: zones[0], extraZones: zones.slice(1), count: 'all', allCards: true, filter: { excludeSelf: true } }, 'deckBottom'), { type: 'shuffleDeck', ...(owner === 'opponent' ? { who: 'opponent' as const } : {}) }];
       i++;
       pushGroup(groups, false, [{ type: 'chooseOne', options: [{ label: `自分（${pz[1]}のカードをすべて山札に加えてシャッフル）`, effects: reset('self') }, { label: `相手（${pz[1]}のカードをすべて山札に加えてシャッフル）`, effects: reset('opponent') }] }], chain);
       continue;

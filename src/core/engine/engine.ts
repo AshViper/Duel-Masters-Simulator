@@ -4406,6 +4406,17 @@ export class Ctx {
         return false;
       }
     }
+    // 「自身のカードをすべて山札に加える」：バトルゾーンのカードに付いている封印も、持ち主の山札へ（封印もバトルゾーンにあるカード）。
+    // 封印は外れたことになる（すべて外れれば禁断解放する）。FORBIDDEN STAR の「封印は〜によってのみ外せる」はこの効果を止めない。付いていたカードより先に動かす
+    if (e.target.allCards && e.target.count === 'all' && (e.to === 'deckBottom' || e.to === 'deckTop') && [e.target.zone, ...(e.target.extraZones ?? [])].includes('battle')) {
+      for (const h of targetCandidates(s, this.reg, controller, e.target, source)) {
+        const inst = s.cards[h];
+        if (inst.zone !== 'battle' || !inst.seals?.length) continue;
+        const seals = [...inst.seals];
+        this.log(`${this.name(h)} の封印${seals.length}枚を山札に加える`, inst.owner);
+        for (const x of seals) if (s.cards[x]?.zone === 'seal') this.moveCard(x, 'deck', { toTop: e.to === 'deckTop' });
+      }
+    }
     const info = MOVE_DEST[e.to];
     // 「シャッフルして山札の下に置く」：動かすカードの順番を混ぜる
     if (e.shuffled && e.to === 'deckBottom' && e.target.count === 'all') {

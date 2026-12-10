@@ -151,6 +151,8 @@ export interface TargetSpec {
   maxTotalPowerOfSource?: boolean;
   owner: 'self' | 'opponent' | 'any';
   zone: 'battle' | 'mana' | 'shield' | 'graveyard' | 'hand' | 'deck' | 'hyperspatial';
+  /** 「自身のカードをすべて」：そのゾーンのカードを例外なく（バトルゾーンの禁断の鼓動・封印されたクリーチャー・フィールドも。付いている封印も一緒に動かす） */
+  allCards?: boolean;
   /** 'all' は条件に合うものすべて（選択なし） */
   count: number | 'all';
   /** 選んだカードのコストの合計の上限（「コストの合計がN以下になるように」） */
