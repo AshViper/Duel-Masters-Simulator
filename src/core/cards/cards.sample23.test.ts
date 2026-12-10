@@ -39,6 +39,14 @@ const C = {
   rainbow: mk('s23-10', 'まな', [], { civ: '光/水/闇/火/自然' }),
   draw2: mk('s23-8', 'にまいひく', ['カードを２枚引く。'], SPELL),
   seed: mk('s23-9', 'たましーど', [], { type: 'タマシード', power: '' }),
+  spellblue: twin(
+    's23-11',
+    'すぺるぶるー',
+    ['S・トリガー', 'このクリーチャーが出た時、自分の山札をシャッフルし、その後、上から１枚目を表向きにする。そのカードが呪文なら、コストを支払わずに唱えてもよい。呪文でなければ、手札に加える。'],
+    ['自分の山札の上から３枚まで、シールド化する。'],
+    { race: 'リキッド・ピープル/ハンター', power: '2000', cost: '7' },
+    { cost: '13', civ: '光' },
+  ),
 };
 const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(C)]);
 const filler = Array.from({ length: 40 }, () => 'S01-043');
@@ -204,5 +212,41 @@ describe('例文23', () => {
     expect(s.players[0].zones.deck).toHaveLength(n);
     expect(s.players[0].zones.deck[n - 1]).toBe(spell);
     expect(s.cards[spell].faceUp).toBe(false);
+  });
+
+  it('インビンシブル・オーラ：山札の上から3枚まで（0〜3枚を選んで）シールド化する', () => {
+    expect(C.spellblue.support).toBe('full');
+    // 選択肢は多い順（'0' が3枚、'3' が0枚）
+    for (const [mode, added] of [[0, 3], [1, 2], [3, 0]] as const) {
+      let s = newGame();
+      const shields = s.players[0].zones.shield.length;
+      const deck = s.players[0].zones.deck.length;
+      const iid = put(s, 0, C.spellblue.id, 'hand');
+      for (let i = 0; i < 13; i++) s.cards[put(s, 0, C.rainbow.id, 'mana')].tapped = false;
+      s = settle(act(s, { type: 'PLAY_CARD', player: 0, iid, side: 'twin' }), mode);
+      expect(s.players[0].zones.shield.length).toBe(shields + added);
+      expect(s.players[0].zones.deck.length).toBe(deck - added);
+    }
+  });
+
+  it('アクア・スペルブルー：出た時、山札の上を公開して呪文なら唱えられ、呪文でなければ手札に加える', () => {
+    // 呪文でない → 手札へ
+    let s = newGame();
+    deckOf(s, 0, C.plain.id);
+    s = play(s, 0, C.spellblue.id, 7);
+    expect(s.players[0].zones.hand.map((x) => s.cards[x].cardId)).toEqual([C.plain.id]);
+    expect(s.players[0].zones.deck).toHaveLength(4);
+    // 呪文 → 唱える（2枚引く）
+    s = newGame();
+    deckOf(s, 0, C.draw2.id);
+    s = play(s, 0, C.spellblue.id, 7);
+    expect(s.players[0].zones.graveyard.map((x) => s.cards[x].cardId)).toContain(C.draw2.id);
+    expect(s.players[0].zones.hand).toHaveLength(2);
+    // 呪文を唱えなければ、手札には加えず山札の上に残る
+    s = newGame();
+    deckOf(s, 0, C.draw2.id);
+    s = play(s, 0, C.spellblue.id, 7, 0, undefined, false);
+    expect(s.players[0].zones.hand).toHaveLength(0);
+    expect(s.players[0].zones.deck).toHaveLength(5);
   });
 });

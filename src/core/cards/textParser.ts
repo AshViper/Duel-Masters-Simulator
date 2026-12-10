@@ -1901,7 +1901,10 @@ function parseBody(body: string, options: string[], allowPartial = false): Group
       // 「山札の上から1枚目を見る。それが呪文であれば、コストを支払わずに唱えてもよい」
       if (look && look[1] === '1' && /^(?:それ|そのカード)が呪文(?:であれば|なら)、?コストを支払わずに唱えてもよい$/.test(sentences[i + 1] ?? '')) {
         i++;
-        pushGroup(groups, false, [{ type: 'revealTopCard', ifSpell: 'cast' }], chain);
+        // 「呪文でなければ、手札に加える」
+        const toHand = /^(?:それが|そのカードが)?呪文でなければ、?(?:それを)?(?:自分の)?手札に加える$/.test(sentences[i + 1] ?? '');
+        if (toHand) i++;
+        pushGroup(groups, false, [{ type: 'revealTopCard', ifSpell: 'cast', ...(toHand ? { otherwise: 'hand' as const } : {}) }], chain);
         continue;
       }
       // 「山札の上から3枚を表向きにする。それがすべて同じコストのクリーチャーなら出す。そうでなければ、好きな順序で山札の下に置く」
@@ -1950,6 +1953,7 @@ function parseBody(body: string, options: string[], allowPartial = false): Group
           e.mustPlay = true;
         } else if (/^(?:そのカードが|それが)?(?:クリーチャーでなければ|それ以外なら)、(?:それを)?(?:自分の)?マナゾーンに置く$/.test(x) && e.ifCreature && !e.ifSpell) e.otherwise = 'mana';
         else if (/^(?:そのカードが|それが)?呪文(?:であれば|なら)、?コストを支払わずに唱えてもよい$/.test(x)) e.ifSpell = 'cast';
+        else if (/^(?:そのカードが|それが)?呪文でなければ、?(?:それを)?(?:自分の)?手札に加える$/.test(x) && e.ifSpell && !e.ifCreature) e.otherwise = 'hand';
         else if (/^(?:そのカードが|それが)?クリーチャーでなければ、(?:それを)?(?:自分の)?マナゾーンに置く$/.test(x)) e.otherwise = 'mana';
         else break;
       }

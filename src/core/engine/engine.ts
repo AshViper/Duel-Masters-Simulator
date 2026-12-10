@@ -4203,7 +4203,11 @@ export class Ctx {
           this.playFree(controller, top, 'creature');
         } else if (creature && e.ifCreature) this.insertFront(...this.effectTasks(controller, source, [{ type: 'playRevealed', iid: top, as: 'creature' }]));
         else if (spell && e.ifSpell) this.insertFront(...this.effectTasks(controller, source, [{ type: 'playRevealed', iid: top, as: 'spell' }]));
-        else if (!creature && e.otherwise === 'mana') {
+        else if (!spell && e.otherwise === 'hand') {
+          // 「呪文でなければ、手札に加える」
+          this.moveCard(top, 'hand');
+          this.log(`${d.name} を手札に加えた`, controller);
+        } else if (!creature && e.otherwise === 'mana') {
           this.moveCard(top, 'mana');
           this.log(`${d.name} をマナゾーンに置いた`, controller);
         } else s.cards[top].faceUp = false;

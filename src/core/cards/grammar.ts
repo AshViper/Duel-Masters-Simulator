@@ -904,13 +904,15 @@ function parseFixedSentence(c: Cur, ctx: Ctx): VerbPhrase | null {
       const r = c.kind('rel', (t) => t.rel === 'top' || t.rel === 'bottommost');
       if (!r) return null;
       let count = 1;
+      // 「4枚まで」：0枚からその枚数までを選ぶ（「3枚まで、シールド化する」のように読点でもよい）
+      let upTo = false;
       if (r.rel === 'top') {
         if (!c.lit('から')) return null;
         const n = c.kind('count', (t) => t.unit === '枚');
         if (!n) return null;
         count = n.n;
-        c.kind('aux', (t) => t.aux === 'until');
-        c.lit('を');
+        upTo = !!c.kind('aux', (t) => t.aux === 'until');
+        if (!c.lit('を') && upTo) c.lit('、');
       } else if (!c.lit('の', 'カード', 'を')) return null;
       let to: 'mana' | 'graveyard' | 'shield' | null = null;
       if (c.try(() => c.lit('シールド') && !!c.verb('化する', ['plain', 'te']))) to = 'shield';
@@ -919,7 +921,7 @@ function parseFixedSentence(c: Cur, ctx: Ctx): VerbPhrase | null {
         if (z && c.lit('に') && c.verb('置く', ['plain', 'te'])) to = z.zone as 'mana' | 'graveyard';
       }
       if (!to) return null;
-      return one({ type: 'deckTopTo', count, to, ...(r.rel === 'bottommost' ? { fromBottom: true } : {}) }, endMay(c));
+      return one({ type: 'deckTopTo', count, to, ...(r.rel === 'bottommost' ? { fromBottom: true } : {}), ...(upTo ? { upTo: true } : {}) }, endMay(c));
     }) ??
     // 「自分の墓地にあるカードをすべて山札に加え、シャッフルする」
     c.try(() =>
