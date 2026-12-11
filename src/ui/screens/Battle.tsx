@@ -1217,7 +1217,7 @@ function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl
   // 山札・墓地の候補は、そのゾーンを開いた一覧でクリックして選ぶ
   const pileOf = (iid: string) => {
     const c = g.cards[iid];
-    return (c.zone === 'deck' && canControl(p.player)) || c.zone === 'graveyard' ? { player: c.owner, zone: c.zone } : null;
+    return (c.zone === 'deck' && canControl(p.player)) || c.zone === 'graveyard' || (c.zone === 'hand' && !canControl(c.owner)) ? { player: c.owner, zone: c.zone } : null;
   };
   const onField =
     targets.length > 0 &&
@@ -1313,7 +1313,7 @@ function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl
           <div className="row">
             {piles.map((x) => (
               <button key={`${x.player}:${x.zone}`} onClick={() => openZone(x.player, x.zone)}>
-                {g.players[x.player].name}の{x.zone === 'deck' ? '山札' : '墓地'}を開いて選ぶ
+                {g.players[x.player].name}の{ZONE_LABEL[x.zone]}を開いて選ぶ
               </button>
             ))}
           </div>
@@ -1435,7 +1435,7 @@ function ZoneViewer({ g, player, zone, onClose, renderCard, canControl, act }: {
       )}
       {picking && <p className="decision-prompt">{p!.prompt}：光っているカードをクリックして選び、下の「決定」を押してください。</p>}
       {!hidden && !picking && <p className="muted small">右クリックで手動移動できます。{zone === 'deck' ? '右端が山札の上です。' : ''}</p>}
-      <div className="zone-cards wrap">{hidden ? <p className="muted">非公開</p> : list.map((iid) => renderCard(iid, 'sm'))}</div>
+      <div className="zone-cards wrap">{hidden ? <p className="muted">非公開</p> : list.map((iid) => renderCard(iid, 'sm', { hidden: zone === 'hand' && !canControl(player) && !(picking && p!.reveal) }))}</div>
     </Modal>
   );
 }
