@@ -1217,7 +1217,7 @@ function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl
   // 山札・墓地の候補は、そのゾーンを開いた一覧でクリックして選ぶ
   const pileOf = (iid: string) => {
     const c = g.cards[iid];
-    return (c.zone === 'deck' && canControl(p.player)) || c.zone === 'graveyard' || c.zone === 'hyperspatial' || (c.zone === 'hand' && !canControl(c.owner)) ? { player: c.owner, zone: c.zone } : null;
+    return (c.zone === 'deck' && canControl(p.player)) || c.zone === 'graveyard' || c.zone === 'hyperspatial' || c.zone === 'grZone' || (c.zone === 'hand' && !canControl(c.owner)) ? { player: c.owner, zone: c.zone } : null;
   };
   const onField =
     targets.length > 0 &&
@@ -1404,7 +1404,7 @@ function ZoneViewer({ g, player, zone, onClose, renderCard, canControl, act }: {
   // 効果で山札・墓地から選んでいる時は、ここで候補をクリックして選ぶ（山札は候補だけを選ぶ本人に見せる）
   const p = g.pending?.kind === 'selectCards' && canControl(g.pending.player) ? g.pending : null;
   const picking = !!p && all.some((iid) => p.candidates.includes(iid));
-  const list = picking && zone === 'deck' ? all.filter((iid) => p!.candidates.includes(iid)) : all;
+  const list = picking && (zone === 'deck' || zone === 'grZone') ? all.filter((iid) => p!.candidates.includes(iid)) : all;
   const hidden = zone === 'deck' && !reveal && !picking;
   // 「自分のターン中、自分の山札の上から1枚目をいつでも見てもよい。それがクリーチャーなら、召喚してもよい」
   const top = list.at(-1);
