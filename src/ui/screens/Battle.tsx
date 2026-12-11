@@ -1210,6 +1210,15 @@ function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // 候補が全部盤面に見えているなら、一覧を出さず盤面のカードをクリックして選ぶ
+  const targets = p.kind === 'selectCards' ? p.candidates : p.kind === 'block' ? p.blockers : [];
+  const onField =
+    targets.length > 0 &&
+    targets.every((iid) => {
+      const c = g.cards[iid];
+      return c.zone === 'battle' || c.zone === 'mana' || c.zone === 'shield' || (c.zone === 'hand' && canControl(c.owner));
+    });
+
   const title =
     p.kind === 'manualStep' ? '手動で処理する能力' : p.kind === 'block' ? 'ブロックの判断' : p.kind === 'selectCards' ? 'カードを選ぶ' : p.kind === 'chooseMode' ? '選択' : '確認';
 
@@ -1230,7 +1239,7 @@ function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl
         <p className="decision-prompt">
           {cardDef(g, registry, p.attacker).name}（パワー{power(g, registry, p.attacker)}）が攻撃しています。ブロックするクリーチャーを選んでください。
         </p>
-        <div className="zone-cards wrap decision-cards">{p.blockers.map((b) => renderCard(b, 'sm'))}</div>
+        {onField ? <p className="muted small">光っているクリーチャーを盤面でクリックしてください。</p> : <div className="zone-cards wrap decision-cards">{p.blockers.map((b) => renderCard(b, 'sm'))}</div>}
         <button onClick={() => respond({ selected: [] })} data-testid="no-block">ブロックしない <kbd>Esc</kbd></button>
       </>
     );
@@ -1282,9 +1291,9 @@ function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl
       <>
         <p className="decision-prompt">{p.prompt}</p>
         <p className="muted small">
-          {selection.length} / {p.max}枚選択中{p.min < p.max ? `（${p.min}枚以上）` : ''}。下の一覧か盤面のカードをクリックしてください。
+          {selection.length} / {p.max}枚選択中{p.min < p.max ? `（${p.min}枚以上）` : ''}。{onField ? '光っているカードを盤面でクリックしてください。' : '下の一覧か盤面のカードをクリックしてください。'}
         </p>
-        <div className="zone-cards wrap decision-cards">{p.candidates.map((c) => renderCard(c, 'sm', { hidden: hidden(c) }))}</div>
+        {!onField && <div className="zone-cards wrap decision-cards">{p.candidates.map((c) => renderCard(c, 'sm', { hidden: hidden(c) }))}</div>}
         <div className="row">
           <button className="primary" disabled={selection.length < p.min || selection.length > p.max} onClick={() => respond({ selected: selection })} data-testid="pending-ok">
             決定 <kbd>Enter</kbd>
@@ -1298,7 +1307,7 @@ function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl
   }
 
   return (
-    <div className={'decision-panel' + (collapsed ? ' collapsed' : '') + (p.kind === 'manualStep' ? ' manual' : '')} data-testid="pending" onClick={(e) => e.stopPropagation()}>
+    <div className={'decision-panel' + (collapsed ? ' collapsed' : '') + (p.kind === 'manualStep' ? ' manual' : '') + (onField ? ' on-field' : '')} data-testid="pending" onClick={(e) => e.stopPropagation()}>
       <div className="decision-head">
         <span className="decision-badge">{title}</span>
         <span className="decision-who">{who} の判断</span>
@@ -1308,7 +1317,7 @@ function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl
       </div>
       {!collapsed && (
         <div className="decision-main">
-          {source && !sourceHidden && (
+          {source && !sourceHidden && !onField && (
             <div className="decision-source">
               <CardView card={source} size="sm" />
               {p.kind === 'confirm' && p.side === 'twin' && source.twin ? (
@@ -1333,7 +1342,7 @@ function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl
                 </button>
               </div>
             )}
-            {effects.length > 0 && (
+            {effects.length > 0 && !onField && (
               <div className="effect-queue" data-testid="effect-queue">
                 <div className="effect-queue-head">処理を待っている効果（上から順に処理）</div>
                 <ol>

@@ -607,6 +607,8 @@
 }
 .decision-panel.manual { border-color: #ffb74f; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7), 0 0 0 4px rgba(255, 183, 79, 0.14); }
 .decision-panel.collapsed { width: auto; }
+/* 盤面で選ぶ時は盤面を隠さない細い帯にする */
+.decision-panel.on-field { width: min(620px, calc(100vw - var(--panel-w) - 40px)); bottom: 8px; background: rgba(12, 18, 30, 0.88); }
 .decision-head { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid var(--border-main); }
 .decision-panel.collapsed .decision-head { border-bottom: none; }
 .decision-badge { padding: 3px 12px; border-radius: 4px; font-size: 14px; font-weight: 800; letter-spacing: 0.06em; color: #04121f; background: var(--cyan); }
