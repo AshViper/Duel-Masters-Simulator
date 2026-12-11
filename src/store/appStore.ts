@@ -39,7 +39,7 @@ export interface Settings {
   lineDefs?: LineDefs;
 }
 
-const DEFAULT_SETTINGS: Settings = { cpuDelayMs: 700, confirmEndTurn: false, format: DEFAULT_FORMAT, playerName: '' };
+const DEFAULT_SETTINGS: Settings = { cpuDelayMs: 700, confirmEndTurn: false, format: DEFAULT_FORMAT, playerName: '', stepTriggers: true };
 
 interface AppState {
   screen: Screen;
