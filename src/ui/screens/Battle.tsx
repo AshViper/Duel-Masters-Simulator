@@ -1252,7 +1252,7 @@ function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl
     body = (
       <>
         <p className="decision-prompt">
-          {cardDef(g, registry, p.attacker).name}（パワー{power(g, registry, p.attacker)}）が攻撃しています。ブロックするクリーチャーを選んでください。
+          {cardDef(g, registry, p.attacker).name}（パワー{power(g, registry, p.attacker)}）の攻撃。ブロックするクリーチャーを選ぶ
         </p>
         {onField ? <p className="muted small">光っているクリーチャーを盤面でクリックしてください。</p> : <div className="zone-cards wrap decision-cards">{p.blockers.map((b) => renderCard(b, 'sm'))}</div>}
         <button onClick={() => respond({ selected: [] })} data-testid="no-block">ブロックしない <kbd>Esc</kbd></button>
