@@ -1301,8 +1301,17 @@ function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl
           {source && !sourceHidden && (
             <div className="decision-source">
               <CardView card={source} size="sm" />
-              <div className="decision-source-name">{cardLabel(g, registry, sourceId!, p.player)}</div>
-              <div className="decision-source-text">{source.text}</div>
+              {p.kind === 'confirm' && p.side === 'twin' && source.twin ? (
+                <>
+                  <div className="decision-source-name">{source.twin.name}（呪文側）</div>
+                  <div className="decision-source-text">{source.twin.text}</div>
+                </>
+              ) : (
+                <>
+                  <div className="decision-source-name">{cardLabel(g, registry, sourceId!, p.player)}</div>
+                  <div className="decision-source-text">{source.text}</div>
+                </>
+              )}
             </div>
           )}
           <div className="decision-body">

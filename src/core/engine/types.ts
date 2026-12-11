@@ -288,7 +288,8 @@ export type Pending =
       /** 選んだ順に意味がある（画面で選んだ順の番号を出す） */
       ordered?: boolean;
     }
-  | { kind: 'confirm'; player: PlayerId; prompt: string; source?: string }
+  /** side: 'twin' は発生源のツインパクトの呪文側について聞いている（判断パネルで呪文側を見せる） */
+  | { kind: 'confirm'; player: PlayerId; prompt: string; source?: string; side?: 'twin' }
   | { kind: 'chooseMode'; player: PlayerId; prompt: string; options: string[]; source?: string }
   | { kind: 'block'; player: PlayerId; attacker: string; blockers: string[] }
   /** 自動処理できない能力。プレイヤーが手動で処理して「処理完了」を押すまで止まる */

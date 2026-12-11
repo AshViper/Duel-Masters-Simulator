@@ -4277,7 +4277,11 @@ export class Ctx {
         const r = this.takeResponse();
         const what = e.as === 'creature' ? 'バトルゾーンに出します' : 'コストを支払わずに唱えます';
         if (!r) {
-          s.pending = { kind: 'confirm', player: controller, source: e.iid, prompt: `${this.name(source)}：${this.name(e.iid)} を${what}か？` };
+          // ツインパクトの呪文側を唱える時は、呪文側の名前で聞く（クリーチャー側の名前だとクリーチャーを出すように見える）
+          const pd = def(s, this.reg, e.iid);
+          const twinSpell = e.as === 'spell' && !!pd.twin && pd.type !== 'spell';
+          const shown = twinSpell ? `${pd.twin!.name}（呪文側）` : this.name(e.iid);
+          s.pending = { kind: 'confirm', player: controller, source: e.iid, prompt: `${this.name(source)}：${shown} を${what}か？`, ...(twinSpell ? { side: 'twin' as const } : {}) };
           return true;
         }
         if (inst.zone === 'deck' || inst.zone === 'shield') inst.faceUp = false;

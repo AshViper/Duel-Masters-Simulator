@@ -33,6 +33,7 @@ const C = {
   nspell: spell('s16-18', 'カードを1枚引く。'),
   saga2: mk('s16-19', '絶望神サガ', ['このクリーチャーが出た時、または自分のターンのはじめに、カードを1枚引き、自分の手札を1枚捨てる。その後、自分の墓地にクリーチャーが3体以上あれば、コスト5以下のゴッドまたはコスト5以下のオリジンを1体、自分の墓地から出してもよい。そうしたら、このクリーチャーを破壊する。'], { civ: '水/闇', race: 'ゴッド/オリジン', cost: '3' }),
   god: mk('s16-20', 'ごっど', [], { race: 'ゴッド', cost: '5' }),
+  revealSpell: spell('s16-25', '自分の山札の上から1枚目を表向きにする。それが呪文なら、コストを支払わずに唱えてもよい。'),
   cotton: mk('s16-24', 'こっとん', ['相手のクリーチャーが出た時、カードを1枚引く。']),
   twice: mk('s16-21', 'にかい', ['次の中から２回選ぶ。（同じものを選んでもよい）\n▶バトルゾーンにある、コスト３以下のカードを１枚選び、持ち主の山札の下に置く。\n▶このターン、自分のクリーチャー１体は相手プレイヤーを攻撃できる。\n▶相手のクリーチャーを１体選ぶ。このターン、そのクリーチャーの能力をすべて無視する。'], { type: '呪文', power: '', race: '' }),
   blk: mk('s16-22', 'ぶろっかー', ['ブロッカー'], { cost: '6' }),
@@ -129,6 +130,25 @@ describe('例文16', () => {
     expect(s.players[0].zones.hand.length).toBe(hand + 1);
     expect(s.cards[sp].zone).toBe('deck');
     expect(s.players[1].zones.deck[0]).toBe(sp);
+    expect(s.players[0].zones.battle.some((x) => s.cards[x].cardId === C.dantal.id)).toBe(false);
+  });
+  it('山札の上のツインパクトの呪文側を唱える時は、呪文側の名前で聞く（クリーチャー側の名前で聞かない）', () => {
+    let s = newGame();
+    const tw = put(s, 0, C.dantal.id, 'deck');
+    const deck = s.players[0].zones.deck;
+    deck.splice(deck.indexOf(tw), 1);
+    deck.push(tw);
+    put(s, 0, C.dark.id, 'mana');
+    const iid = put(s, 0, C.revealSpell.id, 'hand');
+    s = act(s, { type: 'PLAY_CARD', player: 0, iid });
+    const p = s.pending as { kind: string; prompt: string; side?: string };
+    expect(p.kind).toBe('confirm');
+    expect(p.prompt).toContain('ぶるーす（呪文側） をコストを支払わずに唱えますか');
+    expect(p.prompt).not.toContain('しょっきんぐ・だんたる');
+    expect(p.side).toBe('twin');
+    s = act(s, { type: 'RESPOND', player: 0, accept: true });
+    s = settle(s);
+    expect(s.cards[tw].zone).toBe('graveyard');
     expect(s.players[0].zones.battle.some((x) => s.cards[x].cardId === C.dantal.id)).toBe(false);
   });
   it('2枚唱える時は先に唱えるカードを選ぶ（ウォズレック）', () => {
