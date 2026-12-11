@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-11
 ---
-# src/core/engine/queries.ts（1513行）
+# src/core/engine/queries.ts（1532行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -111,10 +111,13 @@ generated: 2026-12-11
 - L1447 **export** fn `canPlay`
 - L1451 fn `canPlayImpl`
 - L1471 **export** fn `untappedManaCount`
-- L1475 **export** fn `isIdle`
-- L1479 **export** fn `instancesIn`
-- L1484 **export** fn `attackSwapCandidates`
-- L1509 **export** fn `sClassCards`
+- L1476 **export** fn `resolvingSpells`
+- L1483 **export** fn `handCards`
+- L1490 **export** fn `zoneList`
+- L1494 **export** fn `isIdle`
+- L1498 **export** fn `instancesIn`
+- L1503 **export** fn `attackSwapCandidates`
+- L1528 **export** fn `sClassCards`
 
 ## switch の case（`ラベル:行`）
 

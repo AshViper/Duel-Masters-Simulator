@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-11
 ---
-# src/ui/screens/battleFx.tsx（632行）
+# src/ui/screens/battleFx.tsx（645行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -18,11 +18,11 @@ generated: 2026-12-11
 - L101 interface `Ghost`
 - L112 interface `Arrow`
 - L119 interface `Spotlight`
-- L138 fn `pulse`
-- L156 **export** fn `ActionFx`
+- L139 fn `pulse`
+- L157 **export** fn `ActionFx`
 
 ## switch の case（`ラベル:行`）
 
 ### ActionFx
-CREATURE_SUMMONED:194 · CUT_IN:200 · CARDS_REVEALED:210 · SPELL_CAST:216 · MANA_CHARGED:222 · ATTACK_DECLARED:226 · BLOCKED:243 · BATTLE_WON:255 · GACHINKO_JUDGE:262 · SHIELD_BROKEN:282 · CREATURE_DESTROYED:285 · CREATURE_LEFT:288 · CARD_DRAWN:300
+CREATURE_SUMMONED:195 · CUT_IN:208 · CARDS_REVEALED:218 · SPELL_CAST:224 · MANA_CHARGED:230 · ATTACK_DECLARED:234 · BLOCKED:251 · BATTLE_WON:263 · GACHINKO_JUDGE:270 · SHIELD_BROKEN:290 · CREATURE_DESTROYED:293 · CREATURE_LEFT:296 · CARD_TARGETED:308 · CARD_DRAWN:311
 

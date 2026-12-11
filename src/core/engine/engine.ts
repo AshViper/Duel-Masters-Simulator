@@ -89,6 +89,8 @@ import {
   playRestriction,
   power,
   targetCandidates,
+  handCards,
+  zoneList,
 } from './queries';
 import { nextRandom } from './rng';
 import {
@@ -565,7 +567,7 @@ export class Ctx {
         this.fireZoneGates(other(pl), 'turnEnd');
         // 手札にある間の誘発：「相手のターンの終わりに、〜していれば、この呪文をコストを支払わずに唱えてもよい」
         for (const hp of [pl, other(pl)]) {
-          for (const h of [...s.players[hp].zones.hand]) {
+          for (const h of [...handCards(s, hp)]) {
             const hd = def(s, this.reg, h);
             for (const ht of hd.handTriggers ?? []) {
               const timing = ht.when === 'anyTurnEnd' || (ht.when === 'opponentTurnEnd' && hp !== pl) || (ht.when === 'ownTurnEnd' && hp === pl);
@@ -1669,7 +1671,7 @@ export class Ctx {
 
       case 'kirifudash': {
         const usable = (iid: string) => (def(s, this.reg, iid).altPlays ?? []).findIndex((a, i) => a.timing === (task.timing ?? 'attackEndBreak') && altUsable(s, this.reg, task.player, iid, i));
-        const cands = s.players[task.player].zones.hand.filter((iid) => usable(iid) >= 0);
+        const cands = handCards(s, task.player).filter((iid) => usable(iid) >= 0);
         if (!cands.length) return false;
         const r = this.takeResponse();
         if (!r) {
@@ -1971,7 +1973,7 @@ export class Ctx {
           const d = def(s, this.reg, sh);
           if (this.hasShieldTrigger(task.defender, sh)) triggers.push({ kind: 'shieldTrigger', player: task.defender, iid: sh });
           // S・バック：「（その文明の）カードを自分のシールドゾーンから手札に加える時、そのカードを捨ててもよい。そうしたら、コストを支払わずにこの呪文を唱える」
-          for (const h of s.players[task.defender].zones.hand) {
+          for (const h of handCards(s, task.defender)) {
             const civ = h === sh ? undefined : def(s, this.reg, h).keywords?.sBack;
             if (!civ || !d.civilizations.includes(civ)) continue;
             triggers.push({
@@ -2896,7 +2898,7 @@ export class Ctx {
         // 「こうして捨てたカード1枚につき」
         const times = e.perChosen ? e.count * (s.lastChosen ?? []).length : e.count;
         for (let i = 0; i < times; i++) {
-          const hand = s.players[who].zones.hand;
+          const hand = handCards(s, who);
           if (hand.length === 0) break;
           const pick = hand[Math.floor(this.random() * hand.length)];
           // 「相手の手札から1枚見ないで選ぶ。相手はそれを見せて、山札の下に置く」：捨てずに山札の下へ
@@ -3210,7 +3212,7 @@ export class Ctx {
           const d = def(s, this.reg, iid);
           return isCreatureType(d.type) && d.type !== 'evolution' && d.cost <= e.maxCost;
         };
-        const cands = [...s.players[controller].zones.hand.filter(fits), ...(top && fits(top) ? [top] : [])];
+        const cands = [...handCards(s, controller).filter(fits), ...(top && fits(top) ? [top] : [])];
         if (!cands.length) {
           this.log(`${this.name(source)} のマジボンバー：出せるクリーチャーがありません`, controller);
           return false;
@@ -3827,7 +3829,7 @@ export class Ctx {
         return false;
       }
       case 'lookAtHand': {
-        const hand = s.players[opp].zones.hand;
+        const hand = handCards(s, opp);
         this.log(`${s.players[opp].name} の手札を見た：${hand.map((x) => `${this.name(x)}（コスト${def(s, this.reg, x).cost}）`).join('、') || 'なし'}`, controller);
         return false;
       }
@@ -4149,7 +4151,7 @@ export class Ctx {
         if (e.who === 'choose') {
           const r = this.takeResponse();
           if (!r) {
-            s.pending = { kind: 'chooseMode', player: controller, source, prompt: `${this.name(source)}：プレイヤーを1人選ぶ（手札とシールドを入れかえる）`, options: [`自分（手札${s.players[controller].zones.hand.length}枚・シールド${s.players[controller].zones.shield.length}つ）`, `相手（手札${s.players[opp].zones.hand.length}枚・シールド${s.players[opp].zones.shield.length}つ）`] };
+            s.pending = { kind: 'chooseMode', player: controller, source, prompt: `${this.name(source)}：プレイヤーを1人選ぶ（手札とシールドを入れかえる）`, options: [`自分（手札${handCards(s, controller).length}枚・シールド${s.players[controller].zones.shield.length}つ）`, `相手（手札${handCards(s, opp).length}枚・シールド${s.players[opp].zones.shield.length}つ）`] };
             return true;
           }
           this.insertFront({ kind: 'effect', controller, source, effect: { ...e, who: r.selected?.[0] === '1' ? 'opponent' : 'self' } });
@@ -4157,7 +4159,7 @@ export class Ctx {
         }
         const who: PlayerId = e.who === 'opponent' ? opp : controller;
         const P = s.players[who];
-        const hand = [...P.zones.hand];
+        const hand = [...handCards(s, who)];
         for (const iid of hand) this.moveCard(iid, 'deck', { toTop: false });
         this.log(`${P.name} は手札${hand.length}枚を山札の一番下に置き、${hand.length}枚引く`, controller);
         this.draw(who, hand.length);
@@ -4242,7 +4244,7 @@ export class Ctx {
         const d = def(s, this.reg, iid);
         s.cards[iid].faceUp = true;
         this.log(`山札の上から ${d.name} を見た`, controller);
-        if (d.cost <= s.players[controller].zones.hand.length) {
+        if (d.cost <= handCards(s, controller).length) {
           const r = this.takeResponse();
           if (!r) {
             s.pending = { kind: 'confirm', player: controller, source: iid, prompt: `${this.name(source)}：${d.name} をコストを支払わずに使いますか？（使わなければ手札に加えます）` };
@@ -4355,9 +4357,9 @@ export class Ctx {
         return false;
       }
       case 'playFromHandFree': {
-        const hand = s.players[controller].zones.hand;
+        const hand = handCards(s, controller);
         const limit = e.maxCostHandSize ? hand.length : Infinity;
-        const pool = (e.zones ?? ['hand']).flatMap((z) => s.players[controller].zones[z]);
+        const pool = (e.zones ?? ['hand']).flatMap((z) => zoneList(s, controller, z));
         const candidates = pool.filter((iid) => iid !== source && matchFilter(s, this.reg, iid, e.filter, source) && def(s, this.reg, iid).cost <= limit);
         if (!candidates.length) return false;
         const r = this.takeResponse();
@@ -5293,7 +5295,7 @@ export class Ctx {
         }
         // 手札にある間の誘発：「自分のコマンドまたはドラゴンが出た時、このクリーチャーを自分の手札から出してもよい」
         if (s.cards[e.iid] && s.cards[e.iid].owner === e.player) {
-          for (const h of [...s.players[e.player].zones.hand]) {
+          for (const h of [...handCards(s, e.player)]) {
             for (const ht of def(s, this.reg, h).handTriggers ?? []) {
               if (ht.when !== 'ownSummon' || (ht.zones && !ht.zones.includes('hand')) || !matchFilter(s, this.reg, e.iid, ht.filter)) continue;
               if (ht.condition && !evalCondition(s, this.reg, e.player, ht.condition, false, h)) continue;
@@ -5376,7 +5378,7 @@ export class Ctx {
           this.triggerFrom(by, 'onDestroyedByThis', (ab) => this.whoMatches(ab.who, s.cards[by].owner, e.player) && matchFilter(s, this.reg, e.iid, ab.filter, by), e.iid);
         }
         // 手札にある間の誘発：「自分のエグザイル・クリーチャーが破壊された時、このクリーチャーを自分の手札から出してもよい」（下の CREATURE_SUMMONED にも同じ形）
-        for (const h of [...s.players[e.player].zones.hand]) {
+        for (const h of [...handCards(s, e.player)]) {
           for (const ht of def(s, this.reg, h).handTriggers ?? []) {
             if (ht.when !== 'ownDestroyed' || !s.cards[e.iid] || !matchFilter(s, this.reg, e.iid, ht.filter)) continue;
             if (ht.condition && !evalCondition(s, this.reg, e.player, ht.condition, false, h)) continue;
@@ -5856,7 +5858,7 @@ export class Ctx {
    */
   private avertLossFromHand(loser: PlayerId): boolean {
     const s = this.s;
-    for (const iid of [...s.players[loser].zones.hand]) {
+    for (const iid of [...handCards(s, loser)]) {
       const rep = (def(s, this.reg, iid).replacements ?? []).find((r) => r.event === 'loseFromHand' && (!r.condition || evalCondition(s, this.reg, loser, r.condition, false, iid)));
       if (!rep) continue;
       this.log(`${this.name(iid)} を相手に見せ、ゲームに負けるかわりに山札の下に置いた`, loser);
@@ -5882,7 +5884,7 @@ export class Ctx {
       // 《MAX・ザ・ジョニー》：「かわりにこのクリーチャーを破壊するか、自分の手札から《MAX・ザ・ジョニー》を1枚捨てる」。
       // バトルゾーンのクリーチャーを残せるので、捨てられるなら手札から捨てる
       const nm = rep.orDiscardName?.replace(/\s/g, '');
-      const copy = nm ? s.players[loser].zones.hand.find((h) => def(s, this.reg, h).name.replace(/\s/g, '') === nm) : undefined;
+      const copy = nm ? handCards(s, loser).find((h) => def(s, this.reg, h).name.replace(/\s/g, '') === nm) : undefined;
       if (copy) {
         this.log(`${this.name(iid)} の能力：ゲームに負けるかわりに、手札から ${this.name(copy)} を捨てる`, loser);
         this.moveCard(copy, 'graveyard');

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEven
 import { CARD_TYPE_LABEL, CIV_LABEL, CIVILIZATIONS, isCreatureType, isNonCreaturePermanent, ZONE_LABEL, type CardDefinition, type ZoneName } from '../../core/cards/types';
 import { getLegalActions } from '../../core/engine/legal';
 import { cancelableSource, pendingEffectList } from '../../core/engine/engine';
-import { activeStatics, altCost, cardLabel, battleCards, canCross, crossCost,canTapAbility, isCrossGear, isGrCard, evolveSourceCandidates, multiEvolveSpec, validEvolveSources, attackTargets, canAttackWith, canPlay, canSummonFromZone, canPlayAlt, choosePayment, fushigiCandidates, effectiveCost, evolutionBases, hyperizeCandidates, isIdle, isIgnored, keywords as cardKeywords, minimalSacrifice, sasageruCandidates, usesHyperEnergy, sealForQueries, def as cardDef, power, untappedManaCount, untappedPaySources } from '../../core/engine/queries';
+import { activeStatics, altCost, cardLabel, battleCards, canCross, crossCost,canTapAbility, isCrossGear, isGrCard, evolveSourceCandidates, multiEvolveSpec, validEvolveSources, attackTargets, canAttackWith, canPlay, canSummonFromZone, canPlayAlt, choosePayment, fushigiCandidates, effectiveCost, evolutionBases, hyperizeCandidates, handCards, isIdle, resolvingSpells, isIgnored, keywords as cardKeywords, minimalSacrifice, sasageruCandidates, usesHyperEnergy, sealForQueries, def as cardDef, power, untappedManaCount, untappedPaySources } from '../../core/engine/queries';
 import { other, PHASE_LABEL, type Action, type GameState, type PlayerId } from '../../core/engine/types';
 import { useApp } from '../../store/appStore';
 import { isCpuTurnPlayer, useBattle } from '../../store/battleStore';
@@ -491,7 +491,7 @@ export function BattleScreen() {
           </div>
           <div className="plate-stats">
             <span>盾<b>{P.zones.shield.length}</b></span>
-            <span>手札<b>{P.zones.hand.length}</b></span>
+            <span>手札<b>{handCards(g, p).length}</b></span>
             <span>マナ<b>{untapped}/{P.zones.mana.length}</b></span>
             {usesGr && <span title="超GRゾーンの残り枚数" data-testid={`gr-${p}`}>超GR<b>{P.zones.grZone.length}</b></span>}
           </div>
@@ -548,17 +548,27 @@ export function BattleScreen() {
         )}
       </div>
     );
+    // 唱えている途中の呪文は手札に出さず、バトルゾーンの横に「処理中」として出す（処理が終わると墓地などへ移る）
+    const resolvingAll = resolvingSpells(g);
+    const resolving = P.zones.hand.filter((iid) => resolvingAll.has(iid));
+    const handList = resolving.length ? P.zones.hand.filter((iid) => !resolvingAll.has(iid)) : P.zones.hand;
     const field = (
       <div className={'zone field' + (top ? ' opp' : ' mine')} {...dropProps(p, 'battle')} data-testid={`battle-${p}`}>
         <div className="field-cards" style={{ ['--n' as string]: Math.max(1, P.zones.battle.length), ['--nt' as string]: P.zones.battle.filter((iid) => g.cards[iid].tapped || isSideways(iid)).length }}>
           {P.zones.battle.map((iid) => renderCard(iid, 'fd'))}
-          {P.zones.battle.length === 0 && <span className="zone-empty">バトルゾーン</span>}
+          {P.zones.battle.length === 0 && resolving.length === 0 && <span className="zone-empty">バトルゾーン</span>}
+          {resolving.map((iid) => (
+            <div key={`resolving-${iid}`} className="resolving-spell" title="唱えている呪文（処理が終わると墓地などに置かれる）" data-testid={`resolving-${iid}`}>
+              <CardView card={def(iid)} size="fd" onHover={(on) => setHover(on ? iid : null)} />
+              <span className="resolving-label">処理中</span>
+            </div>
+          ))}
         </div>
       </div>
     );
     const hand = (
       <div className={'zone hand' + (handHidden ? ' hidden-hand' : '') + (top ? ' opp' : '')} {...dropProps(p, 'hand')} data-testid={`hand-${p}`}>
-        <div className="hand-fan" style={{ ['--n' as string]: Math.max(2, P.zones.hand.length) }}>{P.zones.hand.map((iid) => renderCard(iid, handHidden ? 'xs' : 'hd', { hidden: handHidden }))}</div>
+        <div className="hand-fan" style={{ ['--n' as string]: Math.max(2, handList.length) }}>{handList.map((iid) => renderCard(iid, handHidden ? 'xs' : 'hd', { hidden: handHidden }))}</div>
       </div>
     );
     const row = (

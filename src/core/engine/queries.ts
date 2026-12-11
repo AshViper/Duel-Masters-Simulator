@@ -1071,7 +1071,7 @@ export function targetCandidates(state: GameState, reg: CardRegistry, controller
       const inBattle = spec.element || (spec.filter?.cardType && isNonCreaturePermanent(spec.filter.cardType)) || spec.filter?.typeLabelIncludes ? battleAndFields(state, reg, o) : battleCards(state, reg, o);
       // 「自身のカードをすべて」：バトルゾーンのカードを例外なく。ただし裏返る前の禁断の鼓動・最終禁断フィールドは「バトルゾーンを離れない」
       const all = () => state.players[o].zones.battle.filter((b) => !(reg[state.cards[b].cardId]?.forbidden && !state.cards[b].flipped));
-      for (const iid of zone === 'battle' ? (spec.allCards ? all() : inBattle) : state.players[o].zones[zone]) {
+      for (const iid of zone === 'battle' ? (spec.allCards ? all() : inBattle) : zoneList(state, o, zone)) {
         if (matchFilter(state, reg, iid, spec.filter, source)) out.push(iid);
       }
     }
@@ -1095,7 +1095,7 @@ export function countQuantity(state: GameState, reg: CardRegistry, controller: P
     return inst.under.filter((iid) => matchFilter(state, reg, iid, q.filter, source, noPower)).length + (q.includeSource && inst.zone === 'battle' ? 1 : 0);
   }
   const zones = [q.zone, ...(q.extraZones ?? [])].filter((z, i, a) => a.indexOf(z) === i) as Exclude<Quantity['zone'], 'under'>[];
-  const hits = players.flatMap((p) => zones.flatMap((zone) => (zone === 'battle' ? [...inBattle(p), ...finalFields(p)] : state.players[p].zones[zone]).filter((iid) => matchFilter(state, reg, iid, q.filter, source, noPower))));
+  const hits = players.flatMap((p) => zones.flatMap((zone) => (zone === 'battle' ? [...inBattle(p), ...finalFields(p)] : zoneList(state, p, zone)).filter((iid) => matchFilter(state, reg, iid, q.filter, source, noPower))));
   // 「コストが異なる〜1体につき」：コストの種類の数
   if (q.distinctCost) return new Set(hits.map((iid) => def(state, reg, iid).cost)).size;
   return hits.length;
@@ -1257,7 +1257,7 @@ export function evolveSourceCandidates(state: GameState, reg: CardRegistry, play
   if (!spec || spec.deckTop) return [];
   const out: string[] = [];
   for (const z of spec.zones) {
-    const list = z === 'battle' ? [...battleCards(state, reg, player), ...state.players[player].zones.battle.filter((b) => !isCreatureType(def(state, reg, b).type) && def(state, reg, b).keywords?.shinkarize)] : state.players[player].zones[z];
+    const list = z === 'battle' ? [...battleCards(state, reg, player), ...state.players[player].zones.battle.filter((b) => !isCreatureType(def(state, reg, b).type) && def(state, reg, b).keywords?.shinkarize)] : zoneList(state, player, z);
     // 裏向きのシールドは中身を見ずに選ぶので、条件なしの時だけ進化元にできる
     for (const c of list) if (c !== iid && (z === 'shield' && !spec.filter ? true : matchFilter(state, reg, c, spec.filter, iid, true))) out.push(c);
   }
@@ -1470,6 +1470,25 @@ function canPlayImpl(state: GameState, reg: CardRegistry, player: PlayerId, iid:
 
 export function untappedManaCount(state: GameState, player: PlayerId): number {
   return state.players[player].zones.mana.filter((m) => !state.cards[m].tapped).length;
+}
+
+/** 唱えている途中の呪文。唱え終わるまで手札を経由しているが、手札のカードとしては扱わない（数えない・選べない・画面の手札にも出さない） */
+export function resolvingSpells(state: GameState): Set<string> {
+  const out = new Set<string>();
+  for (const t of state.queue) if ((t.kind === 'castSpell' || t.kind === 'spellToGrave') && state.cards[t.iid]?.zone === 'hand') out.add(t.iid);
+  return out;
+}
+
+/** 手札のカード（唱えている途中の呪文を除く） */
+export function handCards(state: GameState, player: PlayerId): string[] {
+  const r = resolvingSpells(state);
+  const hand = state.players[player].zones.hand;
+  return r.size ? hand.filter((iid) => !r.has(iid)) : hand;
+}
+
+/** ゾーンのカード。手札は唱えている途中の呪文を除く */
+export function zoneList(state: GameState, player: PlayerId, zone: keyof GameState['players'][0]['zones']): string[] {
+  return zone === 'hand' ? handCards(state, player) : state.players[player].zones[zone];
 }
 
 export function isIdle(state: GameState): boolean {

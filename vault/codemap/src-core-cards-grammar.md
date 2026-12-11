@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-11
 ---
-# src/core/cards/grammar.ts（2620行）
+# src/core/cards/grammar.ts（2625行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -39,37 +39,37 @@ generated: 2026-12-11
 - L741 fn `refTarget`
 - L747 fn `parseEffectSentence`
 - L884 fn `parseFixedSentence`
-- L1210 fn `parseDeckTopClause`
-- L1238 fn `parseClause`
-- L1292 fn `parseSpecialSentence`
-- L1349 fn `parseDeckTopShield`
-- L1372 fn `parseLookSentences`
-- L1475 fn `parseEffectSentences`
-- L1536 fn `flatten`
-- L1543 interface `Trig`
-- L1565 fn `parseTrigger`
-- L1720 fn `parseTriggerList`
-- L1761 interface `Cond`
-- L1770 fn `parseOneCondition`
-- L1930 fn `zoneHere`
-- L1945 fn `parseConditions`
-- L1968 fn `parseRestriction`
-- L1980 fn `parseDuration`
-- L1997 fn `parseStaticSentence`
-- L2091 fn `parseRestrictionSentence`
-- L2106 fn `parseEnterInstead`
-- L2149 fn `parseInsteadBody`
-- L2178 fn `parseReplacementSentence`
-- L2225 fn `parsePer`
-- L2249 fn `parseSelfCost`
-- L2291 fn `parsePlaySelf`
-- L2307 **export** fn `parseByGrammar`
-- L2380 **export** fn `diagnoseFirstSentence`
-- L2397 fn `parseEvolveHead`
-- L2419 fn `merge`
-- L2430 fn `parseReminderAsAbility`
-- L2446 fn `readAbility`
-- L2609 **export** fn `probeGrammar`
+- L1215 fn `parseDeckTopClause`
+- L1243 fn `parseClause`
+- L1297 fn `parseSpecialSentence`
+- L1354 fn `parseDeckTopShield`
+- L1377 fn `parseLookSentences`
+- L1480 fn `parseEffectSentences`
+- L1541 fn `flatten`
+- L1548 interface `Trig`
+- L1570 fn `parseTrigger`
+- L1725 fn `parseTriggerList`
+- L1766 interface `Cond`
+- L1775 fn `parseOneCondition`
+- L1935 fn `zoneHere`
+- L1950 fn `parseConditions`
+- L1973 fn `parseRestriction`
+- L1985 fn `parseDuration`
+- L2002 fn `parseStaticSentence`
+- L2096 fn `parseRestrictionSentence`
+- L2111 fn `parseEnterInstead`
+- L2154 fn `parseInsteadBody`
+- L2183 fn `parseReplacementSentence`
+- L2230 fn `parsePer`
+- L2254 fn `parseSelfCost`
+- L2296 fn `parsePlaySelf`
+- L2312 **export** fn `parseByGrammar`
+- L2385 **export** fn `diagnoseFirstSentence`
+- L2402 fn `parseEvolveHead`
+- L2424 fn `merge`
+- L2435 fn `parseReminderAsAbility`
+- L2451 fn `readAbility`
+- L2614 **export** fn `probeGrammar`
 
 ## メソッド
 

@@ -6,6 +6,7 @@ import { expandDeck } from '../deck/rules';
 import { chooseAction, type Difficulty } from '../ai/cpu';
 import { applyAction, Ctx, pendingEffectList } from './engine';
 import { getLegalActions } from './legal';
+import { handCards, resolvingSpells } from './queries';
 import { nextRandom } from './rng';
 import { createGame } from './setup';
 import type { Action, GameState, PlayerId } from './types';
@@ -217,6 +218,26 @@ describe('召喚・呪文', () => {
     expect(s.cards[e1].tapped && s.cards[e2].tapped).toBe(true);
     expect(s.cards[spell].zone).toBe('graveyard');
     expect(s.pending).toBeNull();
+  });
+
+  it('唱えている途中の呪文は手札として数えず、唱え終わったら墓地へ置く', () => {
+    let s = newGame();
+    const spell = put(s, 0, 'S01-003', 'hand');
+    const other = put(s, 0, 'S01-043', 'hand');
+    for (let i = 0; i < 3; i++) put(s, 0, 'S01-001', 'mana');
+    const e1 = put(s, 1, 'S01-043', 'battle');
+    put(s, 1, 'S01-043', 'battle');
+    put(s, 1, 'S01-043', 'battle');
+    const handBefore = handCards(s, 0).length;
+    s = act(s, { type: 'PLAY_CARD', player: 0, iid: spell });
+    expect(s.pending?.kind).toBe('selectCards');
+    expect(resolvingSpells(s).has(spell)).toBe(true);
+    expect(handCards(s, 0)).not.toContain(spell);
+    expect(handCards(s, 0)).toContain(other);
+    expect(handCards(s, 0).length).toBe(handBefore - 1);
+    s = act(s, { type: 'RESPOND', player: 0, selected: [e1] });
+    expect(s.cards[spell].zone).toBe('graveyard');
+    expect(resolvingSpells(s).size).toBe(0);
   });
 
   it('任意効果は確認してから実行する', () => {

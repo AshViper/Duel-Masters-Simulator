@@ -124,6 +124,8 @@
 }
 .zone-label b { color: var(--text-primary); font-size: 14px; font-weight: 800; letter-spacing: 0; }
 .zone-empty { margin: auto; color: rgba(165, 179, 197, 0.28); font-size: 11px; font-weight: 600; letter-spacing: 0.4em; }
+.resolving-spell { position: relative; flex: none; opacity: 0.92; filter: drop-shadow(0 0 8px rgba(160, 120, 255, 0.7)); }
+.resolving-label { position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); padding: 1px 6px; border-radius: 6px; background: rgba(90, 60, 170, 0.9); color: #fff; font-size: 10px; font-weight: 700; white-space: nowrap; pointer-events: none; }
 
 /* ───── プレイヤープレート ───── */
 .plate {
