@@ -328,7 +328,7 @@ export type EffectDef =
   /** endOfTurn: バトルゾーンに出したクリーチャーを、このターンの終わりに破壊する／山札の下に置く／山札の下に置いて1枚引く（「このターンの終わりに、それらを山札の下に置き、〜1体につき、カードを1枚引く」） */
   /** deckPos: to が deckTop の時、持ち主の山札の上から何枚目の位置に置くか。sideways: 横向きに刺す（《Q.Q.QX.》） */
   /** endOfTurn: deckBottomIfAttacked は「そのターン中に攻撃したら、ターンの終わりに山札の下に置く」（《邪幽 ジャガイスト》） */
-  | { type: 'move'; target: TargetSpec; to: MoveDest; tapped?: boolean; faceUp?: boolean; grant?: { keywords: Keywords; untilNextTurn?: boolean }; withGears?: boolean; endOfTurn?: EndOfTurnLeave; deckPos?: number; sideways?: boolean; /** バトルゾーンに出すオーラを、効果の発生源（このクリーチャー）に付ける（「〜からこのクリーチャーに付ける」） */ attachToSource?: boolean; /** 対象（すべて）の順番を混ぜて置く（「シャッフルして山札の下に置く」） */ shuffled?: boolean }
+  | { type: 'move'; target: TargetSpec; to: MoveDest; tapped?: boolean; faceUp?: boolean; grant?: { keywords: Keywords; untilNextTurn?: boolean }; withGears?: boolean; endOfTurn?: EndOfTurnLeave; deckPos?: number; sideways?: boolean; /** バトルゾーンに出すオーラを、効果の発生源（このクリーチャー）に付ける（「〜からこのクリーチャーに付ける」） */ attachToSource?: boolean; /** 対象（すべて）の順番を混ぜて置く（「シャッフルして山札の下に置く」） */ shuffled?: boolean; /** シールドを手札に加えた時、その「S・トリガー」を使ってもよい */ shieldTrigger?: boolean }
   /** 跳次元召喚N：コストN以下で文明がすべて自分のマナゾーンにあるクリーチャーを1体、超次元ゾーンから召喚してもよい */
   | { type: 'warpSummon'; maxCost: number }
   /**

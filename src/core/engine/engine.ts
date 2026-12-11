@@ -1968,8 +1968,7 @@ export class Ctx {
           // 表向きの城は手札に加わらず墓地に置かれる
           if (burn || s.cards[sh].zone !== 'hand') continue;
           const d = def(s, this.reg, sh);
-          if (d.keywords?.shieldTrigger || d.twin?.keywords?.shieldTrigger || this.conditionalTrigger(task.defender, sh) || this.spellTriggerGranted(task.defender, sh))
-            triggers.push({ kind: 'shieldTrigger', player: task.defender, iid: sh });
+          if (this.hasShieldTrigger(task.defender, sh)) triggers.push({ kind: 'shieldTrigger', player: task.defender, iid: sh });
           // S・バック：「（その文明の）カードを自分のシールドゾーンから手札に加える時、そのカードを捨ててもよい。そうしたら、コストを支払わずにこの呪文を唱える」
           for (const h of s.players[task.defender].zones.hand) {
             const civ = h === sh ? undefined : def(s, this.reg, h).keywords?.sBack;
@@ -2029,6 +2028,12 @@ export class Ctx {
         return false;
       }
     }
+  }
+
+  /** 手札に加えたシールドのカードが「S・トリガー」を持つか（ツインパクトはどちらかの面・条件つき・与えられたものも） */
+  private hasShieldTrigger(player: PlayerId, iid: string): boolean {
+    const d = def(this.s, this.reg, iid);
+    return !!(d.keywords?.shieldTrigger || d.twin?.keywords?.shieldTrigger || this.conditionalTrigger(player, iid) || this.spellTriggerGranted(player, iid));
   }
 
   private execShieldTrigger(player: PlayerId, iid: string): boolean {
@@ -4483,7 +4488,11 @@ export class Ctx {
           return;
         default: {
           const fromHand = s.cards[iid].zone === 'hand';
+          const fromShield = s.cards[iid].zone === 'shield';
           const t = this.moveTo(iid, e.to, controller);
+          // 「（その「S・トリガー」を使ってもよい）」
+          const owner = s.cards[iid].owner;
+          if (e.shieldTrigger && fromShield && s.cards[iid].zone === 'hand' && this.hasShieldTrigger(owner, iid)) return { kind: 'shieldTrigger', player: owner, iid };
           if (fromHand && e.to === 'graveyard') this.emit({ type: 'CARD_DISCARDED', player: s.cards[iid].owner, iid, by: { player: controller, source } });
           if (e.faceUp && e.to === 'shield' && s.cards[iid].zone === 'shield') s.cards[iid].faceUp = true;
           if (!e.tapped) return t;

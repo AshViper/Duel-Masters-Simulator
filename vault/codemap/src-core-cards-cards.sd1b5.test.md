@@ -1,6 +1,6 @@
 ---
 tags: [codemap, generated]
-generated: 2026-12-10
+generated: 2026-12-11
 ---
 # src/core/cards/cards.sd1b5.test.ts（456行）
 

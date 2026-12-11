@@ -22,7 +22,7 @@ import type {
   TriggeredAbility,
   TriggerEvent,
 } from './types';
-import { move } from './effects';
+import { asMove, move } from './effects';
 import { allLineDefs, type LineDef } from './lineDefs';
 import { diagnoseFirstSentence, parseByGrammar, parseSentenceByGrammar, probeGrammar, setSentenceFallback } from './grammar';
 
@@ -86,6 +86,8 @@ export function normalizeText(s: string): string {
   let t = s.normalize('NFKC').replace(/[\s　]+/g, '').replace(/[−‐－–]/g, '-').replace(/[︎️]/g, '');
   // 「次の中から2回選ぶ。（同じものを選んでもよい）」：カッコの中が大事な指定なので、カッコを消す前に文にする
   t = t.replace(/。?\(同じものを選んでもよい\)。?/g, (m: string, off: number, str: string) => `。同じものを選んでもよい${off + m.length < str.length ? '。' : ''}`);
+  // 「自分のシールドを1つ選び、自分の手札に加える。（その「S・トリガー」を使ってもよい）」：カッコの中が大事な指定なので文にする
+  t = t.replace(/。?\(その「S・トリガー」を使ってもよい\)。?/g, (m: string, off: number, str: string) => `。その「S・トリガー」を使ってもよい${off + m.length < str.length ? '。' : ''}`);
   // 入れ子のカッコにも対応して内側から消す
   for (let i = 0; i < 3; i++) t = t.replace(/\([^()]*\)/g, '');
   return t
@@ -1798,6 +1800,15 @@ function parseBody(body: string, options: string[], allowPartial = false): Group
     refCtx.chosen = outerChosen || groups.some((g) => g.effects.some(choosesCards));
     // 「ただし、その「S・トリガー」は使えない」：シールドを手札に加える効果ではもともと使えない
     if (/^(?:ただし、)?その「S・トリガー」は使えない$/.test(s)) continue;
+    // 「その「S・トリガー」を使ってもよい」：直前の、シールドを手札に加える効果で S・トリガーを使える
+    if (s === 'その「S・トリガー」を使ってもよい') {
+      const effs = groups[groups.length - 1]?.effects ?? [];
+      const isShieldToHand = (e: EffectDef) => { const m = asMove(e); return !!m && m.target.zone === 'shield' && m.to === 'hand'; };
+      const k = effs.length - 1 - [...effs].reverse().findIndex(isShieldToHand);
+      if (k >= effs.length) return null;
+      effs[k] = { ...asMove(effs[k])!, shieldTrigger: true };
+      continue;
+    }
     // 「このようにして山札を見た場合、シャッフルする」：山札を見る効果がシャッフルまで行う
     if (/^このようにして山札を見た場合、(?:山札を)?シャッフルする$/.test(s)) continue;
     // 「〜してもよい。そうしなければ、〜」：使わなかった時の効果
@@ -2649,6 +2660,9 @@ function parseStatic(t: string): StaticAbility[] | null {
   // 「相手はクリーチャーで攻撃できない」＝相手のクリーチャーは攻撃できない
   const noAtk = t.match(/^(相手|自分)はクリーチャーで攻撃できない$/);
   if (noAtk) return [{ type: 'grantKeyword', keywords: { cannotAttack: true }, appliesTo: { owner: noAtk[1] === '自分' ? 'self' : 'opponent' } }];
+  // 「相手のクリーチャーが攻撃する時、可能ならクリーチャーを攻撃する」：攻撃先を選べるならクリーチャーに限る（攻撃すること自体は強制しない）
+  const atkCre = t.match(/^(?:(相手|自分)の)?クリーチャーが攻撃する時、(?:そのクリーチャーは、?)?可能(?:なら|であれば)クリーチャーを攻撃する$/);
+  if (atkCre) return [{ type: 'grantKeyword', keywords: { attackCreaturesIfAble: true }, appliesTo: { owner: atkCre[1] === '自分' ? 'self' : atkCre[1] ? 'opponent' : 'any' } }];
   // 「相手は各ターン1体しかクリーチャーを出せない」「相手は自身のクリーチャーを各ターン2体しかバトルゾーンに出せない」
   const lim = t.match(/^(相手|自分)は、?(?:各ターン(\d+)体(?:まで)?しかクリーチャーを|(?:自身の)?クリーチャーを各ターン(\d+)体(?:まで)?しか)(?:バトルゾーンに)?出せない$/);
   if (lim) return [{ type: 'playLimit', who: lim[1] === '自分' ? 'self' : 'opponent', what: 'creature', max: n(lim[2] ?? lim[3]) }];
@@ -3433,6 +3447,8 @@ function parseOverloadBody(body: string, options: string[]): EffectDef[] | null 
 /** 語の組み立て（grammar.ts）で1行を読む。選択肢（▶）のある行は読まない */
 function readByGrammar(line: string, options: string[], kind: 'creature' | 'spell' | 'other'): ReturnType<typeof parseByGrammar> {
   if (kind === 'other' || options.length) return null;
+  // 「（その「S・トリガー」を使ってもよい）」：grammar はカッコを読み捨てるので、行の読み取り（parseBody）に任せる
+  if (/[（(]その「S[・·]トリガー」を使ってもよい[）)]/.test(line)) return null;
   // 「ファイナル革命-このクリーチャーが〜時、」：見出しの「-」は「：」と同じ（normalizeText と同じ読み替え）
   // 「メテオバーン - このクリーチャーが〜」のように「-」の前後に空白があることもある。「1枚選び墓地に置く」＝「選び、墓地に置く」
   const labeled = line
@@ -4712,7 +4728,7 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
 
 /** 能力語・特殊な記号・カード名の指定など、読み取りの対象外の書き方を含むか（キーワードの「」は読む） */
 function isUnsafe(t: string): boolean {
-  return /[:：\[{「]/.test(t.replace(/「[^「」]+」(?:と「[^「」]+」)*を(?:与え|得)|「S・トリガー」は使えない|「[^「」]+」(?:を持つ|付きの|つきの)|「このクリーチャーが(?:バトルゾーンに)?出た時」で始まる能力/g, ''));
+  return /[:：\[{「]/.test(t.replace(/「[^「」]+」(?:と「[^「」]+」)*を(?:与え|得)|「S・トリガー」は使えない|「S・トリガー」を使ってもよい|「[^「」]+」(?:を持つ|付きの|つきの)|「このクリーチャーが(?:バトルゾーンに)?出た時」で始まる能力/g, ''));
 }
 
 /** 「このクリーチャーは攻撃できない」などを、このクリーチャーだけにかかる常在効果にする（条件つきで使う） */
@@ -4860,6 +4876,19 @@ function parseAltPlay(t: string, rawLine: string, kind: 'creature' | 'spell'): A
   // 「この呪文を、自分の墓地から唱えてもよい。そうしたら、唱えた後、墓地に置くかわりに自分の山札の一番下に置く」：コストはふつうに支払う
   const fromGrave = body.match(/^この呪文を、?(?:自分の)?(墓地|マナゾーン)から唱えてもよい(。(?:そうしたら|そうして唱えた|そうした場合)、?(?:唱えた後、?)?墓地に置くかわりに(?:自分の)?山札の(?:一番)?下に置く)?$/);
   if (fromGrave && kind === 'spell') return { name: `${fromGrave[1]}から唱える`, from: fromGrave[1] === '墓地' ? 'graveyard' : 'mana', ...(fromGrave[2] ? { spellAfter: 'deckBottom' as const } : {}) };
+  // 輪廻∞：「このカードの呪文側を、バトルゾーンに置いたまま唱えてもよい」（能力語の前置きはここに来る前に外れているので、名前は輪廻∞にする）
+  // 「このカードの呪文側を、バトルゾーンに置いたまま唱えてもよい（コストは支払う）。そうした時、〜」
+  const rinne = kind === 'creature' ? body.match(/^(?:(.+?)：)?このカードの呪文側を、?バトルゾーンに置いたまま唱えてもよい(?:\(コストは支払う\))?(?:。(?:そうした時|そうしたら)、(.+))?$/) : null;
+  if (rinne) {
+    const alt: AltPlay = { name: rinne[1] ?? '輪廻∞', from: 'battle', twin: true };
+    if (rinne[2]) {
+      refCtx.event = refCtx.chosen = false;
+      const groups = parseBody(rinne[2], []);
+      if (!groups || groups.some((g) => g.optional)) return null;
+      alt.then = groups.flatMap((g) => g.effects);
+    }
+    return alt;
+  }
   // 「自分の墓地にカードが6枚以上あれば、この呪文を[wdf04]支払って唱えてもよい」「この呪文を[ll04]支払って唱えてもよい。そうしたら、〜」
   // 「自分のマナゾーンに光、水、自然の各文明があれば、このクリーチャーを[cc02]支払って召喚してもよい」（アカネ&アサギ&コハク）も同じ形
   const m = body.match(/^(?:(.+)、)?この(呪文|クリーチャー)を\[([a-z]+)(\d+)\]支払って(?:唱え|召喚し)てもよい(?:。そうしたら、(.+))?$/);

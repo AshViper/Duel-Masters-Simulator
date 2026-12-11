@@ -531,6 +531,21 @@ function parseCount(c: Cur): { count: TargetSpec['count']; upTo: boolean } | nul
   return null;
 }
 
+/** 「コスト（パワー）の合計が9以下になるように」「パワーの合計がこのクリーチャーのパワー以下になるように」：選ぶカードの合計の上限 */
+function parseTotalLimit(c: Cur): Pick<TargetSpec, 'maxTotalCost' | 'maxTotalPower' | 'maxTotalPowerOfSource'> | null {
+  return c.try(() => {
+    const st = c.kind('stat', (t) => t.stat === 'cost' || t.stat === 'power');
+    if (!st || !c.lit('の', '合計', 'が')) return null;
+    let limit: number | 'source';
+    const n = c.kind('number', (t) => !t.sign);
+    if (n) limit = n.n;
+    else if (st.stat === 'power' && c.lit('この', 'クリーチャー', 'の', 'パワー')) limit = 'source';
+    else return null;
+    if (!c.kind('compare', (t) => t.op === '<=') || !c.lit('に') || !c.verb('なる', ['plain']) || !c.kind('aux', (t) => t.aux === 'manner')) return null;
+    return limit === 'source' ? { maxTotalPowerOfSource: true } : st.stat === 'cost' ? { maxTotalCost: limit } : { maxTotalPower: limit };
+  });
+}
+
 /** 目的語：「相手のクリーチャーを1体」「ドルスザクを４体まで、自分の手札または墓地から」 */
 function parseObject(c: Cur): Obj | null {
   return c.try(() => {
@@ -949,21 +964,28 @@ function parseFixedSentence(c: Cur, ctx: Ctx): VerbPhrase | null {
     }) ??
     // 「コスト（パワー）の合計が9以下になるように、〜を選び、破壊する」「パワーの合計がこのクリーチャーのパワー以下になるように〜」
     c.try(() => {
-      const st = c.kind('stat', (t) => t.stat === 'cost' || t.stat === 'power');
-      if (!st || !c.lit('の', '合計', 'が')) return null;
-      let limit: number | 'source';
-      const n = c.kind('number', (t) => !t.sign);
-      if (n) limit = n.n;
-      else if (st.stat === 'power' && c.lit('この', 'クリーチャー', 'の', 'パワー')) limit = 'source';
-      else return null;
-      if (!c.kind('compare', (t) => t.op === '<=') || !c.lit('に') || !c.verb('なる', ['plain']) || !c.kind('aux', (t) => t.aux === 'manner')) return null;
+      const lim = parseTotalLimit(c);
+      if (!lim) return null;
       c.lit('、');
       const inner = parseEffectSentence(c.rest(), ctx);
       if (!inner || inner.effects.length !== 1) return null;
       const e = inner.effects[0];
       if (!('target' in e) || typeof e.target !== 'object' || e.target.ref) return null;
-      const lim = limit === 'source' ? { maxTotalPowerOfSource: true } : st.stat === 'cost' ? { maxTotalCost: limit } : { maxTotalPower: limit };
       return { effects: [{ ...e, target: { ...e.target, ...lim } } as EffectDef], optional: inner.optional };
+    }) ??
+    // 目的語が先に来る：「相手のクリーチャーを、パワーの合計が3000以下になるように好きな数選び、破壊する」
+    c.try(() => {
+      const np = parseNP(c);
+      if (!np || np.ref || !c.lit('を')) return null;
+      c.lit('、');
+      const lim = parseTotalLimit(c);
+      if (!lim) return null;
+      c.lit('、');
+      const cnt = parseCount(c);
+      if (!cnt || cnt.count === 'all' || !c.verb('選ぶ', ['renyo'])) return null;
+      c.lit('、');
+      const vp = parseVerbPhrase(c, { ...toTarget(np, cnt.count, cnt.upTo), ...lim }, ctx);
+      return vp && c.done ? vp : null;
     }) ??
     // 「このクリーチャーに含まれるカードの枚数まで、自分の山札の上からマナゾーンに置く」
     c.try(() => {

@@ -51,6 +51,9 @@ const C = {
   // 山札の上を表向きにして「クリーチャーなら出してもよい。呪文なら唱えてもよい」：ツインパクトはどちらの面でも使える
   revealer: mk('s24-12', 'めくる', ['自分の山札をシャッフルし、上から1枚目を表向きにする。そのカードがクリーチャーであれば、出してもよい。呪文であれば、コストを支払わずに唱えてもよい。'], { ...SPELL, cost: '1' }),
   drawTwin: twin('s24-13', 'ひくついん', [], ['カードを２枚引く。'], { cost: '6' }, { cost: '3' }),
+  // 「自分のシールドをひとつ選び、自分の手札に加える。（その「S・トリガー」を使ってもよい）」
+  shieldPick: mk('s24-14', 'しーるどとる', ['このクリーチャーをバトルゾーンに出した時、自分のシールドをひとつ選び、自分の手札に加える。（その「S・トリガー」を使ってもよい）'], { cost: '1' }),
+  stCreature: mk('s24-15', 'とりがー', ['S・トリガー']),
 };
 const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(C)]);
 const filler = Array.from({ length: 40 }, () => 'S01-043');
@@ -98,7 +101,16 @@ const inBattle = (s: GameState, p: PlayerId, id: string) => s.players[p].zones.b
 
 describe('例文24', () => {
   it('すべて全自動で読める', () => {
-    for (const c of [C.benzo, C.baragiara]) expect(c.support, c.name).toBe('full');
+    for (const c of [C.benzo, C.baragiara, C.shieldPick]) expect(c.support, c.name).toBe('full');
+  });
+
+  it('シールドを手札に加える効果の「（その「S・トリガー」を使ってもよい）」：加えたシールドのS・トリガーを使える', () => {
+    let s = newGame();
+    const sh = put(s, 0, C.stCreature.id, 'shield');
+    const iid = put(s, 0, C.shieldPick.id, 'hand');
+    s.cards[put(s, 0, C.rainbow.id, 'mana')].tapped = false;
+    s = settle(act(s, { type: 'PLAY_CARD', player: 0, iid }));
+    expect(s.cards[sh].zone).toBe('battle');
   });
 
   it('星龍の暴発：自分のターンに唱えるとクリーチャー側が出て、そのブレイクで手札に加えたシールドに「S・トリガー」がある', () => {
