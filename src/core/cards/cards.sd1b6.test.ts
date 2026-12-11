@@ -79,6 +79,7 @@ const C = {
   samuraiEvo: mk('b6-37', 'さむらいしんか', [], { civ: '火', type: '進化クリーチャー', cost: '2', power: '5000', race: 'サムライ' }),
   twinFree: convertOfficialCard({ id: 'b6-tw', detailUrl: '', faces: [face('ついんくりーちゃー', [], { cost: '7' }), face('ついんじゅもん', ['カードを１枚引く。'], { ...SPELL, cost: '3' })] } as never),
   armoredSpell: mk('b6-38', 'あーまーどじゅもん', ['カードを１枚引く。'], { civ: '火', ...SPELL, cost: '6' }),
+  graveCast: mk('b6-39', 'ぼちからじゅもん', ['コスト７以下の呪文を１枚、自分の墓地からコストを支払わずに唱える。唱えた後、その呪文を墓地に置くかわりに自分の山札の一番下に置く。'], { civ: '水', ...SPELL, cost: '8' }),
 };
 const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(C)]);
 const filler = Array.from({ length: 40 }, () => 'S01-043');
@@ -486,5 +487,20 @@ describe('SD1その6の動作', () => {
     const t = put(s, 0, C.twinFree.id, 'hand');
     s = settle(effect(s, 0, src, { type: 'playFromHandFree', filter: { cardType: 'spell', maxCost: 3 } }), true, only(t));
     expect(zone(s, t)).toBe('graveyard');
+  });
+
+  it('コスト7以下の呪文を墓地からコストを支払わずに唱え、唱えた後は山札の一番下に置く', () => {
+    expect(C.graveCast.abilities?.[0].effects).toEqual([{ type: 'playFromHandFree', filter: { cardType: 'spell', maxCost: 7 }, zones: ['graveyard'], spellAfter: 'deckBottom' }]);
+    expect(C.graveCast.support).toBe('full');
+    let s = newGame();
+    const src = put(s, 0, C.small.id, 'battle');
+    const sp = put(s, 0, C.spell6.id, 'graveyard');
+    put(s, 0, C.graveCast.id, 'graveyard');
+    const hand = s.players[0].zones.hand.length;
+    let cands: string[] = [];
+    s = settle(effect(s, 0, src, C.graveCast.abilities![0].effects[0]), true, (c) => ((cands = c), [sp]));
+    expect(cands).toEqual([sp]);
+    expect(s.players[0].zones.deck[0]).toBe(sp);
+    expect(s.players[0].zones.hand.length).toBe(hand + 1);
   });
 });
