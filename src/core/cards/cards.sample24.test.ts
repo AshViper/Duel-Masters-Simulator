@@ -54,6 +54,7 @@ const C = {
   // 「自分のシールドをひとつ選び、自分の手札に加える。（その「S・トリガー」を使ってもよい）」
   shieldPick: mk('s24-14', 'しーるどとる', ['このクリーチャーをバトルゾーンに出した時、自分のシールドをひとつ選び、自分の手札に加える。（その「S・トリガー」を使ってもよい）'], { cost: '1' }),
   stCreature: mk('s24-15', 'とりがー', ['S・トリガー']),
+  evoTwin: twin('s24-17', 'しんかついん', ['進化：水のクリーチャー１体の上に置く。'], ['カードを２枚引く。'], { type: '進化クリーチャー', power: '6000', cost: '5' }, { cost: '3' }),
   wfTwin: twin('s24-16', 'みずひついん', [], ['カードを２枚引く。'], { civ: '水', cost: '6' }, { civ: '火', cost: '3' }),
 };
 const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(C)]);
@@ -204,6 +205,30 @@ describe('例文24', () => {
         expect(s.players[0].zones.hand).toHaveLength(2);
         expect(s.players[0].zones.graveyard.filter((x) => s.cards[x].cardId === C.drawTwin.id)).toHaveLength(1);
       }
+    }
+  });
+  it('山札の上のツインパクトの進化クリーチャー側も、進化元がいれば出すか唱えるかを選べる', () => {
+    for (const withBase of [true, false]) {
+      let s = newGame();
+      for (const x of [...s.players[0].zones.deck]) delete s.cards[x];
+      s.players[0].zones.deck = [];
+      top(s, 0, Array(10).fill(C.evoTwin.id));
+      const base = withBase ? put(s, 0, C.plain.id, 'battle') : undefined;
+      const iid = put(s, 0, C.revealer.id, 'hand');
+      s.cards[put(s, 0, C.rainbow.id, 'mana')].tapped = false;
+      s = act(s, { type: 'PLAY_CARD', player: 0, iid });
+      const p = s.pending as { kind: string; options?: string[] };
+      if (!withBase) {
+        // 進化元がいなければ、呪文側を唱えるかだけを聞く
+        expect(p.kind).toBe('confirm');
+        continue;
+      }
+      expect(p.kind).toBe('chooseMode');
+      expect(p.options).toHaveLength(3);
+      s = settle(s, undefined, true, 0);
+      expect(inBattle(s, 0, C.evoTwin.id)).toBe(1);
+      const evo = s.players[0].zones.battle.find((x) => s.cards[x].cardId === C.evoTwin.id)!;
+      expect(s.cards[evo].under).toContain(base);
     }
   });
   it('輪廻虹災：選んだツインパクトはどちらの面で使うかを聞き、その面の文明で数える', () => {

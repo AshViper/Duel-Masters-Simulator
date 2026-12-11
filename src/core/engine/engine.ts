@@ -2151,7 +2151,8 @@ export class Ctx {
       this.emit({ type: 'CUT_IN', player, iid: pick, label: 'アタック・チャンス' });
       // 使い終わってから、もう一度使えるカードがないか聞く（insertFront は前に積むので先に積む）
       this.insertFront({ kind: 'attackSwap', player });
-      this.playFree(player, pick, isCreatureType(d.type) ? 'creature' : 'spell');
+      // アタック・チャンスは呪文の能力なので、ツインパクトは呪文側を唱える
+      this.playFree(player, pick, isCreatureType(d.type) && !d.twin ? 'creature' : 'spell');
     } else if (d.attackSwap?.kind === 'revolution') {
       // 革命チェンジ：攻撃中のクリーチャーを手札に戻し、このクリーチャーを出して攻撃を続ける
       c.revolutionUsed = true;
@@ -4265,7 +4266,8 @@ export class Ctx {
         s.cards[top].faceUp = true;
         this.log(`山札の上から ${d.name} を公開`, controller);
         // elements：呪文以外ならすべて出せる（進化は進化元に重ねる。playFree が扱う）
-        const creature = e.elements ? d.type !== 'spell' : isCreatureType(d.type) && d.type !== 'evolution';
+        // 進化クリーチャーは進化元がいる時だけ出せる（ツインパクトの進化クリーチャー側も選べるように）
+        const creature = e.elements ? d.type !== 'spell' : isCreatureType(d.type) && (d.type !== 'evolution' || evolutionBases(s, this.reg, controller, top).length > 0);
         const spell = d.type === 'spell' || !!d.twin;
         // ツインパクト：出すか唱えるかを選ぶ（どちらもしなくてよい）。クリーチャー側だけを確認すると呪文側を使えない
         if (d.twin && creature && e.ifCreature && e.ifSpell && !d.twin.missing) {
