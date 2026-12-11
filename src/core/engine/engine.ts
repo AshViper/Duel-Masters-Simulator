@@ -10,6 +10,7 @@ import {
   type HandTrigger,
   type Condition,
   type CardFilter,
+  type Civilization,
   type ZoneGate,
   type CardDefinition,
   CIV_LABEL,
@@ -3700,14 +3701,18 @@ export class Ctx {
         });
         const distinct = !e.distinctCost || costs.every((c, i) => costs.every((c2, j) => i === j || !c.some((v) => c2.includes(v))));
         if (!distinct) this.log('コストが同じカードがあるので、使えない', controller);
+        // ツインパクトで使う面（選んだ後に聞く）。決まった面の文明で「各文明1枚ずつ」を数える
+        const sides = (e.sides ??= {});
         // 各文明のカードを1枚ずつ：文明を持たないカードは選べない
         const civsOf = (x: string) => {
           const d = def(s, this.reg, x);
-          return [...new Set([...d.civilizations, ...(d.twin?.civilizations ?? [])])].filter((c) => c !== 'zero');
+          const side = sides[x];
+          const civs = d.twin && side ? (side === 'twin' ? d.twin.civilizations : d.civilizations) : [...d.civilizations, ...(d.twin?.civilizations ?? [])];
+          return [...new Set(civs)].filter((c) => c !== 'zero');
         };
         const cands = distinct ? shown.filter((x) => s.cards[x]?.zone === 'deck' && matchFilter(s, this.reg, x, e.filter, source) && (!e.perCiv || civsOf(x).length > 0)) : [];
-        let picked: string[] = [];
-        if (cands.length) {
+        let picked: string[] = e.picked ?? [];
+        if (cands.length && !e.picked) {
           const r = this.takeResponse();
           if (!r) {
             e.from = shown;
@@ -3717,6 +3722,37 @@ export class Ctx {
             return true;
           }
           picked = (r.selected ?? []).filter((x) => cands.includes(x));
+          e.from = shown;
+          e.picked = picked;
+        }
+        if (picked.length) {
+          // 選んだツインパクトは、どちらの面で使うかを先に聞く（両方の面が条件に合う時だけ）
+          for (const x of picked) {
+            const d = def(s, this.reg, x);
+            if (!d.twin || sides[x]) continue;
+            const civOk = (civs: Civilization[]) => !e.perCiv || civs.some((c) => c !== 'zero');
+            const mainOk = matchFilter(s, this.reg, x, e.filter ? ({ ...e.filter, twinMainOnly: true } as CardFilter) : undefined, source) && civOk(d.civilizations);
+            const spellOk = !d.twin.missing && matchTwinSpellSide(s, this.reg, x, e.filter, source) && civOk(d.twin.civilizations);
+            if (!(mainOk && spellOk)) {
+              sides[x] = spellOk ? 'twin' : 'main';
+              continue;
+            }
+            const r = this.takeResponse();
+            if (!r) {
+              const civ = (cs: Civilization[]) => (e.perCiv ? `・${cs.map((c) => CIV_LABEL[c]).join('/')}` : '');
+              const mainLabel = isCreatureType(d.type) ? 'クリーチャー側' : '通常面';
+              s.pending = {
+                kind: 'chooseMode',
+                player: controller,
+                source: x,
+                prompt: `${this.name(source)}：ツインパクト《${d.name}》をどちらの面で使いますか？`,
+                options: [`${d.name}（${mainLabel}${civ(d.civilizations)}）`, `${d.twin.name}（呪文側${civ(d.twin.civilizations)}）`],
+              };
+              return true;
+            }
+            sides[x] = r.selected?.[0] === '1' ? 'twin' : 'main';
+            this.log(`${d.name}：${sides[x] === 'twin' ? `呪文側（${d.twin.name}）` : 'クリーチャー側'}で使う`, controller);
+          }
           // 選んだカードに別々の文明を割り当てられる分だけ使う（割り当てられないカードは使わない）
           if (e.perCiv) {
             const ok: string[] = [];
@@ -3726,8 +3762,8 @@ export class Ctx {
             picked = ok;
           }
         }
-        this.insertFront({ kind: 'effect', controller, source, effect: { ...e, from: shown, rest: shown.filter((x) => !picked.includes(x)) } });
-        for (const x of [...picked].reverse()) this.useFree(controller, x, undefined, e.filter);
+        this.insertFront({ kind: 'effect', controller, source, effect: { ...e, picked: undefined, sides: undefined, from: shown, rest: shown.filter((x) => !picked.includes(x)) } });
+        for (const x of [...picked].reverse()) this.useFree(controller, x, undefined, e.filter, false, sides[x]);
         return false;
       }
       case 'ninjaChange': {
@@ -4335,15 +4371,15 @@ export class Ctx {
   }
 
   /** カードの種類に合わせて、コストを支払わずに使う（クリーチャーは出す、呪文は唱える、それ以外はバトルゾーンに置く） */
-  private useFree(controller: PlayerId, iid: string, after?: 'deckBottom' | 'hand', filter?: CardFilter, asSpell = false): void {
+  private useFree(controller: PlayerId, iid: string, after?: 'deckBottom' | 'hand', filter?: CardFilter, asSpell = false, side?: 'main' | 'twin'): void {
     const d = def(this.s, this.reg, iid);
-    // 「唱える」（asSpell）は呪文側だけ。ツインパクトはクリーチャー側を選ばせない
-    if (asSpell && d.twin && this.s.cards[iid].zone !== 'battle') {
+    // 「唱える」（asSpell）は呪文側だけ。ツインパクトはクリーチャー側を選ばせない。面を先に選んだ時（side）はその面で使う
+    if ((asSpell || side === 'twin') && d.twin && this.s.cards[iid].zone !== 'battle') {
       this.playFree(controller, iid, 'spell', after);
       return;
     }
     // ツインパクト：選ぶ条件（「コスト3以下の呪文」など）に呪文側だけが合うなら、呪文側を唱える
-    if (d.twin && this.s.cards[iid].zone !== 'battle') {
+    if (d.twin && !side && this.s.cards[iid].zone !== 'battle') {
       const mainOk = !filter || matchFilter(this.s, this.reg, iid, { ...filter, twinMainOnly: true } as CardFilter);
       if (!mainOk) {
         this.playFree(controller, iid, 'spell', after);

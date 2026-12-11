@@ -563,7 +563,7 @@ export type EffectDef =
    * 山札の上から count 枚を表向きにし（distinctCost: それらがすべて異なるコストなら）、その中から filter に合うカードを好きな数、コストを支払わずに使ってもよい。
    * 残りをすべて restTo に置く（《五輪の求道者 清永》。ツインパクトは両方のコストを持つものとして比べる）。from・rest はエンジン内部用
    */
-  | { type: 'revealTopUse'; count: number; distinctCost?: boolean; /** 各文明のカードを1枚ずつ（選んだカードに別々の文明を割り当てられること） */ perCiv?: boolean; filter?: CardFilter; restTo: 'mana' | 'deckBottom'; from?: string[]; rest?: string[] }
+  | { type: 'revealTopUse'; count: number; distinctCost?: boolean; /** 各文明のカードを1枚ずつ（選んだカードに別々の文明を割り当てられること） */ perCiv?: boolean; filter?: CardFilter; restTo: 'mana' | 'deckBottom'; from?: string[]; rest?: string[]; /** 処理中：選んだカードと、ツインパクトで使う面 */ picked?: string[]; sides?: Record<string, 'main' | 'twin'> }
   /**
    * 「自分の山札の上から1枚を見てもよい。それが手札の枚数以下のコストなら、コストを支払わずに使ってもよい。実行しないなら、手札に加える」（西方より来る激流の竜騎公）。
    * iid はエンジン内部用（見た後の確認の段階）

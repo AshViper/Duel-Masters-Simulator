@@ -54,6 +54,7 @@ const C = {
   // 「自分のシールドをひとつ選び、自分の手札に加える。（その「S・トリガー」を使ってもよい）」
   shieldPick: mk('s24-14', 'しーるどとる', ['このクリーチャーをバトルゾーンに出した時、自分のシールドをひとつ選び、自分の手札に加える。（その「S・トリガー」を使ってもよい）'], { cost: '1' }),
   stCreature: mk('s24-15', 'とりがー', ['S・トリガー']),
+  wfTwin: twin('s24-16', 'みずひついん', [], ['カードを２枚引く。'], { civ: '水', cost: '6' }, { civ: '火', cost: '3' }),
 };
 const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(C)]);
 const filler = Array.from({ length: 40 }, () => 'S01-043');
@@ -202,6 +203,32 @@ describe('例文24', () => {
         expect(inBattle(s, 0, C.drawTwin.id)).toBe(0);
         expect(s.players[0].zones.hand).toHaveLength(2);
         expect(s.players[0].zones.graveyard.filter((x) => s.cards[x].cardId === C.drawTwin.id)).toHaveLength(1);
+      }
+    }
+  });
+  it('輪廻虹災：選んだツインパクトはどちらの面で使うかを聞き、その面の文明で数える', () => {
+    for (const mode of [0, 1]) {
+      let s = newGame();
+      const [tw, fA] = top(s, 0, [C.wfTwin.id, C.fireA.id, C.plain.id, C.plain.id, C.plain.id]);
+      const iid = put(s, 0, C.baragiara.id, 'hand');
+      for (let i = 0; i < 10; i++) s.cards[put(s, 0, C.rainbow.id, 'mana')].tapped = false;
+      s = act(s, { type: 'PLAY_CARD', player: 0, iid, side: 'twin' });
+      s = act(s, { type: 'RESPOND', player: 0, selected: [tw, fA] });
+      const p = s.pending as { kind: string; prompt: string; options: string[] };
+      expect(p.kind).toBe('chooseMode');
+      expect(p.prompt).toContain('どちらの面で使いますか');
+      expect(p.options[0]).toContain('クリーチャー側・水');
+      expect(p.options[1]).toContain('呪文側・火');
+      s = settle(s, undefined, true, mode);
+      if (mode === 0) {
+        // クリーチャー側（水）なら、火の ひA も使える
+        expect(s.cards[tw].zone).toBe('battle');
+        expect(s.cards[fA].zone).toBe('battle');
+      } else {
+        // 呪文側（火）を唱えたので、同じ火の ひA は使えない
+        expect(s.cards[tw].zone).toBe('graveyard');
+        expect(s.cards[fA].zone).not.toBe('battle');
+        expect(s.log.some((l) => l.text.includes('文明が重なるので使えない：ひA'))).toBe(true);
       }
     }
   });
