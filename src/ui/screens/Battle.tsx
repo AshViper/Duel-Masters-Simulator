@@ -734,6 +734,7 @@ export function BattleScreen() {
           renderCard={renderCard}
           canControl={canControl}
           openZone={(player, zone) => setZoneView({ player, zone })}
+          closeZone={() => setZoneView(null)}
         />
       )}
       {banner && (
@@ -1162,7 +1163,7 @@ function DragLayer({ g, drag, result, attackMode }: { g: GameState; drag: DragSt
  * 判断パネル：プレイヤーの判断が必要な場面（はい／いいえ・モード選択・カードの選択・ブロック・自動処理できない能力）を
  * 盤面の上の専用パネルでまとめて扱う。発生源のカードと能力の文を一緒に見せる。
  */
-function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl, openZone }: {
+function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl, openZone, closeZone }: {
   g: GameState;
   selection: string[];
   setSelection: (s: string[]) => void;
@@ -1170,6 +1171,7 @@ function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl
   renderCard: (iid: string, size: CardSize, opts?: { hidden?: boolean }) => ReactElement;
   canControl: (p: PlayerId) => boolean;
   openZone: (player: PlayerId, zone: ZoneName) => void;
+  closeZone: () => void;
 }) {
   const registry = useApp((s) => s.registry);
   const [collapsed, setCollapsed] = useState(false);
@@ -1212,12 +1214,25 @@ function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl
 
   // 候補が全部盤面に見えているなら、一覧を出さず盤面のカードをクリックして選ぶ
   const targets = p.kind === 'selectCards' ? p.candidates : p.kind === 'block' ? p.blockers : [];
+  // 山札・墓地の候補は、そのゾーンを開いた一覧でクリックして選ぶ
+  const pileOf = (iid: string) => {
+    const c = g.cards[iid];
+    return (c.zone === 'deck' && canControl(p.player)) || c.zone === 'graveyard' ? { player: c.owner, zone: c.zone } : null;
+  };
   const onField =
     targets.length > 0 &&
     targets.every((iid) => {
       const c = g.cards[iid];
-      return c.zone === 'battle' || c.zone === 'mana' || c.zone === 'shield' || (c.zone === 'hand' && canControl(c.owner));
+      return c.zone === 'battle' || c.zone === 'mana' || c.zone === 'shield' || (c.zone === 'hand' && canControl(c.owner)) || !!pileOf(iid);
     });
+  const piles = onField ? [...new Map(targets.map(pileOf).filter((x) => !!x).map((x) => [`${x.player}:${x.zone}`, x])).values()] : [];
+  // 開いて選ぶゾーンが1つだけなら最初から開いておく
+  useEffect(() => {
+    if (piles.length === 0) return;
+    if (piles.length === 1) openZone(piles[0].player, piles[0].zone);
+    return closeZone;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p]);
 
   const title =
     p.kind === 'manualStep' ? '手動で処理する能力' : p.kind === 'block' ? 'ブロックの判断' : p.kind === 'selectCards' ? 'カードを選ぶ' : p.kind === 'chooseMode' ? '選択' : '確認';
@@ -1294,6 +1309,15 @@ function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl
           {selection.length} / {p.max}枚選択中{p.min < p.max ? `（${p.min}枚以上）` : ''}。{onField ? '光っているカードを盤面でクリックしてください。' : '下の一覧か盤面のカードをクリックしてください。'}
         </p>
         {!onField && <div className="zone-cards wrap decision-cards">{p.candidates.map((c) => renderCard(c, 'sm', { hidden: hidden(c) }))}</div>}
+        {piles.length > 0 && (
+          <div className="row">
+            {piles.map((x) => (
+              <button key={`${x.player}:${x.zone}`} onClick={() => openZone(x.player, x.zone)}>
+                {g.players[x.player].name}の{x.zone === 'deck' ? '山札' : '墓地'}を開いて選ぶ
+              </button>
+            ))}
+          </div>
+        )}
         <div className="row">
           <button className="primary" disabled={selection.length < p.min || selection.length > p.max} onClick={() => respond({ selected: selection })} data-testid="pending-ok">
             決定 <kbd>Enter</kbd>
@@ -1376,15 +1400,19 @@ function ZoneViewer({ g, player, zone, onClose, renderCard, canControl, act }: {
 }) {
   const [reveal, setReveal] = useState(false);
   const registry = useApp((s) => s.registry);
-  const list = g.players[player].zones[zone];
-  const hidden = zone === 'deck' && !reveal;
+  const all = g.players[player].zones[zone];
+  // 効果で山札・墓地から選んでいる時は、ここで候補をクリックして選ぶ（山札は候補だけを選ぶ本人に見せる）
+  const p = g.pending?.kind === 'selectCards' && canControl(g.pending.player) ? g.pending : null;
+  const picking = !!p && all.some((iid) => p.candidates.includes(iid));
+  const list = picking && zone === 'deck' ? all.filter((iid) => p!.candidates.includes(iid)) : all;
+  const hidden = zone === 'deck' && !reveal && !picking;
   // 「自分のターン中、自分の山札の上から1枚目をいつでも見てもよい。それがクリーチャーなら、召喚してもよい」
   const top = list.at(-1);
   const peek = zone === 'deck' && !reveal && canControl(player) && top !== undefined && activeStatics(g, registry).some((a) => a.controller === player && a.static.type === 'summonFromZone' && a.static.zone === 'deck');
   return (
     <Modal onClose={onClose} wide>
       <h3>
-        {g.players[player].name} の{ZONE_LABEL[zone]}（{list.length}枚）
+        {g.players[player].name} の{ZONE_LABEL[zone]}（{all.length}枚）
       </h3>
       {zone === 'deck' && canControl(player) && !reveal && (
         <button
@@ -1405,7 +1433,8 @@ function ZoneViewer({ g, player, zone, onClose, renderCard, canControl, act }: {
           </button>
         </div>
       )}
-      {!hidden && <p className="muted small">右クリックで手動移動できます。{zone === 'deck' ? '右端が山札の上です。' : ''}</p>}
+      {picking && <p className="decision-prompt">{p!.prompt}：光っているカードをクリックして選び、下の「決定」を押してください。</p>}
+      {!hidden && !picking && <p className="muted small">右クリックで手動移動できます。{zone === 'deck' ? '右端が山札の上です。' : ''}</p>}
       <div className="zone-cards wrap">{hidden ? <p className="muted">非公開</p> : list.map((iid) => renderCard(iid, 'sm'))}</div>
     </Modal>
   );
