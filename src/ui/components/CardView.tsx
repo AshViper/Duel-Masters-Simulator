@@ -50,10 +50,29 @@ interface Props {
   dropId?: string;
   /** 追加のクラス */
   className?: string;
+  /** 効果で得た・失った能力（盤面で小さな札にして見せる）。bad は不利な能力 */
+  chips?: { label: string; bad?: boolean }[];
+}
+
+/** 選択中の印と、効果で得た能力の札 */
+function Marks({ selected, chips }: { selected?: boolean; chips?: { label: string; bad?: boolean }[] }) {
+  return (
+    <>
+      {selected && <span className="sel-check" aria-label="選択中">✓</span>}
+      {chips && chips.length > 0 && (
+        <span className="kw-chips" title={chips.map((c) => c.label).join(' / ')}>
+          {chips.slice(0, 2).map((c) => (
+            <span key={c.label} className={'kw-chip' + (c.bad ? ' bad' : '')}>{c.label}</span>
+          ))}
+          {chips.length > 2 && <span className="kw-chip more">+{chips.length - 2}</span>}
+        </span>
+      )}
+    </>
+  );
 }
 
 /** 画像がなくても読めるカード表示。文明ごとのアクセントカラー付き */
-export function CardView({ card, faceDown, tapped, size = 'md', power, cost, selected, highlight, badge, onClick, onDoubleClick, onContextMenu, onHover, draggable, onDragStart, title, testId, dimmed, onPointerDown, dropId, className }: Props) {
+export function CardView({ card, faceDown, tapped, size = 'md', power, cost, selected, highlight, badge, onClick, onDoubleClick, onContextMenu, onHover, draggable, onDragStart, title, testId, dimmed, onPointerDown, dropId, className, chips }: Props) {
   const cls = ['card', `card-${size}`, className, tapped && 'tapped', dimmed && 'dimmed', selected && 'selected', highlight && `hl-${highlight}`, onClick && 'clickable'].filter(Boolean).join(' ');
   // 保存済みの画像（公式カードなど）。ブラウザ内の IndexedDB から読むので通信しない
   // カード名ごとに選んだイラスト・キラ加工（cardLooks.ts）
@@ -74,6 +93,7 @@ export function CardView({ card, faceDown, tapped, size = 'md', power, cost, sel
     return (
       <div className={cls + ' face-down'} onClick={onClick} onDoubleClick={onDoubleClick} onContextMenu={onContextMenu} onPointerDown={onPointerDown} data-drop={dropId} title={title} data-testid={testId}>
         <div className="card-back-mark">◆</div>
+        <Marks selected={selected} />
         {badge}
       </div>
     );
@@ -90,6 +110,7 @@ export function CardView({ card, faceDown, tapped, size = 'md', power, cost, sel
         {powerChanged && <span className={'img-badge img-power ' + (power! > card.power! ? 'up' : 'down')}>{power}</span>}
         {foil}
         {card.support !== 'full' && size !== 'xs' && <span className="img-badge img-manual" title="手動処理が必要な効果を含みます">手</span>}
+        <Marks selected={selected} chips={chips} />
         {badge}
       </div>
     );
@@ -122,6 +143,7 @@ export function CardView({ card, faceDown, tapped, size = 'md', power, cost, sel
         </div>
       </div>
       {foil}
+      <Marks selected={selected} chips={chips} />
       {badge}
     </div>
   );

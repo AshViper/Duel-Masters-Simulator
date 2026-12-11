@@ -125,6 +125,7 @@ interface Spotlight {
 
 let seq = 0;
 const FEED_MS = 2600;
+const FEED_MS_THEIRS = 4200;
 const FEED_MAX = 5;
 
 const cardEl = (iid: string) => document.querySelector<HTMLElement>(`.board [data-testid="card-${iid}"]`);
@@ -193,8 +194,15 @@ export function ActionFx({ g, me, solo }: { g: GameState; me: PlayerId; solo: bo
       switch (e.type) {
         case 'CREATURE_SUMMONED': {
           const d = defOf(e.iid);
-          items.push({ tone: 'summon', player: e.player, title: d?.type === 'field' ? '設置' : '召喚', text: `${who(e.player)}：${name(e.iid)}`, card: d });
+          const label = d?.type === 'field' ? '設置' : e.summoned ? '召喚' : 'バトルゾーンへ';
+          items.push({ tone: 'summon', player: e.player, title: label, text: `${who(e.player)}：${name(e.iid)}`, card: d });
           later.push(() => pulse(cardEl(e.iid), 'fx-enter', 1300));
+          // 相手が出したカードは大写しで見せる（見落とさないように）。続けて何体も出た時は最後の1体
+          // 手札から飛んでいく演出（battleFlights、620ms）と重ならないよう、着いてから出す
+          if (d && !solo && e.player !== me && !spotted) {
+            const sp = { id: ++seq, card: d, player: e.player, label };
+            setTimeout(() => setSpot(sp), 650);
+          }
           break;
         }
         case 'CUT_IN': {
@@ -297,6 +305,9 @@ export function ActionFx({ g, me, solo }: { g: GameState; me: PlayerId; solo: bo
           }
           break;
         }
+        case 'CARD_TARGETED':
+          later.push(() => pulse(cardEl(e.iid), 'fx-targeted', 1200));
+          break;
         case 'CARD_DRAWN':
           draws[e.player] = (draws[e.player] ?? 0) + 1;
           break;
@@ -387,7 +398,9 @@ export function ActionFx({ g, me, solo }: { g: GameState; me: PlayerId; solo: bo
       const stamped = items.map((it) => ({ ...it, id: ++seq }));
       setFeed((f) => [...f, ...stamped].slice(-FEED_MAX));
       const ids = new Set(stamped.map((x) => x.id));
-      setTimeout(() => setFeed((f) => f.filter((x) => !ids.has(x.id))), FEED_MS + stamped.length * 250);
+      // 相手の行動は読み切れるように長めに残す
+      const theirs = !solo && stamped.some((x) => x.player !== null && x.player !== me);
+      setTimeout(() => setFeed((f) => f.filter((x) => !ids.has(x.id))), (theirs ? FEED_MS_THEIRS : FEED_MS) + stamped.length * 250);
     }
     if (newGhosts.length) {
       setGhosts((xs) => [...xs, ...newGhosts]);

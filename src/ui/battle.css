@@ -364,6 +364,45 @@
 .battle-screen .card.dimmed::before { content: ''; position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none; background: repeating-linear-gradient(135deg, rgba(155, 107, 214, 0.35) 0 4px, transparent 4px 10px); }
 .battle-screen .under-badge { z-index: 3; font-weight: 700; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6); }
 
+/* 選択中：金の二重枠が脈打ち、右上に ✓ の印 */
+.battle-screen .card.selected { animation: selectedGlow 1.1s ease-in-out infinite; }
+.battle-screen .card.selected.tapped { transform: rotate(90deg) scale(0.9); }
+.sel-check { position: absolute; top: -7px; right: -7px; z-index: 6; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 900; line-height: 1; color: #1a1300; background: var(--gold-hi); border: 2px solid #0b1220; box-shadow: 0 0 10px rgba(244, 211, 94, 0.9); pointer-events: none; animation: selPop 160ms ease-out; }
+.card-xs .sel-check { width: 15px; height: 15px; font-size: 10px; top: -5px; right: -5px; }
+.tapped .sel-check { transform: rotate(-90deg); }
+@keyframes selectedGlow { 0%, 100% { box-shadow: 0 0 0 2px #0b1220, 0 0 0 4px var(--gold-hi), 0 0 12px rgba(244, 211, 94, 0.5); } 50% { box-shadow: 0 0 0 2px #0b1220, 0 0 0 5px var(--gold-hi), 0 0 26px rgba(244, 211, 94, 0.95); } }
+@keyframes selPop { from { transform: scale(0.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.tapped .sel-check { animation: none; }
+
+/* 選ぶ時：選べないカードを暗くして、選べるカード・選んだカードを目立たせる */
+.battle-screen.choosing .board .card:not(.hl-target):not(.hl-source):not(.selected) { filter: brightness(0.55) saturate(0.6); }
+.battle-screen.choosing .board .card.hl-target:not(.selected)::after { content: '選べる'; display: block; position: absolute; left: 50%; right: auto; top: auto; height: auto; opacity: 1; bottom: -2px; transform: translate(-50%, 50%); z-index: 6; padding: 0 5px; border-radius: 4px; font-size: 10px; font-weight: 800; white-space: nowrap; color: #fff; background: var(--red); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); pointer-events: none; }
+.battle-screen.choosing .board .card.tapped.hl-target:not(.selected)::after { display: block; transform: translate(-50%, 50%) rotate(-90deg); }
+/* 相手が選んでいる効果の発生源 */
+.battle-screen.opp-choosing .board .card.hl-source { animation: sourceBeat 1.2s ease-in-out infinite; }
+@keyframes sourceBeat { 0%, 100% { box-shadow: 0 0 0 3px #4fa8ff, 0 0 10px rgba(79, 168, 255, 0.5); } 50% { box-shadow: 0 0 0 3px #4fa8ff, 0 0 26px rgba(79, 168, 255, 0.95); } }
+
+/* 効果が反映されているクリーチャー：強化＝シアン、弱体化＝紫、両方＝金の外枠（選択などの枠とは別に outline で重ねる） */
+.battle-screen .card.fx-buffed { outline: 2px solid rgba(93, 217, 245, 0.95); outline-offset: 2px; }
+.battle-screen .card.fx-debuffed { outline: 2px dashed rgba(190, 120, 255, 0.95); outline-offset: 2px; }
+.battle-screen .card.fx-debuffed:not(.dimmed) { filter: saturate(0.7); }
+.battle-screen .card.fx-mixed { outline: 2px solid rgba(233, 196, 106, 0.95); outline-offset: 2px; }
+.battle-screen .card.fx-buffed.has-image::before, .battle-screen .card.fx-debuffed.has-image::before, .battle-screen .card.fx-mixed.has-image::before { content: ''; position: absolute; inset: 0; z-index: 1; border-radius: inherit; pointer-events: none; }
+.battle-screen .card.fx-buffed.has-image::before { background: linear-gradient(to top, rgba(93, 217, 245, 0.32), transparent 45%); }
+.battle-screen .card.fx-debuffed.has-image::before { background: linear-gradient(to top, rgba(150, 80, 230, 0.38), transparent 45%); }
+.battle-screen .card.fx-mixed.has-image::before { background: linear-gradient(to top, rgba(233, 196, 106, 0.3), transparent 45%); }
+/* パワーが変わった時の数字を大きく、矢印つきで */
+.battle-screen .img-badge.img-power { font-size: 12px; padding: 0 5px; z-index: 4; }
+.battle-screen .img-badge.img-power.up::before { content: '▲'; font-size: 8px; margin-right: 1px; }
+.battle-screen .img-badge.img-power.down::before { content: '▼'; font-size: 8px; margin-right: 1px; }
+.battle-screen .img-badge.img-power.up { background: #5dd9f5; }
+.battle-screen .img-badge.img-power.down { background: #c49bff; }
+/* 得た・失った能力の札 */
+.kw-chips { position: absolute; top: 2px; left: 2px; right: 2px; z-index: 4; display: flex; flex-wrap: wrap; gap: 2px; pointer-events: none; }
+.kw-chip { padding: 0 3px; border-radius: 3px; font-size: 9px; font-weight: 800; line-height: 14px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; color: #04202a; background: rgba(93, 217, 245, 0.95); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
+.kw-chip.bad { color: #fff; background: rgba(160, 90, 230, 0.95); }
+.kw-chip.more { color: #fff; background: rgba(20, 30, 45, 0.9); }
+
 /* ───── ドラッグ ───── */
 .battle-screen.is-dragging, .battle-screen.is-dragging * { cursor: grabbing !important; user-select: none; }
 .battle-screen.is-dragging .hand-fan .card:hover { transform: none; }

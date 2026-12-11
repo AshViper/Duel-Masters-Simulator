@@ -358,6 +358,8 @@ export function BattleScreen() {
     if (pending?.kind === 'selectCards' && pending.candidates.includes(iid)) return 'target';
     if (pending && pending.kind !== 'block' && pending.source === iid) return 'source';
     if (pending?.kind === 'block' && pending.blockers.includes(iid)) return 'target';
+    // 相手が選んでいる効果の発生源も見せる
+    if (!pending && g.pending && g.pending.kind !== 'block' && g.pending.source === iid) return 'source';
     if (attacker === iid) return 'attacker';
     if (attacker && isAttackTarget(iid)) return 'target';
     const inst = g.cards[iid];
@@ -368,9 +370,40 @@ export function BattleScreen() {
     return null;
   };
 
+  /** 効果で変わったところ（バトルゾーンのクリーチャー）：パワーの上下と、得た・失った能力 */
+  const effectStateOf = (iid: string, d: CardDefinition): { cls?: string; chips?: { label: string; bad?: boolean }[] } => {
+    const inst = g.cards[iid];
+    if (inst.zone !== 'battle' || isNonCreaturePermanent(d.type) || isIgnored(g, registry, iid)) return {};
+    const base = d.keywords ?? {};
+    const kw = cardKeywords(g, registry, iid);
+    const chips: { label: string; bad?: boolean }[] = [];
+    const add = (on: boolean | undefined, was: boolean | undefined, label: string, bad?: boolean) => {
+      if (on && !was) chips.push({ label, bad });
+    };
+    const br = kw.breaker ?? 1;
+    if (br > (base.breaker ?? 1)) chips.push({ label: br === 2 ? 'W・ブレイカー' : br === 3 ? 'T・ブレイカー' : `${br}枚ブレイク` });
+    add(kw.speedAttacker, base.speedAttacker, 'SA');
+    add(kw.blocker, base.blocker, 'ブロッカー');
+    add(kw.machFighter, base.machFighter, 'マッハファイター');
+    add(kw.slayer, base.slayer, 'スレイヤー');
+    add(kw.unblockable, base.unblockable, 'ブロックされない');
+    add(kw.winsAllBattles, base.winsAllBattles, 'バトルに勝つ');
+    add(kw.cannotAttack, base.cannotAttack, '攻撃できない', true);
+    add(kw.cannotAttackPlayers && !kw.cannotAttack, base.cannotAttackPlayers, 'P攻撃不可', true);
+    add(kw.cannotBlock, base.cannotBlock, 'ブロック不可', true);
+    add(kw.noUntap, base.noUntap, 'アンタップしない', true);
+    const p = power(g, registry, iid);
+    const diff = d.power !== undefined ? p - d.power : 0;
+    const good = diff > 0 || chips.some((c) => !c.bad);
+    const bad = diff < 0 || chips.some((c) => c.bad);
+    const cls = good && bad ? 'fx-mixed' : good ? 'fx-buffed' : bad ? 'fx-debuffed' : undefined;
+    return { cls, chips: chips.length ? chips : undefined };
+  };
+
   const renderCard = (iid: string, size: CardSize, opts: { hidden?: boolean } = {}) => {
     const inst = g.cards[iid];
     const d = def(iid);
+    const fx = opts.hidden ? {} : effectStateOf(iid, d);
     const sideways = isSideways(iid);
     // 裏返る前の禁断の鼓動・最終禁断フィールド：封印の残りを鎖と錠で見せる（無視されるが、灰色にはしない）
     const fb = registry[inst.cardId]?.forbidden;
@@ -392,7 +425,8 @@ export function BattleScreen() {
         onHover={opts.hidden ? undefined : (on) => setHover(on ? iid : null)}
         onPointerDown={canControl(inst.owner) ? (e) => onCardPointerDown(iid, e) : undefined}
         dropId={dropKey({ kind: 'card', iid })}
-        className={[sideways && 'sideways', sideways && inst.dSwitched && 'flipped', forbiddenFront && 'forbidden-sealed', forbiddenFront && !!fb?.final && 'forbidden-star', inst.zone === 'battle' && inst.flipped && fb && 'forbidden-unleashed', drag?.iid === iid && 'drag-source', drag && drag.iid !== iid && dropState({ kind: 'card', iid }).trim()].filter(Boolean).join(' ') || undefined}
+        chips={fx.chips}
+        className={[fx.cls, sideways && 'sideways', sideways && inst.dSwitched && 'flipped', forbiddenFront && 'forbidden-sealed', forbiddenFront && !!fb?.final && 'forbidden-star', inst.zone === 'battle' && inst.flipped && fb && 'forbidden-unleashed', drag?.iid === iid && 'drag-source', drag && drag.iid !== iid && dropState({ kind: 'card', iid }).trim()].filter(Boolean).join(' ') || undefined}
         badge={
           pending?.kind === 'selectCards' && pending.ordered && selection.includes(iid) ? (
             <span className="under-badge" title="選んだ順（この順に置く）">{selection.indexOf(iid) + 1}番目</span>
@@ -571,7 +605,11 @@ export function BattleScreen() {
       : cpuThinking
         ? 'CPU 思考中…'
         : g.pending
-          ? '相手が選択中…'
+          ? g.pending.kind === 'block'
+            ? `相手がブロックするか選んでいます…（攻撃：${def(g.pending.attacker).name}）`
+            : g.pending.source && g.cards[g.pending.source]
+              ? `相手が《${def(g.pending.source).name}》の効果を処理中…`
+              : '相手が選択中…'
           : mode === 'online' && active !== me
             ? '相手のターンです'
             : myTurnControl
@@ -584,7 +622,7 @@ export function BattleScreen() {
 
   return (
     <div
-      className={'battle-screen' + (drag ? ' is-dragging' : '') + (panelOpen ? '' : ' panel-closed') + (bg.url ? ' custom-bg' : '')}
+      className={'battle-screen' + (drag ? ' is-dragging' : '') + (manaPick || pending?.kind === 'selectCards' || pending?.kind === 'block' ? ' choosing' : '') + (!pending && g.pending ? ' opp-choosing' : '') + (panelOpen ? '' : ' panel-closed') + (bg.url ? ' custom-bg' : '')}
       style={bg.url ? ({ '--user-bg': `url("${bg.url}")`, '--user-bg-dim': bg.dim } as CSSProperties) : undefined}
       onContextMenu={(e) => e.preventDefault()}
     >
