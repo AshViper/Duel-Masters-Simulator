@@ -82,6 +82,7 @@ const C = {
   graveCast: mk('b6-39', 'ぼちからじゅもん', ['コスト７以下の呪文を１枚、自分の墓地からコストを支払わずに唱える。唱えた後、その呪文を墓地に置くかわりに自分の山札の一番下に置く。'], { civ: '水', ...SPELL, cost: '8' }),
   manaST: mk('b6-40', 'まなからじゅもん', ['自分のマナゾーンから、「S・トリガー」付きの呪文を１枚選ぶ。その呪文を、コストを支払わずに唱えてもよい。'], { civ: '水', ...SPELL, cost: '5' }),
   stSpell: mk('b6-41', 'とりがーじゅもん', ['S・トリガー', 'カードを１枚引く。'], { civ: '水', ...SPELL, cost: '9' }),
+  triguard: mk('b6-42', 'とらいがーど', ['自分のシールドを１つ、手札に戻してもよい。ただし、その「S・トリガー」は使えない。', '自分の手札を１枚、裏向きのまま、新しいシールドとしてシールドゾーンに置いてもよい。', 'チャージャー（この呪文を唱えた後、墓地に置くかわりに自分のマナゾーンに置く）'], { civ: '光', ...SPELL, cost: '4' }),
 };
 const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(C)]);
 const filler = Array.from({ length: 40 }, () => 'S01-043');
@@ -527,5 +528,26 @@ describe('SD1その6の動作', () => {
     s = settle(effect(s, 0, src, C.manaST.abilities![0].effects[0]), true, () => []);
     expect(zone(s, st)).toBe('mana');
     expect(s.players[0].zones.hand.length).toBe(hand);
+  });
+
+  it('自分の手札を1枚、裏向きのまま、新しいシールドとしてシールドゾーンに置いてもよい（唱えている呪文自身は選べない）', () => {
+    expect(C.triguard.support).toBe('full');
+    expect(C.triguard.abilities?.[1]).toEqual({ when: 'onCast', optional: true, effects: [{ type: 'move', target: { owner: 'self', zone: 'hand', count: 1 }, to: 'shield' }] });
+    let s = newGame();
+    clearZone(s, 0, 'mana');
+    clearZone(s, 0, 'shield');
+    mana(s, 0, C.light.id, 4);
+    const sh = put(s, 0, C.stSpell.id, 'shield');
+    const sp = put(s, 0, C.triguard.id, 'hand');
+    const h = put(s, 0, C.small.id, 'hand');
+    let handCands: string[] = [];
+    s = settle(act(s, { type: 'PLAY_CARD', player: 0, iid: sp }), true, (c) => (c.includes(h) ? ((handCands = c), [h]) : [sh]));
+    // 戻したシールドの「S・トリガー」は使えない（唱えずに手札）
+    expect(zone(s, sh)).toBe('hand');
+    expect(handCands).not.toContain(sp);
+    expect(handCands).toContain(sh);
+    expect(zone(s, h)).toBe('shield');
+    expect(s.cards[h].faceUp).toBe(false);
+    expect(zone(s, sp)).toBe('mana');
   });
 });
