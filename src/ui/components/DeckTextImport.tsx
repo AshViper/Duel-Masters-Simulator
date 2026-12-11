@@ -44,6 +44,16 @@ function localChoices(name: string, cards: CardDefinition[]): Choice[] {
     .map(({ c, score }) => ({ key: c.id, label: c.name, local: c, score }));
 }
 
+const isTwinChoice = (c: Choice) => !!c.local?.twin || / \/ /.test(c.official?.name ?? '');
+/**
+ * 同じ名前の古いカードと、その名前を片面に持つツインパクト（作り直し。《暴発秘宝ベンゾ》と《暴発秘宝ベンゾ / 星龍の暴発》）が
+ * 両方ある時は、ツインパクトを先にする（完全一致の古いカードが選ばれ、呪文側が使えなくなっていた）。古い方も候補に残る
+ */
+function twinRemakeFirst(choices: Choice[]): Choice[] {
+  if (!choices.some((c) => c.score === 3 && !isTwinChoice(c))) return choices;
+  return choices.map((c) => (c.score === 2 && isTwinChoice(c) ? { ...c, score: 3.5 } : c)).sort((a, b) => b.score - a.score);
+}
+
 /** 共有 URL で受け取った ID と同じカードを先頭にする（同じ名前の別カードより優先） */
 function preferHinted(choices: Choice[], hint: string | undefined): Choice[] {
   if (!hint) return choices;
@@ -75,7 +85,7 @@ export function DeckTextImport({ onClose, onApply, initialText, initialIds }: { 
       const local = hint ? registry[hint] : undefined;
       const base = localChoices(entry.name, cards);
       if (local && !base.some((c) => c.key === local.id)) base.push({ key: local.id, label: local.name, local, score: 0 });
-      const choices = preferHinted(base, hint);
+      const choices = preferHinted(twinRemakeFirst(base), hint);
       // 保存済みで完全一致した時（共有元と同じカードを持っている時も）だけ公式検索を省く（片面一致だけなら、同じ名前の別カードが公式にあるかもしれない）
       const exact = local !== undefined || (!hint && choices.some((c) => c.score === 3));
       return { entry, count: entry.count, choices, chosen: choices[0]?.key ?? '', state: exact ? 'done' : 'waiting' };
@@ -98,7 +108,7 @@ export function DeckTextImport({ onClose, onApply, initialText, initialIds }: { 
         const merged = [...initial[i].choices, ...official.filter((o) => !initial[i].choices.some((l) => l.key === o.key))];
         const hint = hints[i];
         const choices = preferHinted(
-          merged.map((c) => (hint && c.official && officialCardId(c.official.id) === hint ? { ...c, score: 4 } : c)),
+          twinRemakeFirst(merged).map((c) => (hint && c.official && officialCardId(c.official.id) === hint ? { ...c, score: 4 } : c)),
           hint,
         );
         // 完全一致・片面一致なら自動で選ぶ。部分一致だけの時も先頭を選ぶが、確認を促す
