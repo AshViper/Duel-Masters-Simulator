@@ -80,6 +80,8 @@ const C = {
   twinFree: convertOfficialCard({ id: 'b6-tw', detailUrl: '', faces: [face('ついんくりーちゃー', [], { cost: '7' }), face('ついんじゅもん', ['カードを１枚引く。'], { ...SPELL, cost: '3' })] } as never),
   armoredSpell: mk('b6-38', 'あーまーどじゅもん', ['カードを１枚引く。'], { civ: '火', ...SPELL, cost: '6' }),
   graveCast: mk('b6-39', 'ぼちからじゅもん', ['コスト７以下の呪文を１枚、自分の墓地からコストを支払わずに唱える。唱えた後、その呪文を墓地に置くかわりに自分の山札の一番下に置く。'], { civ: '水', ...SPELL, cost: '8' }),
+  manaST: mk('b6-40', 'まなからじゅもん', ['自分のマナゾーンから、「S・トリガー」付きの呪文を１枚選ぶ。その呪文を、コストを支払わずに唱えてもよい。'], { civ: '水', ...SPELL, cost: '5' }),
+  stSpell: mk('b6-41', 'とりがーじゅもん', ['S・トリガー', 'カードを１枚引く。'], { civ: '水', ...SPELL, cost: '9' }),
 };
 const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(C)]);
 const filler = Array.from({ length: 40 }, () => 'S01-043');
@@ -502,5 +504,28 @@ describe('SD1その6の動作', () => {
     expect(cands).toEqual([sp]);
     expect(s.players[0].zones.deck[0]).toBe(sp);
     expect(s.players[0].zones.hand.length).toBe(hand + 1);
+  });
+
+  it('マナゾーンから「S・トリガー」付きの呪文を1枚選び、コストを支払わずに唱えてもよい', () => {
+    expect(C.manaST.abilities?.[0].effects).toEqual([{ type: 'playFromHandFree', filter: { cardType: 'spell', hasKeyword: 'shieldTrigger' }, zones: ['mana'] }]);
+    expect(C.manaST.support).toBe('full');
+    const setup = () => {
+      const s = newGame();
+      const src = put(s, 0, C.small.id, 'battle');
+      const st = put(s, 0, C.stSpell.id, 'mana');
+      put(s, 0, C.spell5.id, 'mana');
+      return { s, src, st, hand: s.players[0].zones.hand.length };
+    };
+    let { s, src, st, hand } = setup();
+    let cands: string[] = [];
+    s = settle(effect(s, 0, src, C.manaST.abilities![0].effects[0]), true, (c) => ((cands = c), [st]));
+    expect(cands).toEqual([st]);
+    expect(zone(s, st)).toBe('graveyard');
+    expect(s.players[0].zones.hand.length).toBe(hand + 1);
+    // 唱えなくてもよい
+    ({ s, src, st, hand } = setup());
+    s = settle(effect(s, 0, src, C.manaST.abilities![0].effects[0]), true, () => []);
+    expect(zone(s, st)).toBe('mana');
+    expect(s.players[0].zones.hand.length).toBe(hand);
   });
 });
