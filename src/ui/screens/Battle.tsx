@@ -1433,7 +1433,7 @@ function ZoneViewer({ g, player, zone, onClose, renderCard, canControl, act }: {
           </button>
         </div>
       )}
-      {picking && <p className="decision-prompt">{p!.prompt}：光っているカードをクリックして選び、下の「決定」を押してください。</p>}
+      {picking && <p className="decision-prompt">{p!.prompt}：光っているカードをクリックして選び、「決定」を押してください。</p>}
       {!hidden && !picking && <p className="muted small">右クリックで手動移動できます。{zone === 'deck' ? '右端が山札の上です。' : ''}</p>}
       <div className="zone-cards wrap">{hidden ? <p className="muted">非公開</p> : list.map((iid) => renderCard(iid, 'sm', { hidden: zone === 'hand' && !canControl(player) && !(picking && p!.reveal) }))}</div>
     </Modal>

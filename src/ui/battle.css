@@ -727,6 +727,14 @@
   .decision-body .row .primary { flex: 1 1 auto; }
   .col-buttons button { width: 100%; }
   .decision-panel kbd { display: none; }
+  /* 盤面で選ぶ時：画面最上部の1行の帯にして、自分・相手の盤面を隠さない */
+  .decision-panel.on-field { top: 0; bottom: auto; left: 0; right: 0; width: auto; max-height: none; transform: none; border-radius: 0 0 10px 10px; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+  .decision-panel.on-field .decision-head, .decision-panel.on-field .decision-body .muted.small { display: none; }
+  .decision-panel.on-field .decision-main { padding: 4px 8px; }
+  .decision-panel.on-field .decision-body { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+  .decision-panel.on-field .decision-prompt { flex: 1 1 100%; font-size: 13px; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .decision-panel.on-field .decision-body .row { position: static; padding: 0; background: none; flex-wrap: nowrap; }
+  .decision-panel.on-field .decision-body button { font-size: 12px; padding: 4px 10px; min-height: 34px; }
 }
 /* 横向きスマホ：高さが無いので候補を低く */
 @media (max-height: 500px) {
