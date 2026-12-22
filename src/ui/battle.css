@@ -176,7 +176,8 @@
 .shield-row .card + .card { margin-left: clamp(calc(var(--c-zone) * -0.6), calc((100cqw - 4px - var(--n) * var(--c-zone)) / (var(--n) - 1)), 6px); }
 .shield-row .under-badge { bottom: 2px; }
 .shield-row .card:hover { transform: translateY(-4px); z-index: 3; }
-.shields.hl-zone { cursor: crosshair; border-color: var(--gold-hi); animation: pulseGold 1.1s ease-in-out infinite; }
+.shields.hl-zone { position: relative; cursor: crosshair; border: 2px solid var(--red); animation: pulseRed 1.1s ease-in-out infinite; }
+.shields.hl-zone::after { content: 'クリックで攻撃'; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; padding: 3px 12px; border-radius: 6px; font-size: 13px; font-weight: 800; white-space: nowrap; color: #fff; background: var(--red); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6); pointer-events: none; }
 .shields.hit { animation: shieldHit 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); border-color: var(--red); }
 .shields .zone-empty { margin: auto 0; }
 

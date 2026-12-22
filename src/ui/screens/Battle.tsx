@@ -254,6 +254,11 @@ export function BattleScreen() {
       setAttacker(null);
       return;
     }
+    // 光っている相手のシールドは、どの1枚をクリックしてもプレイヤー攻撃
+    if (attacker && inst.zone === 'shield' && inst.owner !== g.cards[attacker].owner) {
+      attackPlayer();
+      return;
+    }
     if (myTurnControl && inst.owner === active && inst.zone === 'battle' && canAttackWith(g, registry, active, iid)) {
       setAttacker(attacker === iid ? null : iid);
       return;
@@ -663,7 +668,7 @@ export function BattleScreen() {
     : manaPick
       ? `支払うマナを選んでください（${manaPick.chosen.length}枚選択中）。クリックで入れ替え`
     : attacker
-      ? '攻撃先を選んでください（タップ状態のクリーチャー、またはシールド）。もう一度クリックで取り消し'
+      ? '赤く光っている相手（クリーチャー・シールド）をクリックして攻撃。もう一度クリックで取り消し'
       : cpuThinking
         ? 'CPU 思考中…'
         : g.pending
@@ -676,10 +681,10 @@ export function BattleScreen() {
             ? '相手のターンです'
             : myTurnControl
             ? g.phase === 'charge' && !g.players[active].chargedThisTurn
-              ? '手札を1枚マナゾーンへドラッグしてチャージできます'
+              ? '手札をクリックして「マナ」でチャージできます'
               : g.phase === 'attack'
-                ? '光っているクリーチャーを相手のクリーチャー・シールドへドラッグして攻撃'
-                : '光っているカードをバトルゾーンへドラッグして使えます'
+                ? '光っているクリーチャーをクリックすると、攻撃できる相手が光ります'
+                : '光っている手札をクリックで使用、クリーチャーをクリックで攻撃'
             : '';
 
   return (
@@ -714,8 +719,12 @@ export function BattleScreen() {
               </button>
             )}
           </div>
-          <button className="ghost-btn" disabled={!canNext} title={canNext ? undefined : forcedTitle} onClick={() => act({ type: 'NEXT_PHASE', player: active })} data-testid="next-phase">次へ ›</button>
-          <button className="end-turn-btn" disabled={!canEnd} title={canEnd ? undefined : forcedTitle} onClick={() => { setAttacker(null); act({ type: 'END_TURN', player: active }); }} data-testid="end-turn">ターン終了</button>
+          {/* 大きいボタンは1つ：まだマナを置いていないチャージの時だけ「進む」、それ以外は「ターン終了」 */}
+          {canNext && g.phase === 'charge' && !g.players[active].chargedThisTurn && handCards(g, active).length > 0 ? (
+            <button className="end-turn-btn" onClick={() => act({ type: 'NEXT_PHASE', player: active })} data-testid="next-phase">マナを置かずに進む</button>
+          ) : (
+            <button className="end-turn-btn" disabled={!canEnd} title={canEnd ? undefined : forcedTitle} onClick={() => { setAttacker(null); act({ type: 'END_TURN', player: active }); }} data-testid="end-turn">ターン終了</button>
+          )}
           <button
             className={'ghost-btn' + (pickManaOn ? ' on' : '')}
             onClick={() => setPickManaOn((v) => { localStorage.setItem('battle.pickMana', v ? '0' : '1'); return !v; })}
