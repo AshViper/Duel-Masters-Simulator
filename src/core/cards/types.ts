@@ -476,6 +476,8 @@ export type EffectDef =
    */
   | { type: 'revealUntilSameCost'; count: number }
   | { type: 'conditional'; condition: Condition; then: EffectDef[]; else?: EffectDef[] }
+  /** 今の攻撃を、このクリーチャーでブロックする（「ブロッカー」がなくてもよい） */
+  | { type: 'forceBlock' }
   /** モード選択（「次の中から1つ選ぶ」） */
   /** times: 選ぶ回数（「次の中から2回選ぶ」）。distinct: 同じものは選べない */
   /** bothIf: この条件を満たしていれば、すべての選択肢を選んでもよい（「〜があれば、両方選んでもよい」） */
@@ -792,7 +794,7 @@ export type StaticAbility = (
    * oncePerTurn: 各ターンに一度（この能力ごと）。使った（そのカードのコストが少なくなった）時に数える（「各ターンに一度、自分のアーマードを使うコストを1少なくしてもよい」）
    */
   /** perCount: amount を数えた数だけ掛ける。handOnly: 手札にあるカードだけ（与えた「W・シンパシー」。《天風のゲイル・ヴェスパー》） */
-  | { type: 'costMod'; amount: number; appliesTo: Applies; minCost?: number; firstPerTurn?: boolean; oncePerTurn?: boolean; perCount?: Quantity; handOnly?: boolean }
+  | { type: 'costMod'; amount: number; appliesTo: Applies; minCost?: number; firstPerTurn?: boolean; oncePerTurn?: boolean; perCount?: Quantity; handOnly?: boolean; /** このゾーンにあるカードだけ */ fromZone?: 'graveyard' }
   /** 自分のターンに1枚目のカードを引く時、もう1枚余分に引いてもよい */
   | { type: 'extraTurnDraw' }
   /** 「自分がカードを1枚引く時、1枚のかわりに2枚引いてもよい。そうした場合、自分の手札を1枚捨てる」 */
@@ -1267,7 +1269,7 @@ export interface HandTrigger {
    * opponentAttackOrBlock: 相手のクリーチャーが攻撃またはブロックした時（ニンジャ・ストライク）
    * anyAttack: クリーチャーが攻撃する時（鬼エンド）／ownAttack: 自分のクリーチャー（filter に合うもの）が攻撃する時（アタック・チャンスR）
    */
-  when: 'opponentTurnEnd' | 'ownTurnEnd' | 'anyTurnEnd' | 'ownDestroyed' | 'ownSummon' | 'ownTurnStart' | 'opponentAttackOrBlock' | 'anyAttack' | 'ownAttack' | 'attackedPlayer' | 'ownUnblocked' | 'ownBattle' | 'ownShieldToHand';
+  when: 'opponentAttack' | 'opponentTurnEnd' | 'ownTurnEnd' | 'anyTurnEnd' | 'ownDestroyed' | 'ownSummon' | 'ownTurnStart' | 'opponentAttackOrBlock' | 'anyAttack' | 'ownAttack' | 'attackedPlayer' | 'ownUnblocked' | 'ownBattle' | 'ownShieldToHand';
   condition?: Condition;
   filter?: CardFilter;
   /** 手札のほかに使えるゾーン（アタック・チャンスR は墓地からも） */

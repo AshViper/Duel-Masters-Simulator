@@ -324,6 +324,8 @@ export interface CombatState {
   target: AttackTarget;
   /** ブロックしたクリーチャー */
   blocker?: string;
+  /** 必ずこのクリーチャーがブロックする */
+  forcedBlocker?: string;
   /** S級侵略：攻撃する時に墓地・マナゾーン・バトルゾーンにあったS級侵略のカード */
   sClassEligible?: string[];
 }

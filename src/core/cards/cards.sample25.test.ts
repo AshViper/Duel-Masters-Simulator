@@ -3,7 +3,7 @@ import { applyAction, Ctx } from '../engine/engine';
 import { createGame } from '../engine/setup';
 import type { Action, GameState, PlayerId } from '../engine/types';
 import { SAMPLE_CARDS } from '../testing/fixtureCards';
-import { power } from '../engine/queries';
+import { effectiveCost, power } from '../engine/queries';
 import { convertOfficialCard } from './officialConvert';
 import { buildRegistry } from './registry';
 import type { ZoneName } from './types';
@@ -198,5 +198,122 @@ describe('シビルカウントの「以下の能力が与えられる」と、�
     expect(pw(large)).toBe(5000);
     s = go(s, { type: 'END_TURN', player: 1 });
     expect(pw(large)).toBe(9000);
+  });
+});
+
+describe('アビス系の7文（コスト軽減・強制ブロック・マナから出す・捨てた呪文・墓地へ・かわりに・さらに）', () => {
+  const k = {
+    abyss: mk('a-1', 'アビス', [], { civ: '闇', race: 'アビス', cost: '3' }),
+    other: mk('a-2', 'ちがう', [], { civ: '闇', cost: '3' }),
+    scissors: mk('a-3', 'シザーズ', ['このターン、自分の墓地にあるアビスのコストを1少なくしてもよい。'], { type: '呪文', civ: '闇', power: '' }),
+    mirror: mk('a-4', 'ミラー', ['相手のクリーチャーが攻撃する時、このクリーチャーを自分の墓地から出してもよい。そうしたら、このターン、その攻撃するクリーチャーを「スレイヤー」を得た自分のこのクリーチャーでブロックしなければならない。'], { civ: '闇', power: '1000' }),
+    baruga: mk('a-5', 'バルガ', ['このクリーチャーが攻撃する時、自分のマナゾーンにあるカードの枚数よりコストが小さいクリーチャーを1体、自分のマナゾーンから出す。'], { power: '5000' }),
+    violet: mk('a-6', 'バイオレット', ['このクリーチャーが出た時、相手の手札を1枚見ないで選び、捨てさせる。それが呪文なら、自分が墓地からコストを支払わずに唱えてもよい。']),
+    drawSpell: mk('a-7', 'ドロー', ['カードを2枚引く。'], { type: '呪文', power: '' }),
+    mimic: mk('a-8', 'ミミック', ['このクリーチャーが出た時、自分の山札の上から3枚を見る。その中から1枚を手札に加え、残りのカードを好きな順序で墓地に置く。']),
+    clock: mk('a-9', 'ペンドラム', ['このクリーチャーが出た時、相手のクリーチャーを1体選ぶ。このターン、そのクリーチャーのパワーを-3000する。自分の墓地にアビスが4枚以上あれば、かわりに-6000する。']),
+    parasol: mk('a-10', 'パラソル', ['相手のコスト4以下のエレメントを1つ破壊する。自分の墓地にアビスが5枚以上あれば、さらに相手のコスト2以下のエレメントを1つ破壊する。'], { type: '呪文', power: '' }),
+    big: mk('a-11', 'おおきい', [], { power: '9000', cost: '4' }),
+  };
+  const r3 = buildRegistry([...SAMPLE_CARDS, ...Object.values(C), ...Object.values(k)]);
+  const add = (s: GameState, player: PlayerId, cardId: string, zone: ZoneName) => {
+    const iid = `v${s.nextIid++}`;
+    s.cards[iid] = { iid, cardId, owner: player, zone: 'deck', tapped: false, enteredTurn: 0, powerModTurn: 0, under: [], faceUp: false };
+    s.players[player].zones.deck.unshift(iid);
+    new Ctx(s, r3).moveCard(iid, zone);
+    s.cards[iid].enteredTurn = 0;
+    return iid;
+  };
+  const go = (s: GameState, a: Action) => {
+    let r = applyAction(s, a, r3);
+    for (let i = 0; i < 30 && !r.error && r.state.pending; i++) {
+      const p = r.state.pending as { kind: string; player: PlayerId; candidates?: string[]; max?: number };
+      r = applyAction(r.state, p.kind === 'selectCards' ? { type: 'RESPOND', player: p.player, selected: (p.candidates ?? []).slice(0, p.max ?? 1) } : { type: 'RESPOND', player: p.player, accept: true }, r3);
+    }
+    if (r.error) throw new Error(r.error);
+    return r.state;
+  };
+  /** 文明のそろったマナを n 枚置いて、手札から使う */
+  const play = (s: GameState, cardId: string, mana = 1) => {
+    const iid = add(s, 0, cardId, 'hand');
+    for (let i = 0; i < mana; i++) s.cards[add(s, 0, C.rainbow.id, 'mana')].tapped = false;
+    return go(s, { type: 'PLAY_CARD', player: 0, iid });
+  };
+
+  it('すべて全自動で読める', () => {
+    for (const c of Object.values(k)) expect(c.support, c.id).not.toBe('manual');
+    for (const c of Object.values(k)) expect(JSON.stringify(c), c.id).not.toContain('"type":"manual"');
+  });
+
+  it('墓地のアビスだけコストが1少ない', () => {
+    let s = newGame();
+    const inGrave = add(s, 0, k.abyss.id, 'graveyard');
+    const inHand = add(s, 0, k.abyss.id, 'hand');
+    const notAbyss = add(s, 0, k.other.id, 'graveyard');
+    s = play(s, k.scissors.id);
+    expect([inGrave, inHand, notAbyss].map((x) => effectiveCost(s, r3, 0, x))).toEqual([2, 3, 3]);
+  });
+
+  it('墓地から出て、攻撃したクリーチャーをスレイヤーで必ずブロックする', () => {
+    let s = newGame();
+    const mirror = add(s, 0, k.mirror.id, 'graveyard');
+    const atk = add(s, 1, k.big.id, 'battle');
+    add(s, 0, C.plain.id, 'shield');
+    s = go(s, { type: 'END_TURN', player: 0 });
+    s = go(s, { type: 'ATTACK', player: 1, attacker: atk, target: { kind: 'player' } });
+    // 両方とも破壊される（ブロックした側はパワー負け、攻撃した側はスレイヤー）
+    expect(s.cards[atk].zone).toBe('graveyard');
+    expect(s.cards[mirror].zone).toBe('graveyard');
+    expect(s.players[0].zones.shield.length).toBe(1);
+  });
+
+  it('マナの枚数よりコストが小さいクリーチャーだけをマナから出す', () => {
+    let s = newGame();
+    const atk = add(s, 0, k.baruga.id, 'battle');
+    const small = add(s, 0, k.other.id, 'mana'); // コスト3
+    const large = add(s, 0, k.big.id, 'mana'); // コスト4
+    add(s, 0, C.rainbow.id, 'mana');
+    add(s, 0, C.rainbow.id, 'mana'); // マナ4枚
+    s = go(s, { type: 'ATTACK', player: 0, attacker: atk, target: { kind: 'player' } });
+    expect(s.cards[large].zone).toBe('mana');
+    expect(s.cards[small].zone).toBe('battle');
+  });
+
+  it('捨てさせた呪文を自分が唱える', () => {
+    let s = newGame();
+    const spell = add(s, 1, k.drawSpell.id, 'hand');
+    s = play(s, k.violet.id);
+    expect(s.players[0].zones.hand.length).toBe(2);
+    expect(s.cards[spell].zone).toBe('graveyard');
+  });
+
+  it('見た残りは墓地に置く', () => {
+    let s = newGame();
+    s = play(s, k.mimic.id);
+    expect(s.players[0].zones.hand.length).toBe(1);
+    expect(s.players[0].zones.graveyard.length).toBe(2);
+  });
+
+  it.each([
+    [3, 6000],
+    [4, 3000],
+  ])('墓地のアビスが%i枚：9000のパワーは%iになる', (n, expected) => {
+    let s = newGame();
+    for (let i = 0; i < n; i++) add(s, 0, k.abyss.id, 'graveyard');
+    const t = add(s, 1, k.big.id, 'battle');
+    s = play(s, k.clock.id);
+    expect(power(s, r3, t)).toBe(expected);
+  });
+
+  it.each([
+    [4, 'battle'],
+    [5, 'graveyard'],
+  ])('墓地のアビスが%i枚：2体目の破壊先は%s', (n, zone) => {
+    let s = newGame();
+    for (let i = 0; i < n; i++) add(s, 0, k.abyss.id, 'graveyard');
+    const a = add(s, 1, C.plain.id, 'battle');
+    const b = add(s, 1, C.plain.id, 'battle');
+    s = play(s, k.parasol.id);
+    expect([s.cards[a].zone, s.cards[b].zone].sort()).toEqual(['graveyard', zone].sort());
   });
 });

@@ -736,6 +736,7 @@ function effectiveCostImpl(state: GameState, reg: CardRegistry, player: PlayerId
     // 「各ターンに一度」：この能力をこのターンにまだ使っていない時だけ
     if (s.oncePerTurn && (state.usedThisTurn ?? []).includes(`cmod:${a.source}`)) continue;
     if (s.handOnly && state.cards[iid]?.zone !== 'hand') continue;
+    if (s.fromZone && state.cards[iid]?.zone !== s.fromZone) continue;
     // 「〜1体につき2少なくなる」（与えた W・シンパシー）
     cost += s.perCount ? s.amount * countQuantity(state, reg, a.controller, s.perCount, true, a.source) : s.amount;
     if (s.minCost !== undefined) floor = Math.min(face.cost, Math.max(floor, s.minCost));
@@ -1031,7 +1032,7 @@ function attackTargetsImpl(state: GameState, reg: CardRegistry, player: PlayerId
   return out;
 }
 
-export function blockersFor(state: GameState, reg: CardRegistry, defender: PlayerId, attacker: string): string[] {
+export function blockersFor(state: GameState, reg: CardRegistry, defender: PlayerId, attacker: string, forced?: string): string[] {
   const akw = keywords(state, reg, attacker);
   const unblockable = !!akw.unblockable;
   const target = state.combat?.target;
@@ -1049,7 +1050,7 @@ export function blockersFor(state: GameState, reg: CardRegistry, defender: Playe
     // ガードマンは「ブロック」ではなく攻撃先の変更なので、ブロックされないクリーチャーにも使える
     if (kw.superGuardman) return true;
     if (kw.guardman && target?.kind === 'creature' && target.iid !== b) return true;
-    return !!kw.blocker && !unblockable && !blockLimited;
+    return (!!kw.blocker || b === forced) && !unblockable && !blockLimited;
   });
 }
 

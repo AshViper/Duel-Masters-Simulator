@@ -183,6 +183,7 @@ export function normalizeText(s: string): string {
     .replace(/^各ターン、はじめて((?:相手|自分)の[^、。]*?クリーチャーが(?:タップした|攻撃する|出た|破壊された)時、)/, '各ターンに1度、$1')
     // 「自分のマナゾーンにあるカードの枚数以下のコストを持つ」：数えるゾーンの印にする（「自分のマナゾーンから」と取り違えない）
     .replace(/(自分|相手)の(マナゾーン|墓地)(?:にある(?:カード)?)?の(?:カードの)?枚?数以下のコスト(?:を持つ|の)/g, '【$1$2枚数以下】の')
+    .replace(/(自分|相手)の(マナゾーン|墓地)にある(?:カード)?の枚数よりコストが小さい/g, '【$1$2枚数未満】の')
     // 「闇ではないクリーチャーの攻撃の終わりに」＝他のクリーチャーが攻撃を終えた時（「このクリーチャーの攻撃の終わりに」は別）
     .replace(/^(?!この)([^、。]*?クリーチャー)の攻撃の終わりに、/, '$1が攻撃を終えた時、')
     // 「相手が自分のクリーチャーを選ぶ時、そのクリーチャーは選べない」＝そのクリーチャーは相手に選ばれない
@@ -739,6 +740,7 @@ function parseMods(mods: string, filter: CardFilter): boolean {
     [/^(?:それ|その呪文|そのクリーチャー)より(パワー|コスト)(?:の|が)小さい/, (x) => (filter.subjectRel = { stat: x[1] === 'パワー' ? 'power' : 'cost', cmp: 'lt' })],
     [/^そのクリーチャーと同じ種族を持つ/, () => (filter.sameRaceAsSubject = true)],
     [/^【(自分|相手)(マナゾーン|墓地)枚数以下】の/, (x) => (filter.maxCostCount = { who: x[1] === '自分' ? 'self' : 'opponent', zone: ZONE_WORD[x[2]] as Quantity['zone'] })],
+    [/^【(自分|相手)(マナゾーン|墓地)枚数未満】の/, (x) => (filter.costBelowCount = { who: x[1] === '自分' ? 'self' : 'opponent', zone: ZONE_WORD[x[2]] as Quantity['zone'] })],
     [/^これを(?:クロス|装備)したクリーチャーと同じ種族の/, () => (filter.sameRaceAsEquipped = true)],
     [/^これを(?:クロス|装備)したクリーチャーと同じ名前の/, () => (filter.sameNameAsEquipped = true)],
     [/^アンタップしている/, () => (filter.untapped = true)],
@@ -1403,6 +1405,11 @@ function parseSentenceByRegex(s: string): EffectDef[] | null {
     const target = refAnyZone();
     return target && [{ type: 'playFree', target }];
   }
+  // 「（それが呪文なら、）自分が墓地からコストを支払わずに唱えてもよい」：直前に捨てさせた呪文を自分が唱える
+  if (/^自分が(?:その)?墓地からコストを支払わずに唱える$/.test(s)) {
+    const target = refAnyZone();
+    return target && [{ type: 'playFree', target }];
+  }
   // 「それと同じ枚数のカードを自分のマナゾーンから手札に戻す」：前の文で動かした枚数だけ
   if ((m = s.match(/^(?:それ|その枚数|こうして[^、]*?の)と同じ(?:枚数|数)(?:の|だけ)、?(.+?)を、?(.+)$/))) {
     const one = refCtx.chosen ? (parseSentence(`${m[1]}を1枚、${m[2]}`) ?? parseSentence(`${m[1]}を1体、${m[2]}`)) : null;
@@ -1659,6 +1666,14 @@ function parseSentenceByRegex(s: string): EffectDef[] | null {
     const b = parseSentence(`${m[2]}を${m[3]}`);
     return a && b ? [...a, ...b] : null;
   }
+  // 「このターン、自分の墓地にあるアビスのコストを1少なくしてもよい」（少なくて損はしないので、そのまま少なくする）
+  if ((m = s.match(/^このターン、自分の墓地にある(.+?)(?:・カード)?のコストを(\d+)少なく(?:する|してもよい)$/))) {
+    const filter: CardFilter = {};
+    if (!parseSubject(m[1], filter)) return null;
+    return [{ type: 'turnStatic', static: { type: 'costMod', amount: -n(m[2]), appliesTo: { owner: 'self', filter }, fromZone: 'graveyard' } }];
+  }
+  if (/^このターン、その攻撃するクリーチャーを「スレイヤー」を得た自分のこのクリーチャーでブロックしなければならない$/.test(s))
+    return [{ type: 'grantKeyword', target: 'self', keywords: { slayer: true } }, { type: 'forceBlock' }];
   // 「このターン、相手は呪文を唱えられない」「次の自分のターンのはじめまで、相手のクリーチャーは攻撃できない」
   if ((m = s.replace(/^次の、?相手のターンの終わりまで、/, '次の自分のターンのはじめまで、').match(/^(このターン|次の自分のターンのはじめまで)、(.+)$/))) {
     const st = parseStatic(m[2]);
@@ -2205,9 +2220,17 @@ function parseBody(body: string, options: string[], allowPartial = false): Group
       lastE.endOfTurn = eot[2] ? 'destroy' : eot[1] === 'く' ? 'deckBottom' : 'deckBottomDraw';
       continue;
     }
+    // 「条件なら、かわりに-6000する」：直前のパワーの増減を置き換える
+    const instead = i > 0 && lastE?.type === 'powerMod' ? splitCondition(s) : null;
+    const amount = instead?.condition && instead.body?.match(/^かわりに([+-]\d+)する$/);
+    if (amount && lastE?.type === 'powerMod') {
+      lastG!.effects[lastG!.effects.length - 1] = { type: 'conditional', condition: instead!.condition!, then: [{ ...lastE, amount: n(amount[1]) }], else: [lastE] };
+      continue;
+    }
     // 途中の文の条件：「その後、これが進化クリーチャーなら、〜する」
     if (i > 0) {
       const c = splitCondition(s);
+      c.body = c.body?.replace(/^さらに/, '') ?? c.body;
       const cb = c.condition && c.body ? stripOptional(c.body) : null;
       const inner = cb ? parseSentence(cb.text) : null;
       // 「それが〜なら、このクリーチャーを破壊してもよい。そうしたら、そのドラゴンを出す」：条件の中の「〜てもよい。そうしたら、〜」
@@ -2350,12 +2373,12 @@ function parseLook(count: number, next: string[]): { effect: EffectDef; used: nu
     extra = x;
     restText = undefined;
   }
-  if (!restText && next[1] && /^(?:残り|もう\d+枚|それ以外のカード)を/.test(next[1])) {
+  if (!restText && next[1] && /^(?:残り(?:のカード)?|もう\d+枚|それ以外のカード)を/.test(next[1])) {
     restText = next[1];
     used = 2;
   }
   let restTo: Extract<EffectDef, { type: 'lookAtTop' }>['restTo'];
-  const REST = '^(?:残り(?:の\\d+枚)?|もう\\d+枚|それ以外のカード)を(?:好きな順序で)?(?:シャッフルして)?(?:自分の)?';
+  const REST = '^(?:残り(?:の(?:\\d+枚|カード))?|もう\\d+枚|それ以外のカード)を(?:好きな順序で)?(?:シャッフルして)?(?:自分の)?';
   if (count === 99) {
     if (restText && !/^山札をシャッフルする$/.test(restText)) return null;
     if (!restText && next[1] === '山札をシャッフルする') used = 2;

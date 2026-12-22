@@ -39,6 +39,20 @@ export function readLabelFrame(lines: Line[], i: number, kind: 'creature' | 'spe
   };
   const self = { owner: 'self' as const, zone: 'battle' as const, count: 1, filter: { hasAbilityWhen: 'onLabelP' as const } };
 
+  // 「相手のクリーチャーが攻撃する時、このクリーチャーを墓地から出してもよい。そうしたら、〜」：墓地にある間の誘発
+  const graveGuard = kind === 'creature' ? cur.match(/^相手のクリーチャーが攻撃する時、このクリーチャーを(?:自分の)?墓地から出してもよい。そうしたら、(.+?)。?$/) : null;
+  if (graveGuard) {
+    const rest = h.body(graveGuard[1]);
+    if (!rest) return 0;
+    (out.handTriggers ??= []).push({
+      when: 'opponentAttack',
+      zones: ['graveyard'],
+      cutIn: '',
+      effects: [{ type: 'move', target: { owner: 'self', zone: 'graveyard', count: 1, filter: { selfOnly: true } }, to: 'battle' }, { type: 'ifChosen', then: rest }],
+    });
+    return done(1);
+  }
+
   // キズナプラス／キズナコンプ：補足説明の後ろの P が、そのカードの [P] 能力
   const kizuna = kind === 'creature' ? cur.match(/^キズナ(プラス|コンプ)\s*\(.*\)\s*P(?![a-zA-Z])\s*(.+)$/) : null;
   if (kizuna) {

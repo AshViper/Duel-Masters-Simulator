@@ -1791,8 +1791,10 @@ export class Ctx {
 
       case 'blockStep': {
         const blockers = blockersFor(s, this.reg, task.defender, task.attacker);
-        if (!s.combat || blockers.length === 0) return false;
-        const r = this.takeResponse();
+        const forced = s.combat?.forcedBlocker;
+        const must = forced && blockersFor(s, this.reg, task.defender, task.attacker, forced).includes(forced) ? forced : undefined;
+        if (!s.combat || (!must && blockers.length === 0)) return false;
+        const r = must ? { selected: [must] } : this.takeResponse();
         if (!r) {
           s.pending = { kind: 'block', player: task.defender, attacker: task.attacker, blockers };
           return true;
@@ -4099,6 +4101,10 @@ export class Ctx {
           s.cards[iid].faceUp = !s.cards[iid].faceUp;
           this.log(`シールドを${s.cards[iid].faceUp ? '表向き' : '裏向き'}にした`, controller);
         });
+      case 'forceBlock': {
+        if (s.combat && s.cards[source]?.zone === 'battle' && s.cards[source].owner !== s.combat.attackingPlayer) s.combat.forcedBlocker = source;
+        return false;
+      }
       case 'conditional': {
         const ok = evalCondition(s, this.reg, controller, e.condition, false, source);
         this.insertFront(...this.effectTasks(controller, source, ok ? e.then : (e.else ?? [])));
@@ -5614,7 +5620,7 @@ export class Ctx {
         if (e.target.kind === 'player') this.triggerOthers(e.attacker, 'onOtherAttackPlayer', e.player);
         if (e.target.kind === 'creature') this.triggerFrom(e.target.iid, 'onAttacked');
         // 手札にある間の誘発：ニンジャ・ストライク（相手の攻撃）、鬼エンド（クリーチャーの攻撃）、アタック・チャンスR（自分の攻撃）
-        this.offerHandTriggers(other(e.player), (ht) => ht.when === 'opponentAttackOrBlock' || ht.when === 'anyAttack' || (ht.when === 'attackedPlayer' && e.target.kind === 'player'));
+        this.offerHandTriggers(other(e.player), (ht) => ht.when === 'opponentAttack' || ht.when === 'opponentAttackOrBlock' || ht.when === 'anyAttack' || (ht.when === 'attackedPlayer' && e.target.kind === 'player'));
         this.offerHandTriggers(e.player, (ht) => ht.when === 'anyAttack' || (ht.when === 'ownAttack' && matchFilter(s, this.reg, e.attacker, ht.filter)));
         break;
       case 'CREATURE_TAPPED':
