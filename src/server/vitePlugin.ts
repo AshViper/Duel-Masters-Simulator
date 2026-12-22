@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
+import { createAgentApi } from './agentApi';
 import { handleDmApi } from './dmApi';
 
 /** 公式カード検索の中継。開発サーバー（npm run dev）とプレビュー（npm run preview）で動く。経路は dmApi.ts を参照。 */
@@ -16,6 +17,8 @@ export function dmOfficialPlugin(): Plugin {
   return {
     name: 'dm-official-proxy',
     configureServer(server) {
+      const agent = createAgentApi();
+      server.middlewares.use((req, res, next) => void agent(req, res, next));
       server.middlewares.use((req, res, next) => void handler(req, res, next));
     },
     configurePreviewServer(server) {

@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { DIFFICULTY_LABEL, type Difficulty } from '../../core/ai/cpu';
+import { DIFFICULTY_LABEL } from '../../core/ai/cpu';
 import { isDeckLegal } from '../../core/deck/rules';
 import type { PlayerId } from '../../core/engine/types';
 import { useApp } from '../../store/appStore';
-import { useBattle, type BattleMode } from '../../store/battleStore';
+import { useBattle, type BattleMode, type Opponent } from '../../store/battleStore';
 import { DeckPicker } from '../components/DeckPicker';
 import { Header } from './Menus';
 
@@ -13,6 +13,12 @@ const MODES: { mode: BattleMode | 'online'; art: string; label: string; desc: st
   { mode: 'online', art: 'online', label: 'オンライン', desc: '部屋コードで友達と', testId: 'mode-online' },
 ];
 
+/** 外部AIの窓口は開発サーバー（npm run dev）にしかないので、公開版では出さない */
+const OPPONENTS: Partial<Record<Opponent, string>> = {
+  ...DIFFICULTY_LABEL,
+  ...(import.meta.env.DEV ? { agent: '外部AI：Muse や Claude などが操作' } : {}),
+};
+
 /** 対戦開始：対戦方法（上）｜自分のデッキ VS 相手のデッキ｜強さ・先攻・開始（下） */
 export function BattleSetupScreen() {
   const { decks, registry, settings, touchRecent, go } = useApp();
@@ -20,7 +26,7 @@ export function BattleSetupScreen() {
   const [mode, setMode] = useState<BattleMode>('cpu');
   const [mine, setMine] = useState(decks[0]?.id ?? '');
   const [theirs, setTheirs] = useState(decks[1]?.id ?? decks[0]?.id ?? '');
-  const [difficulty, setDifficulty] = useState<Difficulty>('normal');
+  const [difficulty, setDifficulty] = useState<Opponent>('normal');
   const [first, setFirst] = useState<'random' | '0' | '1'>('random');
   const d0 = decks.find((d) => d.id === mine);
   const d1 = decks.find((d) => d.id === theirs);
@@ -30,6 +36,8 @@ export function BattleSetupScreen() {
   };
   const ok = d0 && d1 && legal(mine) && legal(theirs);
   const cpu = mode === 'cpu';
+  const [copied, setCopied] = useState(false);
+  const agentPrompt = `このPCで動いているデュエマの対戦相手をしてください。${location.origin}/ai を GET すると使い方が出ます。決着がつくまで続けてください。`;
 
   return (
     <div className="screen fill">
@@ -58,15 +66,20 @@ export function BattleSetupScreen() {
           {cpu && (
             <div className="setup-option">
               <div className="panel-title">
-                CPU の強さ <span>{DIFFICULTY_LABEL[difficulty].split('：')[1]}</span>
+                CPU の強さ <span>{OPPONENTS[difficulty]!.split('：')[1]}</span>
               </div>
               <div className="segmented">
-                {(Object.keys(DIFFICULTY_LABEL) as Difficulty[]).map((d) => (
-                  <button key={d} className={d === difficulty ? 'on' : ''} onClick={() => setDifficulty(d)} title={DIFFICULTY_LABEL[d]} data-testid={`difficulty-${d}`}>
-                    {DIFFICULTY_LABEL[d].split('：')[0]}
+                {(Object.keys(OPPONENTS) as Opponent[]).map((d) => (
+                  <button key={d} className={d === difficulty ? 'on' : ''} onClick={() => setDifficulty(d)} title={OPPONENTS[d]} data-testid={`difficulty-${d}`}>
+                    {OPPONENTS[d]!.split('：')[0]}
                   </button>
                 ))}
               </div>
+              {difficulty === 'agent' && (
+                <button className="small" data-testid="copy-agent-prompt" title={agentPrompt} onClick={() => void navigator.clipboard.writeText(agentPrompt).then(() => setCopied(true))}>
+                  {copied ? 'コピーしました。AIに送ってください' : 'AIへの依頼文をコピー'}
+                </button>
+              )}
             </div>
           )}
 

@@ -14,6 +14,7 @@ tags: [moc]
 - [[howto/add-ability]] … 新しい能力語・能力の文を自動処理にする
 - [[howto/testing]] … テストの置き場所・書き方・読み取りの確かめ方
 - [[howto/official-cards]] … 公式カード検索・保存・変換まわり
+- [[howto/agent-battle]] … 外部AI（Muse・Claude など）と対戦する
 - [[howto/text-parser-rewrite]] … 能力テキストの読み取りの作り替え（字句解析・構文解析）
 
 ## 記録
