@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type CSSProperties } from 'react';
 import { CARD_TYPE_LABEL, CIV_LABEL, CIVILIZATIONS, isCreatureType, isNonCreaturePermanent, ZONE_LABEL, type CardDefinition, type ZoneName } from '../../core/cards/types';
 import { getLegalActions } from '../../core/engine/legal';
@@ -75,6 +76,7 @@ export function BattleScreen() {
   const suppressClick = useRef(false);
   const [detail, setDetail] = useState<CardDefinition | null>(null);
   const [zoneView, setZoneView] = useState<{ player: PlayerId; zone: ZoneName } | null>(null);
+  const [pickSlot, setPickSlot] = useState<HTMLElement | null>(null);
   const [evolve, setEvolve] = useState<{ iid: string; bases: string[]; neo?: boolean; sacrifice?: string[]; multi?: boolean; picked?: string[]; optional?: boolean } | null>(null);
   /** ササゲール：ディスペクターを召喚する時に破壊するクリーチャーを選ぶ */
   const [sidePick, setSidePick] = useState<string | null>(null);
@@ -813,6 +815,7 @@ export function BattleScreen() {
           canControl={canControl}
           openZone={(player, zone) => setZoneView({ player, zone })}
           closeZone={() => setZoneView(null)}
+          pickSlot={pickSlot}
         />
       )}
       {banner && (
@@ -840,6 +843,7 @@ export function BattleScreen() {
           renderCard={renderCard}
           canControl={canControl}
           act={act}
+          setPickSlot={setPickSlot}
         />
       )}
       {/* 右クリックの詳細は、山札・墓地・超次元ゾーンの一覧から開くこともあるので、一覧より手前に出す */}
@@ -1243,7 +1247,7 @@ function DragLayer({ g, drag, result, attackMode }: { g: GameState; drag: DragSt
  * 判断パネル：プレイヤーの判断が必要な場面（はい／いいえ・モード選択・カードの選択・ブロック・自動処理できない能力）を
  * 盤面の上の専用パネルでまとめて扱う。発生源のカードと能力の文を一緒に見せる。
  */
-function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl, openZone, closeZone }: {
+function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl, openZone, closeZone, pickSlot }: {
   g: GameState;
   selection: string[];
   setSelection: (s: string[]) => void;
@@ -1252,6 +1256,7 @@ function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl
   canControl: (p: PlayerId) => boolean;
   openZone: (player: PlayerId, zone: ZoneName) => void;
   closeZone: () => void;
+  pickSlot: HTMLElement | null;
 }) {
   const registry = useApp((s) => s.registry);
   const [collapsed, setCollapsed] = useState(false);
@@ -1316,6 +1321,23 @@ function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl
 
   const title =
     p.kind === 'manualStep' ? '手動で処理する能力' : p.kind === 'block' ? 'ブロックの判断' : p.kind === 'selectCards' ? 'カードを選ぶ' : p.kind === 'chooseMode' ? '選択' : '確認';
+
+  const cancelButton = cancelableSource(g) && (
+    <button onClick={() => act({ type: 'CANCEL_EFFECT', player: p.player })} data-testid="cancel-effect" title="この能力の残りの効果を処理せずに終える">
+      効果の使用をやめる
+    </button>
+  );
+  const pickButtons = p.kind === 'selectCards' && (
+    <>
+      <button className="primary" disabled={selection.length < p.min || selection.length > p.max} onClick={() => respond({ selected: selection })} data-testid="pending-ok">
+        決定 <kbd>Enter</kbd>
+      </button>
+      <button onClick={() => setSelection([])}>選び直す</button>
+      {p.max > 1 && p.candidates.length <= p.max && selection.length < p.candidates.length && <button onClick={() => setSelection([...p.candidates])}>すべて選ぶ</button>}
+    </>
+  );
+  // ゾーンの一覧を開いて選んでいる間は、パネルを出さず一覧の右下にボタンだけ置く
+  if (pickSlot && p.kind === 'selectCards') return createPortal(<>{pickButtons}{cancelButton}</>, pickSlot);
 
   let body: ReactElement;
   if (p.kind === 'confirm') {
@@ -1399,11 +1421,7 @@ function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl
           </div>
         )}
         <div className="row">
-          <button className="primary" disabled={selection.length < p.min || selection.length > p.max} onClick={() => respond({ selected: selection })} data-testid="pending-ok">
-            決定 <kbd>Enter</kbd>
-          </button>
-          <button onClick={() => setSelection([])}>選び直す</button>
-          {p.max > 1 && p.candidates.length <= p.max && selection.length < p.candidates.length && <button onClick={() => setSelection([...p.candidates])}>すべて選ぶ</button>}
+          {pickButtons}
           {p.min === 0 && selection.length === 0 && <span className="muted small">選ばずに決定もできます</span>}
         </div>
       </>
@@ -1439,13 +1457,7 @@ function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl
           )}
           <div className="decision-body">
             {body}
-            {cancelableSource(g) && (
-              <div className="row">
-                <button onClick={() => act({ type: 'CANCEL_EFFECT', player: p.player })} data-testid="cancel-effect" title="この能力の残りの効果を処理せずに終える">
-                  効果の使用をやめる
-                </button>
-              </div>
-            )}
+            {cancelButton && <div className="row">{cancelButton}</div>}
             {effects.length > 0 && !onField && (
               <div className="effect-queue" data-testid="effect-queue">
                 <div className="effect-queue-head">処理を待っている効果（上から順に処理）</div>
@@ -1469,7 +1481,7 @@ function DecisionPanel({ g, selection, setSelection, act, renderCard, canControl
   );
 }
 
-function ZoneViewer({ g, player, zone, onClose, renderCard, canControl, act }: {
+function ZoneViewer({ g, player, zone, onClose, renderCard, canControl, act, setPickSlot }: {
   g: GameState;
   player: PlayerId;
   zone: ZoneName;
@@ -1477,6 +1489,7 @@ function ZoneViewer({ g, player, zone, onClose, renderCard, canControl, act }: {
   renderCard: (iid: string, size: CardSize, opts?: { hidden?: boolean }) => ReactElement;
   canControl: (p: PlayerId) => boolean;
   act: (a: Action) => boolean;
+  setPickSlot: (el: HTMLElement | null) => void;
 }) {
   const [reveal, setReveal] = useState(false);
   const registry = useApp((s) => s.registry);
@@ -1516,6 +1529,7 @@ function ZoneViewer({ g, player, zone, onClose, renderCard, canControl, act }: {
       {picking && <p className="decision-prompt">{p!.prompt}：光っているカードをクリックして選び、「決定」を押してください。</p>}
       {!hidden && !picking && <p className="muted small">右クリックで手動移動できます。{zone === 'deck' ? '右端が山札の上です。' : ''}</p>}
       <div className="zone-cards wrap">{hidden ? <p className="muted">非公開</p> : list.map((iid) => renderCard(iid, 'sm', { hidden: zone === 'hand' && !canControl(player) && !(picking && p!.reveal) }))}</div>
+      {picking && <div className="zone-actions" ref={setPickSlot} />}
     </Modal>
   );
 }

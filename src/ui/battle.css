@@ -574,6 +574,8 @@
   animation: popIn 0.22s var(--ease-out-quint);
 }
 .battle-screen .detail { align-items: flex-start; }
+.zone-actions { position: sticky; bottom: 0; z-index: 3; display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 12px; pointer-events: none; }
+.zone-actions button { pointer-events: auto; font-size: 15px; padding: 8px 16px; min-height: 40px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6); }
 /* 右クリック詳細では操作ボタンを表のすぐ下に出す（長い能力テキストより先） */
 .battle-screen .detail-info { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .battle-screen .detail-info > * { order: 2; margin-top: 0; margin-bottom: 0; }
@@ -1054,7 +1056,7 @@
 }
 
 /* 判断パネルのキー表示と、パネルを閉じている時の最新ログ */
-.decision-panel kbd { font: 600 10px/1 system-ui, sans-serif; padding: 2px 4px; margin: 0 2px; border: 1px solid currentColor; border-radius: 3px; opacity: .65; }
+.decision-panel kbd, .zone-actions kbd { font: 600 10px/1 system-ui, sans-serif; padding: 2px 4px; margin: 0 2px; border: 1px solid currentColor; border-radius: 3px; opacity: .65; }
 .center-hint { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .center-lastlog { all: unset; cursor: pointer; font-size: 11px; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .center-lastlog:hover { opacity: 1; text-decoration: underline; }
