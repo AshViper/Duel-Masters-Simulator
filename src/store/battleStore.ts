@@ -7,6 +7,7 @@ import { sealForQueries } from '../core/engine/queries';
 import { createGame } from '../core/engine/setup';
 import type { Action, GameState, PlayerId } from '../core/engine/types';
 import { db } from '../db/db';
+import { publishToAgent } from '../net/agentLink';
 import { uid, useApp } from './appStore';
 
 export type BattleMode = 'cpu' | 'solo' | 'online';
@@ -59,16 +60,6 @@ interface BattleState {
 
 let cpuTimer: ReturnType<typeof setTimeout> | null = null;
 
-/** 外部のAIの窓口（src/server/agentApi.ts）に盤面を送る。AIの番なら選んだ番号が返るまで待つ */
-let agentRequest: AbortController | null = null;
-async function publishToAgent(view: ReturnType<typeof agentView> | null): Promise<number[] | null> {
-  agentRequest?.abort();
-  const request = (agentRequest = new AbortController());
-  const res = await fetch('/ai/publish', { method: 'POST', body: JSON.stringify(view), signal: request.signal });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return ((await res.json()) as { pick?: number[] }).pick ?? null;
-}
-
 /** CPU が操作するプレイヤーか */
 export function isCpuTurnPlayer(game: GameState, mode: BattleMode): PlayerId | null {
   if (mode !== 'cpu' || game.gameOverReason !== null) return null;
@@ -79,15 +70,13 @@ export function isCpuTurnPlayer(game: GameState, mode: BattleMode): PlayerId | n
 export const useBattle = create<BattleState>((set, get) => {
   const askAgent = async (g: GameState, error?: string) => {
     const registry = useApp.getState().registry;
-    try {
-      const pick = await publishToAgent({ ...agentView(g, registry, 1), ...(error ? { error } : {}) });
-      if (!pick || get().game !== g) return;
-      const a = agentAction(g, registry, 1, pick);
-      // 受け付けられなければ、理由を付けてもう一度聞く
-      if (!a || !get().dispatch(a)) void askAgent(g, get().error ?? 'その選択はできません');
-    } catch (e) {
-      if ((e as Error).name !== 'AbortError' && get().game === g) set({ error: '外部AIの窓口につながりません。ローカル版（npm run dev）で開き、対戦を中断保存から再開してください' });
-    }
+    const pick = await publishToAgent({ ...agentView(g, registry, 1), ...(error ? { error } : {}) }, () => {
+      if (get().game === g) set({ error: '外部AIの窓口につながりません。つなぎ直しています…' });
+    });
+    if (!pick || get().game !== g) return;
+    const a = agentAction(g, registry, 1, pick);
+    // 受け付けられなければ、理由を付けてもう一度聞く
+    if (!a || !get().dispatch(a)) void askAgent(g, get().error ?? 'その選択はできません');
   };
 
   const scheduleCpu = () => {
@@ -220,7 +209,7 @@ export const useBattle = create<BattleState>((set, get) => {
     quit: () => {
       if (cpuTimer) clearTimeout(cpuTimer);
       const online = get().mode === 'online';
-      if (get().difficulty === 'agent') void publishToAgent(null).catch(() => {});
+      if (get().difficulty === 'agent') void publishToAgent(null, () => {});
       // 先に盤面を消す（オンラインの退室で相手のカードが辞書から消えるため、盤面が残っていると描画できない）
       set({ game: null });
       if (online) bridge?.leave();

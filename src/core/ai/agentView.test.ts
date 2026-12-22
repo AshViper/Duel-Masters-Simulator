@@ -9,6 +9,7 @@ import { createGame } from '../engine/setup';
 import type { PlayerId } from '../engine/types';
 import { SAMPLE_CARDS, SAMPLE_DECKS } from '../testing/fixtureCards';
 import { createAgentApi } from '../../server/agentApi';
+import { AgentRoom } from '../../server/agentRoom';
 import { pickError } from './agentPick';
 import { agentAction, agentView } from './agentView';
 
@@ -63,9 +64,10 @@ describe('外部AIとの対戦', () => {
     const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/ai`;
     const post = (path: string, body: unknown, headers = {}) => fetch(base + path, { method: 'POST', body: JSON.stringify(body), headers });
     try {
+      expect(await (await fetch(base)).text()).toContain(`${base}/move`);
       expect((await post('/move', { pick: [0] })).status).toBe(409);
       const waiting = fetch(`${base}/state?wait=1`).then((r) => r.json());
-      const browser = post('/publish', agentView(newGame(1), reg, 1)).then((r) => r.json());
+      const browser = post('/publish', { id: 1, view: agentView(newGame(1), reg, 1) }).then((r) => r.json());
       const seen = await waiting;
       expect(seen.yourTurn).toBe(true);
       expect((await post('/move', { pick: [999] })).status).toBe(400);
@@ -77,5 +79,23 @@ describe('外部AIとの対戦', () => {
     } finally {
       server.close();
     }
+  });
+
+  it('待ち時間が切れても送り直せば続き、古い盤面は受け付けず、画面が閉じたら手を受け付けない', async () => {
+    const room = new AgentRoom(30);
+    const view = agentView(newGame(1), reg, 1);
+    const send = (path: string, body: unknown) => room.handle('POST', path, false, JSON.stringify(body), '').then((r) => r.body);
+    expect(await send('/publish', { id: 5, view })).toEqual({});
+    const again = send('/publish', { id: 5, view });
+    expect(await send('/publish', { id: 4, view })).toEqual({ stale: true });
+    const next = send('/publish', { id: 6, view });
+    expect(await again).toEqual({ stale: true });
+    expect(await send('/move', { pick: [1] })).toMatchObject({ ok: true });
+    expect(await next).toEqual({ pick: [1] });
+    // 返事が届かずに送り直しても、同じ手が返る
+    expect(await send('/publish', { id: 6, view })).toEqual({ pick: [1] });
+    await send('/publish', { id: 7, view });
+    await new Promise((r) => setTimeout(r, 80));
+    expect(await send('/move', { pick: [0] })).toHaveProperty('error');
   });
 });

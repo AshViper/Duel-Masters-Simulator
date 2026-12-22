@@ -6,3 +6,12 @@ compatibility_date = "2026-11-01"
 [vars]
 # 呼んでよいアプリのオリジン（カンマ区切り）
 ALLOWED_ORIGINS = "https://ashviper.github.io,http://localhost:5173,http://localhost:4173"
+
+# 外部のAIとの対戦の部屋
+[[durable_objects.bindings]]
+name = "AGENT_ROOM"
+class_name = "AgentRoomObject"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["AgentRoomObject"]

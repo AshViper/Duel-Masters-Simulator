@@ -10,6 +10,7 @@ generated: 2026-12-22
 
 ## トップレベル
 
+- L24 **export** const `RELAY_URL`
 - L41 **export** fn `isBridgeConnected`
 - L46 **export** type `BridgeKind`
 - L47 fn `bridgeKind`

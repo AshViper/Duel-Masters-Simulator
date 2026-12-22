@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-22
 ---
-# コード地図（139ファイル）
+# コード地図（141ファイル）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -12,7 +12,7 @@ generated: 2026-12-22
 |---|---|---|---|
 | `e2e/smoke.spec.ts` | 18 |  |  |
 | `src/core/ai/agentPick.ts` | 11 | vite.config から読まれるので、エンジンを import しない（エンジンを編集するたびに開発サーバーが再起動してしまう） |  |
-| `src/core/ai/agentView.test.ts` | 82 | 外部AIとの対戦 |  |
+| `src/core/ai/agentView.test.ts` | 102 | 外部AIとの対戦 |  |
 | `src/core/ai/agentView.ts` | 173 | 外部のAI（Muse・Claude など）に渡す盤面。見えてよい情報だけを文にし、取れる行動は番号つきの選択肢にする。 |  |
 | `src/core/ai/cpu.ts` | 251 | CPU AI。ゲーム状態を見て合法なアクションを1つ返す（1回の呼び出しで1手）。 | [[codemap/src-core-ai-cpu\|地図]] |
 | `src/core/cards/abilityWordList.ts` | 35 | 能力語の一覧（design/ability-coverage.md の「特殊能力」352種から作った、並びは文字コード順）。 |  |
@@ -98,16 +98,18 @@ generated: 2026-12-22
 | `src/db/db.ts` | 69 | SettingRow, MatchRecord, SavedGame, ImageRow, AppDB, db |  |
 | `src/db/imageCache.ts` | 125 | IndexedDB に保存した画像を object URL にして表示する。 |  |
 | `src/main.tsx` | 18 | オリカの枠の文字（同梱するのでオフラインでも同じ見た目） |  |
+| `src/net/agentLink.ts` | 41 | 外部のAIとの対戦：ブラウザから窓口（src/server/agentRoom.ts）へ盤面を送り、AIが選んだ番号を受け取る。 |  |
 | `src/net/peer.ts` | 100 | PeerJS の薄いラッパー。シグナリングには PeerJS の公開サーバー（0.peerjs.com）を使い、 |  |
 | `src/net/protocol.test.ts` | 49 | online protocol helpers |  |
 | `src/net/protocol.ts` | 79 | オンライン対戦（PeerJS）でやり取りするメッセージ。 |  |
-| `src/server/agentApi.ts` | 126 | 外部のAIとの対戦の窓口。盤面はブラウザが持っているので、ここは「ブラウザ ⇄ AI」の受け渡しだけをする。 |  |
+| `src/server/agentApi.ts` | 40 | 外部のAIとの対戦の窓口（ローカル版）。開発サーバーの /ai で動く。やり取りの中身は agentRoom.ts を参照。 |  |
+| `src/server/agentRoom.ts` | 115 | 外部のAIとの対戦の部屋。盤面はブラウザが持っているので、ここは「ブラウザ ⇄ AI」の受け渡しだけをする。 |  |
 | `src/server/dmApi.ts` | 43 | 公式カード検索の中継の本体（Vite のサーバーと、Pages 版のブラウザ内ブリッジで共有する）。 |  |
 | `src/server/dmOfficial.test.ts` | 117 | 公式カード検索の解析 / 公式カードの変換 / 画像の中継 / 同名カードの効果をそろえる |  |
 | `src/server/dmOfficial.ts` | 345 | デュエル・マスターズ公式カード検索（https://dm.takaratomy.co.jp/card/）の | [[codemap/src-server-dmOfficial\|地図]] |
 | `src/server/vitePlugin.ts` | 42 | 公式カード検索の中継。開発サーバー（npm run dev）とプレビュー（npm run preview）で動く。経路は dmApi.ts を参照。 |  |
 | `src/store/appStore.ts` | 207 | 保存済みの公式カードとオリジナルカードは、読み込むたびに能力テキストを読み直す（読み取りの改良を反映するため） |  |
-| `src/store/battleStore.ts` | 231 | BattleMode, Opponent, NetBridge, setNetBridge, isCpuTurnPlayer, useBattle |  |
+| `src/store/battleStore.ts` | 220 | BattleMode, Opponent, NetBridge, setNetBridge, isCpuTurnPlayer, useBattle |  |
 | `src/store/officialCards.ts` | 172 | isOfficialSaved, saveOfficialCard, repairBackImages, saveOfficialCards, saveAllPrintsOf, d |  |
 | `src/store/onlineStore.ts` | 429 | OnlineRole, OnlineStatus, useOnline | [[codemap/src-store-onlineStore\|地図]] |
 | `src/ui/App.tsx` | 107 | App |  |
