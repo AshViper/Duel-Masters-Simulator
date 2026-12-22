@@ -60,6 +60,10 @@ export interface CardFilter {
   /** いずれかの文明を持つ（「光または自然の」） */
   civilizations?: Civilization[];
   cardType?: CardType;
+  /** NEOクリーチャー（NEO進化を持つ） */
+  neo?: boolean;
+  /** 効果の発生源を進化元にできる（「このクリーチャーから進化できる」） */
+  evolvesOntoSource?: boolean;
   race?: string;
   /** いずれかの種族を持つ（「AまたはB」） */
   races?: string[];
@@ -335,7 +339,7 @@ export type EffectDef =
   /** endOfTurn: バトルゾーンに出したクリーチャーを、このターンの終わりに破壊する／山札の下に置く／山札の下に置いて1枚引く（「このターンの終わりに、それらを山札の下に置き、〜1体につき、カードを1枚引く」） */
   /** deckPos: to が deckTop の時、持ち主の山札の上から何枚目の位置に置くか。sideways: 横向きに刺す（《Q.Q.QX.》） */
   /** endOfTurn: deckBottomIfAttacked は「そのターン中に攻撃したら、ターンの終わりに山札の下に置く」（《邪幽 ジャガイスト》） */
-  | { type: 'move'; target: TargetSpec; to: MoveDest; tapped?: boolean; faceUp?: boolean; grant?: { keywords: Keywords; untilNextTurn?: boolean }; withGears?: boolean; endOfTurn?: EndOfTurnLeave; deckPos?: number; sideways?: boolean; /** バトルゾーンに出すオーラを、効果の発生源（このクリーチャー）に付ける（「〜からこのクリーチャーに付ける」） */ attachToSource?: boolean; /** 対象（すべて）の順番を混ぜて置く（「シャッフルして山札の下に置く」） */ shuffled?: boolean; /** シールドを手札に加えた時、その「S・トリガー」を使ってもよい */ shieldTrigger?: boolean }
+  | { type: 'move'; target: TargetSpec; to: MoveDest; tapped?: boolean; faceUp?: boolean; grant?: { keywords: Keywords; untilNextTurn?: boolean }; withGears?: boolean; endOfTurn?: EndOfTurnLeave; /** バトルゾーンに出す時、効果の発生源の上に重ねる */ ontoSource?: boolean; deckPos?: number; sideways?: boolean; /** バトルゾーンに出すオーラを、効果の発生源（このクリーチャー）に付ける（「〜からこのクリーチャーに付ける」） */ attachToSource?: boolean; /** 対象（すべて）の順番を混ぜて置く（「シャッフルして山札の下に置く」） */ shuffled?: boolean; /** シールドを手札に加えた時、その「S・トリガー」を使ってもよい */ shieldTrigger?: boolean }
   /** 跳次元召喚N：コストN以下で文明がすべて自分のマナゾーンにあるクリーチャーを1体、超次元ゾーンから召喚してもよい */
   | { type: 'warpSummon'; maxCost: number }
   /**
@@ -455,6 +459,8 @@ export type EffectDef =
   | { type: 'useOnce'; name?: string }
   /** このカード以外のクリーチャーの名前を1つ選び、このカードに覚えさせる（ignoreNamed で使う） */
   | { type: 'chooseName' }
+  /** iid（出たクリーチャー・クロスギア・唱えた呪文）の持ち主が、自分のクリーチャーを1体選んで破壊する（《百発人形マグナム》） */
+  | { type: 'ownerSacrifice'; iid?: string }
   /**
    * 効果の発生源（このクリーチャー）自身に対する処理。移動先（MoveDest）なら move と同じ移動をする。
    * 'toHand' / 'toMana' は旧形式（'hand' / 'mana' と同じ）。tapped: タップして置く
@@ -970,6 +976,8 @@ export interface Keywords {
   powerAttacker?: number;
   /** エスケープ（他のカードから与えられた時）：破壊される時、かわりに自分のシールドを1つ手札に加えてもよい */
   escape?: boolean;
+  /** 相手のクリーチャーとバトルする時、かわりにそれを深淵送りにする */
+  battleToAbyss?: boolean;
   /** バトルに負けた場合、相手も破壊する */
   slayer?: boolean;
   /** S・トリガーX：S・トリガーで出したら、自分のクリーチャーにクロスする */
@@ -1228,6 +1236,8 @@ export interface AltPlay {
   endOfTurn?: 'destroy' | 'deckBottom' | 'deckBottomDraw';
   /** 出したターンにも攻撃できる（アビスラッシュ） */
   speed?: boolean;
+  /** 出したターン、プレイヤーを攻撃できる（ナイトラッシュ） */
+  speedPlayers?: boolean;
   /** 使った後に行う効果（「そうしたら、〜」） */
   then?: EffectDef[];
   /** 出す（唱える）前に支払う、マナのかわりのコスト（「コストを支払うかわりに、クリーチャー1体とシールド1つ、そして手札1枚を自分の山札の一番下に置いて」） */
@@ -1379,7 +1389,7 @@ export interface CardDefinition {
    * タマシード/クリーチャー：自分のその文明のクリーチャーまたはタマシードが合計 min 以上なければ、バトルゾーンにあるこのカードはクリーチャーとして扱わない（タマシードとして扱う）。
    * 「自分の自然のクリーチャーまたは自然のタマシードが合計4つ以上なければ、バトルゾーンにあるこのタマシードはクリーチャーとして扱わない」
    */
-  creatureIf?: { civilization: Civilization; min: number };
+  creatureIf?: { civilization: Civilization; min: number } | { graveyard: number };
   /** NEO進化：このクリーチャーを、条件に合う自分のクリーチャーの上に重ねて召喚してもよい */
   neoEvolution?: CardFilter;
   /** 禁断の鼓動：ゲーム開始時に封印を付けてバトルゾーンに置き、封印がすべてなくなったら creature 側に裏返す（禁断解放） */

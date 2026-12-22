@@ -178,7 +178,7 @@ export type GameEvent =
   /** バトルゾーンに出た（召喚・効果で出した両方） */
   | { type: 'CREATURE_SUMMONED'; player: PlayerId; iid: string; summoned?: boolean }
   /** from: 唱えた時にカードがあったゾーン（手札・墓地・シールドなど。わからなければ省略） */
-  | { type: 'SPELL_CAST'; player: PlayerId; iid: string; from?: ZoneName; side?: 'main' | 'twin' }
+  | { type: 'SPELL_CAST'; player: PlayerId; iid: string; from?: ZoneName; side?: 'main' | 'twin'; /** マナゾーンのカードをタップせずに唱えた */ free?: boolean }
   | { type: 'CREATURE_DESTROYED'; player: PlayerId; iid: string; by?: string }
   | { type: 'CREATURE_LEFT'; player: PlayerId; iid: string; to: ZoneName }
   | { type: 'ATTACK_DECLARED'; player: PlayerId; attacker: string; target: AttackTarget }

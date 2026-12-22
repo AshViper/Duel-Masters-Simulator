@@ -66,6 +66,7 @@ export function def(state: GameState, reg: CardRegistry, iid: string): CardDefin
  * （def を通すと、数える中にこのカード自身があって循環するため。このカードはクリーチャーでもタマシードでも数に入る）
  */
 function creatureIfMet(state: GameState, reg: CardRegistry, owner: PlayerId, c: NonNullable<CardDefinition['creatureIf']>): boolean {
+  if ('graveyard' in c) return state.players[owner].zones.graveyard.length >= c.graveyard;
   let count = 0;
   for (const x of state.players[owner].zones.battle) {
     const xd = reg[state.cards[x]?.cardId];
@@ -345,6 +346,8 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.destroyedThisTurn && inst.destroyedTurn !== state.turn) return false;
   // 「自分の山札からクリーチャーが出た時」：そのゾーンからバトルゾーンに出たカード
   if (f.enteredFrom && (inst.zone !== 'battle' || inst.enteredFrom !== f.enteredFrom)) return false;
+  if (f.neo && !d.neoEvolution && !d.typeLabel?.includes('NEO')) return false;
+  if (f.evolvesOntoSource && !(source && state.cards[source]?.zone === 'battle' && canBeEvolutionSource(state, reg, source, iid))) return false;
   // 「こうして山札の下に置かれたカードの枚数以下のコストを持つ」
   if (f.maxCostChosenCount && d.cost > (state.lastChosen ?? []).length) return false;
   if (f.maxCostSumOfChosen) {
@@ -1342,6 +1345,7 @@ export function canBeEvolutionSource(state: GameState, reg: CardRegistry, iid: s
   const cd = def(state, reg, iid);
   if (!isCreatureType(cd.type)) return false;
   if (d.neoEvolution) return matchFilter(state, reg, iid, d.neoEvolution, undefined, true);
+  if (d.evolveSpec?.count === 1 && d.evolveSpec.zones.includes('battle')) return matchFilter(state, reg, iid, d.evolveSpec.filter, top, true);
   if (d.type === 'evolution') return matchesEvolvesFrom(cd, d);
   return false;
 }

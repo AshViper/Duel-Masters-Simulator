@@ -3,7 +3,7 @@ import { applyAction, Ctx } from '../engine/engine';
 import { createGame } from '../engine/setup';
 import type { Action, GameState, PlayerId } from '../engine/types';
 import { SAMPLE_CARDS } from '../testing/fixtureCards';
-import { effectiveCost, power } from '../engine/queries';
+import { def, effectiveCost, power } from '../engine/queries';
 import { convertOfficialCard } from './officialConvert';
 import { buildRegistry } from './registry';
 import type { ZoneName } from './types';
@@ -315,5 +315,130 @@ describe('アビス系の7文（コスト軽減・強制ブロック・マナか
     const b = add(s, 1, C.plain.id, 'battle');
     s = play(s, k.parasol.id);
     expect([s.cards[a].zone, s.cards[b].zone].sort()).toEqual(['graveyard', zone].sort());
+  });
+});
+
+describe('深淵送り・ナイトラッシュ・ステイ・バースト などの12文', () => {
+  const k = {
+    jashin: mk('j-1', 'ジャシン', ['ナイトラッシュ [dd04]', 'このクリーチャーが出た時、相手のクリーチャーを１体選び、深淵送りにする。', 'このクリーチャーが相手のクリーチャーとバトルする時、かわりにそれを深淵送りにする。', '自分のアビスが離れる時、かわりに自分の手札を２枚捨ててもよい。', 'このクリーチャーがシールドをブレイクした時、コスト5以下のアビスを1つ、自分の墓地から出してもよい。このターン、それは相手プレイヤーを攻撃でき、このターンの終わりに山札の下に置かれる。'], { civ: '闇', race: 'アビスロイヤル/アビス', cost: '7', power: '7000' }),
+    sube: mk('j-2', 'スベルニル', ['このクリーチャーが出た時、このクリーチャーから進化できるコスト５以下の、NEOクリーチャーまたは進化クリーチャーを１体、自分の墓地からこのクリーチャーの上に置いてもよい。'], { civ: '闇' }),
+    neo: mk('j-3', 'ネオ', ['NEO進化：自分の闇のクリーチャー1体の上に置く。'], { civ: '闇', type: 'NEOクリーチャー', cost: '3' }),
+    pierre: mk('j-4', 'ピエール', ['このクリーチャーが出た時、相手は自身の山札の上から１枚目を墓地に置く。そのカード以下のコストを持つ相手のエレメントを１つ選び、持ち主の手札に戻す。']),
+    invade: mk('j-5', '邪侵入', ['シビルカウント２：この呪文が自分のシールドゾーンにあり、自分の闇のクリーチャーまたは闇のタマシードが合計２つ以上あれば、この呪文に「S・トリガー」を与える。'], { type: '呪文', civ: '闇', power: '' }),
+    suzuri: twin('j-6', 'スズリ', ['ステイ・バースト（自分のメインステップ中、このクリーチャーをタップし、自分の手札を１枚捨てることで、このカードの呪文側をバトルゾーンに置いたままコストを支払わずに唱えてもよい）'], ['カードを1枚引く。']),
+    magnum: mk('j-7', 'マグナム', ['マナゾーンのカードをタップせずに、誰かがクリーチャーまたはクロスギアをバトルゾーンに出した時または呪文を唱えた時、そのプレイヤーは自分自身のクリーチャーを１体選んで破壊する。']),
+    kotodama: mk('j-8', 'コトダマ', ['自分の墓地にカードが10枚以上なければ、バトルゾーンにあるこのタマシードはクリーチャーとして扱わない。'], { type: 'タマシード/クリーチャー' }),
+    kawazu: mk('j-9', 'カワズ', ['相手のクリーチャーがコストを支払わずに出た時、それを持ち主の手札に戻す。']),
+    plain: mk('j-10', 'ふつう', [], { cost: '2' }),
+    kill: mk('j-11', 'はかい', ['相手のクリーチャーを1体破壊する。'], { type: '呪文', power: '' }),
+  };
+  const r4 = buildRegistry([...SAMPLE_CARDS, ...Object.values(C), ...Object.values(k)]);
+  const add = (s: GameState, player: PlayerId, cardId: string, zone: ZoneName) => {
+    const iid = `j${s.nextIid++}`;
+    s.cards[iid] = { iid, cardId, owner: player, zone: 'deck', tapped: false, enteredTurn: 0, powerModTurn: 0, under: [], faceUp: false };
+    s.players[player].zones.deck.unshift(iid);
+    new Ctx(s, r4).moveCard(iid, zone);
+    s.cards[iid].enteredTurn = 0;
+    return iid;
+  };
+  const go = (s: GameState, a: Action) => {
+    let r = applyAction(s, a, r4);
+    for (let i = 0; i < 30 && !r.error && r.state.pending; i++) {
+      const p = r.state.pending as { kind: string; player: PlayerId; candidates?: string[]; max?: number };
+      r = applyAction(r.state, p.kind === 'selectCards' ? { type: 'RESPOND', player: p.player, selected: (p.candidates ?? []).slice(0, p.max ?? 1) } : p.kind === 'chooseMode' ? { type: 'RESPOND', player: p.player, selected: ['0'] } : { type: 'RESPOND', player: p.player, accept: true }, r4);
+    }
+    if (r.error) throw new Error(r.error);
+    return r.state;
+  };
+  const play = (s: GameState, player: PlayerId, cardId: string, mana: number, alt?: number) => {
+    const iid = add(s, player, cardId, alt === undefined ? 'hand' : 'graveyard');
+    for (let i = 0; i < mana; i++) s.cards[add(s, player, C.rainbow.id, 'mana')].tapped = false;
+    return { iid, s: go(s, { type: 'PLAY_CARD', player, iid, ...(alt === undefined ? {} : { alt }) } as Action) };
+  };
+
+  it('すべて全自動で読める', () => {
+    for (const c of Object.values(k)) expect(c.support, c.id).toBe('full');
+  });
+
+  it('深淵送り（出た時）と、ナイトラッシュで墓地から召喚してプレイヤーを攻撃できる', () => {
+    const s = newGame();
+    const foe = add(s, 1, k.plain.id, 'battle');
+    const r = play(s, 0, k.jashin.id, 4, 0);
+    expect(r.s.cards[r.iid].zone).toBe('battle');
+    expect(r.s.cards[foe].zone).toBe('abyss');
+    expect(applyAction(r.s, { type: 'ATTACK', player: 0, attacker: r.iid, target: { kind: 'player' } }, r4).error).toBeFalsy();
+  });
+
+  it('バトルする相手を深淵送りにし、アビスは手札2枚で離れない', () => {
+    let s = newGame();
+    const me = add(s, 0, k.jashin.id, 'battle');
+    const foe = add(s, 1, k.plain.id, 'battle');
+    s.cards[foe].tapped = true;
+    s = go(s, { type: 'ATTACK', player: 0, attacker: me, target: { kind: 'creature', iid: foe } } as Action);
+    expect(s.cards[foe].zone).toBe('abyss');
+    const h1 = add(s, 0, k.plain.id, 'hand');
+    const h2 = add(s, 0, k.plain.id, 'hand');
+    const killer = add(s, 1, k.jashin.id, 'graveyard');
+    for (let i = 0; i < 4; i++) s.cards[add(s, 1, C.rainbow.id, 'mana')].tapped = false;
+    s = go(s, { type: 'END_TURN', player: 0 });
+    // 相手が出した時の深淵送りは置換できない
+    s = go(s, { type: 'PLAY_CARD', player: 1, iid: killer, alt: 0 } as Action);
+    expect(s.cards[me].zone).toBe('abyss');
+    expect([s.cards[h1].zone, s.cards[h2].zone]).toEqual(['hand', 'hand']);
+  });
+
+  it('スベルニル：墓地のNEOクリーチャーを自分の上に重ねる', () => {
+    const s = newGame();
+    const neo = add(s, 0, k.neo.id, 'graveyard');
+    const r = play(s, 0, k.sube.id, 1);
+    expect(r.s.cards[neo].zone).toBe('battle');
+    expect(r.s.cards[neo].under).toContain(r.iid);
+  });
+
+  it('ピエール：墓地に置いた1枚のコスト以下の相手を手札に戻す', () => {
+    const s = newGame();
+    const foe = add(s, 1, k.plain.id, 'battle');
+    add(s, 1, k.jashin.id, 'deck');
+    s.players[1].zones.deck.push(s.players[1].zones.deck.shift()!);
+    const r = play(s, 0, k.pierre.id, 1);
+    expect(r.s.players[1].zones.graveyard.length).toBe(1);
+    expect(r.s.cards[foe].zone).toBe('hand');
+  });
+
+  it('ステイ・バースト：タップして手札を捨て、呪文側を唱える', () => {
+    const s = newGame();
+    const me = add(s, 0, k.suzuri.id, 'battle');
+    const card = add(s, 0, k.plain.id, 'hand');
+    const next = go(s, { type: 'PLAY_CARD', player: 0, iid: me, alt: 0 } as Action);
+    expect(next.cards[me]).toMatchObject({ zone: 'battle', tapped: true });
+    expect(next.cards[card].zone).toBe('graveyard');
+    expect(next.players[0].zones.hand.length).toBe(1);
+  });
+
+  it('アビスが離れる時、手札を2枚捨てて残れる', () => {
+    let s = newGame();
+    const me = add(s, 0, k.jashin.id, 'battle');
+    const h1 = add(s, 0, k.plain.id, 'hand');
+    const h2 = add(s, 0, k.plain.id, 'hand');
+    s = go(s, { type: 'END_TURN', player: 0 });
+    for (let i = 0; i < 2; i++) s.cards[add(s, 1, C.rainbow.id, 'mana')].tapped = false;
+    s = go(s, { type: 'PLAY_CARD', player: 1, iid: add(s, 1, k.kill.id, 'hand') } as Action);
+    expect(s.cards[me].zone).toBe('battle');
+    expect([s.cards[h1].zone, s.cards[h2].zone]).toEqual(['graveyard', 'graveyard']);
+  });
+
+  it('マグナム：コストを支払って出しても破壊しない', () => {
+    const s = newGame();
+    add(s, 0, k.magnum.id, 'battle');
+    const r = play(s, 0, k.plain.id, 2);
+    expect(r.s.cards[r.iid].zone).toBe('battle');
+  });
+
+  it('コトダマ：墓地が10枚になるまでクリーチャーではない', () => {
+    const s = newGame();
+    const me = add(s, 0, k.kotodama.id, 'battle');
+    expect(def(s, r4, me).type).toBe('tamaseed');
+    for (let i = 0; i < 10; i++) add(s, 0, k.plain.id, 'graveyard');
+    expect(def(s, r4, me).type).toBe('creature');
   });
 });

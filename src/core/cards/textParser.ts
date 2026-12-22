@@ -64,7 +64,7 @@ export interface ParsedAbilities {
   /** NEO進化クリーチャーとして召喚する時のコスト軽減 */
   neoCostReduce?: number;
   /** タマシード/クリーチャー：この条件を満たさなければ、バトルゾーンでクリーチャーとして扱わない */
-  creatureIf?: { civilization: Civilization; min: number };
+  creatureIf?: { civilization: Civilization; min: number } | { graveyard: number };
   /** 手札にある間の誘発 */
   handTriggers?: HandTrigger[];
   /** 手札・墓地にある間の誘発でバトルゾーンに出る（無月の門など） */
@@ -228,7 +228,7 @@ export function normalizeText(s: string): string {
     // 「相手がコストを支払わずにクリーチャーを出した時」「相手のクリーチャーが相手のマナゾーンのカードをタップせずに出た時」
     // ＝「相手のクリーチャーが出た時、そのクリーチャーがコストを支払わずに出ていたら」
     .replace(/^相手が(?:コストを支払わずに|マナゾーンのカードをタップせずに)クリーチャーを(?:バトルゾーンに)?出した時、/, '相手のクリーチャーが出た時、そのクリーチャーがコストを支払わずに出ていたら、')
-    .replace(/^相手のクリーチャーが(?:相手の)?マナゾーンのカードをタップせずに(?:バトルゾーンに)?出た時、/, '相手のクリーチャーが出た時、そのクリーチャーがコストを支払わずに出ていたら、')
+    .replace(/^相手のクリーチャーが(?:(?:相手の)?マナゾーンのカードをタップせずに|コストを支払わずに)(?:バトルゾーンに)?出た時、/, '相手のクリーチャーが出た時、そのクリーチャーがコストを支払わずに出ていたら、')
     // 「自分の墓地にあるコスト7以下の呪文を1枚、コストを支払わずに唱える」＝「〜を1枚、自分の墓地からコストを支払わずに唱える」
     .replace(/^自分の(墓地|手札)にある([^、。]+?)を1(枚|体)、コストを支払わずに/, '$2を1$3、自分の$1からコストを支払わずに')
     // 「山札の上から3枚を、すべてのプレイヤーに見せる」＝表向きにする。「その中から光と闇のカード」＝光または闇のカード
@@ -1165,6 +1165,14 @@ function parseSentence(s: string): EffectDef[] | null {
 
 function parseSentenceByRegex(s: string): EffectDef[] | null {
   let m: RegExpMatchArray | null;
+  if ((m = s.match(/^相手のクリーチャーを(\d+)体(まで)?選び、深淵送りにする$/)))
+    return [{ type: 'move', target: { owner: 'opponent', zone: 'battle', count: n(m[1]), ...(m[2] ? { upTo: true } : {}) }, to: 'abyss' }];
+  if (/^相手は(?:自身の)?山札の上から1枚目?を墓地に置く$/.test(s)) return [{ type: 'deckTopTo', count: 1, to: 'graveyard', who: 'opponent' }];
+  // 直前に墓地に置いた1枚のコストが上限
+  if (/^そのカード以下のコストを持つ相手のエレメントを1つ選び、持ち主の手札に戻す$/.test(s))
+    return [{ type: 'move', target: { owner: 'opponent', zone: 'battle', count: 1, element: true, filter: { maxCostSumOfChosen: true } }, to: 'hand' }];
+  if ((m = s.match(/^このクリーチャーから進化できるコスト(\d+)以下の、?NEOクリーチャーまたは進化クリーチャーを1体、自分の墓地からこのクリーチャーの上に置く$/)))
+    return [{ type: 'move', target: { owner: 'self', zone: 'graveyard', count: 1, filter: { maxCost: n(m[1]), evolvesOntoSource: true, anyOf: [{ neo: true }, { cardType: 'evolution' }] } }, to: 'battle', ontoSource: true }];
   s = s.replace(/^(一番パワーが(?:大きい|小さい)|このクリーチャーより(?:パワー|コスト)が(?:小さい|大きい)|(?:その捨てたカード|そのクリーチャー|それ)(?:と同じコストの|以下のコストの|と同じ文明を持つ、?))(相手|自分)の/, '$2の$1');
   s = s.replace(/^そのターン、/, 'このターン、');
   // 「このドラゴニック・フィールドを墓地に置く」「このタマシードを破壊する」：カードの種類の名前で書いた自分自身
@@ -2212,6 +2220,12 @@ function parseBody(body: string, options: string[], allowPartial = false): Group
       const kw = parseGrant(give[2]);
       if (!kw) return null;
       lastE.grant = { keywords: kw, ...(give[1] !== 'このターン' ? { untilNextTurn: true } : {}) };
+      continue;
+    }
+    // 「〜を出してもよい。このターン、それは相手プレイヤーを攻撃でき、このターンの終わりに山札の下に置かれる」
+    if (/^このターン、(?:それ|そのクリーチャー)は相手プレイヤーを攻撃でき、このターンの終わりに山札の下に置かれる$/.test(s) && lastE?.type === 'move' && lastE.to === 'battle') {
+      lastE.grant = { keywords: { attackPlayersOnEnterTurn: true } };
+      lastE.endOfTurn = 'deckBottom';
       continue;
     }
     // 「〜を出す。このターンの終わりに、それらを好きな順序で山札の下に置き、こうして下に置いたクリーチャー1体につき、カードを1枚引く」
@@ -4210,6 +4224,41 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
     out.statics.push({ type: 'ignoreAttackLocks', appliesTo: { owner: 'self' } });
     return true;
   }
+  if (/^このクリーチャーが相手のクリーチャーとバトルする時、かわりにそれを深淵送りにする。?$/.test(t) && kind === 'creature') {
+    out.keywords.battleToAbyss = true;
+    return true;
+  }
+  if (/^自分の墓地にカードが(\d+)枚以上なければ、バトルゾーンにあるこのタマシードはクリーチャーとして扱わない。?$/.test(t) && kind === 'creature') {
+    out.creatureIf = { graveyard: n(t.match(/(\d+)枚以上/)![1]) };
+    return true;
+  }
+  const civilSt = t.match(/^(?:シビルカウント\d+[:：])?この呪文が自分のシールドゾーンにあり、自分の(光|水|闇|火|自然)のクリーチャーまたは\1のタマシードが合計(\d+)つ以上あれば、この呪文に「S・トリガー」を与える。?$/);
+  if (civilSt && kind === 'spell') {
+    out.shieldTriggerIf = { type: 'compare', left: { who: 'self', zone: 'battle', withPermanents: true, filter: { civilization: CIV[civilSt[1]], anyOf: [{ cardType: 'creature' }, { cardType: 'tamaseed' }] } }, op: '>=', right: n(civilSt[2]) };
+    return true;
+  }
+  // ステイ・バースト：このクリーチャーをタップし手札を1枚捨てて、呪文側をバトルゾーンに置いたまま唱える
+  if (/^ステイ・バースト。?$/.test(t) && kind === 'creature') {
+    (out.altPlays ??= []).push({
+      name: 'ステイ・バースト',
+      from: 'battle',
+      twin: true,
+      cost: 0,
+      condition: { type: 'and', conditions: [{ type: 'not', condition: { type: 'selfTapped' } }, { type: 'compare', left: { who: 'self', zone: 'hand' }, op: '>=', right: 1 }] },
+      payFirst: [{ type: 'selfAction', action: 'tap' }, { type: 'move', target: { owner: 'self', zone: 'hand', count: 1 }, to: 'graveyard' }],
+    });
+    return true;
+  }
+  if (/^マナゾーンのカードをタップせずに、誰かがクリーチャーまたはクロスギアをバトルゾーンに出した時または呪文を唱えた時、そのプレイヤーは(?:自分)?自身のクリーチャーを1体選んで破壊する。?$/.test(t)) {
+    const effects: EffectDef[] = [{ type: 'ownerSacrifice' }];
+    const filter: CardFilter = { anyOf: [{ cardType: 'creature' }, { typeLabelIncludes: 'クロスギア' }] };
+    out.abilities.push(
+      { when: 'onOtherSummon', who: 'any', freeEntryOnly: true, elements: true, filter, effects },
+      { when: 'onSummon', condition: { type: 'subjectEnteredFree' }, effects },
+      { when: 'onSpellCast', who: 'any', freeEntryOnly: true, effects },
+    );
+    return true;
+  }
   // タマシード/クリーチャー：「自分の自然のクリーチャーまたは自然のタマシードが合計4つ以上なければ、バトルゾーンにあるこのタマシードはクリーチャーとして扱わない」
   const tc = t.match(/^自分の(光|水|闇|火|自然)のクリーチャーまたは(光|水|闇|火|自然)のタマシードが合計(\d+)つ以上なければ、バトルゾーンにあるこのタマシードはクリーチャーとして扱わない。?$/);
   if (tc && tc[1] === tc[2] && kind === 'creature') {
@@ -4868,6 +4917,11 @@ const ALT_PLAYS: { re: RegExp; kinds: ('creature' | 'spell')[]; build: (m: RegEx
       };
     },
   },
+  {
+    re: /^ナイトラッシュ\[([a-z]+)(\d+)\](?:[(（]このクリーチャーを.+山札の下に置かれる[)）])?$/,
+    kinds: ['creature'],
+    build: (m) => ({ name: 'ナイトラッシュ', ...parseMark(m[1], m[2]), from: 'graveyard', speedPlayers: true, endOfTurn: 'deckBottom' }),
+  },
   { re: /^B・A・D(\d+)$/, kinds: ['creature'], build: (m) => ({ name: 'B・A・D', reduce: n(m[1]), endOfTurn: 'destroy' }) },
   // 無月の大罪N：実行コストをN少なくしてもよい。そうしたら、このターンの終わりに、自分のクリーチャーを1体破壊する
   {
@@ -5114,6 +5168,11 @@ function parseReplacement(t: string): ReplacementAbility | null {
     }
     return { ...base, subject: own[1] ? 'otherOwn' : 'anyOwn', ...(Object.keys(filter).length ? { filter } : {}), ...(condition ? { condition } : {}) };
   }
+  const abyssOwn = t.match(/^自分のアビスが(破壊される|バトルゾーンを離れる|離れる)時、(かわりに.+)$/);
+  if (abyssOwn) {
+    const base = parseReplacement(`このクリーチャーが${abyssOwn[1]}時、${abyssOwn[2]}`);
+    return base && base.instead === 'payCards' ? { ...base, subject: 'anyOwn', filter: { race: 'アビス' } } : null;
+  }
   // 真・エスケープ：「このクリーチャーが離れる時、かわりに自分のシールドを2つ手札に加えてもよい。ただし、その「S・トリガー」は使えない」
   // マナ武装：「自分のクリーチャーが離れる時、自分のマナゾーンに光のカードが5枚以上あれば、かわりに〜」
   const esc = t.match(/^(?:マナ武装\s?\d+[:：])?(この|自分の(他の)?)クリーチャーが(破壊される|バトルゾーンを離れる|離れる)時、(?:(.+?(?:あれば|なら))、)?かわりに、?自分のシールドを(\d+)つ手札に加え(てもよい|る)(?:。(?:ただし、)?その「S・トリガー」は使えない)?$/);
@@ -5184,6 +5243,8 @@ function parseReplacement(t: string): ReplacementAbility | null {
     if (!parseMods(pm[1], filter)) return null;
     return withCond({ event, subject: 'self', instead: 'payCards', pay: { from: ZONE_WORD[pm[3]] as 'mana', count: n(pm[2]), ...(Object.keys(filter).length ? { filter } : {}), to: pm[4] === '墓地' ? 'graveyard' : 'deckBottom' }, ...(optional ? { optional: true } : {}) });
   }
+  pm = text.match(/^(?:自分の)?手札を(\d+)枚捨てる$/);
+  if (pm) return withCond({ event, subject: 'self', instead: 'payCards', pay: { from: 'hand', count: n(pm[1]), to: 'graveyard' }, ...(optional ? { optional: true } : {}) });
   pm = text.match(/^(?:自分の)?手札にある(.*?)(クリーチャー|呪文|カード)を(\d+)(?:体|枚)捨てる$/);
   if (pm) {
     const filter: CardFilter = pm[2] === 'カード' ? {} : { cardType: pm[2] === '呪文' ? 'spell' : 'creature' };

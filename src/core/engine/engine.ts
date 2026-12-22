@@ -285,7 +285,7 @@ function bindEvent(effects: EffectDef[], subject: string | undefined): EffectDef
   return effects.map((e): EffectDef => {
     let out = e;
     if ('target' in out && typeof out.target === 'object' && out.target.ref === 'event') out = { ...out, target: { ...out.target, iids: subject ? [subject] : [] } } as EffectDef;
-    if (out.type === 'yobinionFor') out = { ...out, iid: subject };
+    if (out.type === 'yobinionFor' || out.type === 'ownerSacrifice') out = { ...out, iid: subject };
     if (out.type === 'conditional')
       out = {
         ...out,
@@ -809,6 +809,7 @@ export class Ctx {
         paid: true,
         ...(alt.endOfTurn ? { endOfTurn: alt.endOfTurn } : {}),
         ...(alt.speed ? { grant: { keywords: { speedAttacker: true }, by: player } } : {}),
+        ...(alt.speedPlayers ? { grant: { keywords: { attackPlayersOnEnterTurn: true }, by: player } } : {}),
       });
     }
     if (alt.then) tasks.push(...this.effectTasks(player, iid, alt.then));
@@ -1230,7 +1231,7 @@ export class Ctx {
         // 城（G城）は実行しても呪文を唱えたことにならない（「呪文を唱えた時」は誘発せず、唱えた数にも入らない）
         const castle = isCastleDef(this.reg[s.cards[task.iid].cardId]);
         if (!task.paid && !castle) s.players[task.player].freeSpellsThisTurn = (s.players[task.player].freeSpellsThisTurn ?? 0) + 1;
-        if (!castle) this.emit({ type: 'SPELL_CAST', player: task.player, iid: task.iid, side: task.side, ...(task.from ? { from: task.from } : {}) });
+        if (!castle) this.emit({ type: 'SPELL_CAST', player: task.player, iid: task.iid, side: task.side, ...(task.paid ? {} : { free: true }), ...(task.from ? { from: task.from } : {}) });
         const tasks: Task[] = [];
         const ignBy = castle ? null : spellEffectsIgnored(s, this.reg, task.iid, task.side);
         if (ignBy) this.log(`${face.name} の効果は ${cardLabel(s, this.reg, ignBy)} によって無視される`, task.player);
@@ -1859,6 +1860,23 @@ export class Ctx {
           task.subChecked = true;
         }
         const { attacker, defender } = task;
+        // 「相手のクリーチャーとバトルする時、かわりにそれを深淵送りにする」
+        if (s.cards[attacker].owner !== s.cards[defender].owner) {
+          const sent = [
+            ...(keywords(s, this.reg, attacker).battleToAbyss ? [defender] : []),
+            ...(keywords(s, this.reg, defender).battleToAbyss ? [attacker] : []),
+          ];
+          if (sent.length) {
+            s.combat = null;
+            for (const iid of sent) {
+              const owner = s.cards[iid].owner;
+              this.moveCard(iid, 'abyss');
+              this.emit({ type: 'CREATURE_LEFT', player: owner, iid, to: 'abyss' });
+              this.log(`${this.name(iid)} を深淵送りにした`, other(owner));
+            }
+            return false;
+          }
+        }
         // 「バトル中、パワーを+N」はバトルの時だけ加える
         const pa = power(s, this.reg, attacker) + this.battleBonus(attacker, defender);
         const pd = power(s, this.reg, defender) + this.battleBonus(defender, attacker);
@@ -3656,7 +3674,7 @@ export class Ctx {
             return;
           }
           this.log(`${d.twin.name} を、バトルゾーンに置いたままコストを支払わずに唱える`, controller);
-          this.emit({ type: 'SPELL_CAST', player: controller, iid });
+          this.emit({ type: 'SPELL_CAST', player: controller, iid, free: true });
           if (spellEffectsIgnored(s, this.reg, iid, 'twin')) return this.log(`${d.twin.name} の効果は無視される`, controller);
           this.insertFront(...(d.twin.abilities ?? []).filter((ab) => ab.when === 'onCast').flatMap((ab) => this.abilityTasks(ab, controller, iid)));
         };
@@ -4180,6 +4198,10 @@ export class Ctx {
       }
       case 'move':
         return this.execMove(controller, source, e);
+      case 'ownerSacrifice': {
+        const owner = e.iid ? s.cards[e.iid]?.owner : undefined;
+        return owner === undefined ? false : this.execEffect(owner, source, { type: 'destroy', target: { owner: 'self', zone: 'battle', count: 1 } });
+      }
       // 旧形式の移動系は上の asMove で move に読み替え済み
       case 'bounce':
       case 'toHand':
@@ -4695,6 +4717,10 @@ export class Ctx {
           return;
         }
         case 'battle': {
+          if (e.ontoSource) {
+            if (s.cards[source]?.zone !== 'battle') return;
+            return { kind: 'enterBattle', player: controller, iid, evolveOn: source };
+          }
           let t = this.putIntoBattle(iid, controller);
           if (t && t.kind === 'effect' && (e.endOfTurn || e.grant))
             return this.evolveTask(controller, iid, { ...(e.endOfTurn ? { endOfTurn: e.endOfTurn } : {}), ...(e.grant ? { grant: { ...e.grant, by: controller } } : {}) });
@@ -5730,7 +5756,7 @@ export class Ctx {
         const sd = def(s, this.reg, e.iid);
         const face = playFace(sd, e.side ?? (sd.twin && sd.type !== 'spell' ? 'twin' : 'main'));
         for (const iid of battleAll())
-          this.triggerFrom(iid, 'onSpellCast', (ab) => this.whoMatches(ab.who, s.cards[iid].owner, e.player) && (!ab.castFrom || ab.castFrom === e.from) && matchFace(face, sd, ab.filter), e.iid);
+          this.triggerFrom(iid, 'onSpellCast', (ab) => this.whoMatches(ab.who, s.cards[iid].owner, e.player) && (!ab.castFrom || ab.castFrom === e.from) && (!ab.freeEntryOnly || !!e.free) && matchFace(face, sd, ab.filter), e.iid);
         // 虚無月の門など：「自分の魔導具呪文を唱えた時」
         this.fireZoneGates(e.player, 'spell', e.iid);
         break;
