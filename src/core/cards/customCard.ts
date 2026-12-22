@@ -18,7 +18,7 @@ export interface CustomDraft {
   text: string;
   /** 縮小した絵の data URL。カード定義に入れるので、バックアップ・オンライン対戦にそのまま乗る */
   imageUrl?: string;
-  /** ツインパクトの呪文の面（クリーチャー・進化だけ） */
+  /** ツインパクトの呪文の面（クリーチャー・進化・呪文） */
   twin?: { name: string; cost: number; civilizations: Civilization[]; text: string };
 }
 
@@ -27,11 +27,13 @@ export const hasPower = (type: CardType) => type === 'creature' || type === 'evo
 const civsOf = (c: Civilization[]): Civilization[] => (c.length ? c : ['zero']);
 const tidy = (text: string) => text.split('\n').map((l) => l.trim()).filter(Boolean).join('\n');
 
+export const canTwin = (type: CardType) => hasPower(type) || type === 'spell';
+
 export function buildCustomCard(d: CustomDraft, id: string): CardDefinition {
   const name = d.name.trim();
   // 呪文の面の名前がカード名と同じだと、公式の古い保存の直し（applyParsedEffects）がハイパー化と取り違える
   const spellName = d.twin?.name.trim() || '呪文';
-  const twin = d.twin && hasPower(d.type)
+  const twin = d.twin && canTwin(d.type)
     ? { name: spellName === name ? `${spellName}（呪文）` : spellName, cost: d.twin.cost, civilizations: civsOf(d.twin.civilizations), text: tidy(d.twin.text) }
     : undefined;
   return applyParsedEffects({

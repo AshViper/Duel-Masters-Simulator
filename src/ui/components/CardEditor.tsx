@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ABILITY_EXAMPLES, buildCustomCard, CUSTOM_PREFIX, customManualLines, hasPower, type CustomDraft } from '../../core/cards/customCard';
+import { ABILITY_EXAMPLES, buildCustomCard, canTwin, CUSTOM_PREFIX, customManualLines, hasPower, type CustomDraft } from '../../core/cards/customCard';
 import { CARD_TYPES, CARD_TYPE_LABEL, CIV_LABEL, CIVILIZATIONS, SUPPORT_LABEL, type CardDefinition, type CardType, type Civilization } from '../../core/cards/types';
 import { uid, useApp } from '../../store/appStore';
 import { Modal } from './CardDetail';
@@ -122,13 +122,13 @@ export function CardEditor({ card, onClose, onSaved }: { card?: CardDefinition; 
               </button>
             ))}
           </div>
-          {hasPower(d.type) && (
+          {canTwin(d.type) && (
             <label className="card-editor-check">
               <input type="checkbox" checked={!!d.twin} onChange={(e) => patch({ twin: e.target.checked ? { name: '', cost: 2, civilizations: d.civilizations, text: '' } : undefined })} data-testid="ce-twin" />
               ツインパクト（呪文の面を付ける）
             </label>
           )}
-          {hasPower(d.type) && d.twin && (
+          {canTwin(d.type) && d.twin && (
             <>
               <div className="row">
                 <label>

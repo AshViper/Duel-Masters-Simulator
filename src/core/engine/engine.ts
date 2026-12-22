@@ -1197,7 +1197,7 @@ export class Ctx {
         // 城（G城）は実行しても呪文を唱えたことにならない（「呪文を唱えた時」は誘発せず、唱えた数にも入らない）
         const castle = isCastleDef(this.reg[s.cards[task.iid].cardId]);
         if (!task.paid && !castle) s.players[task.player].freeSpellsThisTurn = (s.players[task.player].freeSpellsThisTurn ?? 0) + 1;
-        if (!castle) this.emit({ type: 'SPELL_CAST', player: task.player, iid: task.iid, ...(task.from ? { from: task.from } : {}) });
+        if (!castle) this.emit({ type: 'SPELL_CAST', player: task.player, iid: task.iid, side: task.side, ...(task.from ? { from: task.from } : {}) });
         const tasks: Task[] = [];
         const ignBy = castle ? null : spellEffectsIgnored(s, this.reg, task.iid, task.side);
         if (ignBy) this.log(`${face.name} の効果は ${cardLabel(s, this.reg, ignBy)} によって無視される`, task.player);
@@ -4311,7 +4311,7 @@ export class Ctx {
         if (!inst) return false;
         if (e.evolve) return this.putEvolutionFree(controller, e.iid, e.enter);
         if (e.confirmed) {
-          this.playFree(controller, e.iid, e.as, e.after);
+          this.playFree(controller, e.iid, e.as, e.after, undefined, e.face);
           return false;
         }
         const r = this.takeResponse();
@@ -4319,14 +4319,14 @@ export class Ctx {
         if (!r) {
           // ツインパクトの呪文側を唱える時は、呪文側の名前で聞く（クリーチャー側の名前だとクリーチャーを出すように見える）
           const pd = def(s, this.reg, e.iid);
-          const twinSpell = e.as === 'spell' && !!pd.twin && pd.type !== 'spell';
+          const twinSpell = e.as === 'spell' && !!pd.twin && (pd.type !== 'spell' || e.face === 'twin');
           const shown = twinSpell ? `${pd.twin!.name}（呪文側）` : this.name(e.iid);
           s.pending = { kind: 'confirm', player: controller, source: e.iid, prompt: `${this.name(source)}：${shown} を${what}か？`, ...(twinSpell ? { side: 'twin' as const } : {}) };
           return true;
         }
         if (inst.zone === 'deck' || inst.zone === 'shield') inst.faceUp = false;
         if (!r.accept) return false;
-        this.playFree(controller, e.iid, e.as, undefined, e.invasionZero);
+        this.playFree(controller, e.iid, e.as, undefined, e.invasionZero, e.face);
         return false;
       }
       case 'soulRaid':
@@ -4378,15 +4378,15 @@ export class Ctx {
   private useFree(controller: PlayerId, iid: string, after?: 'deckBottom' | 'hand', filter?: CardFilter, asSpell = false, side?: 'main' | 'twin'): void {
     const d = def(this.s, this.reg, iid);
     // 「唱える」（asSpell）は呪文側だけ。ツインパクトはクリーチャー側を選ばせない。面を先に選んだ時（side）はその面で使う
-    if ((asSpell || side === 'twin') && d.twin && this.s.cards[iid].zone !== 'battle') {
-      this.playFree(controller, iid, 'spell', after);
+    if (((asSpell && d.type !== 'spell') || side === 'twin') && d.twin && this.s.cards[iid].zone !== 'battle') {
+      this.playFree(controller, iid, 'spell', after, undefined, 'twin');
       return;
     }
     // ツインパクト：選ぶ条件（「コスト3以下の呪文」など）に呪文側だけが合うなら、呪文側を唱える
     if (d.twin && !side && this.s.cards[iid].zone !== 'battle') {
       const mainOk = !filter || matchFilter(this.s, this.reg, iid, { ...filter, twinMainOnly: true } as CardFilter);
       if (!mainOk) {
-        this.playFree(controller, iid, 'spell', after);
+        this.playFree(controller, iid, 'spell', after, undefined, 'twin');
         return;
       }
       // 両方の面が使える：どちらで使うかを選ぶ
@@ -4397,8 +4397,8 @@ export class Ctx {
             {
               type: 'chooseOne',
               options: [
-                { label: `${d.name}（${main === 'creature' ? 'クリーチャー側' : '呪文側'}）`, effects: [{ type: 'playRevealed', iid, as: main, confirmed: true, ...(after ? { after } : {}) }] },
-                { label: `${d.twin.name}（呪文側）`, effects: [{ type: 'playRevealed', iid, as: 'spell', confirmed: true, ...(after ? { after } : {}) }] },
+                { label: `${d.name}（${main === 'creature' ? 'クリーチャー側' : '呪文側'}）`, effects: [{ type: 'playRevealed', iid, as: main, face: 'main', confirmed: true, ...(after ? { after } : {}) }] },
+                { label: `${d.twin.name}（呪文側）`, effects: [{ type: 'playRevealed', iid, as: 'spell', face: 'twin', confirmed: true, ...(after ? { after } : {}) }] },
               ],
             },
           ]),
@@ -4418,11 +4418,11 @@ export class Ctx {
       this.insertFront({ kind: 'enterBattle', player: this.s.cards[iid].owner, iid });
       return;
     }
-    this.playFree(controller, iid, isCreatureType(d.type) ? 'creature' : 'spell', after);
+    this.playFree(controller, iid, isCreatureType(d.type) ? 'creature' : 'spell', after, undefined, side ?? 'main');
   }
 
   /** コストを支払わずにクリーチャーを出す／呪文を唱える（山札・シールド・手札から） */
-  private playFree(controller: PlayerId, iid: string, as: 'creature' | 'spell', after?: 'deckBottom' | 'hand', invasionZero?: boolean): void {
+  private playFree(controller: PlayerId, iid: string, as: 'creature' | 'spell', after?: 'deckBottom' | 'hand', invasionZero?: boolean, face?: 'main' | 'twin'): void {
     const s = this.s;
     const d = def(s, this.reg, iid);
     s.cards[iid].faceUp = true;
@@ -4436,7 +4436,13 @@ export class Ctx {
       if (t) this.insertFront(t.kind === 'enterBattle' && invasionZero ? { ...t, byInvasionZero: true } : t);
       return;
     }
-    const side: 'main' | 'twin' = d.type === 'spell' ? 'main' : 'twin';
+    // 呪文と呪文のツインパクト：まだ面が決まっていなければ、どちらを唱えるか選ぶ
+    if (!face && d.type === 'spell' && d.twin && !d.twin.missing) {
+      const option = (label: string, f: 'main' | 'twin') => ({ label, effects: [{ type: 'playRevealed' as const, iid, as, face: f, confirmed: true, ...(after ? { after } : {}) }] });
+      this.insertFront(...this.effectTasks(controller, iid, [{ type: 'chooseOne', options: [option(d.name, 'main'), option(d.twin.name, 'twin')] }]));
+      return;
+    }
+    const side: 'main' | 'twin' = d.type === 'spell' ? (face ?? 'main') : 'twin';
     const restricted = playRestriction(s, this.reg, controller, iid, side);
     if (restricted) {
       this.log(`${playFace(d, side).name}：${restricted}`, controller);
@@ -5522,7 +5528,7 @@ export class Ctx {
         P.spellsThisTurn = (P.spellsThisTurn ?? 0) + 1;
         // 唱えた呪文の条件（「名前に《トラップ》とある呪文を唱えた時」）は、唱えた面（ツインパクトなら呪文側）で調べる
         const sd = def(s, this.reg, e.iid);
-        const face = playFace(sd, sd.twin && sd.type !== 'spell' ? 'twin' : 'main');
+        const face = playFace(sd, e.side ?? (sd.twin && sd.type !== 'spell' ? 'twin' : 'main'));
         for (const iid of battleAll())
           this.triggerFrom(iid, 'onSpellCast', (ab) => this.whoMatches(ab.who, s.cards[iid].owner, e.player) && (!ab.castFrom || ab.castFrom === e.from) && matchFace(face, sd, ab.filter), e.iid);
         // 虚無月の門など：「自分の魔導具呪文を唱えた時」
