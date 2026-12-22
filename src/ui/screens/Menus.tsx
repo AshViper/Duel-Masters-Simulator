@@ -139,11 +139,15 @@ export function SettingsScreen() {
           <div className="restricted-split">
             <textarea spellCheck={false} value={restricted} onChange={(e) => setRestricted(e.target.value)} />
             <ul className="restricted-list">
-              {entries.length === 0 && <li className="muted">登録なし</li>}
-              {entries.map(([id, n]) => (
-                <li key={id}>
-                  <span className={'restricted-tag ' + (n === 0 ? 'premium' : 'hall')}>{n === 0 ? 'プレ殿' : '殿堂'}</span>
-                  <span className="restricted-name" title={id}>{registry[id]?.name ?? id}</span>
+              {[
+                ...entries.map(([id, n]) => ({ key: id, name: registry[id]?.name ?? id, tag: n === 1 ? '殿堂' : n === 0 ? 'プレ殿' : `${n}枚` })),
+                ...HALL_PAIRS.map((pair) => ({ key: pair.join('+'), name: pair.join(' ＋ '), tag: 'コンビ' })),
+                ...PREMIUM_NAMES.map((name) => ({ key: name, name, tag: 'プレ殿' })),
+                ...HALL_NAMES.map((name) => ({ key: name, name, tag: '殿堂' })),
+              ].map(({ key, name, tag }) => (
+                <li key={key}>
+                  <span className={'restricted-tag ' + (tag === '殿堂' ? 'hall' : 'premium')}>{tag}</span>
+                  <span className="restricted-name" title={name}>{name}</span>
                 </li>
               ))}
             </ul>
