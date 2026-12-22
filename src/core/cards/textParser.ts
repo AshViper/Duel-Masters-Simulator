@@ -26,7 +26,7 @@ import { readLabelFrame } from './labelFrames';
 import { asMove, move } from './effects';
 import { allLineDefs, type LineDef } from './lineDefs';
 import { patternLineDef } from './linePatterns';
-import { fixWording, officialLineDef, officialRewrite, officialSentence } from './officialPatterns';
+import { fixWording, officialCondition, officialLineDef, officialRewrite, officialSentence } from './officialPatterns';
 import { diagnoseFirstSentence, parseByGrammar, parseSentenceByGrammar, probeGrammar, setSentenceFallback } from './grammar';
 
 export interface ParsedAbilities {
@@ -734,6 +734,7 @@ function parseMods(mods: string, filter: CardFilter): boolean {
     [/^コスト(\d+)以下の/, (x) => (filter.maxCost = n(x[1]))],
     [/^コスト(\d+)以上の/, (x) => (filter.minCost = n(x[1]))],
     [/^このクリーチャー以下のコスト(?:の|を持つ)/, () => (filter.relativeToSource = { stat: 'cost', cmp: 'le' })],
+    [/^このクリーチャー以下のパワーを持つ/, () => (filter.relativeToSource = { stat: 'power', cmp: 'le' })],
     [/^コスト(\d+)の/, (x) => (filter.minCost = filter.maxCost = n(x[1]))],
     [/^タップしている/, () => (filter.tapped = true)],
     // 「NEOクリーチャー」：カードの種類
@@ -746,8 +747,8 @@ function parseMods(mods: string, filter: CardFilter): boolean {
     [/^こうして捨てたカード以下のコストの/, () => (filter.subjectRel = { stat: 'cost', cmp: 'le' })],
     [/^(?:それ|その呪文|そのクリーチャー)より(パワー|コスト)(?:の|が)小さい/, (x) => (filter.subjectRel = { stat: x[1] === 'パワー' ? 'power' : 'cost', cmp: 'lt' })],
     [/^そのクリーチャーと同じ種族を持つ/, () => (filter.sameRaceAsSubject = true)],
-    [/^【(自分|相手)(マナゾーン|墓地)枚数以下】の/, (x) => (filter.maxCostCount = { who: x[1] === '自分' ? 'self' : 'opponent', zone: ZONE_WORD[x[2]] as Quantity['zone'] })],
-    [/^【(自分|相手)(マナゾーン|墓地)枚数未満】の/, (x) => (filter.costBelowCount = { who: x[1] === '自分' ? 'self' : 'opponent', zone: ZONE_WORD[x[2]] as Quantity['zone'] })],
+    [/^【(自分|相手)(マナゾーン|墓地|シールドゾーン|手札)枚数以下】の/, (x) => (filter.maxCostCount = { who: x[1] === '自分' ? 'self' : 'opponent', zone: ZONE_WORD[x[2]] as Quantity['zone'] })],
+    [/^【(自分|相手)(マナゾーン|墓地|シールドゾーン|手札)枚数未満】の/, (x) => (filter.costBelowCount = { who: x[1] === '自分' ? 'self' : 'opponent', zone: ZONE_WORD[x[2]] as Quantity['zone'] })],
     [/^これを(?:クロス|装備)したクリーチャーと同じ種族の/, () => (filter.sameRaceAsEquipped = true)],
     [/^これを(?:クロス|装備)したクリーチャーと同じ名前の/, () => (filter.sameNameAsEquipped = true)],
     [/^アンタップしている/, () => (filter.untapped = true)],
@@ -3493,6 +3494,8 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       if (lineDef.handTriggers?.length) (result.handTriggers ??= []).push(...lineDef.handTriggers);
       if (lineDef.selfCost) result.selfCost = lineDef.selfCost;
       if (lineDef.condCost) result.condCost = lineDef.condCost;
+      if (lineDef.evolveSpec) result.evolveSpec = lineDef.evolveSpec;
+      if (lineDef.summonFrom) result.summonFrom = lineDef.summonFrom;
       if (lineDef.shieldTriggerIf) result.shieldTriggerIf = lineDef.shieldTriggerIf;
       result.parsedLines.push([rawLine, ...options.map((o) => `▶${o}`)].join('\n'));
       continue;
@@ -4102,7 +4105,7 @@ function splitCondition(body: string): { body: string | null; condition?: Condit
     const cond: Condition = { type: 'compare', left: { who: who(m[1]), zone }, op: m[4] === '以下' ? '<=' : '>=', right: n(m[3]) };
     return { body: m[6], condition: m[5] === 'でなければ' ? { type: 'not', condition: cond } : cond };
   }
-  return { body };
+  return (useOfficial && officialCondition(body)) || { body };
 }
 
 function parseLine(line: string, options: string[], kind: 'creature' | 'spell' | 'other', out: ParsedAbilities): boolean {

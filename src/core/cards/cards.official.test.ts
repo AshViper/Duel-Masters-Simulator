@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, Ctx } from '../engine/engine';
-import { canPlay, keywords, power } from '../engine/queries';
+import { canPlay, effectiveCost, keywords, power } from '../engine/queries';
 import { createGame } from '../engine/setup';
 import type { Action, GameState, PlayerId } from '../engine/types';
 import { SAMPLE_CARDS } from '../testing/fixtureCards';
@@ -18,7 +18,7 @@ let no = 0;
 const mk = (...faces: F[]) => convertOfficialCard({ id: `of-${no++}`, detailUrl: '', faces: faces.map(face) } as never);
 
 const c = (name: string, ability: string | string[], o: Partial<F> = {}) => mk({ name, abilities: [ability].flat(), ...o });
-const spell = (name: string, ability: string, o: Partial<F> = {}) => c(name, ability, { type: '呪文', power: '', ...o });
+const spell = (name: string, ability: string | string[], o: Partial<F> = {}) => c(name, ability, { type: '呪文', power: '', ...o });
 const C = {
   ddd: c('ですりー', ['D・D・D [d01]（自分のクリーチャーが攻撃する時、このカードをコストを支払って使ってもよい）', 'このクリーチャーが「D・D・D」によって出た時、カードを２枚引く。'], { cost: '5' }),
   under: c('たま', 'このタマシードが出た時、カードを１枚引く。その後、このタマシードを自分のNEOクリーチャーまたは進化クリーチャー１体の下に置いてもよい。', { type: 'タマシード', power: '', cost: '2' }),
@@ -38,6 +38,24 @@ const C = {
   alt: c('べつこすと', '自分のマナゾーンにあるカードとエレメントが、合計５つ以上、種族にフェニックスまたはテストを持っていれば、このクリーチャーを[ff03]支払って召喚してもよい。', { cost: '9' }),
   equip: c('うえぽん', 'これを装備したクリーチャーが水なら「ブロッカー」を、火なら「スピードアタッカー」を与える。', { type: 'ドラグハート・ウエポン', power: '' }),
   perHand: spell('てふだぱわー', '相手のクリーチャーを１体選ぶ。このターン、そのクリーチャーのパワーを、自分の手札１枚につき－1000する。'),
+  nextTurn: spell('つぎのたーん', '自分の山札の上から１枚をシールド化する。次の自分のターンのはじめに、自分のシールドを１つ、手札に加える。ただし、その「S・トリガー」は使えない。'),
+  nextSummon: spell('つぎにしょうかん', 'このターン、次に召喚する自分の闇または火のクリーチャーのコストを４少なくする。ただし、コストは０以下にはならない。'),
+  limit: c('さんかい', '相手は各ターン合計３回までしか、クリーチャーと呪文を実行できない。'),
+  onlyAttack: c('まけない２', '自分は攻撃される以外の方法でゲームに負けない。'),
+  toBottom: spell('したにもどる', ['カードを１枚引く。', 'この呪文を唱えた後、墓地のかわりに山札の下に置く。']),
+  toDeck: spell('まざる', ['カードを１枚引く。', 'この呪文を唱えた後、墓地に置くかわりに山札に加えてシャッフルする。']),
+  fromGrave: c('ぼちから', '自分のターンの終わりに、このクリーチャーが自分の墓地にあり、このターン、クリーチャーが２回以上攻撃していれば、このクリーチャーを自分の墓地からタップして出してもよい。'),
+  dddHand: c('ですりー２', 'D・D・D：闇のカード１枚を自分の手札から捨てる'),
+  topOrBottom: c('うえかした', '相手のクリーチャーが召喚以外の方法で出た時、相手はそれを山札の上か下に置く。'),
+  fightEvent: c('たたかう', '自分のコスト６以上のクリーチャーが出た時、相手のクリーチャーを１体選んでもよい。その２体をバトルさせる。'),
+  ifCast: c('となえたら', 'このターン中に、自分が呪文を唱えていなければ、このクリーチャーは攻撃できない。'),
+  ifEvo: c('しんかなら', 'このクリーチャーが出た時、これが進化クリーチャーなら、カードを３枚引く。そうでなければ、カードを１枚引く。'),
+  drawCost: c('ひいたぶん', 'このクリーチャーの召喚コストを、このターン自分が引いたカード１枚につき１少なくする。ただし、コストは０以下にはならない。', { cost: '6' }),
+  discardPay: spell('かわりにすてる', ['コストを支払うかわりに、自分の手札から闇のカードを３枚捨て、自分の闇のクリーチャーを３体破壊して、この呪文を唱えてもよい。', 'カードを１枚引く。'], { cost: '9' }),
+  toHand: c('てふだへ', '自分のターンの終わりに、このクリーチャーがアンタップしていたら、手札に戻す。'),
+  untapOwn: c('おこす', '自分のクリーチャーすべてに「ブロッカー」を与え、それらを自分のターンの終わりにアンタップする。'),
+  revive: spell('すずき', 'コスト７以下のクリーチャーを１体、自分の墓地から出す。'),
+  pile: spell('わける', '自分の山札の上から２枚を見る。そのうち１枚をシールド化し、もう１枚を手札に加える。'),
   attackDraw: c('こうげき', 'このクリーチャーが召喚によって出た時または相手プレイヤーを攻撃する時、カードを１枚引く。'),
 };
 const T = {
@@ -297,5 +315,143 @@ describe('公式の言い回し：挙動', () => {
     s = lose(s);
     expect([zone(s, x), s.winner]).toEqual(['mana', null]);
     expect(lose(s).winner).toBe(1);
+  });
+});
+
+describe('公式の言い回し：2回目に足したもの', () => {
+  it('次の自分のターンのはじめに、1度だけシールドを手札に加える', () => {
+    let { s } = play(newGame(), C.nextTurn.id);
+    expect(s.players[0].zones.shield).toHaveLength(1);
+    s = endTurn(s);
+    expect([s.activePlayer, s.players[0].zones.shield.length]).toEqual([1, 1]);
+    s = endTurn(s);
+    expect([s.activePlayer, s.players[0].zones.shield.length, hand(s)]).toEqual([0, 0, 2]); // シールド＋ドロー
+    expect(s.delayed ?? []).toHaveLength(0);
+  });
+  it('次に召喚するクリーチャーの軽減は、条件に合うものだけにかかり、合わない召喚では消えない', () => {
+    let { s } = play(newGame(), C.nextSummon.id);
+    const w = put(s, 0, T.water.id, 'hand');
+    const b = put(s, 0, T.big.id, 'hand');
+    expect([effectiveCost(s, reg, 0, w), effectiveCost(s, reg, 0, b)]).toEqual([4, 3]);
+    s = settle(act(s, { type: 'PLAY_CARD', player: 0, iid: w } as Action));
+    expect(effectiveCost(s, reg, 0, b)).toBe(3);
+    s = settle(act(s, { type: 'PLAY_CARD', player: 0, iid: b } as Action));
+    expect(effectiveCost(s, reg, 0, put(s, 0, T.big.id, 'hand'))).toBe(7);
+  });
+  it('クリーチャーと呪文を合わせて3回まで', () => {
+    let s = newGame();
+    put(s, 1, C.limit.id, 'battle');
+    giveMana(s);
+    for (const x of [T.dark, C.toDeck, T.c2]) s = settle(act(s, { type: 'PLAY_CARD', player: 0, iid: put(s, 0, x.id, 'hand') } as Action));
+    const [a, b] = [put(s, 0, T.dark.id, 'hand'), put(s, 0, C.toDeck.id, 'hand')];
+    expect(() => act(s, { type: 'PLAY_CARD', player: 0, iid: a } as Action)).toThrow(/使えません/);
+    expect(() => act(s, { type: 'PLAY_CARD', player: 0, iid: b } as Action)).toThrow(/使えません/);
+  });
+  it('攻撃以外では負けないが、ダイレクトアタックでは負ける', () => {
+    const s = newGame();
+    put(s, 0, C.onlyAttack.id, 'battle');
+    const lose = (reason: string) => {
+      const ctx = new Ctx(structuredClone(s), reg);
+      ctx.gameOver(1, reason);
+      return ctx.s.winner;
+    };
+    expect([lose('山札切れ'), lose('ダイレクトアタック')]).toEqual([null, 1]);
+  });
+  it('唱えた後、山札の下に置く／山札に加える', () => {
+    const a = play(newGame(), C.toBottom.id);
+    expect(zone(a.s, a.iid)).toBe('deck');
+    expect(a.s.players[0].zones.deck[0]).toBe(a.iid);
+    const b = play(newGame(), C.toDeck.id);
+    expect(zone(b.s, b.iid)).toBe('deck');
+  });
+  it('2回以上攻撃したターンの終わりに、墓地からタップして出る', () => {
+    const go = (times: number) => {
+      let s = newGame();
+      const x = put(s, 0, C.fromGrave.id, 'graveyard');
+      for (let i = 0; i < 3; i++) put(s, 1, T.dark.id, 'shield');
+      for (const a of Array.from({ length: times }, () => put(s, 0, T.dark.id, 'battle'))) s = attack(s, a);
+      s = act(s, { type: 'END_TURN', player: 0 });
+      s = settle(s);
+      return [zone(s, x), s.cards[x].tapped];
+    };
+    expect(go(1)[0]).toBe('graveyard');
+    expect(go(2)).toEqual(['battle', true]);
+  });
+  it('召喚以外で出たクリーチャーは、持ち主が山札の上か下に置く（召喚なら置かない）', () => {
+    const go = (summon: boolean) => {
+      const s = newGame();
+      put(s, 1, C.topOrBottom.id, 'battle');
+      if (summon) return play(s, T.c2.id);
+      const g = put(s, 0, T.c2.id, 'graveyard');
+      return { s: play(s, C.revive.id, {}, (p) => ids(p, g)).s, iid: g };
+    };
+    const [a, b] = [go(true), go(false)];
+    expect([zone(a.s, a.iid), zone(b.s, b.iid)]).toEqual(['battle', 'deck']);
+  });
+  it('出たクリーチャーと相手のクリーチャーがバトルする', () => {
+    const s0 = newGame();
+    const src = put(s0, 0, C.fightEvent.id, 'battle');
+    const e = put(s0, 1, T.c2.id, 'battle');
+    const { s, iid } = play(s0, T.big.id);
+    expect([zone(s, e), zone(s, iid), zone(s, src)]).toEqual(['graveyard', 'battle', 'battle']);
+  });
+  it('呪文を唱えるまで攻撃できない', () => {
+    const s = newGame();
+    const x = put(s, 0, C.ifCast.id, 'battle');
+    expect(keywords(s, reg, x).cannotAttack).toBe(true);
+    const r = play(s, C.toDeck.id).s;
+    expect(keywords(r, reg, x).cannotAttack).toBeFalsy();
+  });
+  it('進化かどうかで、そうでなければの側を行う', () => {
+    expect(hand(play(newGame(), C.ifEvo.id).s)).toBe(1);
+  });
+  it('このターン引いた枚数だけ召喚コストが下がる', () => {
+    const s = play(newGame(), C.toDeck.id).s;
+    expect(effectiveCost(s, reg, 0, put(s, 0, C.drawCost.id, 'hand'))).toBe(5);
+  });
+  it('コストのかわりに手札を捨て、クリーチャーを破壊して唱える（足りなければ使えない）', () => {
+    const go = (k: number) => {
+      const s = newGame();
+      const own = Array.from({ length: 3 }, () => put(s, 0, T.dark.id, 'battle'));
+      const cards = Array.from({ length: k }, () => put(s, 0, T.dark.id, 'hand'));
+      const iid = put(s, 0, C.discardPay.id, 'hand');
+      return { s, own, cards, iid };
+    };
+    const few = go(2);
+    expect(() => act(few.s, { type: 'PLAY_CARD', player: 0, iid: few.iid, alt: 0 } as Action)).toThrow();
+    const ok = go(3);
+    const s = settle(act(ok.s, { type: 'PLAY_CARD', player: 0, iid: ok.iid, alt: 0 } as Action));
+    expect([...ok.own, ...ok.cards].map((x) => zone(s, x))).toEqual(Array(6).fill('graveyard'));
+    expect(hand(s)).toBe(1);
+  });
+  it('ターンの終わりに、アンタップしていれば手札に戻る', () => {
+    const go = (tapped: boolean) => {
+      const s = newGame();
+      const x = put(s, 0, C.toHand.id, 'battle');
+      s.cards[x].tapped = tapped;
+      return zone(endTurn(s), x);
+    };
+    expect([go(false), go(true)]).toEqual(['hand', 'battle']);
+  });
+  it('自分のクリーチャーをターンの終わりにアンタップする', () => {
+    const s = newGame();
+    put(s, 0, C.untapOwn.id, 'battle');
+    const x = put(s, 0, T.dark.id, 'battle');
+    s.cards[x].tapped = true;
+    expect(keywords(s, reg, x).blocker).toBe(true);
+    expect(endTurn(s).cards[x].tapped).toBe(false);
+  });
+  it('2枚のうち1枚をシールドに、1枚を手札に', () => {
+    const s = play(newGame(), C.pile.id).s;
+    expect([s.players[0].zones.shield.length, hand(s)]).toEqual([1, 1]);
+  });
+  it('攻撃の時、手札を1枚捨てて出る', () => {
+    const s0 = newGame();
+    const a = put(s0, 0, T.dark.id, 'battle');
+    put(s0, 1, T.dark.id, 'shield');
+    const x = put(s0, 0, C.dddHand.id, 'hand');
+    const cost = put(s0, 0, T.dark.id, 'hand');
+    const s = attack(s0, a);
+    expect([zone(s, x), zone(s, cost)]).toEqual(['battle', 'graveyard']);
   });
 });

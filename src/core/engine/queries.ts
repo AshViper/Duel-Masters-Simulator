@@ -791,7 +791,7 @@ function effectiveCostImpl(state: GameState, reg: CardRegistry, player: PlayerId
   }
   // 「このターン、次に召喚する自分のクリーチャーのコストをN少なくする」
   const nsd = state.players[player].nextSummonDiscount;
-  if (nsd && nsd.turn === state.turn && side === 'main' && face.type === 'creature' && state.cards[iid]?.zone === 'hand') {
+  if (nsd && nsd.turn === state.turn && side === 'main' && face.type === 'creature' && state.cards[iid]?.zone === 'hand' && matchFilter(state, reg, iid, nsd.filter)) {
     cost -= nsd.amount;
     floor = Math.min(face.cost, Math.max(floor, nsd.min));
   }
@@ -886,14 +886,14 @@ export function minimalSacrifice(state: GameState, reg: CardRegistry, player: Pl
 }
 
 /** このプレイヤーが、このターンにこれ以上クリーチャーを出せない／呪文を唱えられないなら理由を返す（「各ターン1体までしか」） */
-export function playLimitReached(state: GameState, reg: CardRegistry, player: PlayerId, what: 'spell' | 'creature' | 'attack' | 'block'): string | null {
+export function playLimitReached(state: GameState, reg: CardRegistry, player: PlayerId, what: 'spell' | 'creature' | 'attack' | 'block' | 'play'): string | null {
   const P = state.players[player];
-  const used = (what === 'spell' ? P.spellsThisTurn : what === 'creature' ? P.creaturesThisTurn : what === 'attack' ? P.attacksThisTurn : P.blocksThisTurn) ?? 0;
+  const used = (what === 'play' ? (P.playedThisTurn ?? []).filter((x) => state.cards[x] && ['creature', 'evolution', 'spell'].includes(def(state, reg, x).type)).length : what === 'spell' ? P.spellsThisTurn : what === 'creature' ? P.creaturesThisTurn : what === 'attack' ? P.attacksThisTurn : P.blocksThisTurn) ?? 0;
   for (const a of activeStatics(state, reg)) {
     const s = a.static;
     if (s.type !== 'playLimit' || s.what !== what) continue;
     const hit = s.who === 'both' || (s.who === 'self') === (a.controller === player);
-    if (hit && used >= s.max) return `${def(state, reg, a.source).name} の効果で、このターンはこれ以上${{ spell: '呪文を唱えられません', creature: 'クリーチャーを出せません', attack: '攻撃できません', block: 'ブロックできません' }[what]}`;
+    if (hit && used >= s.max) return `${def(state, reg, a.source).name} の効果で、このターンはこれ以上${{ spell: '呪文を唱えられません', creature: 'クリーチャーを出せません', play: 'カードを使えません', attack: '攻撃できません', block: 'ブロックできません' }[what]}`;
   }
   return null;
 }
@@ -935,10 +935,10 @@ export function cannotLeaveNow(state: GameState, reg: CardRegistry, iid: string,
 }
 
 /** 「自分はゲームに負けない」：そのプレイヤーがいま負けないか（deckOut: 山札切れで負ける時） */
-export function cannotLose(state: GameState, reg: CardRegistry, player: PlayerId, deckOut: boolean): string | null {
+export function cannotLose(state: GameState, reg: CardRegistry, player: PlayerId, deckOut: boolean, byAttack = false): string | null {
   for (const a of activeStatics(state, reg)) {
     const s = a.static;
-    if (s.type !== 'cannotLose' || (s.deckOutOnly && !deckOut)) continue;
+    if (s.type !== 'cannotLose' || (s.deckOutOnly && !deckOut) || (s.exceptAttack && byAttack)) continue;
     if (s.who === 'both' || (s.who === 'self') === (a.controller === player)) return a.source;
   }
   return null;
@@ -1002,7 +1002,7 @@ export function playRestriction(state: GameState, reg: CardRegistry, player: Pla
   // 城（G城）は呪文として数えない（呪文の回数制限・「呪文を唱えられない」に当たらない）
   const spell = face.type === 'spell' && !isCastleDef(d);
   if (spell || isCreatureType(face.type)) {
-    const limit = playLimitReached(state, reg, player, spell ? 'spell' : 'creature');
+    const limit = playLimitReached(state, reg, player, spell ? 'spell' : 'creature') ?? playLimitReached(state, reg, player, 'play');
     if (limit) return limit;
   }
   if (isCreatureType(face.type)) {

@@ -556,6 +556,12 @@ export class Ctx {
         delete P.debts;
         this.log(`── ターン${s.turn}：${P.name} ──`, pl);
         this.emit({ type: 'TURN_STARTED', player: pl, turn: s.turn });
+        // 「次の自分のターンのはじめに、〜」
+        const due = (s.delayed ?? []).filter((x) => x.nextStart && x.player === pl && x.turn < s.turn);
+        if (due.length) {
+          s.delayed = s.delayed!.filter((x) => !due.includes(x));
+          for (const d of due) this.addTrigger(d.player, d.source, this.effectTasks(d.player, d.source, d.effects));
+        }
         // 墓地にある間の誘発：「自分のターンのはじめに、〜あれば、このクリーチャーを自分の墓地から出してもよい」
         this.offerHandTriggers(pl, (ht) => ht.when === 'ownTurnStart');
         // ギャラクシールド：表向きで自分のシールドゾーンにあれば、コストを支払ったものとして召喚する
@@ -579,8 +585,8 @@ export class Ctx {
       }
       case 'end':
         // 「このターンの終わりに、〜」
-        for (const d of (s.delayed ?? []).filter((x) => x.turn === s.turn)) this.addTrigger(d.player, d.source, this.effectTasks(d.player, d.source, d.effects));
-        s.delayed = (s.delayed ?? []).filter((x) => x.turn !== s.turn);
+        for (const d of (s.delayed ?? []).filter((x) => !x.nextStart && x.turn === s.turn)) this.addTrigger(d.player, d.source, this.effectTasks(d.player, d.source, d.effects));
+        s.delayed = (s.delayed ?? []).filter((x) => x.nextStart || x.turn !== s.turn);
         this.emit({ type: 'TURN_ENDED', player: pl, turn: s.turn });
         // 無月の門・絶など：「各ターンの終わりに」「自分のターンの終わりに」（ターンプレイヤーから）
         this.fireZoneGates(pl, 'turnEnd');
@@ -588,11 +594,16 @@ export class Ctx {
         this.fireZoneGates(other(pl), 'turnEnd');
         // 手札にある間の誘発：「相手のターンの終わりに、〜していれば、この呪文をコストを支払わずに唱えてもよい」
         for (const hp of [pl, other(pl)]) {
-          for (const h of [...handCards(s, hp)]) {
+          for (const h of [...handCards(s, hp), ...s.players[hp].zones.graveyard]) {
             const hd = def(s, this.reg, h);
             for (const ht of hd.handTriggers ?? []) {
+              if (!(ht.zones ?? ['hand']).includes(s.cards[h].zone as 'hand' | 'graveyard')) continue;
               const timing = ht.when === 'anyTurnEnd' || (ht.when === 'opponentTurnEnd' && hp !== pl) || (ht.when === 'ownTurnEnd' && hp === pl);
               if (!timing || (ht.condition && !evalCondition(s, this.reg, hp, ht.condition, false, h))) continue;
+              if (ht.effects) {
+                this.addTrigger(hp, h, this.effectTasks(hp, h, [{ type: 'optional', effects: ht.effects }]));
+                continue;
+              }
               this.addTrigger(hp, h, this.effectTasks(hp, h, [{ type: 'playRevealed', iid: h, as: isCreatureType(hd.type) ? 'creature' : 'spell', ...(ht.invasionZero ? { invasionZero: true } : {}) }]));
             }
           }
@@ -1351,6 +1362,15 @@ export class Ctx {
               },
             });
         }
+        if (kw?.spellToDeck)
+          opts.push({
+            label: kw.spellToDeck === 'bottom' ? '山札の下に置く' : '山札に加えてシャッフルする',
+            apply: () => {
+              this.moveCard(task.iid, 'deck', { toTop: false });
+              if (kw.spellToDeck === 'shuffle') this.shuffle(owner);
+              this.log(`${this.name(task.iid)} を、唱えた後に${kw.spellToDeck === 'bottom' ? '山札の下に置いた' : '山札に加えてシャッフルした'}`, owner);
+            },
+          });
         if (kw?.spellToHyperspatial)
           opts.push({
             label: '超次元ゾーンに置く',
@@ -2991,7 +3011,7 @@ export class Ctx {
           if (e.reveal) this.log(`${this.name(source)}：${this.name(iid)} を見た`, controller);
         });
       case 'nextSummonDiscount':
-        s.players[controller].nextSummonDiscount = { amount: e.amount, min: e.min, ...(e.grant ? { grant: e.grant } : {}), turn: s.turn };
+        s.players[controller].nextSummonDiscount = { amount: e.amount, min: e.min, ...(e.filter ? { filter: e.filter } : {}), ...(e.grant ? { grant: e.grant } : {}), turn: s.turn };
         this.log(`このターン、次に召喚するクリーチャーのコストを${e.amount}少なくする`, controller);
         return false;
       case 'markUsed':
@@ -3785,6 +3805,7 @@ export class Ctx {
         castFrom(source);
         return false;
       }
+      case 'atNextTurnStart':
       case 'atTurnEnd': {
         // 「そのクリーチャー」はいま選んでいるカードに決めておく
         const chosen = [...(s.lastChosen ?? [])];
@@ -3795,7 +3816,7 @@ export class Ctx {
             if (y.type === 'optional') y = { ...y, effects: bind(y.effects) };
             return y;
           });
-        (s.delayed ??= []).push({ player: controller, source, turn: s.turn, effects: bind(e.effects) });
+        (s.delayed ??= []).push({ player: controller, source, turn: s.turn, effects: bind(e.effects), ...(e.type === 'atNextTurnStart' ? { nextStart: true } : {}) });
         return false;
       }
       case 'useAbilityOf': {
@@ -4884,6 +4905,7 @@ export class Ctx {
           const host = s.cards[source];
           if (t && t.kind === 'enterBattle' && /ウエポン/.test(def(s, this.reg, iid).typeLabel ?? '') && host?.zone === 'battle' && isCreatureType(def(s, this.reg, source).type)) t = { ...t, equipTo: source };
           if (t && t.kind === 'enterBattle' && e.endOfTurn) t = { ...t, endOfTurn: e.endOfTurn };
+          if (t && t.kind === 'enterBattle' && e.tapped) t = { ...t, tapped: true };
           // 「〜からこのクリーチャーに付ける」：オーラを効果の発生源に付けて出す
           if (t && t.kind === 'enterBattle' && e.attachToSource && host?.zone === 'battle') t = { ...t, equipTo: source };
           return t && e.grant && t.kind === 'enterBattle' ? { ...t, grant: { ...e.grant, by: controller } } : t;
@@ -5707,7 +5729,7 @@ export class Ctx {
         }
         // 無月の門など：「自分の魔導具をバトルゾーンに出した時」「自分の魔導具クリーチャーを召喚した時」
         // 「次に召喚する自分のクリーチャー」の軽減は、召喚したら使い切る（与える能力はそのクリーチャーに）
-        if (e.summoned && s.players[e.player].nextSummonDiscount) {
+        if (e.summoned && s.players[e.player].nextSummonDiscount && matchFilter(s, this.reg, e.iid, s.players[e.player].nextSummonDiscount!.filter)) {
           const nsd = s.players[e.player].nextSummonDiscount!;
           delete s.players[e.player].nextSummonDiscount;
           if (nsd.turn === s.turn && nsd.grant && s.cards[e.iid]) s.cards[e.iid].keywordsTurn = { ...(s.cards[e.iid].keywordsTurn ?? {}), ...nsd.grant };
@@ -6326,7 +6348,7 @@ export class Ctx {
     // 鬼S-MAX進化：「自分がゲームに負ける時、かわりに自分の表向きのカードを3枚破壊してもよい」（投了は除く）
     if (winner !== null && reason !== '投了' && (this.avertLoss(other(winner)) || this.avertLossUnder(other(winner)) || this.avertLossFromHand(other(winner)) || this.avertLossDestroyOwn(other(winner)))) return;
     // 「自分はゲームに負けない」「相手はゲームに勝てない」
-    if (winner !== null && reason !== '投了' && cannotLose(s, this.reg, other(winner), reason === '山札切れ')) return;
+    if (winner !== null && reason !== '投了' && cannotLose(s, this.reg, other(winner), reason === '山札切れ', reason === 'ダイレクトアタック')) return;
     // 「自分がゲームに負ける時、または相手が勝つ時、かわりにこのクリーチャーを破壊する」
     if (winner !== null && reason !== '投了' && this.avertLossDestroySelf(other(winner))) return;
     s.winner = winner;

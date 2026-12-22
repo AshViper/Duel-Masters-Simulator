@@ -106,7 +106,7 @@ export interface PlayerState {
   zones: Record<ZoneName, string[]>;
   chargedThisTurn: boolean;
   /** このターン、次に召喚するクリーチャーのコスト軽減（召喚したら消える） */
-  nextSummonDiscount?: { amount: number; min: number; grant?: Partial<import('../cards/types').Keywords>; turn: number };
+  nextSummonDiscount?: { amount: number; min: number; filter?: import('../cards/types').CardFilter; grant?: Partial<import('../cards/types').Keywords>; turn: number };
   /** 残りの追加ターン数 */
   extraTurns: number;
   /** ゲーム中に一度だけ使える能力のうち、もう使ったものの名前（「終極宣言」） */
@@ -393,7 +393,8 @@ export interface GameState {
   destroyedCount?: number;
   turnStatics: TurnStatic[];
   /** このターンの終わりに行う効果（「このターンの終わりに、〜」） */
-  delayed?: { player: PlayerId; source: string; turn: number; effects: EffectDef[] }[];
+  /** nextStart: turn より後の、player のターンのはじめに行う */
+  delayed?: { player: PlayerId; source: string; turn: number; effects: EffectDef[]; nextStart?: boolean }[];
   /** このターンに使った「各ターンに1度」の能力（カードID:能力の番号） */
   usedThisTurn?: string[];
   /** このターンのはじめにアンタップしたクリーチャー */

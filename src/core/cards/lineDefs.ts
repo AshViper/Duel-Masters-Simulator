@@ -16,6 +16,8 @@ export interface LineDef {
   shieldTriggerIf?: Condition;
   selfCost?: CardDefinition['selfCost'];
   condCost?: CardDefinition['condCost'];
+  evolveSpec?: CardDefinition['evolveSpec'];
+  summonFrom?: CardDefinition['summonFrom'];
   /** メモ（どのカードの文か、など。処理には使わない） */
   note?: string;
 }

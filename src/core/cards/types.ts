@@ -366,7 +366,7 @@ export type EffectDef =
   /** その名前の能力をこのターンに使ったことを記録する（usedThisTurn で調べる） */
   | { type: 'markUsed'; key: string }
   /** 「このターン、次に召喚する自分のクリーチャーのコストをN少なくする」。grant はそのクリーチャーがこのターン得る能力 */
-  | { type: 'nextSummonDiscount'; amount: number; min: number; grant?: Partial<Keywords> }
+  | { type: 'nextSummonDiscount'; amount: number; min: number; /** このクリーチャーだけ */ filter?: CardFilter; grant?: Partial<Keywords> }
   /** 「相手は〜してもよい」：相手が選んで、相手が行う（effects は相手から見た効果） */
   | { type: 'opponentMay'; effects: EffectDef[] }
   /** keepChosen: 「直前に選んだカード」を変えない（後の「こうして捨てたら」が指し続ける） */
@@ -655,6 +655,8 @@ export type EffectDef =
   | { type: 'godUnlink'; who: 'self' | 'opponent' | 'any' }
   /** このターンの終わりに effects を行う（「このターンの終わりに、自分のクリーチャーを1体破壊する」） */
   | { type: 'atTurnEnd'; effects: EffectDef[] }
+  /** 「次の自分のターンのはじめに、〜」：次に自分のターンが始まる時に1度だけ行う */
+  | { type: 'atNextTurnStart'; effects: EffectDef[] }
   /**
    * 選んだクリーチャーの能力を1つ使う（「その〜の「このクリーチャーが出た時」で始まる能力を1つ使う」、キズナの [P] 能力、Jビッグ）。
    * jbig: 「Jビッグ」の能力は使わない
@@ -896,7 +898,7 @@ export type StaticAbility = (
   | { type: 'manaEntersTapped'; who: 'self' | 'opponent' | 'both' }
   /** 各ターンに使える（出せる）数の上限（「相手は各ターン1回までしか呪文を唱えられない」「各ターン1体までしかクリーチャーを出せない」） */
   /** what: attack/block は「各ターン1度しか、クリーチャーで攻撃もブロックもできない」（ガードマンはブロックに数えない） */
-  | { type: 'playLimit'; who: 'self' | 'opponent' | 'both'; what: 'spell' | 'creature' | 'attack' | 'block'; max: number }
+  | { type: 'playLimit'; who: 'self' | 'opponent' | 'both'; /** play: 使ったクリーチャーと呪文の合計 */ what: 'spell' | 'creature' | 'attack' | 'block' | 'play'; max: number }
   /** 自分のターンのはじめに、マナゾーンのカードを max 枚までしかアンタップできない（卍月 ガ・リュザーク 卍） */
   | { type: 'manaUntapLimit'; who: 'self' | 'opponent' | 'both'; max: number }
   /** 召喚以外の方法でクリーチャーが出る時、かわりに墓地に置く（who: そのクリーチャーを出すプレイヤー） */
@@ -957,7 +959,7 @@ export type StaticAbility = (
    * そのプレイヤーはゲームに負けない（「自分はゲームに負けない」「相手はゲームに勝てない」はどちらも who: self）。
    * deckOutOnly: 山札がなくなった時だけ（「自分の山札にカードがなくなっても、自分はゲームに負けない」）
    */
-  | { type: 'cannotLose'; who: 'self' | 'opponent' | 'both'; deckOutOnly?: boolean }
+  | { type: 'cannotLose'; who: 'self' | 'opponent' | 'both'; /** ダイレクトアタックでは負ける */ exceptAttack?: boolean; deckOutOnly?: boolean }
   /** 相手の呪文の効果やクリーチャーの能力によって、自分の手札は捨てられない */
   | { type: 'handProtected' }
   /** 相手の墓地・マナゾーンのカードは離れない（そこから唱えることもできない） */
@@ -1130,6 +1132,8 @@ export interface Keywords {
   shieldBreakEachDraws?: boolean;
   /** 唱えた後、墓地のかわりに自分の超次元ゾーンに置く */
   spellToHyperspatial?: boolean;
+  /** 唱えた後、墓地のかわりに山札の下に置く／山札に加えてシャッフルする */
+  spellToDeck?: 'bottom' | 'shuffle';
   /** 水晶チャージャー：唱えた後、墓地のかわりに裏向きでマナゾーンに置く */
   crystalCharger?: boolean;
   /** 相手に選ばれない */
@@ -1291,7 +1295,7 @@ export interface TwinSide {
   cost: number;
   civilizations: Civilization[];
   text: string;
-  keywords?: Pick<Keywords, 'shieldTrigger' | 'charger' | 'crystalCharger' | 'manaTapped' | 'spellToHand' | 'spellToHyperspatial' | 'spellToShield'>;
+  keywords?: Pick<Keywords, 'shieldTrigger' | 'charger' | 'crystalCharger' | 'manaTapped' | 'spellToHand' | 'spellToHyperspatial' | 'spellToShield' | 'spellToDeck'>;
   abilities?: TriggeredAbility[];
   /** この呪文を唱えるコストを少なくする（「相手のクリーチャー1体につき、この呪文を唱えるコストを1少なくする」） */
   selfCost?: CardDefinition['selfCost'];
