@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-22
 ---
-# src/core/engine/engine.ts（6472行）
+# src/core/engine/engine.ts（6473行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -23,7 +23,7 @@ generated: 2026-12-22
 - L286 fn `bindCondition`
 - L293 fn `bindEvent`
 - L317 **export** class `Ctx`
-- L6467 **export** fn `cancelableSource`
+- L6468 **export** fn `cancelableSource`
 
 ## メソッド
 
@@ -37,7 +37,7 @@ generated: 2026-12-22
 - L661 `chargeMana`
 - L674 `playCard`
 - L772 `playAlt`
-- L788 `payAlt`
+- L787 `payAlt`
 - L854 `battleBonus`
 - L868 `attack`
 - L895 `respond`
@@ -111,17 +111,17 @@ generated: 2026-12-22
 - L6004 `draw`
 - L6037 `deckToGrave`
 - L6047 `moveCard`
-- L6242 `deckLockedBy`
-- L6247 `checkStateBased`
-- L6292 `gameOver`
-- L6312 `sendUnderToDeckBottom`
-- L6327 `avertLossFromHand`
-- L6344 `avertLossDestroySelf`
-- L6375 `avertLossDestroyOwn`
-- L6400 `avertLossUnder`
-- L6416 `avertLoss`
-- L6453 `name`
-- L6461 `log`
+- L6243 `deckLockedBy`
+- L6248 `checkStateBased`
+- L6293 `gameOver`
+- L6313 `sendUnderToDeckBottom`
+- L6328 `avertLossFromHand`
+- L6345 `avertLossDestroySelf`
+- L6376 `avertLossDestroyOwn`
+- L6401 `avertLossUnder`
+- L6417 `avertLoss`
+- L6454 `name`
+- L6462 `log`
 
 ## switch の case（`ラベル:行`）
 

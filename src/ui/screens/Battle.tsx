@@ -1507,7 +1507,7 @@ function ZoneViewer({ g, player, zone, onClose, renderCard, canControl, act, set
   const hidden = zone === 'deck' && !reveal && !picking;
   // 「自分のターン中、自分の山札の上から1枚目をいつでも見てもよい。それがクリーチャーなら、召喚してもよい」
   const top = list.at(-1);
-  const peek = zone === 'deck' && !reveal && canControl(player) && top !== undefined && activeStatics(g, registry).some((a) => a.controller === player && a.static.type === 'summonFromZone' && a.static.zone === 'deck');
+  const peek = zone === 'deck' && !reveal && canControl(player) && top !== undefined && activeStatics(g, registry).some((a) => a.controller === player && (a.static.type === 'peekTop' || (a.static.type === 'summonFromZone' && a.static.zone === 'deck')));
   return (
     <Modal onClose={onClose} wide>
       <h3>

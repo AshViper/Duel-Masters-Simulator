@@ -779,7 +779,6 @@ export class Ctx {
       s.phase = 'main';
       this.emit({ type: 'PHASE_CHANGED', phase: 'main' });
     }
-    inst.enteredAlt = alt.name;
     this.payAlt(player, iid, alt, manaIids, sacrifice);
     this.run();
   }
@@ -792,6 +791,7 @@ export class Ctx {
     const pay = altPayment(s, this.reg, player, iid, alt, manaIids, sacrifice);
     if (!pay) throw new IllegalAction(`マナが足りません（${alt.name}）`);
     const cost = altCost(s, this.reg, player, iid, alt, sacrifice);
+    inst.enteredAlt = alt.name;
     for (const m of pay) s.cards[m].tapped = true;
     if (alt.onceKey) (s.usedThisTurn ??= []).push(alt.onceKey);
     if (alt.cost === undefined) for (const src of oncePerTurnCostMods(s, this.reg, player, iid, alt.twin ? 'twin' : 'main')) (s.usedThisTurn ??= []).push(`cmod:${src}`);
@@ -5421,7 +5421,7 @@ export class Ctx {
     const candidates = targetCandidates(s, this.reg, controller, spec, source).filter(
       (c) =>
         // 解決中の呪文（手札にある）は、手札を含む選択（extraZones も）の候補にしない。「それ」などで決まった相手は除外しない
-        (c !== source || s.cards[c].zone !== 'hand' || !!spec.ref || !!spec.iids) &&
+        (c !== source || s.cards[c].zone !== 'hand' || !!spec.ref || !!spec.iids || !!spec.filter?.selfOnly) &&
         (!spec.minCostOwnerMana || def(s, this.reg, c).cost >= s.players[s.cards[c].owner].zones.mana.length) &&
         // 「相手に選ばれない」クリーチャーは、相手が選ぶ効果の候補にしない（「すべて」は選ばないので対象になる）
         !(spec.count !== 'all' && spec.chooser !== 'owner' && s.cards[c].owner !== controller && isUntargetable(s, this.reg, c, spellCost, creatureCost)),
@@ -6145,6 +6145,7 @@ export class Ctx {
     delete inst.powerModUntil;
     delete inst.powerModLasting;
     delete inst.hyper;
+    if (from === 'battle') delete inst.enteredAlt;
     delete inst.exLifeShield;
     delete inst.exLifeShields;
     delete inst.leaveAtTurnEnd;
