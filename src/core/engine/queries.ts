@@ -300,10 +300,12 @@ const ALL_CIVS: Civilization[] = ['light', 'water', 'darkness', 'fire', 'nature'
 /** manaIid：そのマナのカードだけに効くもの（which つき）も見る */
 export function manaHasAllCivs(state: GameState, reg: CardRegistry, player: PlayerId, forIid?: string, manaIid?: string): boolean {
   // filter つき：そのカードを支払う時だけ（「自分の生徒会組カードを実行する時」）
+  // 「マナゾーンにあるこのカードをすべての文明を持つかのようにタップしてもよい」：そのカード自身の能力
+  if (manaIid && forIid && def(state, reg, manaIid).statics?.some((x) => x.type === 'manaAllCivs' && x.inMana && (!x.filter || matchFilter(state, reg, forIid, x.filter, manaIid, true)))) return true;
   return state.players[player].zones.battle.some(
     (b) =>
       !!reg[state.cards[b].cardId]?.statics?.some(
-        (x) => x.type === 'manaAllCivs' && (!x.zone || (!!forIid && state.cards[forIid]?.zone === x.zone)) && (!x.filter || (!!forIid && matchFilter(state, reg, forIid, x.filter, b, true))) && (!x.which || (!!manaIid && matchFilter(state, reg, manaIid, x.which, b, true))),
+        (x) => x.type === 'manaAllCivs' && !x.inMana && (!x.zone || (!!forIid && state.cards[forIid]?.zone === x.zone)) && (!x.filter || (!!forIid && matchFilter(state, reg, forIid, x.filter, b, true))) && (!x.which || (!!manaIid && matchFilter(state, reg, manaIid, x.which, b, true))),
       ),
   );
 }
@@ -775,6 +777,7 @@ function effectiveCostImpl(state: GameState, reg: CardRegistry, player: PlayerId
     if (s.oncePerTurn && (state.usedThisTurn ?? []).includes(`cmod:${a.source}`)) continue;
     if (s.handOnly && state.cards[iid]?.zone !== 'hand') continue;
     if (s.fromZone && state.cards[iid]?.zone !== s.fromZone) continue;
+    if (s.condition && !evalCondition(state, reg, a.controller, s.condition, true, a.source)) continue;
     // 「〜1体につき2少なくなる」（与えた W・シンパシー）
     cost += s.perCount ? s.amount * countQuantity(state, reg, a.controller, s.perCount, true, a.source) : s.amount;
     if (s.minCost !== undefined) floor = Math.min(face.cost, Math.max(floor, s.minCost));
@@ -1435,7 +1438,7 @@ export function payMana(state: GameState, reg: CardRegistry, player: PlayerId, c
   // マナゾーンから使うカード自身は、支払いに使えない
   const untapped = [...state.players[player].zones.mana.filter((m) => !state.cards[m].tapped && m !== forIid), ...birds];
   const allCivs = manaHasAllCivs(state, reg, player, forIid);
-  const mciv = (m: string) => payCivs(state, reg, m, allCivs);
+  const mciv = (m: string) => payCivs(state, reg, m, allCivs || manaHasAllCivs(state, reg, player, forIid, m));
   if (preferred) {
     // 水晶ソウル：裏向きのマナがあると、枚数はコストより少なくてよい
     const n = forIid ? def(state, reg, forIid).keywords?.crystalSoul : undefined;
