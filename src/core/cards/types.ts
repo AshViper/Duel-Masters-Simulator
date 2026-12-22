@@ -84,7 +84,7 @@ export interface CardFilter {
   /** 持ち主のクリーチャーの中で一番パワーが大きい（highest）／小さい（lowest） */
   extremePower?: 'highest' | 'lowest';
   /** 効果の発生源（このクリーチャー）とパワー・コストを比べる（「このクリーチャーよりパワーが小さい」） */
-  relativeToSource?: { stat: 'power' | 'cost'; cmp: 'less' | 'greater' };
+  relativeToSource?: { stat: 'power' | 'cost'; cmp: 'less' | 'greater' | 'le' };
   /** 名前にこの文字列を含む（「名前に《ボルメテウス》とある」） */
   nameIncludes?: string;
   /** コストが持ち主のマナゾーンのカードの枚数より大きい（「相手のマナゾーンにあるカードの枚数よりコストが大きい相手のクリーチャー」） */
@@ -172,6 +172,8 @@ export interface TargetSpec {
   maxCostOfChosen?: boolean;
   /** 持ち主のマナゾーンのカードの枚数以上のコストを持つものだけ（「自身のマナゾーンにあるカードの枚数以上のコストを持つ」） */
   minCostOwnerMana?: boolean;
+  /** 選んだカードのコストがすべて異なるように（「コストが異なるクリーチャーを好きな数」） */
+  distinctCost?: boolean;
   /** 選んだカードのパワーの合計の上限（「パワーの合計がN以下になるよう」） */
   maxTotalPower?: number;
   /** true なら 0〜count 枚の範囲で選べる（「〜まで」） */
@@ -271,6 +273,16 @@ export type Condition =
    * summoned: 召喚で出た／from: そのゾーンから出た（notFrom: そのゾーン以外から出た）
    */
   | { type: 'entry'; self?: boolean; iid?: string; summoned?: boolean; from?: ZoneName[]; notFrom?: ZoneName[] }
+  /** 攻撃中のクリーチャーがプレイヤーを攻撃している（「相手プレイヤーを攻撃する時」） */
+  | { type: 'attackingPlayer' }
+  /** このクリーチャーが、その能力（D・D・D など。AltPlay.name）で出た */
+  | { type: 'enteredByAlt'; name: string }
+  /** このクリーチャー自身が条件に合う（「このクリーチャーの名前が《〜》であれば」） */
+  | { type: 'selfMatches'; filter: CardFilter }
+  /** このターン、そのプレイヤーのシールドゾーンにカードが置かれた */
+  | { type: 'shieldAddedThisTurn'; who: 'self' | 'opponent' }
+  /** このターン、破壊されたエレメントの数が min 以上 */
+  | { type: 'destroyedThisTurn'; min: number }
   /** このクリーチャーが攻撃中 */
   | { type: 'selfAttacking' }
   /** 離れる直前に、下にこのコストのカードがあった */
@@ -333,7 +345,7 @@ export type EffectDef =
   /** who: chosenOwner は直前に選んだカードの持ち主の山札（「そのプレイヤーは自身の山札の上から〜」）。shieldTop は表向きにして自分のシールド1つの上に置く */
   /** fromBottom: 山札の一番下から（「自分の山札の一番下のカードを墓地に置く」） */
   /** countUnder: 枚数の代わりに、この能力の発生源に含まれるカード（自身と下のカード）の枚数（「このクリーチャーに含まれるカードの枚数まで」）。upTo: 0 枚から、その枚数までを選ぶ */
-  | { type: 'deckTopTo'; count: number; to: 'graveyard' | 'mana' | 'shield' | 'hand' | 'under' | 'shieldTop'; who?: 'self' | 'opponent' | 'chosenOwner'; tapped?: boolean; fromBottom?: boolean; countUnder?: boolean; upTo?: boolean; /** 山札の上1枚を表向きにし、そのコストを枚数の上限にする */ topCost?: boolean }
+  | { type: 'deckTopTo'; count: number; to: 'graveyard' | 'mana' | 'shield' | 'hand' | 'under' | 'shieldTop'; who?: 'self' | 'opponent' | 'chosenOwner'; tapped?: boolean; fromBottom?: boolean; countUnder?: boolean; upTo?: boolean; /** 山札の上1枚を表向きにし、そのコストを枚数の上限にする */ topCost?: boolean; /** 枚数は、直前に選んだ（捨てた）カードのコストの合計 */ chosenCost?: boolean; /** マナゾーンに裏向きで置く */ faceDown?: boolean }
   /** カードを選ぶだけ（動かさない）。選んだカードは後の文の「それ」「その2体」で指す。reveal: 選んだカードを見る（シールドなど） */
   | { type: 'choose'; target: TargetSpec; reveal?: boolean }
   /** その名前の能力をこのターンに使ったことを記録する（usedThisTurn で調べる） */
@@ -441,6 +453,8 @@ export type EffectDef =
   | { type: 'shieldGamble' }
   /** 超魂レイド：山札の上から3枚を表向きにし、このクリーチャーの進化元になれるカードを1枚この下に置いてもよい。残りは山札の下へ */
   | { type: 'soulRaid' }
+  /** このカード（タマシードなど）を、下にあるカードごと、host に合う自分のクリーチャー1体の下に置く */
+  | { type: 'selfUnder'; host: CardFilter }
   /** 覚醒リンク：条件のクリーチャーがそろっていれば、このクリーチャーと裏返してリンクする */
   | { type: 'awakenLink' }
   /** 自分の封印を count 枚まで墓地に置く（封印の付いたカードを選び、その封印から外す） */
@@ -891,7 +905,7 @@ export type StaticAbility = (
   /** シールドゾーンから自分の手札に加えられる呪文はすべて「S・トリガー」を得る（《天雷龍姫エリザベス》。ツインパクトは呪文側） */
   | { type: 'shieldSpellsTrigger' }
   /** 「自分のシールドゾーンから手札に加えるドラゴンすべてに「S・トリガー」を与える」：filter に合うカード（表の面）が S・トリガーを得る */
-  | { type: 'shieldTriggerGrant'; filter: CardFilter; /** ツインパクトの呪文側にも与える（「手札に加えるシールドカードすべてに」） */ allSides?: boolean }
+  | { type: 'shieldTriggerGrant'; filter: CardFilter; /** ツインパクトの呪文側にも与える（「手札に加えるシールドカードすべてに」） */ allSides?: boolean; /** turnStatic で使い、直前に選んだ（シールド化した）カードだけ（iids はエンジン内部用） */ chosenOnly?: boolean; iids?: string[] }
   /** 自分のマナゾーンにあるカードは、すべての文明を持つ（《怪盗妖精カサブランカ》。裏向きのカードも） */
   /** filter: そのカードを実行する（支払う）時だけ（「自分の生徒会組カードを実行する時、〜すべての文明を持つかのようにタップしてもよい」） */
   /** which: マナゾーンのカードのうち、これに合うものだけ（「自分のマナゾーンにあるツインパクトカードを、すべての文明のカードとして扱う」） */

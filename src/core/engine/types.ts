@@ -87,6 +87,8 @@ export interface CardInstance {
   enteredFrom?: ZoneName;
   /** 「革命チェンジ」で出た */
   enteredByRevolution?: boolean;
+  /** この別の使い方（AltPlay.name）で出た */
+  enteredByAlt?: string;
   /** このターン（turn）の終わりにバトルゾーンを離れる（B・A・D・J・O・E・アビスラッシュ） */
   leaveAtTurnEnd?: { turn: number; how: EndOfTurnLeave };
   /** 覚醒リンクでこのクリーチャーとリンクしているサイキック・セル（バトルゾーンの一覧には入らない） */
@@ -139,6 +141,8 @@ export interface PlayerState {
   shieldsBrokenThisTurn?: number;
   /** このターンにシールドゾーンを離れたカードの枚数 */
   shieldsLeftThisTurn?: number;
+  /** このターンにシールドゾーンに置かれたカードの枚数 */
+  shieldsAddedThisTurn?: number;
 }
 
 export type Phase = 'start' | 'draw' | 'charge' | 'main' | 'attack' | 'end';
@@ -252,7 +256,7 @@ export type Task =
   | { kind: 'castSpell'; player: PlayerId; iid: string; side: 'main' | 'twin'; after?: 'deckBottom' | 'hand'; paid?: boolean; from?: ZoneName; counterAsked?: boolean }
   /** summoned: 召喚で出る（効果で「出す」のではない） */
   /** godLinkTo: G・リンクするゴッド（'' はリンクしない。未定なら出る前に選ぶ） */
-  | { kind: 'enterBattle'; godLinkTo?: string; player: PlayerId; iid: string; evolveFrom?: string[]; evolveDeck?: { count: number; creatureOnly?: boolean; pickCreature?: boolean }; evolveOn?: string; tapped?: boolean; replaceAttacker?: boolean; summoned?: boolean; paid?: boolean; byRevolution?: boolean; byInvasionZero?: boolean; equipTo?: string; auraGrAsked?: boolean; endOfTurn?: EndOfTurnLeave; grant?: { keywords: Keywords; untilNextTurn?: boolean; by: PlayerId } }
+  | { kind: 'enterBattle'; godLinkTo?: string; player: PlayerId; iid: string; evolveFrom?: string[]; evolveDeck?: { count: number; creatureOnly?: boolean; pickCreature?: boolean }; evolveOn?: string; tapped?: boolean; replaceAttacker?: boolean; summoned?: boolean; paid?: boolean; byAlt?: string; byRevolution?: boolean; byInvasionZero?: boolean; equipTo?: string; auraGrAsked?: boolean; endOfTurn?: EndOfTurnLeave; grant?: { keywords: Keywords; untilNextTurn?: boolean; by: PlayerId } }
   /** 呪文を解決し終えたら墓地へ */
   | { kind: 'spellToGrave'; iid: string; side?: 'main' | 'twin'; after?: 'deckBottom' | 'hand'; from?: ZoneName }
   | { kind: 'hyperize'; player: PlayerId; iid: string }
@@ -381,6 +385,8 @@ export interface GameState {
   chained?: number;
   pending: Pending | null;
   combat: CombatState | null;
+  /** このターンに破壊されたエレメントの数 */
+  destroyedCount?: number;
   turnStatics: TurnStatic[];
   /** このターンの終わりに行う効果（「このターンの終わりに、〜」） */
   delayed?: { player: PlayerId; source: string; turn: number; effects: EffectDef[] }[];

@@ -26,6 +26,7 @@ import { readLabelFrame } from './labelFrames';
 import { asMove, move } from './effects';
 import { allLineDefs, type LineDef } from './lineDefs';
 import { patternLineDef } from './linePatterns';
+import { fixWording, officialLineDef, officialRewrite, officialSentence } from './officialPatterns';
 import { diagnoseFirstSentence, parseByGrammar, parseSentenceByGrammar, probeGrammar, setSentenceFallback } from './grammar';
 
 export interface ParsedAbilities {
@@ -92,7 +93,7 @@ export function normalizeText(s: string): string {
   t = t.replace(/。?\(その「S・トリガー」を使ってもよい\)。?/g, (m: string, off: number, str: string) => `。その「S・トリガー」を使ってもよい${off + m.length < str.length ? '。' : ''}`);
   // 入れ子のカッコにも対応して内側から消す
   for (let i = 0; i < 3; i++) t = t.replace(/\([^()]*\)/g, '');
-  return t
+  return fixWording(t
     // 「罪・無月の大罪3」：能力語の前の「罪・」は分類の印
     .replace(/^罪・(?=無月の)/, '')
     // 「ファイナル革命-このクリーチャーが〜時、」：能力語の見出しの「-」は「：」と同じ（「革命チェンジ-火または〜」のような条件の「-」は変えない）
@@ -306,7 +307,7 @@ export function normalizeText(s: string): string {
     // 「山札の上から、相手の人数と同じ枚数、見る」：このアプリは2人対戦なので相手は1人
     .replace(/山札の上から、?相手の人数と同じ枚数(?:を)?、?(見る|表向きにする)/g, '山札の上から1枚を$1')
     // 「相手のマナゾーンにあるカードの枚数よりコストが大きい相手のクリーチャー」：持ち主のマナの枚数と比べる修飾語にまとめる
-    .replace(/(?:相手|自分)のマナゾーンにあるカードの枚数よりコストが大きい(相手|自分)の/g, '$1のコストがマナ枚数より大きい');
+    .replace(/(?:相手|自分)のマナゾーンにあるカードの枚数よりコストが大きい(相手|自分)の/g, '$1のコストがマナ枚数より大きい'));
 }
 
 /** 能力の文ごとの効果定義（lineDefs.ts）を、照合用にそろえたキーで引く表。定義が変わったら作り直す */
@@ -326,7 +327,7 @@ function findLineDef(line: string, options: string[], kind: 'creature' | 'spell'
     lineDefTable = { revision, map: new Map(Object.entries(defs).map(([k, v]) => [lineDefKey(k), v])) };
   }
   const key = lineDefKey(line, options);
-  return lineDefTable.map.get(key) ?? patternLineDef(key, kind);
+  return lineDefTable.map.get(key) ?? patternLineDef(key, kind) ?? officialLineDef(key, kind, useOfficial);
 }
 
 /** 能力の頭に付くアイコン（{2W} W・ブレイカーなど、キーワードの名前と同じ意味のもの） */
@@ -731,6 +732,7 @@ function parseMods(mods: string, filter: CardFilter): boolean {
     [/^パワー(\d+)以上の/, (x) => (filter.minPower = n(x[1]))],
     [/^コスト(\d+)以下の/, (x) => (filter.maxCost = n(x[1]))],
     [/^コスト(\d+)以上の/, (x) => (filter.minCost = n(x[1]))],
+    [/^このクリーチャー以下のコスト(?:の|を持つ)/, () => (filter.relativeToSource = { stat: 'cost', cmp: 'le' })],
     [/^コスト(\d+)の/, (x) => (filter.minCost = filter.maxCost = n(x[1]))],
     [/^タップしている/, () => (filter.tapped = true)],
     // 「NEOクリーチャー」：カードの種類
@@ -762,6 +764,7 @@ function parseMods(mods: string, filter: CardFilter): boolean {
     [/^種族に([^、のをにがで「」]+?)とある/, (x) => (filter.race = x[1])],
     [/^(?:その|選んだ)数字と同じコスト(?:の|を持つ)/, () => (filter.costIsChosenNumber = true)],
     [/^ツインパクト・?/, () => (filter.twinpact = true)],
+    [/^無色(?!では)の?/, () => (filter.civilization = 'zero')],
     [/^(光|水|闇|火|自然)以外の/, (x) => (filter.not = { civilization: CIV[x[1]] })],
     [/^サイキック以外の/, () => (filter.not = { typeLabelIncludes: 'サイキック' })],
     [/^「([^「」]+)」(?:を持つ|付きの|つきの)/, (x) => {
@@ -811,11 +814,24 @@ function civList(s: string): string {
   return s.replace(/(光|水|闇|火|自然)、(?:または)?(?=光|水|闇|火|自然)/g, '$1または');
 }
 
+/** 種族の名前ではありえない語（読み違えて「シールドという種族」にしないため） */
+const NOT_RACE = /[:：]|^(?:シールド|手札|マナ|山札|墓地|カード|エレメント|プレイヤー)$|^すべて|^(?:このターン|そのターン)/;
+
 function setRaces(filter: CardFilter, text: string): void {
   const races = text.split('または').map((r) => r.replace(/・?(?:クリーチャー|カード)$/, ''));
+  // 「クリーチャーまたはタマシード」「タマシードまたは呪文」：種族ではなくカードの種類
+  if (races.some((r) => r in TYPE_WORD)) {
+    const parts = races.map((r): CardFilter => TYPE_WORD[r] ?? { race: r });
+    if (parts.length === 1) Object.assign(filter, parts[0]);
+    else filter.anyOf = parts;
+    return;
+  }
   if (races.length === 1) filter.race = races[0];
   else filter.races = races;
 }
+/** 「クリーチャーまたはタマシード」のように、クリーチャー以外の種類も指す条件か */
+const mixedTypes = (f: CardFilter) => !!f.anyOf?.some((x) => x.cardType && x.cardType !== 'creature');
+const TYPE_WORD: Record<string, CardFilter> = { '': { cardType: 'creature' }, クリーチャー: { cardType: 'creature' }, タマシード: { cardType: 'tamaseed' }, 呪文: { cardType: 'spell' }, フィールド: { cardType: 'field' }, NEO: { typeLabelIncludes: 'NEO' }, 進化: { cardType: 'evolution' } };
 
 const ZONE_WORD: Record<string, TargetSpec['zone']> = { 墓地: 'graveyard', マナゾーン: 'mana', 手札: 'hand', シールドゾーン: 'shield', 山札: 'deck', 超次元ゾーン: 'hyperspatial' };
 
@@ -841,7 +857,7 @@ function parseObject(s: string): { target: TargetSpec; noun: string; filter: Car
   // 「クリーチャーすべてを、〜」は「クリーチャーをすべて、〜」と同じ
   text = text.replace(/(クリーチャー|エレメント)すべてを、?/, '$1をすべて、');
   const m = text.match(
-    /^(相手の|自分の)?(好きな数の)?(.*?)(クリーチャー|エレメント|カード|シールド|呪文|手札|ドラグハート|クロスギア)?を、?(?:(\d+)(?:体|枚|つ)(まで)?|(すべて)|(好きな(?:数|枚数)))(?:選び|選んで)?、?(.+)$/,
+    /^(相手の|自分の)?(好きな数の)?(.*?)(クリーチャー|エレメント|カード|シールド|呪文|手札|(?:ドラグハート・)?ウエポン|ドラグハート|クロスギア)?を、?(?:(\d+)(?:体|枚|つ)(まで)?|(すべて)|(好きな(?:数|枚数)))(?:選び|選んで)?、?(.+)$/,
   );
   if (!m) return null;
   const [, ownerWord, anyPrefix, mods, nounRaw, count, upTo, all, anyCount, verbRaw] = m;
@@ -855,11 +871,12 @@ function parseObject(s: string): { target: TargetSpec; noun: string; filter: Car
     noun = 'クリーチャー';
   } else if (!parseMods(mods ?? '', filter)) return null;
   // ドラグハート：カードの種類で絞る（クリーチャーではない）
-  if (noun === 'ドラグハート' || noun === 'クロスギア') filter.typeLabelIncludes = noun;
+  if (noun?.endsWith('ウエポン')) filter.typeLabelIncludes = 'ウエポン';
+  else if (noun === 'ドラグハート' || noun === 'クロスギア') filter.typeLabelIncludes = noun;
   if (noun === 'シールド') {
     if (fromZone) return null;
     zone = 'shield';
-  } else if (noun === 'クリーチャー' && zone !== 'battle') filter.cardType = 'creature';
+  } else if (noun === 'クリーチャー' && zone !== 'battle' && !mixedTypes(filter)) filter.cardType = 'creature';
   else if (noun === '呪文') {
     filter.cardType = 'spell';
   } else if (noun === '手札') {
@@ -873,7 +890,7 @@ function parseObject(s: string): { target: TargetSpec; noun: string; filter: Car
     owner = fromAfter[1] === '自分' ? 'self' : 'opponent';
     zone = ZONE_WORD[fromAfter[2]];
     if (fromAfter[3]) extraZones = [ZONE_WORD[fromAfter[3]]];
-    if (noun === 'クリーチャー') filter.cardType = 'creature';
+    if (noun === 'クリーチャー' && !mixedTypes(filter)) filter.cardType = 'creature';
     if (noun === '呪文') filter.cardType = 'spell';
     verb = verb.slice(fromAfter[0].length);
     fromZone = true;
@@ -1028,7 +1045,10 @@ function parseGrant(t: string): Keywords | null {
 }
 
 /** 「自分のドラゴン」「自分の多色クリーチャー」の主語部分を CardFilter にする */
-function parseSubject(t: string, filter: CardFilter): boolean {
+export function parseSubject(t: string, filter: CardFilter): boolean {
+  if (NOT_RACE.test(t)) return false;
+  if (t === '多色エレメント') return !!Object.assign(filter, { multicolor: true });
+  if (/^無色(?:クリーチャー|カード)?$/.test(t)) return !!Object.assign(filter, { civilization: 'zero' }, t.endsWith('クリーチャー') ? { cardType: 'creature' } : {});
   // 「自分の《弾丸超邪 クロスファイア》がなければ」：その名前のカード（名前に含むだけのカードは合わない）
   const named = t.match(/^《([^》]+)》$/);
   if (named) return !!(filter.nameEquals = named[1]);
@@ -1168,6 +1188,8 @@ function parseSentence(s: string): EffectDef[] | null {
 }
 
 function parseSentenceByRegex(s: string): EffectDef[] | null {
+  const official = useOfficial ? officialSentence(s) : null;
+  if (official) return official;
   let m: RegExpMatchArray | null;
   if ((m = s.match(/^相手のクリーチャーを(\d+)体(まで)?選び、深淵送りにする$/)))
     return [{ type: 'move', target: { owner: 'opponent', zone: 'battle', count: n(m[1]), ...(m[2] ? { upTo: true } : {}) }, to: 'abyss' }];
@@ -1251,7 +1273,7 @@ function parseSentenceByRegex(s: string): EffectDef[] | null {
   // メテオバーン覚醒：「このクリーチャーの下にあるカードをすべて墓地に置く」
   if (/^このクリーチャーの下にあるカードをすべて、?(?:自分の)?墓地に置く$/.test(s)) return [{ type: 'discardUnder', count: 0 }];
   // メクレイド：「アビス・メクレイド5する」＝山札の上から3枚を見て、コスト5以下のアビスを1枚（W・メクレイドは6枚を見て2枚まで）、コストを支払わずに使ってもよい。残りは山札の下
-  if ((m = s.match(/^(?:自分は)?(.+?)・(W・)?メクレイド(\d+|∞)する$/))) {
+  if ((m = s.match(/^(?:自分は)?([^、。]+?)・(W・)?メクレイド(\d+|∞)する$/))) {
     // 「火・メクレイド」「クリーチャー・メクレイド」「火のクリーチャー・メクレイド」は種族ではなく文明・カードの種類
     const kind = m[1].match(/^(?:(光|水|闇|火|自然)の?)?(クリーチャー)?$/);
     const what: CardFilter = kind && (kind[1] || kind[2]) ? { ...(kind[1] ? { civilization: CIV[kind[1]] } : {}), ...(kind[2] ? { cardType: 'creature' as const } : {}) } : { race: m[1] };
@@ -3036,7 +3058,7 @@ function parseStatic(t: string): StaticAbility[] | null {
   if (m) {
     const filter: CardFilter = m[3] === 'カード' ? {} : { cardType: m[3] === '呪文' ? 'spell' : 'creature' };
     // 「自分の魔導具クリーチャーを召喚するコスト」：修飾語でなければ種族
-    const ok = parseMods(m[2], filter) || (/^[^、のをにがで「」]+$/.test(m[2]) && (setRaces(filter, m[2].replace(/・$/, '')), true));
+    const ok = parseMods(m[2], filter) || (/^[^、のをにがで「」]+$/.test(m[2]) && !NOT_RACE.test(m[2]) && (setRaces(filter, m[2].replace(/・$/, '')), true));
     // 読めなければ下の「〜の召喚コスト」（主語の並び）で読む
     if (ok) return [{ type: 'costMod', amount: m[5] === '多く' ? n(m[4]) : -n(m[4]), appliesTo: { owner: owner(m[1]), ...(Object.keys(filter).length ? { filter } : {}) } }];
   }
@@ -3246,7 +3268,49 @@ export function splitAbilityLines(text: string): { line: string; options: string
  * 能力テキストを読み取る。
  * @param kind creature: クリーチャー（誘発・常在） / spell: 呪文（誘発のない文は唱えた時の効果） / other: その他（キーワードのみ）
  */
+/** 公式の言い回しの読み取り（officialPatterns.ts）を使っているか。ふつうに読めない行だけに使う */
+let useOfficial = false;
+
+const unread = (r: ParsedAbilities) => r.manualLines.length + (JSON.stringify([r.abilities, r.statics, r.handTriggers ?? []]).match(/"type":"manual"/g)?.length ?? 0);
+
+/**
+ * 能力の文を読む。まずふつうに読み、読めない行があれば、その行だけ officialPatterns.ts の言い換えと表も使って読み直す
+ *（先に言い換えると、すでに読めている文の読み方まで変わってしまうため）。
+ */
 export function parseAbilityText(text: string, kind: 'creature' | 'spell' | 'other'): ParsedAbilities {
+  const outer = useOfficial;
+  try {
+    useOfficial = false;
+    let best = parseAbilityLines(text, kind);
+    if (!unread(best)) return best;
+    useOfficial = true;
+    const raw = splitAbilityLines(text).map(({ line, options }) => [line, ...options.map((o) => `▶${o}`)].join('\n'));
+    const lines = [...raw];
+    const retry = (next: string[]) => {
+      const r = parseAbilityLines(next.join('\n'), kind);
+      if (unread(r) >= unread(best)) return false;
+      best = r;
+      return true;
+    };
+    retry(lines);
+    for (let i = 0; i < lines.length && unread(best); i++) {
+      const alt = lines[i].split('\n').map((x) => officialRewrite(normalizeText(x))).join('\n');
+      if (alt === lines[i]) continue;
+      const next = lines.map((x, k) => (k === i ? alt : x));
+      if (retry(next)) lines[i] = alt;
+    }
+    // 画面に出す文は、言い換える前のもの
+    const back = (x: string) => {
+      const k = lines.indexOf(x);
+      return k >= 0 ? raw[k] : x;
+    };
+    return { ...best, parsedLines: best.parsedLines.map(back), manualLines: best.manualLines.map(back) };
+  } finally {
+    useOfficial = outer;
+  }
+}
+
+function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): ParsedAbilities {
   const result: ParsedAbilities = { keywords: {}, abilities: [], statics: [], replacements: [], manualLines: [], parsedLines: [] };
   // 超魂X：この行より後の能力は、このカードが下にあるクリーチャーにも与える
   let soul: ParsedAbilities | null = null;

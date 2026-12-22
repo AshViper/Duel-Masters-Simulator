@@ -418,7 +418,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
     const val = (x: string) => (f.relativeToSource!.stat === 'cost' ? def(state, reg, x).cost : state.cards[x].zone === 'battle' && !noPower ? power(state, reg, x) : (def(state, reg, x).power ?? 0));
     const mine = val(iid);
     const theirs = val(source);
-    if (f.relativeToSource.cmp === 'less' ? !(mine < theirs) : !(mine > theirs)) return false;
+    if (f.relativeToSource.cmp === 'less' ? !(mine < theirs) : f.relativeToSource.cmp === 'le' ? !(mine <= theirs) : !(mine > theirs)) return false;
   }
   // 一番パワーが大きい／小さい：持ち主のクリーチャーの中で比べる（同じパワーならすべて）
   if (f.extremePower && inst.zone === 'battle') {
@@ -1112,6 +1112,11 @@ export function blockersFor(state: GameState, reg: CardRegistry, defender: Playe
 // ───────────────────────── 効果の対象・条件 ─────────────────────────
 
 /** 効果の対象候補 */
+/** クリーチャー以外（タマシード・フィールド）を指す条件か（「クリーチャーまたはタマシード」も） */
+function wantsPermanent(f?: CardFilter): boolean {
+  return !!f && ((!!f.cardType && isNonCreaturePermanent(f.cardType)) || !!f.anyOf?.some(wantsPermanent));
+}
+
 export function targetCandidates(state: GameState, reg: CardRegistry, controller: PlayerId, spec: TargetSpec, source?: string): string[] {
   const owners: PlayerId[] = spec.owner === 'self' ? [controller] : spec.owner === 'opponent' ? [other(controller)] : [controller, other(controller)];
   const zones = [spec.zone, ...(spec.extraZones ?? [])];
@@ -1129,7 +1134,7 @@ export function targetCandidates(state: GameState, reg: CardRegistry, controller
   for (const o of owners) {
     for (const zone of zones) {
       // 「エレメント」「バトルゾーンにあるカード」・クリーチャー以外の種類の指定：フィールドなども選べる
-      const inBattle = spec.element || (spec.filter?.cardType && isNonCreaturePermanent(spec.filter.cardType)) || spec.filter?.typeLabelIncludes ? battleAndFields(state, reg, o) : battleCards(state, reg, o);
+      const inBattle = spec.element || wantsPermanent(spec.filter) || spec.filter?.typeLabelIncludes ? battleAndFields(state, reg, o) : battleCards(state, reg, o);
       // 「自身のカードをすべて」：バトルゾーンのカードを例外なく。ただし裏返る前の禁断の鼓動・最終禁断フィールドは「バトルゾーンを離れない」
       const all = () => state.players[o].zones.battle.filter((b) => !(reg[state.cards[b].cardId]?.forbidden && !state.cards[b].flipped));
       for (const iid of zone === 'battle' ? (spec.allCards ? all() : inBattle) : zoneList(state, o, zone)) {
@@ -1144,7 +1149,7 @@ export function targetCandidates(state: GameState, reg: CardRegistry, controller
 export function countQuantity(state: GameState, reg: CardRegistry, controller: PlayerId, q: Quantity, noPower = false, source?: string): number {
   const players: PlayerId[] = q.who === 'self' ? [controller] : q.who === 'opponent' ? [other(controller)] : [controller, other(controller)];
   // フィールド・タマシードを数える時はクリーチャー以外も見る
-  const inBattle = (p: PlayerId) => (q.withPermanents || (q.filter?.cardType && isNonCreaturePermanent(q.filter.cardType)) ? battleAndFields(state, reg, p) : battleCards(state, reg, p));
+  const inBattle = (p: PlayerId) => (q.withPermanents || wantsPermanent(q.filter) ? battleAndFields(state, reg, p) : battleCards(state, reg, p));
   // 裏返る前の最終禁断フィールドは、封印があってもフィールドとして数える（選ぶ対象にはならない）
   const finalFields = (p: PlayerId) =>
     q.filter?.cardType === 'field' ? state.players[p].zones.battle.filter((iid) => !state.cards[iid].flipped && !!reg[state.cards[iid].cardId]?.forbidden?.final) : [];
@@ -1246,6 +1251,16 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       return !!source && !!state.cards[source]?.underCosts?.includes(c.cost);
     case 'godLinkCount':
       return battleCards(state, reg, controller).some((b) => (state.cards[b].godLinks?.length ?? 0) + 1 >= c.min);
+    case 'selfMatches':
+      return !!source && matchFilter(state, reg, source, c.filter, source, noPower);
+    case 'enteredByAlt':
+      return !!source && state.cards[source]?.enteredByAlt === c.name;
+    case 'attackingPlayer':
+      return state.combat?.target.kind === 'player';
+    case 'shieldAddedThisTurn':
+      return (state.players[c.who === 'self' ? controller : other(controller)].shieldsAddedThisTurn ?? 0) > 0;
+    case 'destroyedThisTurn':
+      return (state.destroyedCount ?? 0) >= c.min;
     case 'selfAttacking':
       return !!source && state.combat?.attacker === source;
     case 'civsInBattle': {

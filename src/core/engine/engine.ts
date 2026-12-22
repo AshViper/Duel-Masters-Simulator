@@ -624,6 +624,7 @@ export class Ctx {
       (t) => t.forGame || t.untilNextTurnOf !== undefined || (t.untilTurnEndOf !== undefined && !(t.untilTurnEndOf === s.activePlayer && s.turn > (t.fromTurn ?? 0))),
     );
     s.usedThisTurn = [];
+    s.destroyedCount = 0;
     for (const p of s.players) {
       p.drawnThisTurn = 0;
       p.discardedThisTurn = 0;
@@ -634,6 +635,7 @@ export class Ctx {
       p.playedThisTurn = [];
       p.shieldsBrokenThisTurn = 0;
       p.shieldsLeftThisTurn = 0;
+      p.shieldsAddedThisTurn = 0;
       p.battleWinsThisTurn = 0;
       p.freeEntriesThisTurn = 0;
       p.leftBattleThisTurn = 0;
@@ -823,6 +825,7 @@ export class Ctx {
         iid,
         ...(isCreatureType(d.type) ? { summoned: true } : {}),
         paid: true,
+        byAlt: alt.name,
         ...(alt.endOfTurn ? { endOfTurn: alt.endOfTurn } : {}),
         ...(alt.speed ? { grant: { keywords: { speedAttacker: true }, by: player } } : {}),
         ...(alt.speedPlayers ? { grant: { keywords: { attackPlayersOnEnterTurn: true }, by: player } } : {}),
@@ -1632,6 +1635,7 @@ export class Ctx {
         inst.enteredBySummon = !!task.summoned;
         inst.enteredFrom = fromZone;
         inst.enteredByRevolution = !!task.byRevolution;
+        inst.enteredByAlt = task.byAlt;
         inst.enteredByInvasionZero = !!task.byInvasionZero;
         if (!task.paid && isCreatureType(def(s, this.reg, task.iid).type)) s.players[inst.owner].freeEntriesThisTurn = (s.players[inst.owner].freeEntriesThisTurn ?? 0) + 1;
         // 出したクリーチャーに能力を与える
@@ -2223,7 +2227,7 @@ export class Ctx {
     const cond = def(this.s, this.reg, iid).shieldTriggerIf;
     if (!twinSide && cond && evalCondition(this.s, this.reg, player, cond, false, iid)) return true;
     // twinSide：ツインパクトの呪文側にも与える効果（「手札に加えるシールドカードすべてに」）だけを見る
-    return activeStatics(this.s, this.reg).some((a) => a.static.type === 'shieldTriggerGrant' && (!twinSide || a.static.allSides) && a.controller === player && matchFilter(this.s, this.reg, iid, a.static.filter, a.source));
+    return activeStatics(this.s, this.reg).some((a) => a.static.type === 'shieldTriggerGrant' && (!twinSide || a.static.allSides) && (!a.static.chosenOnly || !!a.static.iids?.includes(iid)) && a.controller === player && matchFilter(this.s, this.reg, iid, a.static.filter, a.source));
   }
 
   /** 侵略・革命チェンジ：攻撃中のクリーチャーが条件に合えば、手札のカードを使ってもよい（何度でも） */
@@ -2981,6 +2985,7 @@ export class Ctx {
         // 「このクリーチャーに含まれるカードの枚数まで」：このクリーチャーと下のカードの合計を上限に、0枚から好きな数を選ぶ
         let count = e.count;
         if (e.countUnder) count = s.cards[source]?.zone === 'battle' ? s.cards[source].under.length + 1 : 0;
+        if (e.chosenCost) count = (s.lastChosen ?? []).filter((x) => s.cards[x]).reduce((a, x) => a + def(s, this.reg, x).cost, 0);
         let shownTop = '';
         if (e.topCost) {
           const top = this.topOfDeck(who);
@@ -3023,6 +3028,7 @@ export class Ctx {
           this.moveCard(top, e.to === 'under' ? 'graveyard' : e.to);
           const to = s.cards[top].zone as keyof typeof ZONE_LABEL;
           if (e.tapped && to === 'mana') s.cards[top].tapped = true;
+          if (e.faceDown && to === 'mana') s.cards[top].faceUp = false;
           const shown = to === 'shield' || to === 'hand' ? '1枚' : this.name(top);
           this.log(`${s.players[who].name} の山札の${e.fromBottom ? '一番下' : '上'}から${shown}を${ZONE_LABEL[to] ?? '墓地'}へ`, controller);
         }
@@ -3626,7 +3632,7 @@ export class Ctx {
         const num = s.chosenNumber ?? -1;
         const bound = JSON.parse(JSON.stringify(e.static).split('"costIsChosenNumber":true').join(`"minCost":${num},"maxCost":${num}`)) as StaticAbility;
         // 「そのクリーチャーを〜から召喚してもよい」：選んだカードをこの時点で決める
-        if ((bound.type === 'summonFromZone' || bound.type === 'ignoreAbilities') && bound.chosenOnly) bound.iids = [...(s.lastChosen ?? [])];
+        if ((bound.type === 'summonFromZone' || bound.type === 'ignoreAbilities' || bound.type === 'shieldTriggerGrant') && bound.chosenOnly) bound.iids = [...(s.lastChosen ?? [])];
         if (bound.type === 'powerMod' && bound.perCount) {
           bound.amount *= countQuantity(s, this.reg, controller, bound.perCount, true, source);
           delete bound.perCount;
@@ -4466,6 +4472,19 @@ export class Ctx {
         this.log(`${P.name} はシールド${count}枚を山札の一番下に置き、山札の上から${added}枚を新しいシールドにした`, controller);
         return false;
       }
+      case 'selfUnder':
+        return this.withTargets(controller, source, { owner: 'self', zone: 'battle', count: 1, filter: e.host }, 'の下に置く', false, (host) => {
+          const me = s.cards[source];
+          if (me?.zone !== 'battle' || host === source) return;
+          const bz = s.players[me.owner].zones.battle;
+          bz.splice(bz.indexOf(source), 1);
+          s.cards[host].under.push(source, ...me.under);
+          me.under = [];
+          me.tapped = false;
+          this.log(`${this.name(source)} を ${this.name(host)} の下に置いた`, controller);
+          this.underPlaced(host);
+        });
+
       case 'underOrShieldPile': {
         // 「下にあったカードをすべて墓地から、〜1体の下に置くか、表向きの1つのシールドとしてシールド化する」
         const cards = s.players[controller].zones.graveyard.filter((x) => matchFilter(s, this.reg, x, e.target.filter, source));
@@ -5427,7 +5446,7 @@ export class Ctx {
             kind: 'selectCards',
             player: chooser,
             source,
-            prompt: `${this.name(source)}：${spec.maxTotalPower !== undefined ? `パワーの合計が${spec.maxTotalPower}以下になるように` : ''}${spec.maxTotalCost !== undefined ? `コストの合計が${spec.maxTotalCost}以下になるように` : ''}${spec.upTo ? `${n}枚まで` : `${n}枚`}選んで${verb}`,
+            prompt: `${this.name(source)}：${spec.distinctCost ? 'コストがすべて異なるように' : ''}${spec.maxTotalPower !== undefined ? `パワーの合計が${spec.maxTotalPower}以下になるように` : ''}${spec.maxTotalCost !== undefined ? `コストの合計が${spec.maxTotalCost}以下になるように` : ''}${spec.upTo ? `${n}枚まで` : `${n}枚`}選んで${verb}`,
             candidates,
             min: spec.upTo ? 0 : n,
             max: n,
@@ -5439,6 +5458,11 @@ export class Ctx {
         }
         chosen = r.selected ?? [];
       }
+    }
+    // 「コストが異なるクリーチャーを好きな数」：選んだ順に、同じコストのカードは外す
+    if (spec.distinctCost) {
+      const costs = new Set<number>();
+      chosen = chosen.filter((iid) => !costs.has(def(s, this.reg, iid).cost) && !!costs.add(def(s, this.reg, iid).cost));
     }
     // 「コストの合計がN以下になるように」：選んだ順に、合計を超えるカードは外す
     if (spec.maxTotalCost !== undefined) {
@@ -5690,6 +5714,7 @@ export class Ctx {
         break;
       case 'CREATURE_DESTROYED':
         if (s.cards[e.iid]) s.cards[e.iid].destroyedTurn = s.turn;
+        s.destroyedCount = (s.destroyedCount ?? 0) + 1;
         // シールド・ゴー：墓地から表向きでシールド化する
         if (s.cards[e.iid]?.zone === 'graveyard' && def(s, this.reg, e.iid).keywords?.shieldGo) {
           this.moveCard(e.iid, 'shield');
@@ -5843,6 +5868,7 @@ export class Ctx {
         break;
       // 「カードが自分のシールドゾーンに置かれた時」
       case 'SHIELD_ADDED':
+        s.players[e.player].shieldsAddedThisTurn = (s.players[e.player].shieldsAddedThisTurn ?? 0) + 1;
         for (const iid of battleAll()) this.triggerFrom(iid, 'onShieldAdded', (ab) => this.whoMatches(ab.who, s.cards[iid].owner, e.player), e.iid);
         break;
       // 「相手が自身の手札を1枚捨てた時」
