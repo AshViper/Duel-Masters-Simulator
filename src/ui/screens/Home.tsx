@@ -16,9 +16,9 @@ const HOME_MENU: { icon: string; art: string; label: string; desc: string; testI
   { icon: '⚔', art: 'battle', label: '対戦開始', desc: 'CPU戦・1人回し', testId: 'menu-battle', primary: true, run: () => useApp.getState().go('setup') },
   { icon: '✚', art: 'build', label: 'デッキ構築', desc: '新しいデッキを作る', run: () => void useApp.getState().newDeck() },
   { icon: '▤', art: 'decks', label: 'デッキ一覧', desc: '保存したデッキ', testId: 'menu-decks', run: () => useApp.getState().go('decks') },
+  { icon: '⇄', art: 'online', label: 'オンライン対戦', desc: '部屋コードで友達と', run: () => useApp.getState().go('online') },
   { icon: '❖', art: 'library', label: 'カード図鑑', desc: '保存したカード・バックアップ', testId: 'menu-library', run: () => useApp.getState().go('library') },
   { icon: '⌕', art: 'search', label: '公式カード検索', desc: 'カードを探して保存', testId: 'menu-official', run: () => useApp.getState().go('official') },
-  { icon: '⇄', art: 'online', label: 'オンライン対戦', desc: '部屋コードで友達と', run: () => useApp.getState().go('online') },
   { icon: '☰', art: 'history', label: '対戦履歴', desc: '過去の対戦とログ', run: () => useApp.getState().go('history') },
   { icon: '⚙', art: 'settings', label: '設定', desc: '構築ルール・CPU', run: () => useApp.getState().go('settings') },
 ];

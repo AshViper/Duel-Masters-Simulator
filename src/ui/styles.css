@@ -141,13 +141,13 @@ input.num { width: 56px; }
 /* ───── ホーム（ダッシュボード） ───── */
 .home-body {
   flex: 1; min-height: 0; display: grid; gap: 14px; padding-top: 16px; padding-bottom: 16px;
-  grid-template-columns: minmax(0, 1fr) clamp(300px, 26vw, 440px); grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) clamp(260px, 23vw, 400px); grid-template-rows: auto minmax(0, 1fr);
 }
 .home-hero { grid-column: 1; display: flex; align-items: center; gap: 16px; padding: 4px 4px 0; }
 .home-hero h2 { font-size: clamp(28px, 3vw, 44px); margin: 0; letter-spacing: .04em; background: linear-gradient(90deg, #8fe6ff, #f4d98a); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .home-hero p { color: var(--muted); margin: 2px 0 0; }
 .logo-mark { font-size: 40px; color: var(--gold); text-shadow: 0 0 20px rgba(233, 196, 106, 0.6); }
-.home-menu { grid-column: 1; grid-row: 2; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(84px, 1fr)); gap: 12px; min-height: 0; }
+.home-menu { grid-column: 1; grid-row: 2; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(84px, 1.3fr)) minmax(84px, 1fr); gap: 12px; min-height: 0; }
 .home-tile {
   display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 2px; padding: 14px 16px; text-align: left;
   border-radius: 11px; border-color: var(--line); background: linear-gradient(160deg, #1b2840, #111a2b);
@@ -157,7 +157,8 @@ input.num { width: 56px; }
 .home-tile b { font-size: clamp(15px, 1.2vw, 20px); letter-spacing: .04em; }
 .home-tile small { color: var(--muted); font-size: 12px; }
 .home-tile-icon { position: absolute; top: 12px; right: 16px; font-size: clamp(30px, 3.4vw, 60px); color: rgba(93, 217, 245, 0.35); line-height: 1; }
-.home-tile.primary { grid-row: span 2; background: linear-gradient(160deg, #2a5f9e, #142a4d 70%); border-color: #5aa8e6; color: #fff; }
+.home-tile.art-online { grid-column: span 2; }
+.home-tile.primary { grid-area: span 2 / span 2; background: linear-gradient(160deg, #2a5f9e, #142a4d 70%); border-color: #5aa8e6; color: #fff; }
 .home-tile.primary b { font-size: clamp(22px, 2vw, 34px); }
 .home-tile.primary .home-tile-icon { font-size: clamp(60px, 7vw, 130px); color: rgba(233, 196, 106, 0.6); }
 /* タイルの絵（ChatGPT の画像生成）。文字は左下、絵は右に寄せ、左から暗くして読みやすくする */
@@ -786,7 +787,7 @@ a.bookmarklet, .official a.bookmarklet { display: inline-block; padding: 2px 10p
   .builder-search, .builder-deck, .library-side, .settings-col { overflow: visible; }
   .builder-body > *, .library > * { max-height: 80dvh; }
   .home-menu { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: minmax(90px, auto); }
-  .home-tile.primary { grid-column: span 2; grid-row: auto; min-height: 130px; }
+  .home-tile.primary { grid-area: auto / span 2; min-height: 130px; }
   .home-manual { max-height: none; }
   .deck-grid { grid-template-columns: minmax(0, 1fr); }
   .official-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
