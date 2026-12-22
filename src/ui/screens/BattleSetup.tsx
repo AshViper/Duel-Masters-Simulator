@@ -7,13 +7,13 @@ import { useBattle, type BattleMode } from '../../store/battleStore';
 import { DeckPicker } from '../components/DeckPicker';
 import { Header } from './Menus';
 
-const MODES: { mode: BattleMode | 'online'; icon: string; label: string; desc: string; testId: string }[] = [
-  { mode: 'cpu', icon: '⚔', label: 'CPU対戦', desc: 'コンピューターと対戦', testId: 'mode-cpu' },
-  { mode: 'solo', icon: '⟲', label: '1人回し', desc: '両方のプレイヤーを操作', testId: 'mode-solo' },
-  { mode: 'online', icon: '⇄', label: 'オンライン', desc: '部屋コードで友達と', testId: 'mode-online' },
+const MODES: { mode: BattleMode | 'online'; art: string; label: string; desc: string; testId: string }[] = [
+  { mode: 'cpu', art: 'battle', label: 'CPU対戦', desc: 'コンピューターと対戦', testId: 'mode-cpu' },
+  { mode: 'solo', art: 'decks', label: '1人回し', desc: '両方のプレイヤーを操作', testId: 'mode-solo' },
+  { mode: 'online', art: 'online', label: 'オンライン', desc: '部屋コードで友達と', testId: 'mode-online' },
 ];
 
-/** 対戦開始：設定（左）｜自分のデッキ｜VS｜相手のデッキ */
+/** 対戦開始：対戦方法（上）｜自分のデッキ VS 相手のデッキ｜強さ・先攻・開始（下） */
 export function BattleSetupScreen() {
   const { decks, registry, settings, touchRecent, go } = useApp();
   const start = useBattle((s) => s.start);
@@ -34,49 +34,52 @@ export function BattleSetupScreen() {
   return (
     <div className="screen fill">
       <Header title="対戦開始" sub={<span className="muted">デッキと対戦方法を選んでください</span>} />
-      <div className="setup-body">
-        <section className="panel setup-config">
-          <div className="panel-title">対戦方法</div>
-          <div className="mode-cards">
-            {MODES.map((m) => (
-              <button
-                key={m.mode}
-                className={'mode-card' + (m.mode === mode ? ' on' : '')}
-                onClick={() => (m.mode === 'online' ? go('online') : setMode(m.mode))}
-                data-testid={m.testId}
-              >
-                <span className="mode-card-icon" aria-hidden>{m.icon}</span>
-                <b>{m.label}</b>
-                <small>{m.desc}</small>
-              </button>
-            ))}
-          </div>
+      <div className="setup-body battle">
+        <div className="setup-modes">
+          {MODES.map((m) => (
+            <button
+              key={m.mode}
+              className={'home-tile setup-mode art-' + m.art + (m.mode === mode ? ' on' : '')}
+              onClick={() => (m.mode === 'online' ? go('online') : setMode(m.mode))}
+              data-testid={m.testId}
+              aria-pressed={m.mode === mode}
+            >
+              <b>{m.label}</b>
+              <small>{m.desc}</small>
+            </button>
+          ))}
+        </div>
 
+        <DeckPicker label={cpu ? 'あなたのデッキ' : 'プレイヤー1のデッキ'} value={mine} onChange={setMine} testId="deck-0" />
+        <div className="vs-mark" aria-hidden>VS</div>
+        <DeckPicker label={cpu ? 'CPU のデッキ' : 'プレイヤー2のデッキ'} value={theirs} onChange={setTheirs} testId="deck-1" accent="red" />
+
+        <section className="panel setup-bar">
           {cpu && (
-            <>
-              <div className="panel-title">CPU の強さ</div>
-              <div className="segmented col">
-                {(Object.keys(DIFFICULTY_LABEL) as Difficulty[]).map((d) => {
-                  const [name, desc] = DIFFICULTY_LABEL[d].split('：');
-                  return (
-                    <button key={d} className={d === difficulty ? 'on' : ''} onClick={() => setDifficulty(d)} data-testid={`difficulty-${d}`}>
-                      <b>{name}</b>
-                      <small>{desc}</small>
-                    </button>
-                  );
-                })}
+            <div className="setup-option">
+              <div className="panel-title">
+                CPU の強さ <span>{DIFFICULTY_LABEL[difficulty].split('：')[1]}</span>
               </div>
-            </>
+              <div className="segmented">
+                {(Object.keys(DIFFICULTY_LABEL) as Difficulty[]).map((d) => (
+                  <button key={d} className={d === difficulty ? 'on' : ''} onClick={() => setDifficulty(d)} title={DIFFICULTY_LABEL[d]} data-testid={`difficulty-${d}`}>
+                    {DIFFICULTY_LABEL[d].split('：')[0]}
+                  </button>
+                ))}
+              </div>
+            </div>
           )}
 
-          <div className="panel-title">先攻</div>
-          <div className="segmented">
-            {([['random', 'ランダム'], ['0', cpu ? 'あなた' : 'プレイヤー1'], ['1', cpu ? 'CPU' : 'プレイヤー2']] as const).map(([v, l]) => (
-              <button key={v} className={first === v ? 'on' : ''} onClick={() => setFirst(v)}>{l}</button>
-            ))}
+          <div className="setup-option">
+            <div className="panel-title">先攻</div>
+            <div className="segmented">
+              {([['random', 'ランダム'], ['0', cpu ? 'あなた' : 'プレイヤー1'], ['1', cpu ? 'CPU' : 'プレイヤー2']] as const).map(([v, l]) => (
+                <button key={v} className={first === v ? 'on' : ''} onClick={() => setFirst(v)}>{l}</button>
+              ))}
+            </div>
           </div>
 
-          <div className="setup-config-foot">
+          <div className="setup-go">
             {decks.length === 0 && <p className="muted small">デッキがありません。公式カード検索でカードを保存し、デッキ構築で40枚のデッキを作ってください。</p>}
             {decks.length > 0 && !ok && <p className="ng small">構築ルールを満たすデッキを選んでください（デッキ構築画面で確認できます）</p>}
             <button
@@ -92,10 +95,6 @@ export function BattleSetupScreen() {
             </button>
           </div>
         </section>
-
-        <DeckPicker label={cpu ? 'あなたのデッキ' : 'プレイヤー1のデッキ'} value={mine} onChange={setMine} testId="deck-0" />
-        <div className="vs-mark" aria-hidden>VS</div>
-        <DeckPicker label={cpu ? 'CPU のデッキ' : 'プレイヤー2のデッキ'} value={theirs} onChange={setTheirs} testId="deck-1" accent="red" />
       </div>
     </div>
   );

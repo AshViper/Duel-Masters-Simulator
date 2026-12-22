@@ -13,20 +13,38 @@ export { Header };
 
 export { HomeScreen, DeckListScreen } from './Home';
 
-/** 設定：対戦・プレイヤー・構築ルール・データ（左）｜殿堂レギュレーション（右） */
+const SETTING_TABS = [
+  { id: 'play', icon: '⚔', label: '対戦', desc: 'CPU・プレイヤー名' },
+  { id: 'look', icon: '❖', label: '見た目', desc: '背景・スリーブ' },
+  { id: 'rules', icon: '▤', label: '構築ルール', desc: '枚数・殿堂' },
+  { id: 'defs', icon: '✚', label: '効果定義', desc: '手動の能力' },
+  { id: 'data', icon: '⚠', label: 'データ', desc: 'カードの削除' },
+] as const;
+
+/** 設定：分類（左）｜選んだ分類の項目（右）。隠すだけにして入力中の内容を残す */
 export function SettingsScreen() {
   const { settings, updateSettings, clearCustomCards, registry } = useApp();
   const [restricted, setRestricted] = useState(JSON.stringify(settings.format.restricted, null, 1));
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const fmt = settings.format;
+  const [tab, setTab] = useState<(typeof SETTING_TABS)[number]['id']>('play');
   const entries = Object.entries(fmt.restricted);
   const setFormat = (patch: Partial<typeof fmt>) => void updateSettings({ format: { ...fmt, ...patch } });
   return (
     <div className="screen fill">
       <Header title="設定" sub={<span className="muted">変更はすぐに保存されます</span>} />
       <div className="settings-body">
+        <nav className="panel mode-cards settings-nav" aria-label="設定の分類">
+          {SETTING_TABS.map((t) => (
+            <button key={t.id} className={'mode-card' + (t.id === tab ? ' on' : '')} onClick={() => setTab(t.id)} aria-pressed={t.id === tab}>
+              <span className="mode-card-icon" aria-hidden>{t.icon}</span>
+              <b>{t.label}</b>
+              <small>{t.desc}</small>
+            </button>
+          ))}
+        </nav>
         <div className="settings-col">
-          <section className="panel settings-group">
+          <section className="panel settings-group" hidden={tab !== 'play'}>
             <div className="panel-title">対戦</div>
             <div className="setting-row">
               <div className="setting-label">
@@ -57,11 +75,15 @@ export function SettingsScreen() {
                 <input value={settings.playerName} maxLength={20} placeholder="未設定" onChange={(e) => void updateSettings({ playerName: e.target.value })} />
               </div>
             </div>
+          </section>
+
+          <section className="panel settings-group" hidden={tab !== 'look'}>
+            <div className="panel-title">見た目</div>
             <BattleBackgroundRow />
             <SleeveRow />
           </section>
 
-          <section className="panel settings-group">
+          <section className="panel settings-group" hidden={tab !== 'rules'}>
             <div className="panel-title">構築ルール</div>
             <div className="setting-row">
               <div className="setting-label">
@@ -88,9 +110,11 @@ export function SettingsScreen() {
             </div>
           </section>
 
-          <LineDefsPanel />
+          <div hidden={tab !== 'defs'}>
+            <LineDefsPanel />
+          </div>
 
-          <section className="panel settings-group danger-zone">
+          <section className="panel settings-group danger-zone" hidden={tab !== 'data'}>
             <div className="panel-title">データ</div>
             <div className="setting-row">
               <div className="setting-label">
@@ -102,9 +126,8 @@ export function SettingsScreen() {
               </div>
             </div>
           </section>
-        </div>
 
-        <section className="panel settings-group restricted">
+        <section className="panel settings-group restricted" hidden={tab !== 'rules'}>
           <div className="panel-title">
             殿堂レギュレーション
             <span>{entries.length}件（殿堂 {entries.filter(([, n]) => n === 1).length}・プレミアム殿堂 {entries.filter(([, n]) => n === 0).length}）</span>
@@ -140,6 +163,7 @@ export function SettingsScreen() {
             </button>
           </div>
         </section>
+        </div>
       </div>
     </div>
   );

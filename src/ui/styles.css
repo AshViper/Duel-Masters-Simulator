@@ -157,7 +157,7 @@ input.num { width: 56px; }
 .home-tile b { font-size: clamp(15px, 1.2vw, 20px); letter-spacing: .04em; }
 .home-tile small { color: var(--muted); font-size: 12px; }
 .home-tile-icon { position: absolute; top: 12px; right: 16px; font-size: clamp(30px, 3.4vw, 60px); color: rgba(93, 217, 245, 0.35); line-height: 1; }
-.home-tile.art-online { grid-column: span 2; }
+.home-menu .art-online { grid-column: span 2; }
 .home-tile.primary { grid-area: span 2 / span 2; background: linear-gradient(160deg, #2a5f9e, #142a4d 70%); border-color: #5aa8e6; color: #fff; }
 .home-tile.primary b { font-size: clamp(22px, 2vw, 34px); }
 .home-tile.primary .home-tile-icon { font-size: clamp(60px, 7vw, 130px); color: rgba(233, 196, 106, 0.6); }
@@ -610,13 +610,20 @@ a.bookmarklet, .official a.bookmarklet { display: inline-block; padding: 2px 10p
 .segmented.col button.on { box-shadow: inset 3px 0 0 var(--accent); }
 .segmented.col b { width: 64px; flex: none; letter-spacing: .06em; }
 .segmented.col small { color: var(--muted); font-size: 12px; font-weight: 400; }
-.setup-config-foot { margin-top: auto; padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
-.setup-config-foot p { margin: 0; }
+.setup-body.battle { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-rows: clamp(92px, 17vh, 180px) minmax(0, 1fr) auto; }
+.setup-modes { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--panel-gap); }
+.home-tile.setup-mode.on { border-color: var(--gold); box-shadow: var(--glow-gold); }
+.home-tile.setup-mode:not(.on) { filter: saturate(.55) brightness(.8); }
+.setup-bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; }
+.setup-option { flex: 1 1 260px; max-width: 460px; }
+.setup-option .panel-title span { font-weight: 500; letter-spacing: 0; color: var(--muted); }
+.setup-go { margin-left: auto; flex: 0 1 320px; display: flex; flex-direction: column; gap: 6px; }
+.setup-go p { margin: 0; }
 .start-btn { min-height: 54px; font-size: 18px; letter-spacing: .12em; border-radius: 9px; }
 .start-btn:not(:disabled) { animation: start-glow 2.4s ease-in-out infinite; }
 @keyframes start-glow { 50% { box-shadow: 0 0 22px rgba(233, 196, 106, 0.45); } }
 .vs-mark {
-  align-self: center; font-size: clamp(26px, 2.6vw, 44px); font-weight: 900; font-style: italic; letter-spacing: .04em; padding: 0 2px;
+  align-self: center; justify-self: center; font-size: clamp(26px, 2.6vw, 44px); font-weight: 900; font-style: italic; letter-spacing: .04em; padding: 0 2px;
   background: linear-gradient(180deg, #fff3c4, var(--gold) 55%, #a8772a); -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 0 12px rgba(233, 196, 106, 0.45));
 }
@@ -646,13 +653,17 @@ a.bookmarklet, .official a.bookmarklet { display: inline-block; padding: 2px 10p
 .deck-picker.red .picker-row.on { border-color: var(--ng); background: linear-gradient(90deg, rgba(244, 91, 105, 0.2), rgba(8, 13, 23, 0.45)); box-shadow: inset 3px 0 0 var(--ng); }
 
 /* オンライン：プレイヤーとデッキ｜部屋 */
-.setup-body.online { grid-template-columns: minmax(0, 1fr) clamp(340px, 34vw, 560px); }
+.setup-body.online { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+.setup-body.online > .online-room { grid-column: 1; grid-row: 1; }
+.setup-body.online > .online-left { grid-column: 2; grid-row: 1; }
 .online-left { display: flex; flex-direction: column; gap: var(--panel-gap); }
 .online-left .deck-picker { flex: 1; }
 .online-player { flex: none; display: flex; flex-direction: column; }
 .online-player input { font-size: 15px; min-height: 36px; }
 .online-room { display: flex; flex-direction: column; gap: 10px; overflow: auto; }
-.room-choices { display: flex; flex-direction: column; gap: 6px; }
+.room-choices { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+.room-choices .room-choice { flex: 1; justify-content: flex-end; min-height: 160px; background: linear-gradient(90deg, rgba(10, 16, 28, 0.96) 30%, rgba(10, 16, 28, 0.35)), url('./assets/app/tile-online.webp') right center / auto 100% no-repeat, #050a14; }
+.room-choices .room-choice ~ .room-choice { background-image: linear-gradient(90deg, rgba(10, 16, 28, 0.96) 30%, rgba(10, 16, 28, 0.35)), url('./assets/app/tile-search.webp'); }
 .room-choice { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 10px; border: 1px solid var(--line-subtle); background: rgba(8, 13, 23, 0.55); }
 .room-choice-head { display: flex; gap: 12px; align-items: center; }
 .room-choice-head b { display: block; font-size: 16px; letter-spacing: .04em; }
@@ -689,7 +700,7 @@ a.bookmarklet, .official a.bookmarklet { display: inline-block; padding: 2px 10p
 /* ───── 設定（項目｜殿堂レギュレーション） ───── */
 .settings-body {
   flex: 1; min-height: 0; display: grid; gap: var(--panel-gap); padding-top: var(--panel-gap); padding-bottom: var(--panel-gap);
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: clamp(200px, 20vw, 280px) minmax(0, 900px); justify-content: center;
 }
 .settings-col { display: flex; flex-direction: column; gap: var(--panel-gap); min-width: 0; min-height: 0; overflow: auto; }
 .settings-group { display: flex; flex-direction: column; flex: none; }
@@ -705,7 +716,9 @@ a.bookmarklet, .official a.bookmarklet { display: inline-block; padding: 2px 10p
 .linedefs-text { width: 100%; min-height: 96px; resize: vertical; font: 12.5px/1.5 ui-monospace, Consolas, monospace; }
 .danger-zone { border-color: rgba(244, 91, 105, 0.35); }
 .danger-zone .panel-title { color: #ff9aa5; }
-.settings-group.restricted { flex: 1; min-height: 0; overflow: hidden; }
+.settings-group[hidden] { display: none; }
+.settings-nav { align-self: start; }
+.settings-group.restricted { flex: 1; min-height: 320px; overflow: hidden; }
 .restricted p { margin: 0 0 8px; }
 .restricted-split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
 .restricted-split textarea { min-height: 0; height: 100%; resize: none; font: 12.5px/1.5 ui-monospace, Consolas, monospace; }
@@ -786,13 +799,16 @@ a.bookmarklet, .official a.bookmarklet { display: inline-block; padding: 2px 10p
   .screen-header-actions button { white-space: nowrap; padding: 4px 8px; flex: none; }
   .screen-header h1 { font-size: 14px; }
   .screen.fill { overflow: auto; }
-  .home-body, .builder-body, .library, .library.official, .setup-body, .setup-body.online, .settings-body, .restricted-split {
+  .home-body, .builder-body, .library, .library.official, .setup-body, .setup-body.online, .setup-body.battle, .settings-body, .restricted-split {
     flex: none; grid-template-columns: minmax(0, 1fr); grid-template-rows: none;
   }
   .home-body > *, .builder-body > *, .library > *, .setup-body > *, .settings-body > * { grid-column: 1; grid-row: auto; min-height: 0; }
   .builder-search, .builder-deck, .library-side, .settings-col { overflow: visible; }
   .builder-body > *, .library > * { max-height: 80dvh; }
   .library > .library-side { max-height: none; }
+  .setup-body.online > * { grid-column: 1; grid-row: auto; }
+  .setup-modes .home-tile { padding: 8px; min-height: 84px; }
+  .setup-modes small { display: none; }
   .home-menu { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: minmax(90px, auto); }
   .home-tile.primary { grid-area: auto / span 2; min-height: 130px; }
   .home-manual { max-height: none; }
