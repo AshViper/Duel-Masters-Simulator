@@ -24,6 +24,7 @@ const body = (text: string, kind: Kind = 'creature'): { effects: EffectDef[]; op
 const whens = (abs: Omit<TriggeredAbility, 'effects'>[], read: { effects: EffectDef[]; optional?: boolean } | null): LineDef | undefined =>
   read ? { abilities: abs.map((a) => ({ ...a, ...read })) } : undefined;
 const onCast = (effects: EffectDef[]): LineDef => ({ abilities: [{ when: 'onCast', effects }] });
+const faceUpShield = { type: 'compare', left: { who: 'self', zone: 'shield', filter: { faceUp: true } }, op: '>=', right: 1 } as const;
 
 /** 前半を読んで、最後の能力の後ろに効果を足す */
 function tail(head: string, kind: Kind, extra: (abs: TriggeredAbility[]) => EffectDef[] | null): LineDef | undefined {
@@ -529,6 +530,156 @@ const PATTERNS: [RegExp, (m: M, kind: Kind) => LineDef | undefined][] = [
   [/^相手の、?クリーチャーの能力または呪文によって、自分の手札は捨てられない$/, () => ({ statics: [{ type: 'handProtected' }] })],
   [/^相手のクリーチャーの「ブレイカー」能力を無視する$/, () => ({ statics: [{ type: 'ignoreBreakers' }] })],
 ];
+
+// ───── 2026-12-22 追加分 ─────
+PATTERNS.push(
+  // 「こうしてXを捨てた／手札に戻した／表向きにした／シールド化したら、〜」：直前の効果で動かしたカードが条件に合えば
+  [
+    /^(.+?)。こうして(.+?)(?:を|に)(?:捨てた|手札に戻した|表向きにした|シールド化した)ら、(.+)$/,
+    (m, kind) => {
+      const filter = filterOf(m[2]);
+      const then = body(m[3].replace('もう1枚引く', '1枚引く'), kind);
+      if (!filter || !then) return undefined;
+      return tail(m[1], kind, () => [{ type: 'conditional', condition: { type: 'chosenMatches', filter }, then: then.optional ? [{ type: 'optional', effects: then.effects }] : then.effects }]);
+    },
+  ],
+  // ファイナル革命
+  [
+    /^ファイナル革命:このクリーチャーが「革命チェンジ」によって出た時、そのターンに他の「ファイナル革命」を使っていなければ、(.+)$/,
+    (m, kind) => {
+      const num = m[1].match(/^数字を1つ選ぶ。(?:相手の、その数字と同じコストのエレメントをすべて破壊する|その数字と同じコストの相手のエレメントをすべて破壊する)。次の自分のターンのはじめまで、相手はその数字と同じコストのカードを実行できない$/);
+      const then: EffectDef[] | undefined = num
+        ? [
+            { type: 'chooseNumber' },
+            { type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 'all', element: true, filter: { costIsChosenNumber: true } } },
+            { type: 'turnStatic', static: { type: 'cannotUse', who: 'opponent', filter: { costIsChosenNumber: true } }, untilNextTurn: true },
+          ]
+        : body(m[1], kind)?.effects;
+      if (!then) return undefined;
+      return {
+        abilities: [{ when: 'onSummon', condition: { type: 'enteredByRevolution' }, effects: [{ type: 'conditional', condition: { type: 'not', condition: { type: 'usedThisTurn', key: 'ファイナル革命' } }, then: [{ type: 'markUsed', key: 'ファイナル革命' }, ...then] }] }],
+      };
+    },
+  ],
+  // 「〜表向きにしてもよい。それがXなら出してもよい。こうして出さなければ、それを手札に加える」
+  [
+    /^(.+表向きにしてもよい。それが.+?なら(?:バトルゾーンに)?出してもよい)。こうして出さなければ、それを手札に加える$/,
+    (m, kind) => {
+      const r = sub(m[1] + '。', kind);
+      if (!r) return undefined;
+      let hit = false;
+      const abilities = r.abilities.map((a) => ({ ...a, effects: a.effects.map((e) => (e.type === 'lookAtTop' ? ((hit = true), { ...e, restTo: 'hand' as const }) : e)) }));
+      return hit ? { abilities } : undefined;
+    },
+  ],
+);
+
+const self1 = (filter: CardFilter): TargetSpec => ({ owner: 'self', zone: 'battle', count: 1, filter });
+const statics = (...s: StaticAbility[]): LineDef => ({ statics: s });
+const onSummonDo = (effects: EffectDef[]): LineDef => ({ abilities: [{ when: 'onSummon', effects }] });
+
+PATTERNS.push(
+  [/^自分の、クリーチャーではないカードの実行コストを(\d+)少なくする。ただしコストは0以下にならない$/, (m) => statics({ type: 'costMod', amount: -Number(m[1]), appliesTo: { owner: 'self', filter: { not: { cardType: 'creature' } } }, minCost: 1 })],
+  [/^自分の(.+?)カードを実行する時、自分のマナゾーンにあるカードをすべての文明を持つかのようにタップしてもよい$/, (m) => {
+    const filter = filterOf(m[1] + 'カード');
+    return filter ? statics({ type: 'manaAllCivs', filter }) : undefined;
+  }],
+  [/^(.+?クリーチャー)を召喚する時、マナゾーンにあるこのカードをすべての文明を持つかのようにタップしてもよい$/, (m) => {
+    const filter = filterOf(m[1]);
+    return filter ? statics({ type: 'manaAllCivs', filter, inMana: true }) : undefined;
+  }],
+  [/^このクリーチャーは、呪文によって相手に選ばれない$/, () => statics({ type: 'grantKeyword', keywords: { untargetableBySpellCost: 999 }, appliesTo: { owner: 'self', onlySelf: true } })],
+  [/^この(?:クリーチャー|タマシード)が破壊された時、次の自分のターンのはじめまで、自分のクリーチャー1体は呪文によって相手に選ばれない$/, () => ({
+    abilities: [{ when: 'onDestroyed', effects: [{ type: 'grantKeyword', target: self1({ cardType: 'creature' }), keywords: { untargetableBySpellCost: 999 }, untilNextTurn: true }] }],
+  })],
+  [/^この(?:クリーチャー|タマシード)が出た時、各プレイヤーは自分の手札を(\d+)枚捨てる$/, (m) =>
+    onSummonDo((['self', 'opponent'] as const).map((owner) => ({ type: 'move' as const, target: { owner, zone: 'hand' as const, count: Number(m[1]), chooser: 'owner' as const }, to: 'graveyard' as const })))],
+  [/^自分のターンに1度、(.+?クリーチャー)を自分の(墓地|マナゾーン)から召喚してもよい$/, (m) => {
+    const filter = filterOf(m[1]);
+    return filter ? statics({ type: 'summonFromZone', zone: m[2] === '墓地' ? 'graveyard' : 'mana', filter, oncePerTurn: true }) : undefined;
+  }],
+  [/^(このカードが表向きで自分のシールドゾーンに置かれた時)またはこのクリーチャーが出た時、(.+)$/, (m, kind) => {
+    const read = body(m[2], kind);
+    return read ? { abilities: [{ when: 'onSummon', ...read }, { when: 'onSelfMoved', movedTo: 'shield', ...read }] } : undefined;
+  }],
+  // 選択肢ではない単独の文
+  [/^相手のマナゾーンのカードの枚数よりコストが大きい相手のクリーチャーが出た時、そのクリーチャーを破壊する$/, () => ({
+    abilities: [{ when: 'onOtherSummon', who: 'opponent', filter: { costAboveOwnerMana: true }, effects: [{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 'all', ref: 'event' } }] }],
+  })],
+  [/^ドラゴンではないクリーチャーは、出たターンに攻撃できない$/, () => statics({ type: 'grantKeyword', keywords: { noAttackOnEnterTurn: true }, appliesTo: { owner: 'any', filter: { not: { race: 'ドラゴン' } } } })],
+  [/^自分の「ガードマン」を持つクリーチャーすべてに「スピードアタッカー」と「パワード・ブレイカー」を与え、それらが持つ攻撃できない能力を無視する$/, () => {
+    const appliesTo = { owner: 'self' as const, filter: { hasKeyword: 'guardman' as const } };
+    return statics({ type: 'grantKeyword', keywords: { speedAttacker: true, poweredBreaker: true }, appliesTo }, { type: 'ignoreAttackLocks', appliesTo });
+  }],
+  [/^相手のクリーチャーが出た時またはアンタップした時、次の自分のターンのはじめまで、そのクリーチャーは攻撃できない$/, (_m, kind) => {
+    const r = sub('相手のクリーチャーが出た時、次の自分のターンのはじめまで、そのクリーチャーは攻撃できない。', kind);
+    return r ? { abilities: [...r.abilities, ...r.abilities.map((a) => ({ ...a, when: 'onOtherUntap' as const }))] } : undefined;
+  }],
+  [/^各ターンに1度、自分の他のクリーチャーが出た時、そのクリーチャーのパワーを\+(\d+)し、「スピードアタッカー」と「パワード・ブレイカー」を与えてもよい$/, (m) => ({
+    abilities: [{
+      when: 'onOtherSummon', who: 'self', oncePerTurn: true, optional: true,
+      effects: [
+        { type: 'powerMod', target: { owner: 'self', zone: 'battle', count: 'all', ref: 'event' }, amount: Number(m[1]), untilLeave: true },
+        { type: 'grantKeyword', target: { owner: 'self', zone: 'battle', count: 'all', ref: 'event' }, keywords: { speedAttacker: true, poweredBreaker: true } },
+      ],
+    }],
+  })],
+  // コスト軽減（シールドに表向きのカードがあれば）
+  [/^自分のシールドゾーンに表向きのカードがあれば、このクリーチャーの召喚コストを(\d+)少なくする$/, (m) => ({ condCost: { amount: Number(m[1]), condition: faceUpShield } })],
+  [/^自分の(.+?)カードを実行するコストを(\d+)少なくする。自分のシールドゾーンに表向きのカードがあれば、追加で(\d+)少なくする。ただしコストは0以下にならない$/, (m) => {
+    const filter = filterOf(m[1] + 'カード');
+    if (!filter) return undefined;
+    const base = { type: 'costMod' as const, appliesTo: { owner: 'self' as const, filter }, minCost: 1 };
+    return statics({ ...base, amount: -Number(m[2]) }, { ...base, amount: -Number(m[3]), condition: faceUpShield });
+  }],
+);
+
+PATTERNS.push(
+  [/^カードがどこからでも相手の墓地に置かれた時、カードを(\d+)枚引いてもよい$/, (m) => ({ abilities: [{ when: 'onGravePut', who: 'opponent', optional: true, effects: [{ type: 'draw', count: Number(m[1]) }] }] })],
+  [/^各ターン、自分の各(.+?)の最初の攻撃の終わりに、そのクリーチャーをアンタップする$/, (m) => statics({ type: 'grantKeyword', keywords: { untapAtFirstAttackEnd: true }, appliesTo: { owner: 'self', filter: { race: m[1] } } })],
+  [/^このクリーチャーを\[([a-z]+)(\d+)\]支払って召喚してもよい。そうしたら、このクリーチャーが出た時、自分のクリーチャーを(\d+)体手札に戻す$/, (m) => ({
+    altPlays: [{ name: `${m[2]}コストで召喚（出た時に手札に戻す）`, ...parseMark(m[1], m[2]), then: [{ type: 'move', target: self1({ cardType: 'creature' }), to: 'hand' }] }],
+  })],
+  [/^このクリーチャーが出た時または攻撃する時、相手のパワー(\d+)のクリーチャーを1体選び、破壊する$|^このクリーチャーが出た時、相手のパワー(\d+)のクリーチャーを1体選び、破壊する$/, (m) => {
+    const power = Number(m[1] ?? m[2]);
+    return onSummonDo([{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { cardType: 'creature', minPower: power, maxPower: power } } }]);
+  }],
+  [/^自分の手札の枚数以下のコストを持つ相手のクリーチャーをすべて、持ち主の手札に戻す$/, () => onCast([bounceByHand])],
+  [/^(カードを\d+枚引く)。その後、自分の手札の枚数以下のコストを持つ相手のクリーチャーをすべて、持ち主の手札に戻す$/, (m, kind) => tail(m[1], kind, () => [bounceByHand])],
+  [/^このG城が表向きで自分のシールドゾーンを離れた時、自分の山札の上から(\d+)枚を表向きでシールド化する$/, (m) => ({
+    abilities: [{ when: 'onSelfMoved', movedFrom: 'shield', effects: [{ type: 'addShieldFromDeck', count: Number(m[1]), faceUp: true }] }],
+  })],
+  [/^このクリーチャーが出た時、自分のシールドゾーンにあるカードを(\d+)枚表向きにしてもよい$/, (m) =>
+    onSummonDo([{ type: 'flipShieldFace', target: { owner: 'self', zone: 'shield', count: Number(m[1]), upTo: true, filter: { faceUp: false } } }])],
+  [/^好きな枚数の(.+?)カードを、自分の墓地からマナゾーンに置く$/, (m) => {
+    const filter = filterOf(m[1] + 'カード');
+    return filter ? onCast([{ type: 'move', target: { owner: 'self', zone: 'graveyard', count: 99, upTo: true, filter }, to: 'mana' }]) : undefined;
+  }],
+  [/^自分のクリーチャー1体の、攻撃する時にトリガーする能力を1つ使う$/, () => onCast([{ type: 'useAbilityOf', target: self1({ cardType: 'creature' }), when: 'onAttack' }])],
+  [/^このクリーチャーが攻撃する時、相手はバトルゾーンまたはマナゾーンにある自身の表向きのカードを合計(\d+)枚選び、墓地に置く$/, (m) => ({
+    abilities: [{ when: 'onAttack', effects: [{ type: 'move', target: { owner: 'opponent', zone: 'battle', extraZones: ['mana'], allCards: true, count: Number(m[1]), chooser: 'owner', filter: { faceDown: false } }, to: 'graveyard' }] }],
+  })],
+  [/^コスト(\d+)以下の、タマシードと(.+?)を最大1つずつ、自分のマナゾーンまたは墓地から出す$/, (m) =>
+    onCast([{ cardType: 'tamaseed' as const }, { race: m[2] }].map((f) => ({ type: 'move' as const, target: { owner: 'self' as const, zone: 'mana' as const, extraZones: ['graveyard' as const], count: 1, upTo: true, element: true, filter: { ...f, maxCost: Number(m[1]) } }, to: 'battle' as const })))],
+  [/^このクリーチャーが出た時、自分の山札の上から(\d+)枚を表向きにする。その中から、呪文と(.+?)カードをすべて手札に加え、残りを好きな順序で山札の下に置く$/, (m) =>
+    onSummonDo([{ type: 'lookAtTop', count: Number(m[1]), pickCount: Number(m[1]), pickAll: true, pickFilter: { anyOf: [{ cardType: 'spell' }, { race: m[2] }] }, pickTo: 'hand', restTo: 'deckBottom' }])],
+  [/^このクリーチャーが攻撃する時、自分の山札をシャッフルし、その後、上から1枚を表向きにする。それが(.+?)なら(?:バトルゾーンに)?出してもよい。それ以外ならマナゾーンに置く$/, (m) => ({
+    abilities: [{ when: 'onAttack', effects: [{ type: 'shuffleDeck' }, { type: 'lookAtTop', count: 1, pickCount: 1, pickFilter: { race: m[1] }, pickTo: 'battle', restTo: 'mana' }] }],
+  })],
+  [/^相手のターンのはじめに、相手の手札を見てクリーチャーを1体選ぶ。相手はそれを(?:バトルゾーンに)?出してもよい$/, () => ({
+    abilities: [{ when: 'onTurnStart', who: 'opponent', effects: [
+      { type: 'choose', target: { owner: 'opponent', zone: 'hand', count: 1, filter: { cardType: 'creature' } } },
+      { type: 'opponentMay', effects: [{ type: 'move', target: { owner: 'opponent', zone: 'hand', count: 1, ref: 'chosen' }, to: 'battle' }] },
+    ] }],
+  })],
+  [/^このクリーチャーが召喚によって出た時、各プレイヤーはバトルゾーンと墓地にある自身のカードをすべて超次元ゾーンに置く。その後、自分はカードを(\d+)枚まで引く$/, (m) => ({
+    abilities: [{ when: 'onSummon', condition: { type: 'entry', self: true, summoned: true }, effects: [
+      { type: 'move', target: { owner: 'any', zone: 'battle', extraZones: ['graveyard'], allCards: true, count: 'all' }, to: 'hyperspatial' },
+      { type: 'draw', count: Number(m[1]), upTo: true },
+    ] }],
+  })],
+);
+const bounceByHand: EffectDef = { type: 'move', target: { owner: 'opponent', zone: 'battle', count: 'all', filter: { cardType: 'creature', maxCostCount: { who: 'self', zone: 'hand' } } }, to: 'hand' };
 
 export function patternLineDef(key: string, kind: Kind): LineDef | undefined {
   for (const [re, build] of PATTERNS) {

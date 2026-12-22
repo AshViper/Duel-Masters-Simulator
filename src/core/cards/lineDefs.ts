@@ -15,6 +15,7 @@ export interface LineDef {
   handTriggers?: HandTrigger[];
   shieldTriggerIf?: Condition;
   selfCost?: CardDefinition['selfCost'];
+  condCost?: CardDefinition['condCost'];
   /** メモ（どのカードの文か、など。処理には使わない） */
   note?: string;
 }

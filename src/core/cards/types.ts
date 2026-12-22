@@ -662,6 +662,8 @@ export const TRIGGER_EVENTS = [
   'onBlock',
   'onBattleWin',
   'onOtherSummon',
+  /** クリーチャーがアンタップした時（who で誰のクリーチャーか） */
+  'onOtherUntap',
   'onLeave',
   'onShieldBroken',
   /** カードを引いた時（who で誰が引いたか、minDrawCount でそのターン何枚目以降か） */
@@ -817,7 +819,7 @@ export type StaticAbility = (
    * oncePerTurn: 各ターンに一度（この能力ごと）。使った（そのカードのコストが少なくなった）時に数える（「各ターンに一度、自分のアーマードを使うコストを1少なくしてもよい」）
    */
   /** perCount: amount を数えた数だけ掛ける。handOnly: 手札にあるカードだけ（与えた「W・シンパシー」。《天風のゲイル・ヴェスパー》） */
-  | { type: 'costMod'; amount: number; appliesTo: Applies; minCost?: number; firstPerTurn?: boolean; oncePerTurn?: boolean; perCount?: Quantity; handOnly?: boolean; /** このゾーンにあるカードだけ */ fromZone?: 'graveyard' }
+  | { type: 'costMod'; amount: number; appliesTo: Applies; minCost?: number; firstPerTurn?: boolean; oncePerTurn?: boolean; perCount?: Quantity; handOnly?: boolean; /** このゾーンにあるカードだけ */ fromZone?: 'graveyard'; /** この条件を満たす間だけ */ condition?: Condition }
   /** 自分のターンに1枚目のカードを引く時、もう1枚余分に引いてもよい */
   | { type: 'extraTurnDraw' }
   /** 「自分がカードを1枚引く時、1枚のかわりに2枚引いてもよい。そうした場合、自分の手札を1枚捨てる」 */
@@ -896,7 +898,7 @@ export type StaticAbility = (
   /** filter: そのカードを実行する（支払う）時だけ（「自分の生徒会組カードを実行する時、〜すべての文明を持つかのようにタップしてもよい」） */
   /** which: マナゾーンのカードのうち、これに合うものだけ（「自分のマナゾーンにあるツインパクトカードを、すべての文明のカードとして扱う」） */
   /** zone: そのゾーンのカードを実行する時だけ */
-  | { type: 'manaAllCivs'; filter?: CardFilter; which?: CardFilter; zone?: 'hyperspatial' }
+  | { type: 'manaAllCivs'; filter?: CardFilter; which?: CardFilter; /** マナゾーンにあるこのカードだけ（このカード自身の能力） */ inMana?: boolean; zone?: 'hyperspatial' }
   /** このクリーチャーが出た時に選んだ名前（chooseName）を持つクリーチャーの能力をすべて無視する（《神聖龍 エモーショナル・ハードコア》） */
   | { type: 'ignoreNamed' }
   /** 相手のクリーチャーがシールドを1つ以上ブレイクする時、かわりにこの（城の）シールドをブレイクさせてもよい（《我竜塔第一層 セイント・キャッスル》） */

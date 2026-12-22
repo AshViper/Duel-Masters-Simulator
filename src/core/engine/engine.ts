@@ -537,6 +537,7 @@ export class Ctx {
           if (!kw.noUntap && !kw.silentSkill && s.cards[iid].tapped) {
             s.cards[iid].tapped = false;
             s.untappedAtStart.push(iid);
+            this.fireUntapped(iid);
           }
         }
         P.chargedThisTurn = false;
@@ -4308,8 +4309,10 @@ export class Ctx {
         return this.withTargets(controller, source, e.target, 'アンタップする', false, (iid) => {
           // 「ターンのはじめ以外、アンタップしない」
           if (s.cards[iid].zone === 'battle' && keywords(s, this.reg, iid).untapOnlyAtTurnStart) return;
+          const was = s.cards[iid].tapped;
           s.cards[iid].tapped = false;
           this.log(`${this.name(iid)} をアンタップ`, controller);
+          if (was && s.cards[iid].zone === 'battle') this.fireUntapped(iid);
         });
       case 'putSelfIntoBattle': {
         // ツインパクトの呪文側を唱えた後、このカードをクリーチャーとしてバトルゾーンに出す（墓地には置かない）
@@ -5505,6 +5508,13 @@ export class Ctx {
         this.triggerFrom(x, 'onOtherSummon', (ab) => !!ab.elements && this.whoMatches(ab.who, s.cards[x].owner, player) && matchFilter(s, this.reg, iid, ab.filter), iid);
       }
     }
+  }
+
+  /** 「クリーチャーがアンタップした時」 */
+  private fireUntapped(iid: string): void {
+    const s = this.s;
+    for (const p of [0, 1] as const)
+      for (const w of s.players[p].zones.battle) this.triggerFrom(w, 'onOtherUntap', (ab) => this.whoMatches(ab.who, p, s.cards[iid].owner), iid);
   }
 
   private triggerFrom(iid: string, when: TriggeredAbility['when'], extra?: (ab: TriggeredAbility) => boolean, subject?: string): void {
