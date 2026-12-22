@@ -25,6 +25,7 @@ import type {
 import { readLabelFrame } from './labelFrames';
 import { asMove, move } from './effects';
 import { allLineDefs, type LineDef } from './lineDefs';
+import { patternLineDef } from './linePatterns';
 import { diagnoseFirstSentence, parseByGrammar, parseSentenceByGrammar, probeGrammar, setSentenceFallback } from './grammar';
 
 export interface ParsedAbilities {
@@ -319,12 +320,13 @@ export function lineDefKey(line: string, options: string[] = []): string {
     .join('▶');
 }
 
-function findLineDef(line: string, options: string[]): LineDef | undefined {
+function findLineDef(line: string, options: string[], kind: 'creature' | 'spell' | 'other'): LineDef | undefined {
   const { defs, revision } = allLineDefs();
   if (!lineDefTable || lineDefTable.revision !== revision) {
     lineDefTable = { revision, map: new Map(Object.entries(defs).map(([k, v]) => [lineDefKey(k), v])) };
   }
-  return lineDefTable.map.get(lineDefKey(line, options));
+  const key = lineDefKey(line, options);
+  return lineDefTable.map.get(key) ?? patternLineDef(key, kind);
 }
 
 /** 能力の頭に付くアイコン（{2W} W・ブレイカーなど、キーワードの名前と同じ意味のもの） */
@@ -3366,7 +3368,7 @@ export function parseAbilityText(text: string, kind: 'creature' | 'spell' | 'oth
       continue;
     }
     // 能力の文ごとの効果定義があれば、読み取りより優先して使う
-    const lineDef = findLineDef(rawLine, options);
+    const lineDef = findLineDef(rawLine, options, kind);
     if (lineDef) {
       for (const dst of soul ? [result, soul] : [result]) {
         Object.assign(dst.keywords, lineDef.keywords ?? {});
@@ -3376,6 +3378,8 @@ export function parseAbilityText(text: string, kind: 'creature' | 'spell' | 'oth
       }
       if (lineDef.altPlays?.length) (result.altPlays ??= []).push(...lineDef.altPlays);
       if (lineDef.handTriggers?.length) (result.handTriggers ??= []).push(...lineDef.handTriggers);
+      if (lineDef.selfCost) result.selfCost = lineDef.selfCost;
+      if (lineDef.shieldTriggerIf) result.shieldTriggerIf = lineDef.shieldTriggerIf;
       result.parsedLines.push([rawLine, ...options.map((o) => `▶${o}`)].join('\n'));
       continue;
     }
@@ -4863,7 +4867,7 @@ function selfKeywordStatic(t: string): StaticAbility[] | null {
 
 const MARK_CIV: Record<string, Civilization> = { l: 'light', w: 'water', d: 'darkness', f: 'fire', n: 'nature' };
 /** マナの記号 [ww04]：文字が必要な文明、数字がコスト（c は文明を問わない） */
-function parseMark(letters: string, digits: string): { cost: number; civilizations: Civilization[] } {
+export function parseMark(letters: string, digits: string): { cost: number; civilizations: Civilization[] } {
   return { cost: n(digits), civilizations: [...new Set([...letters].map((c) => MARK_CIV[c]).filter(Boolean))] };
 }
 

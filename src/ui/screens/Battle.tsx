@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEven
 import { CARD_TYPE_LABEL, CIV_LABEL, CIVILIZATIONS, isCreatureType, isNonCreaturePermanent, ZONE_LABEL, type CardDefinition, type ZoneName } from '../../core/cards/types';
 import { getLegalActions } from '../../core/engine/legal';
 import { cancelableSource, pendingEffectList } from '../../core/engine/engine';
-import { activeStatics, altCost, cardLabel, battleCards, canCross, crossCost,canTapAbility, isCrossGear, isGrCard, evolveSourceCandidates, multiEvolveSpec, validEvolveSources, attackTargets, canAttackWith, canPlay, canSummonFromZone, canPlayAlt, choosePayment, fushigiCandidates, effectiveCost, evolutionBases, hyperizeCandidates, handCards, isIdle, resolvingSpells, isIgnored, keywords as cardKeywords, minimalSacrifice, sasageruCandidates, usesHyperEnergy, sealForQueries, def as cardDef, power, untappedManaCount, untappedPaySources } from '../../core/engine/queries';
+import { activeStatics, altCost, altPlaysOf, cardLabel, battleCards, canCross, crossCost,canTapAbility, isCrossGear, isGrCard, evolveSourceCandidates, multiEvolveSpec, validEvolveSources, attackTargets, canAttackWith, canPlay, canSummonFromZone, canPlayAlt, choosePayment, fushigiCandidates, effectiveCost, evolutionBases, hyperizeCandidates, handCards, isIdle, resolvingSpells, isIgnored, keywords as cardKeywords, minimalSacrifice, sasageruCandidates, usesHyperEnergy, sealForQueries, def as cardDef, power, untappedManaCount, untappedPaySources } from '../../core/engine/queries';
 import { other, PHASE_LABEL, type Action, type GameState, type PlayerId } from '../../core/engine/types';
 import { useApp } from '../../store/appStore';
 import { isCpuTurnPlayer, useBattle } from '../../store/battleStore';
@@ -921,7 +921,7 @@ export function BattleScreen() {
                 {sd.name}（{sd.type === 'spell' ? '唱える' : '召喚する'}・コスト{effectiveCost(g, registry, owner, sidePick, 'main')}）
               </button>
               {handAltPlays(g, registry, sidePick).map((idx) => {
-                const alt = sd.altPlays![idx];
+                const alt = altPlaysOf(g, registry, sidePick)[idx];
                 return (
                   <button key={idx} className="primary" onClick={() => { setSidePick(null); act({ type: 'PLAY_CARD', player: owner, iid: sidePick, alt: idx }); }} data-testid={`side-alt-${idx}`}>
                     {alt.twin && sd.twin ? sd.twin.name : sd.name}（{alt.name}・コスト{altCost(g, registry, owner, sidePick, alt)}）
@@ -1047,7 +1047,7 @@ function Inspector({ g, iid, onClose, act, play, canControl }: {
   }
   // 別のコストでの使い方（リサイクル・ギャラクシールド・フシギバース・B・A・D など）。キリフダッシュのように決まった時に聞かれるものは出さない
   if ((inst.zone === 'hand' || inst.zone === 'graveyard' || inst.zone === 'battle') && canControl(owner)) {
-    (d.altPlays ?? []).forEach((alt, idx) => {
+    altPlaysOf(g, registry, iid).forEach((alt, idx) => {
       if (alt.timing || inst.zone !== (alt.from ?? 'hand')) return;
       if (alt.fushigi) {
         const cands = fushigiCandidates(g, registry, owner, iid, idx);

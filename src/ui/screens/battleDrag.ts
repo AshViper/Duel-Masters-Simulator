@@ -1,6 +1,6 @@
 import { isCreatureType, isNonCreaturePermanent, ZONE_LABEL, type ZoneName } from '../../core/cards/types';
 import type { CardRegistry } from '../../core/cards/registry';
-import { attackTargets, canPlay, canPlayAlt, def, evolutionBases, isIdle, untappedPaySources } from '../../core/engine/queries';
+import { attackTargets, canPlay, altPlaysOf, canPlayAlt, def, evolutionBases, isIdle, untappedPaySources } from '../../core/engine/queries';
 import { applyAction } from '../../core/engine/engine';
 import { other, type Action, type GameState, type PlayerId } from '../../core/engine/types';
 
@@ -21,7 +21,7 @@ export interface DropResult {
 export function handAltPlays(g: GameState, reg: CardRegistry, iid: string): number[] {
   const inst = g.cards[iid];
   if (!inst || inst.zone !== 'hand') return [];
-  return (def(g, reg, iid).altPlays ?? []).flatMap((alt, idx) => (!alt.timing && !alt.fushigi && (alt.from ?? 'hand') === 'hand' && canPlayAlt(g, reg, inst.owner, iid, idx) ? [idx] : []));
+  return altPlaysOf(g, reg, iid).flatMap((alt, idx) => (!alt.timing && !alt.fushigi && (alt.from ?? 'hand') === 'hand' && canPlayAlt(g, reg, inst.owner, iid, idx) ? [idx] : []));
 }
 
 /** 支払うマナを自分で選ぶ：選べるカードと、自動で選ばれるマナ（そのまま実行した時にタップされるもの）。選ぶ余地がなければ null */

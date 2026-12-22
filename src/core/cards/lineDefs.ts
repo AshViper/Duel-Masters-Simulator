@@ -2,7 +2,7 @@
 // 能力テキストの読み取り（textParser）が読めない文に、エンジンの部品（EffectDef など）で書いた定義を持たせる。
 // キーはカードに書かれた能力の文（1つの能力。選択肢は「▶」でつなぐ）。全角・半角、空白、カッコの補足説明の違いは無視して照合する。
 // 同じ文を持つカードすべてに効く。読み取りより優先するので、読み取りが間違う文の直しにも使える。
-import { TRIGGER_EVENTS, type HandTrigger, type AltPlay, type CardFilter, type Condition, type EffectDef, type Keywords, type ReplacementAbility, type StaticAbility, type TriggeredAbility } from './types';
+import { TRIGGER_EVENTS, type HandTrigger, type AltPlay, type CardDefinition, type CardFilter, type Condition, type EffectDef, type Keywords, type ReplacementAbility, type StaticAbility, type TriggeredAbility } from './types';
 
 export interface LineDef {
   keywords?: Keywords;
@@ -13,6 +13,8 @@ export interface LineDef {
   altPlays?: AltPlay[];
   /** 手札にある間の誘発（相手のターンの終わりに、条件を満たしていればコストを支払わずに使う） */
   handTriggers?: HandTrigger[];
+  shieldTriggerIf?: Condition;
+  selfCost?: CardDefinition['selfCost'];
   /** メモ（どのカードの文か、など。処理には使わない） */
   note?: string;
 }
@@ -30,7 +32,7 @@ const ownCiv = (civilization: 'water' | 'darkness'): Condition => ({
 });
 
 /** シビルカウント：自分のその文明のクリーチャーまたはタマシードが合計 n 以上 */
-const civilCount = (civilization: 'light' | 'water' | 'darkness' | 'nature', n: number): Condition => ({
+export const civilCount = (civilization: 'light' | 'water' | 'darkness' | 'nature', n: number): Condition => ({
   type: 'compare',
   left: { who: 'self', zone: 'battle', withPermanents: true, filter: { civilization, anyOf: [{ cardType: 'creature' }, { cardType: 'tamaseed' }] } },
   op: '>=',

@@ -49,6 +49,7 @@ export function def(state: GameState, reg: CardRegistry, iid: string): CardDefin
   const d = inst && reg[inst.cardId];
   if (!d) throw new Error(`unknown card ${iid}`);
   if (inst.flipped && d.forbidden) return forbiddenDef(d);
+  if (inst.zone === 'battle' && d.keywords?.shieldCopy) return shieldCopyDef(d, inst.copyOf ? reg[inst.copyOf] : undefined);
   let base = inst.flipped && d.psychic ? psychicBackDef(d) : inst.hyper && d.hyperForm ? hyperDef(d) : d;
   // タマシード/クリーチャー：条件を満たさなければ、バトルゾーンではタマシードとして扱う
   if (inst.zone === 'battle' && base.creatureIf && !creatureIfMet(state, reg, inst.owner, base.creatureIf)) base = asTamaseed(base);
@@ -221,9 +222,16 @@ export function canSummonFromZone(state: GameState, reg: CardRegistry, player: P
 }
 
 /** 「自分のターンに一度、魔導具クリーチャーを1体、自分の墓地から召喚してもよい」：召喚を許している常在効果の発生源 */
+/** 「カードは相手の墓地またはマナゾーンを離れない」が、このカードに効いているか */
+export function graveManaLocked(state: GameState, reg: CardRegistry, iid: string): boolean {
+  const inst = state.cards[iid];
+  if (!inst || (inst.zone !== 'graveyard' && inst.zone !== 'mana')) return false;
+  return activeStatics(state, reg).some((a) => a.static.type === 'graveManaLocked' && a.controller !== inst.owner);
+}
+
 export function zoneSummonSource(state: GameState, reg: CardRegistry, player: PlayerId, iid: string): string | null {
   const inst = state.cards[iid];
-  if (!inst || inst.owner !== player || !isCreatureType(def(state, reg, iid).type)) return null;
+  if (!inst || inst.owner !== player || !isCreatureType(def(state, reg, iid).type) || graveManaLocked(state, reg, iid)) return null;
   for (const a of activeStatics(state, reg)) {
     const st = a.static;
     if (st.type !== 'summonFromZone' || a.controller !== player || st.zone !== inst.zone) continue;
@@ -235,6 +243,13 @@ export function zoneSummonSource(state: GameState, reg: CardRegistry, player: Pl
     if (matchFilter(state, reg, iid, st.filter)) return a.source;
   }
   return null;
+}
+
+/** コピー先があればそのクリーチャーに自分の3つの能力を足し、なければ能力を持たない */
+function shieldCopyDef(own: CardDefinition, copy: CardDefinition | undefined): CardDefinition {
+  const { shieldCopy, ...extra } = own.keywords ?? {};
+  if (!copy) return { ...own, keywords: {}, abilities: [], statics: [], replacements: [] };
+  return { ...copy, keywords: { ...(copy.keywords ?? {}), ...extra }, abilities: [...(copy.abilities ?? []), ...(own.abilities ?? [])] };
 }
 
 const hyperCache = new WeakMap<CardDefinition, CardDefinition>();
@@ -322,6 +337,8 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.anyOf && !f.anyOf.some((x) => matchFilter(state, reg, iid, x, source, noPower))) return false;
   if (f.selfOnly && iid !== source) return false;
   if (f.faceDown && inst.faceUp !== false) return false;
+  if (f.nameIsChosen && d.name !== (source ? state.cards[source]?.chosenName : undefined)) return false;
+  if (f.copyShield && (!source || state.cards[source]?.copyShield !== iid)) return false;
   // 表向きのカード：バトルゾーンのカードと、表向きにしたシールドなど
   if (f.faceUp && !(inst.zone === 'battle' || inst.faceUp === true)) return false;
   if (f.enteredThisTurn && !(inst.zone === 'battle' && inst.enteredTurn === state.turn)) return false;
@@ -600,6 +617,7 @@ function mergeKeywords(base: Keywords, add: Keywords | undefined): Keywords {
   const out: Keywords = { ...base };
   for (const [k, v] of Object.entries(add) as [keyof Keywords, Keywords[keyof Keywords]][]) {
     if (k === 'breaker') out.breaker = Math.max(out.breaker ?? 1, v as number);
+    else if (k === 'lessBreak') out.lessBreak = (out.lessBreak ?? 0) + (v as number);
     else if (k === 'powerAttacker') out.powerAttacker = (out.powerAttacker ?? 0) + (v as number);
     // 「シールドをブレイクできない」（0）や「1枚しかブレイクできない」は値0でも有効。きびしい方を使う
     else if (k === 'maxBreakPerAttack' && typeof v === 'number') out.maxBreakPerAttack = Math.min(out.maxBreakPerAttack ?? Infinity, v);
@@ -666,17 +684,19 @@ function powerImpl(state: GameState, reg: CardRegistry, iid: string): number {
 
 export function breakerCount(state: GameState, reg: CardRegistry, iid: string): number {
   const kw = keywords(state, reg, iid);
-  let base = kw.breaker ?? 1;
+  const ignored = activeStatics(state, reg).some((a) => a.static.type === 'ignoreBreakers' && a.controller !== state.cards[iid].owner);
+  let base = ignored ? 1 : (kw.breaker ?? 1);
   // クルー・ブレイカー：数えた数だけ多くブレイクする
   for (const a of activeStatics(state, reg)) {
-    if (a.static.type === 'breakerBonus' && a.source === iid) base += a.static.amount * Math.floor(countQuantity(state, reg, a.controller, a.static.perCount, true, iid) / a.static.unit);
+    if (!ignored && a.static.type === 'breakerBonus' && a.source === iid) base += a.static.amount * Math.floor(countQuantity(state, reg, a.controller, a.static.perCount, true, iid) / a.static.unit);
   }
   // 「シールドをさらに1枚ブレイクする」
   base += kw.extraBreak ?? 0;
   // 「パワーが6000以上の時、「W・ブレイカー」を得る」
-  if (kw.breakerAtPower && power(state, reg, iid) >= kw.breakerAtPower.min) base = Math.max(base, kw.breakerAtPower.breaker);
+  if (!ignored && kw.breakerAtPower && power(state, reg, iid) >= kw.breakerAtPower.min) base = Math.max(base, kw.breakerAtPower.breaker);
   // パワード・ブレイカー：パワー6000ごとに1つ多くブレイクする
-  const n = kw.poweredBreaker ? Math.max(base, 1 + Math.floor(power(state, reg, iid) / 6000)) : base;
+  const boosted = !ignored && kw.poweredBreaker ? Math.max(base, 1 + Math.floor(power(state, reg, iid) / 6000)) : base;
+  const n = Math.max(0, boosted - (kw.lessBreak ?? 0));
   // 「クリーチャーは攻撃1回につきシールドを1枚しかブレイクできない」
   return kw.maxBreakPerAttack !== undefined ? Math.min(n, kw.maxBreakPerAttack) : n;
 }
@@ -891,7 +911,7 @@ export function cannotLeaveNow(state: GameState, reg: CardRegistry, iid: string,
   const kw = keywords(state, reg, iid);
   // 「パワーが0以下の間離れない」「パワーが0以下の間破壊されず」
   if ((kw.stayAtZeroPower || (kw.immortalAtZeroPower && destroy)) && power(state, reg, iid) <= 0) return true;
-  return !!kw.cannotLeave || (!!kw.cannotLeaveExceptDestroy && !destroy);
+  return !!kw.cannotLeave || (!!kw.indestructible && destroy) || (!!kw.cannotLeaveExceptDestroy && !destroy);
 }
 
 /** 「自分はゲームに負けない」：そのプレイヤーがいま負けないか（deckOut: 山札切れで負ける時） */
@@ -1092,7 +1112,7 @@ export function targetCandidates(state: GameState, reg: CardRegistry, controller
       const inst = state.cards[iid];
       if (!inst || (!spec.anyZone && !zones.includes(inst.zone as TargetSpec['zone'])) || !owners.includes(inst.owner)) return false;
       if (inst.zone === 'battle' && isIgnored(state, reg, iid)) return false;
-      return matchFilter(state, reg, iid, spec.filter, source);
+      return !graveManaLocked(state, reg, iid) && matchFilter(state, reg, iid, spec.filter, source);
     });
   }
   const out: string[] = [];
@@ -1103,7 +1123,7 @@ export function targetCandidates(state: GameState, reg: CardRegistry, controller
       // 「自身のカードをすべて」：バトルゾーンのカードを例外なく。ただし裏返る前の禁断の鼓動・最終禁断フィールドは「バトルゾーンを離れない」
       const all = () => state.players[o].zones.battle.filter((b) => !(reg[state.cards[b].cardId]?.forbidden && !state.cards[b].flipped));
       for (const iid of zone === 'battle' ? (spec.allCards ? all() : inBattle) : zoneList(state, o, zone)) {
-        if (matchFilter(state, reg, iid, spec.filter, source)) out.push(iid);
+        if (matchFilter(state, reg, iid, spec.filter, source) && !graveManaLocked(state, reg, iid)) out.push(iid);
       }
     }
   }
@@ -1175,6 +1195,8 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       return !state.lastDid;
     case 'leftBattleThisTurn':
       return (state.players[c.who === 'self' ? controller : other(controller)].leftBattleThisTurn ?? 0) >= c.min;
+    case 'shieldLeftThisTurn':
+      return state.players.some((p) => (p.shieldsLeftThisTurn ?? 0) > 0);
     case 'enteredFreeThisTurn':
       return (state.players[c.who === 'self' ? controller : other(controller)].freeEntriesThisTurn ?? 0) > 0;
     case 'nthAttackThisTurn':
@@ -1482,11 +1504,19 @@ export function altPayment(state: GameState, reg: CardRegistry, player: PlayerId
 }
 
 /** その使い方の条件（ゾーン・条件・使用制限・支払い）を満たしているか。タイミングは見ない */
+export function altPlaysOf(state: GameState, reg: CardRegistry, iid: string): AltPlay[] {
+  const own = def(state, reg, iid).altPlays ?? [];
+  const inst = state.cards[iid];
+  if (inst?.zone !== 'graveyard') return own;
+  const granted = activeStatics(state, reg).flatMap((a) => (a.static.type === 'grantAltPlay' && a.controller === inst.owner && matchFilter(state, reg, iid, a.static.filter) ? [a.static.alt] : []));
+  return granted.length ? [...own, ...granted] : own;
+}
+
 export function altUsable(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, idx: number, sacrifice: string[] = []): boolean {
   const inst = state.cards[iid];
-  if (!inst || inst.owner !== player) return false;
+  if (!inst || inst.owner !== player || graveManaLocked(state, reg, iid)) return false;
   const d = def(state, reg, iid);
-  const alt = d.altPlays?.[idx];
+  const alt = altPlaysOf(state, reg, iid)[idx];
   if (!alt || inst.zone !== (alt.from ?? 'hand') || (d.type === 'evolution' && !alt.twin) || (alt.twin && !d.twin)) return false;
   if (alt.condition && !evalCondition(state, reg, player, alt.condition, true, iid)) return false;
   // ギャラクシールドは出す（唱える）わけではないので、召喚・呪文の制限を受けない
@@ -1499,7 +1529,7 @@ export function altUsable(state: GameState, reg: CardRegistry, player: PlayerId,
 export function canPlayAlt(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, idx: number, sacrifice: string[] = []): boolean {
   if (!isIdle(state) || state.activePlayer !== player) return false;
   if (state.phase !== 'charge' && state.phase !== 'main') return false;
-  const alt = state.cards[iid] && def(state, reg, iid).altPlays?.[idx];
+  const alt = state.cards[iid] && altPlaysOf(state, reg, iid)[idx];
   return !!alt && !alt.timing && altUsable(state, reg, player, iid, idx, sacrifice);
 }
 

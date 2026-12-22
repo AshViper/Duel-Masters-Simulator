@@ -1,5 +1,5 @@
 import type { CardRegistry } from '../cards/registry';
-import { attackTargets, canPlay, canTapAbility, forcedAttackers, canPlayAlt, choosePayment, def, defaultEvolveSources, multiEvolveSpec, evolutionBases, fushigiCandidates, isIdle, minimalSacrifice } from './queries';
+import { attackTargets, canPlay, canTapAbility, forcedAttackers, canPlayAlt, altPlaysOf, choosePayment, def, defaultEvolveSources, multiEvolveSpec, evolutionBases, fushigiCandidates, isIdle, minimalSacrifice } from './queries';
 import type { Action, GameState, PlayerId } from './types';
 
 /**
@@ -34,8 +34,8 @@ export function getLegalActions(state: GameState, reg: CardRegistry, player: Pla
       } else out.push({ type: 'PLAY_CARD', player, iid, ...extra });
     }
     // 別のコストでの使い方（リサイクル・ギャラクシールド・フシギバースなど）
-    for (const iid of [...P.zones.hand, ...P.zones.graveyard]) {
-      (def(state, reg, iid).altPlays ?? []).forEach((alt, idx) => {
+    for (const iid of [...P.zones.hand, ...P.zones.graveyard, ...P.zones.mana]) {
+      altPlaysOf(state, reg, iid).forEach((alt, idx) => {
         if (alt.fushigi) {
           const c = fushigiCandidates(state, reg, player, iid, idx);
           if (c.length) out.push({ type: 'PLAY_CARD', player, iid, alt: idx, sacrifice: [c[0]] });

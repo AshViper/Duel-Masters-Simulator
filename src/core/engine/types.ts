@@ -71,6 +71,10 @@ export interface CardInstance {
   shieldForce?: string;
   /** 出た時に選んだクリーチャーの名前（chooseName） */
   chosenName?: string;
+  /** このカードになっている（《秘王邪伏 メモッタ》がシールド化したクリーチャーの cardId） */
+  copyOf?: string;
+  /** 出る時にシールド化したシールド */
+  copyShield?: string;
   /** バトルゾーンを離れた時に下にあったカード（「下にあったカード」） */
   formerUnder?: string[];
   /** 破壊されたターン */
@@ -131,6 +135,8 @@ export interface PlayerState {
   battleWinsThisTurn?: number;
   /** このターンにブレイクされたこのプレイヤーのシールドの数 */
   shieldsBrokenThisTurn?: number;
+  /** このターンにシールドゾーンを離れたカードの枚数 */
+  shieldsLeftThisTurn?: number;
 }
 
 export type Phase = 'start' | 'draw' | 'charge' | 'main' | 'attack' | 'end';
@@ -272,7 +278,7 @@ export type Task =
   /** shieldTop: 表向きにして持ち主のシールド1つの上に置く（to は 'shield'） */
   /** by: 破壊したクリーチャー（バトルの相手・破壊する能力の持ち主） */
   /** deckPos・sideways: 山札の上から何枚目の位置に置くか・横向きに刺すか（to は 'deck'） */
-  | { kind: 'leave'; by?: string; /** 効果で離れる時、その効果を使ったプレイヤー */ byPlayer?: PlayerId; tapped?: boolean; shieldTop?: boolean; iid: string; to: ZoneName; cause: LeaveCause; toTop?: boolean; replaced?: string[]; confirmed?: string; chosen?: string; deckPos?: number; sideways?: boolean }
+  | { kind: 'leave'; by?: string; /** 効果で離れる時、その効果を使ったプレイヤー */ byPlayer?: PlayerId; tapped?: boolean; faceDown?: boolean; shieldTop?: boolean; iid: string; to: ZoneName; cause: LeaveCause; toTop?: boolean; replaced?: string[]; confirmed?: string; chosen?: string; deckPos?: number; sideways?: boolean }
   /** 自動フェイズを進める（開始時誘発などを解決してから次へ） */
   | { kind: 'phase'; phase: Phase }
   /** ターン終了時の後片付けと手番の交代（追加ターンを含む） */
