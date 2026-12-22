@@ -1431,6 +1431,11 @@ function parseSentenceByRegex(s: string): EffectDef[] | null {
   if ((m = s.match(/^自分の手札を(\d+)枚、?表向きにして、?(?:新しい)?シールドとして(?:自分の)?シールドゾーンに(?:置く|加える)$/)))
     return [{ type: 'move', target: { owner: 'self', zone: 'hand', count: n(m[1]) }, to: 'shield', faceUp: true }];
   if (s === '相手の手札を見る') return [{ type: 'lookAtHand' }];
+  // 「このターン、相手のクリーチャーが攻撃する時、〜」：このターンの間、攻撃のたびに起きる
+  if ((m = s.match(/^このターン、相手のクリーチャーが攻撃する時、(.+)$/))) {
+    const effects = parseSentence(m[1]);
+    return effects ? [{ type: 'turnStatic', static: { type: 'onOpponentAttack', effects } }] : null;
+  }
   // 「その中にある、選んだ数字と同じコストを持つカード1枚につき」：直前に見た相手の手札の中
   s = s.replace(/^その中にある、?(?=(?:その|選んだ)数字)/, '相手の手札にある');
   // 「進化クリーチャーではない、種族にドラゴンとある自分のクリーチャーを1体、〜」：持ち主より前に書かれた条件を後ろへ
@@ -2120,14 +2125,20 @@ function parseBody(body: string, options: string[], allowPartial = false): Group
       pushGroup(groups, eachS.optional, [{ type: 'fightPair', target: { owner: 'any', zone: 'battle', count: 2 }, eachSide: true }], chain);
       continue;
     }
-    // 「クリーチャーを2体選ぶ。その2体をバトルさせる」
-    const pair = s.match(/^(相手の|自分の)?(.*?)クリーチャーを2体選ぶ$/);
+    // 「クリーチャーを2体選ぶ（選んでもよい）。その2体をバトルさせる」
+    const pair = eachS.text.match(/^(相手の|自分の)?(.*?)クリーチャーを2体選ぶ$/);
     if (pair && sentences[i + 1] === 'その2体をバトルさせる') {
       const filter: CardFilter = {};
       if (!parseMods(pair[2], filter)) return null;
       i++;
       const owner = pair[1] === '相手の' ? 'opponent' : pair[1] === '自分の' ? 'self' : 'any';
-      pushGroup(groups, false, [{ type: 'fightPair', target: { owner, zone: 'battle', count: 2, ...(Object.keys(filter).length ? { filter } : {}) } }], chain);
+      pushGroup(groups, eachS.optional, [{ type: 'fightPair', target: { owner, zone: 'battle', count: 2, ...(Object.keys(filter).length ? { filter } : {}) } }], chain);
+      continue;
+    }
+    // 「相手の手札を見る。その中から1枚選び、シールド化してもよい」
+    const handShield = sentences[i - 1] === '相手の手札を見る' ? eachS.text.match(/^その中から(\d+)枚(?:を)?選び、シールド化する$/) : null;
+    if (handShield) {
+      pushGroup(groups, false, [{ type: 'move', target: { owner: 'opponent', zone: 'hand', count: n(handShield[1]), ...(eachS.optional ? { upTo: true } : {}) }, to: 'shield' }], chain);
       continue;
     }
     // 「次の中から1つ選ぶ」：▶ の行が選択肢

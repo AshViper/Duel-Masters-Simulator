@@ -55,6 +55,7 @@ const C = {
     { name: 'ハック', civ: '光', cost: '2', power: '2500', abilities: ['相手の、クリーチャーの能力または呪文によって、自分の手札は捨てられない。'] },
     { name: 'スチーム', civ: '光/闇', cost: '3', type: '呪文', power: '', abilities: ['相手の手札を見る。その中から１枚選び、シールド化してもよい。'] },
   ),
+  bara: mk({ name: 'バラ', civ: '闇/火', cost: '5', power: '5000', abilities: ['ブロッカー', 'スピードアタッカー', 'このクリーチャーが出た時、クリーチャーを２体選んでもよい。その２体をバトルさせる。'] }),
   sukuna: mk({ name: 'スクナ', civ: '闇/自然', cost: '5', power: '5000', abilities: [STP, '相手のクリーチャーの「ブレイカー」能力を無視する。', '{x+} このクリーチャーが出た時、相手のクリーチャーを３体まで選ぶ。このターン、それらのクリーチャーは自分を攻撃できない。'] }),
 };
 
@@ -137,8 +138,7 @@ const endTurn = (s: GameState) => settle(act(s, { type: 'END_TURN', player: s.ac
 
 describe('例文27', () => {
   it('すべて全自動で読める', () => {
-    // 依頼の39文に含まれない2文（フレイムの {x+} の後半、ハックの呪文側）は手動のまま
-    expect(Object.values(C).filter((c) => c.support !== "full").map((c) => c.name)).toEqual(["フレイム", "ハック"]);
+    expect(Object.values(C).filter((c) => c.support !== "full").map((c) => c.name)).toEqual([]);
   });
 
   it('D・D・D：攻撃する時、裏向きのマナを3枚タップして手札から出せる', () => {
@@ -502,6 +502,48 @@ describe('例文27', () => {
     const h = put(s, 1, T.dark.id, 'hand');
     s = play(s, T.oppDiscard.id).s;
     expect(zone(s, h)).toBe('hand');
+  });
+
+  it('このターン、相手が攻撃するたび、相手はアンタップしているクリーチャーを選んで破壊する', () => {
+    let s = newGame();
+    s.activePlayer = 1;
+    s.players[0].shieldsBrokenThisTurn = 1;
+    const f = put(s, 0, C.flame.id, 'shield');
+    const first = put(s, 1, T.big.id, 'battle');
+    const second = put(s, 1, T.big.id, 'battle');
+    const idle = put(s, 1, T.dark.id, 'battle');
+    const idle2 = put(s, 1, T.abyss.id, 'battle');
+    s = attack(s, first, undefined, 1);
+    expect(zone(s, f)).toBe('battle');
+    let chooser: PlayerId | undefined;
+    s = attack(s, second, (p) => {
+      if (p.prompt?.includes('ブロック')) return [];
+      if (!p.candidates?.includes(idle)) return undefined;
+      chooser = p.player;
+      expect(p.candidates).not.toContain(second);
+      return [idle];
+    }, 1);
+    expect(chooser).toBe(1);
+    expect(zone(s, idle)).toBe('graveyard');
+    expect(zone(s, idle2)).toBe('battle');
+  });
+
+  it('クリーチャーを2体選んでもよい。その2体をバトルさせる', () => {
+    const s0 = newGame();
+    const small = put(s0, 1, T.dark.id, 'battle');
+    const big = put(s0, 1, T.big.id, 'battle');
+    const { s } = play(s0, C.bara.id, {}, (p) => (p.candidates?.includes(small) ? [small, big] : undefined));
+    expect(zone(s, small)).toBe('graveyard');
+    expect(zone(s, big)).toBe('battle');
+  });
+
+  it('相手の手札を見て、1枚をシールド化してもよい', () => {
+    for (const take of [true, false]) {
+      const s0 = newGame();
+      const h = put(s0, 1, T.dark.id, 'hand');
+      const { s } = play(s0, C.hack.id, { side: 'twin' }, (p) => (p.candidates?.includes(h) ? (take ? [h] : []) : undefined));
+      expect(zone(s, h)).toBe(take ? 'shield' : 'hand');
+    }
   });
 
   it('相手のブレイカー能力を無視する', () => {

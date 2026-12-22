@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-22
 ---
-# src/core/engine/engine.ts（6329行）
+# src/core/engine/engine.ts（6333行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -23,7 +23,7 @@ generated: 2026-12-22
 - L284 fn `bindCondition`
 - L291 fn `bindEvent`
 - L313 **export** class `Ctx`
-- L6324 **export** fn `cancelableSource`
+- L6328 **export** fn `cancelableSource`
 
 ## メソッド
 
@@ -104,23 +104,23 @@ generated: 2026-12-22
 - L5557 `triggerOthers`
 - L5565 `whoMatches`
 - L5570 `emit`
-- L5853 `random`
-- L5859 `shuffle`
-- L5874 `topOfDeck`
-- L5879 `draw`
-- L5912 `deckToGrave`
-- L5919 `moveCard`
-- L6099 `deckLockedBy`
-- L6104 `checkStateBased`
-- L6149 `gameOver`
-- L6169 `sendUnderToDeckBottom`
-- L6184 `avertLossFromHand`
-- L6201 `avertLossDestroySelf`
-- L6232 `avertLossDestroyOwn`
-- L6257 `avertLossUnder`
-- L6273 `avertLoss`
-- L6310 `name`
-- L6318 `log`
+- L5857 `random`
+- L5863 `shuffle`
+- L5878 `topOfDeck`
+- L5883 `draw`
+- L5916 `deckToGrave`
+- L5923 `moveCard`
+- L6103 `deckLockedBy`
+- L6108 `checkStateBased`
+- L6153 `gameOver`
+- L6173 `sendUnderToDeckBottom`
+- L6188 `avertLossFromHand`
+- L6205 `avertLossDestroySelf`
+- L6236 `avertLossDestroyOwn`
+- L6261 `avertLossUnder`
+- L6277 `avertLoss`
+- L6314 `name`
+- L6322 `log`
 
 ## switch の case（`ラベル:行`）
 
@@ -143,5 +143,5 @@ draw:2916 · addManaFromDeck:2939 · addShieldFromDeck:2941 · choose:2949 · ne
 abyss:4776 · battle:4785 · under:4801 · deckTop:4804 · deckBottom:4816 · shieldTop:4818
 
 ### emit
-CARD_DRAWN:5576 · CREATURE_SUMMONED:5581 · CREATURE_DESTROYED:5657 · CARD_MOVED:5682 · CREATURE_LEFT:5714 · ATTACK_DECLARED:5726 · CREATURE_TAPPED:5736 · SHIELD_LEFT:5743 · UNDER_LEFT:5758 · CARD_TARGETED:5765 · BLOCKED:5768 · BATTLE_WON:5778 · TURN_STARTED:5791 · TURN_ENDED:5794 · BROKE_SHIELDS:5797 · SHIELD_BROKEN:5802 · SHIELD_ADDED:5807 · CARD_DISCARDED:5811 · CARD_PLAYED:5830 · SPELL_CAST:5837
+CARD_DRAWN:5576 · CREATURE_SUMMONED:5581 · CREATURE_DESTROYED:5657 · CARD_MOVED:5682 · CREATURE_LEFT:5714 · ATTACK_DECLARED:5726 · CREATURE_TAPPED:5740 · SHIELD_LEFT:5747 · UNDER_LEFT:5762 · CARD_TARGETED:5769 · BLOCKED:5772 · BATTLE_WON:5782 · TURN_STARTED:5795 · TURN_ENDED:5798 · BROKE_SHIELDS:5801 · SHIELD_BROKEN:5806 · SHIELD_ADDED:5811 · CARD_DISCARDED:5815 · CARD_PLAYED:5834 · SPELL_CAST:5841
 

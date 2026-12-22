@@ -5724,6 +5724,10 @@ export class Ctx {
         break;
       }
       case 'ATTACK_DECLARED':
+        // 「このターン、相手のクリーチャーが攻撃する時、〜」
+        for (const a of activeStatics(s, this.reg)) {
+          if (a.static.type === 'onOpponentAttack' && a.controller !== s.cards[e.attacker]?.owner) this.addTrigger(a.controller, a.source, this.effectTasks(a.controller, a.source, a.static.effects));
+        }
         // 「自分のドラゴンが攻撃する時」は、条件に合えばこのクリーチャー自身の攻撃でも誘発する
         this.triggerFrom(e.attacker, 'onAttack', (ab) => !ab.filter || matchFilter(s, this.reg, e.attacker, ab.filter, e.attacker));
         this.triggerOthers(e.attacker, 'onOtherAttack', e.player);

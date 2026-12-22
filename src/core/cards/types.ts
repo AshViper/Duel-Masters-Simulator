@@ -900,6 +900,8 @@ export type StaticAbility = (
   | { type: 'graveManaLocked' }
   /** 相手のクリーチャーの「ブレイカー」能力を無視する */
   | { type: 'ignoreBreakers' }
+  /** 相手のクリーチャーが攻撃する時に起きる効果（期限つきで turnStatic に積む） */
+  | { type: 'onOpponentAttack'; effects: EffectDef[] }
   /** 自分の墓地の条件に合うカードに、別の使い方（ナイトラッシュ）を与える */
   | { type: 'grantAltPlay'; filter?: CardFilter; alt: AltPlay }
   /** 条件に合う自分のカードは、マナゾーンにアンタップして置かれる（「自分のスノーフェアリー・カードをマナゾーンに置いた時、それをアンタップする」） */
