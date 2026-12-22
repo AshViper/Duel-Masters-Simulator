@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-22
 ---
-# コード地図（150ファイル）
+# コード地図（139ファイル）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -11,24 +11,9 @@ generated: 2026-12-22
 | ファイル | 行 | 中身（先頭コメント / export / describe） | 地図 |
 |---|---|---|---|
 | `e2e/smoke.spec.ts` | 18 |  |  |
-| `src/__scratch__/b4probe.test.ts` | 14 |  |  |
-| `src/__scratch__/b5.test.ts` | 15 |  |  |
-| `src/__scratch__/b5probe.test.ts` | 9 |  |  |
-| `src/__scratch__/b6parse.test.ts` | 14 |  |  |
-| `src/__scratch__/b6probe.test.ts` | 13 |  |  |
-| `src/__scratch__/b7parse.test.ts` | 16 |  |  |
-| `src/__scratch__/b7probe.test.ts` | 15 |  |  |
-| `src/__scratch__/cover.test.ts` | 49 |  |  |
-| `src/__scratch__/fetch.test.ts` | 34 |  |  |
-| `src/__scratch__/jenny.test.ts` | 28 |  |  |
-| `src/__scratch__/jprobe.test.ts` | 24 |  |  |
-| `src/__scratch__/madogu.test.ts` | 19 |  |  |
-| `src/__scratch__/measure.test.ts` | 33 |  |  |
-| `src/__scratch__/measureSd1.test.ts` | 32 |  |  |
-| `src/__scratch__/nown.test.ts` | 11 |  |  |
-| `src/__scratch__/probe.test.ts` | 20 |  |  |
-| `src/__scratch__/sd1fetch.test.ts` | 26 |  |  |
-| `src/__scratch__/snapshot.test.ts` | 22 |  |  |
+| `src/core/ai/agentPick.ts` | 11 | vite.config から読まれるので、エンジンを import しない（エンジンを編集するたびに開発サーバーが再起動してしまう） |  |
+| `src/core/ai/agentView.test.ts` | 82 | 外部AIとの対戦 |  |
+| `src/core/ai/agentView.ts` | 173 | 外部のAI（Muse・Claude など）に渡す盤面。見えてよい情報だけを文にし、取れる行動は番号つきの選択肢にする。 |  |
 | `src/core/ai/cpu.ts` | 251 | CPU AI。ゲーム状態を見て合法なアクションを1つ返す（1回の呼び出しで1手）。 | [[codemap/src-core-ai-cpu\|地図]] |
 | `src/core/cards/abilityWordList.ts` | 35 | 能力語の一覧（design/ability-coverage.md の「特殊能力」352種から作った、並びは文字コード順）。 |  |
 | `src/core/cards/cards.basic.test.ts` | 1324 | textParser / 能力テキストの読み取り / 読み取った効果がエンジンで動く / 能力テキストの読み取り（公式の書式・キーワード・フィルター） | [[codemap/src-core-cards-cards.basic.test\|地図]] |
@@ -37,6 +22,7 @@ generated: 2026-12-22
 | `src/core/cards/cards.diagnose.test.ts` | 23 | 手動の能力の診断（diagnoseManualLine） |  |
 | `src/core/cards/cards.engine.test.ts` | 3567 | engineMore / 読み取り / エンジンで動く / 別のコストでの使い方 | [[codemap/src-core-cards-cards.engine.test\|地図]] |
 | `src/core/cards/cards.newParser.test.ts` | 1009 | lexer / 語に分ける / 動詞の活用 / カッコ・カード名・能力語 | [[codemap/src-core-cards-cards.newParser.test\|地図]] |
+| `src/core/cards/cards.official.test.ts` | 302 | 公式の言い回し：読み取り / 公式の言い回し：挙動 | [[codemap/src-core-cards-cards.official.test\|地図]] |
 | `src/core/cards/cards.sample10.test.ts` | 308 | 例文10の読み取り / 例文10の動作 | [[codemap/src-core-cards-cards.sample10.test\|地図]] |
 | `src/core/cards/cards.sample11.test.ts` | 303 | 例文11の読み取り / 例文11の動作 | [[codemap/src-core-cards-cards.sample11.test\|地図]] |
 | `src/core/cards/cards.sample12.test.ts` | 308 | 例文12の読み取り / 例文12の動作 | [[codemap/src-core-cards-cards.sample12.test\|地図]] |
@@ -56,6 +42,7 @@ generated: 2026-12-22
 | `src/core/cards/cards.sample26.test.ts` | 262 | 例文26 | [[codemap/src-core-cards-cards.sample26.test\|地図]] |
 | `src/core/cards/cards.sample27.test.ts` | 556 | 例文27 | [[codemap/src-core-cards-cards.sample27.test\|地図]] |
 | `src/core/cards/cards.sample28.test.ts` | 490 | 例文28：読み取り / 例文28：挙動 | [[codemap/src-core-cards-cards.sample28.test\|地図]] |
+| `src/core/cards/cards.sample30.test.ts` | 507 | 例文30：読み取り / 例文30：挙動 | [[codemap/src-core-cards-cards.sample30.test\|地図]] |
 | `src/core/cards/cards.sample7.test.ts` | 137 | 例文7の読み取り / 例文7の動作 |  |
 | `src/core/cards/cards.sample8.test.ts` | 127 | 例文8の読み取り / 例文8の動作 |  |
 | `src/core/cards/cards.sample9.test.ts` | 221 | 例文9の読み取り / 例文9の動作 |  |
@@ -70,15 +57,16 @@ generated: 2026-12-22
 | `src/core/cards/customCard.test.ts` | 80 | オリジナルカード / 呪文と呪文のツインパクト |  |
 | `src/core/cards/customCard.ts` | 83 | 利用者が画面で作るオリジナルカード。能力は公式と同じ書き方の日本語で書き、公式カードと同じ読み取りで自動処理にする。 |  |
 | `src/core/cards/effects.ts` | 53 | 移動先ごとの情報。新しい移動先を足す時はここと MoveDest に1行足すだけで、 |  |
-| `src/core/cards/grammar.ts` | 2625 | 能力テキストの構文解析：字句解析（lexer.ts）で分けた語の並びを、誘発・条件・目的語・動詞の部品として読み、効果定義を組み立てる。 | [[codemap/src-core-cards-grammar\|地図]] |
+| `src/core/cards/grammar.ts` | 2626 | 能力テキストの構文解析：字句解析（lexer.ts）で分けた語の並びを、誘発・条件・目的語・動詞の部品として読み、効果定義を組み立てる。 | [[codemap/src-core-cards-grammar\|地図]] |
 | `src/core/cards/labelFrames.ts` | 614 | 能力語の行と、その本文の行（または同じ行の続き）を組にして読む。 | [[codemap/src-core-cards-labelFrames\|地図]] |
 | `src/core/cards/lexer.ts` | 501 | 能力テキストの字句解析：カードの能力の文を「語」に分け、語ごとに品詞（種類）と意味を付ける。 | [[codemap/src-core-cards-lexer\|地図]] |
-| `src/core/cards/lineDefs.ts` | 1357 | 能力の文ごとの効果定義。 | [[codemap/src-core-cards-lineDefs\|地図]] |
-| `src/core/cards/linePatterns.ts` | 542 | 能力の文の「形」ごとの効果定義。lineDefs が1文ずつの定義なのに対し、こちらは枚数・コスト・文明・種族を文から取る。 | [[codemap/src-core-cards-linePatterns\|地図]] |
+| `src/core/cards/lineDefs.ts` | 1358 | 能力の文ごとの効果定義。 | [[codemap/src-core-cards-lineDefs\|地図]] |
+| `src/core/cards/linePatterns.ts` | 1091 | 能力の文の「形」ごとの効果定義。lineDefs が1文ずつの定義なのに対し、こちらは枚数・コスト・文明・種族を文から取る。 | [[codemap/src-core-cards-linePatterns\|地図]] |
 | `src/core/cards/officialConvert.ts` | 424 | 公式カード検索の詳細（OfficialCardDetail）を、デッキ構築・対戦で使うカード定義に変換する。 | [[codemap/src-core-cards-officialConvert\|地図]] |
+| `src/core/cards/officialPatterns.ts` | 538 | 公式カード検索で見つかった「まだ読めない言い回し」を足す場所。 | [[codemap/src-core-cards-officialPatterns\|地図]] |
 | `src/core/cards/registry.ts` | 93 | カードIDからカード定義を引く辞書。エンジン・UI 共通で使う。 |  |
-| `src/core/cards/textParser.ts` | 5354 | 公式カードの能力テキスト（日本語）を、エンジンが処理できる効果定義に変換する。 | [[codemap/src-core-cards-textParser\|地図]] |
-| `src/core/cards/types.ts` | 1499 | カードの基本情報（カードデータ）の型定義。 | [[codemap/src-core-cards-types\|地図]] |
+| `src/core/cards/textParser.ts` | 5442 | 公式カードの能力テキスト（日本語）を、エンジンが処理できる効果定義に変換する。 | [[codemap/src-core-cards-textParser\|地図]] |
+| `src/core/cards/types.ts` | 1567 | カードの基本情報（カードデータ）の型定義。 | [[codemap/src-core-cards-types\|地図]] |
 | `src/core/deck/deckShare.test.ts` | 35 | デッキの URL 共有 |  |
 | `src/core/deck/deckShare.ts` | 75 | デッキ構成を URL で共有する。deckToText のテキストを URL のハッシュ（#deck=…）に入れる。 |  |
 | `src/core/deck/deckText.test.ts` | 106 | parseDeckText / カード名の照合 / deckToText |  |
@@ -91,16 +79,16 @@ generated: 2026-12-22
 | `src/core/deck/rules.ts` | 155 | デッキ構成ルール。フォーマットごとに差し替えられる。 |  |
 | `src/core/engine/effects.test.ts` | 425 | 常在効果 / 置換効果 / 誘発タイミング / ツインパクト | [[codemap/src-core-engine-effects.test\|地図]] |
 | `src/core/engine/engine.test.ts` | 451 | ゲーム開始 / ターン進行 / 終わらない処理 / 誘発を1つずつ解決 | [[codemap/src-core-engine-engine.test\|地図]] |
-| `src/core/engine/engine.ts` | 6367 | ゲームエンジン本体。applyAction(state, action) で新しい状態を返す純粋な入口を持ち、 | [[codemap/src-core-engine-engine\|地図]] |
+| `src/core/engine/engine.ts` | 6509 | ゲームエンジン本体。applyAction(state, action) で新しい状態を返す純粋な入口を持ち、 | [[codemap/src-core-engine-engine\|地図]] |
 | `src/core/engine/legal.ts` | 62 | 入力待ちでない時にターンプレイヤーが取れる合法アクションの一覧。 |  |
 | `src/core/engine/loop.test.ts` | 55 | ループ証明 |  |
 | `src/core/engine/loop.ts` | 121 | ループ証明：1周分の操作を記録し、もう1周同じ操作ができて増減が同じなら、相手の承認を得て勝敗がつくまでくり返す |  |
 | `src/core/engine/order.test.ts` | 148 | 効果の処理順 / 置換効果が2つ以上ある時 |  |
-| `src/core/engine/queries.ts` | 1649 | ゲーム状態を読むだけの関数群（状態を変更しない）。UI・AI・エンジンで共用する。 | [[codemap/src-core-engine-queries\|地図]] |
+| `src/core/engine/queries.ts` | 1697 | ゲーム状態を読むだけの関数群（状態を変更しない）。UI・AI・エンジンで共用する。 | [[codemap/src-core-engine-queries\|地図]] |
 | `src/core/engine/rng.ts` | 10 | 決定的な乱数（mulberry32）。状態を GameState に保存するので保存・復元・リプレイで再現できる。 |  |
-| `src/core/engine/setup.ts` | 116 | PlayerSetup, NewGameOptions, createGame |  |
+| `src/core/engine/setup.ts` | 119 | PlayerSetup, NewGameOptions, createGame |  |
 | `src/core/engine/timing.test.ts` | 191 | 総合ルールの処理順 / 手動操作 |  |
-| `src/core/engine/types.ts` | 451 | 対戦中のカード個体。同名カードでも iid で個別に識別する。 | [[codemap/src-core-engine-types\|地図]] |
+| `src/core/engine/types.ts` | 461 | 対戦中のカード個体。同名カードでも iid で個別に識別する。 | [[codemap/src-core-engine-types\|地図]] |
 | `src/core/print/proxyPdf.test.ts` | 59 | proxyLayout / buildPdf |  |
 | `src/core/print/proxyPdf.ts` | 184 | プロキシカード印刷用の A4 レイアウトと、最小限の PDF 書き出し（外部ライブラリなし）。 |  |
 | `src/core/testing/abilitySamples.ts` | 86 | 能力テキストの例文集（ユーザーが挙げた実際のカードの文）。 |  |
@@ -113,12 +101,13 @@ generated: 2026-12-22
 | `src/net/peer.ts` | 100 | PeerJS の薄いラッパー。シグナリングには PeerJS の公開サーバー（0.peerjs.com）を使い、 |  |
 | `src/net/protocol.test.ts` | 49 | online protocol helpers |  |
 | `src/net/protocol.ts` | 79 | オンライン対戦（PeerJS）でやり取りするメッセージ。 |  |
+| `src/server/agentApi.ts` | 126 | 外部のAIとの対戦の窓口。盤面はブラウザが持っているので、ここは「ブラウザ ⇄ AI」の受け渡しだけをする。 |  |
 | `src/server/dmApi.ts` | 43 | 公式カード検索の中継の本体（Vite のサーバーと、Pages 版のブラウザ内ブリッジで共有する）。 |  |
 | `src/server/dmOfficial.test.ts` | 117 | 公式カード検索の解析 / 公式カードの変換 / 画像の中継 / 同名カードの効果をそろえる |  |
 | `src/server/dmOfficial.ts` | 345 | デュエル・マスターズ公式カード検索（https://dm.takaratomy.co.jp/card/）の | [[codemap/src-server-dmOfficial\|地図]] |
-| `src/server/vitePlugin.ts` | 39 | 公式カード検索の中継。開発サーバー（npm run dev）とプレビュー（npm run preview）で動く。経路は dmApi.ts を参照。 |  |
+| `src/server/vitePlugin.ts` | 42 | 公式カード検索の中継。開発サーバー（npm run dev）とプレビュー（npm run preview）で動く。経路は dmApi.ts を参照。 |  |
 | `src/store/appStore.ts` | 207 | 保存済みの公式カードとオリジナルカードは、読み込むたびに能力テキストを読み直す（読み取りの改良を反映するため） |  |
-| `src/store/battleStore.ts` | 200 | BattleMode, NetBridge, setNetBridge, isCpuTurnPlayer, useBattle |  |
+| `src/store/battleStore.ts` | 231 | BattleMode, Opponent, NetBridge, setNetBridge, isCpuTurnPlayer, useBattle |  |
 | `src/store/officialCards.ts` | 172 | isOfficialSaved, saveOfficialCard, repairBackImages, saveOfficialCards, saveAllPrintsOf, d |  |
 | `src/store/onlineStore.ts` | 429 | OnlineRole, OnlineStatus, useOnline | [[codemap/src-store-onlineStore\|地図]] |
 | `src/ui/App.tsx` | 107 | App |  |
@@ -147,7 +136,7 @@ generated: 2026-12-22
 | `src/ui/officialBridge.ts` | 259 | 中継サーバーのない環境（GitHub Pages 版）で公式カード検索を使うための「ブリッジ」。 | [[codemap/src-ui-officialBridge\|地図]] |
 | `src/ui/proxyPrint.ts` | 204 | デッキからプロキシ印刷用の A4 PDF を作る。 |  |
 | `src/ui/screens/Battle.tsx` | 1542 | BattleScreen | [[codemap/src-ui-screens-Battle\|地図]] |
-| `src/ui/screens/BattleSetup.tsx` | 102 | BattleSetupScreen |  |
+| `src/ui/screens/BattleSetup.tsx` | 115 | BattleSetupScreen |  |
 | `src/ui/screens/Coverage.tsx` | 117 | CoverageScreen |  |
 | `src/ui/screens/DeckBuilder.tsx` | 439 | DeckBuilderScreen | [[codemap/src-ui-screens-DeckBuilder\|地図]] |
 | `src/ui/screens/Home.tsx` | 253 | HomeScreen, DeckListScreen | [[codemap/src-ui-screens-Home\|地図]] |

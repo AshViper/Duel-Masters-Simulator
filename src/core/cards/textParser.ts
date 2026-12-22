@@ -2974,7 +2974,8 @@ function parseStatic(t: string): StaticAbility[] | null {
   g = t.match(/^(?:(自分|相手)の|すべての)(他の)?(.+?)は、?(?:すべて、?)?(ブロックされない|攻撃されない|攻撃もブロックもされない|攻撃もブロックもできない|攻撃できない|ブロックできない|自分を攻撃できない|出たターンに攻撃できない|出たターン、攻撃できない|ターンのはじめ以外、?アンタップしない|離れない|破壊以外の方法で離れない|可能(?:なら|であれば)(?:毎ターン)?、?攻撃する)$/);
   if (g) {
     const filter: CardFilter = {};
-    if (!parseSubject(g[3], filter)) return null;
+    // エレメント：条件なし（クリーチャー以外も含む、バトルゾーンのカードすべて）
+    if (g[3] !== 'エレメント' && !parseSubject(g[3], filter)) return null;
     const KW: Record<string, Keywords> = {
       ブロックされない: { unblockable: true },
       攻撃されない: { cannotBeAttacked: true },

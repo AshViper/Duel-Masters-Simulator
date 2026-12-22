@@ -193,12 +193,12 @@ describe('例文30：挙動', () => {
     expect(foes.map((f) => zone(s, f))).toEqual(foes.map(() => 'graveyard'));
   });
 
-  it('インビンシブル・アポカリプス：すべてのエレメントを破壊する', () => {
+  it('インビンシブル・アポカリプス：自分のエレメントは離れず、相手のエレメントが破壊される', () => {
     const s0 = newGame();
     const a = put(s0, 0, T.plain.id, 'battle');
     const b = put(s0, 1, T.plain.id, 'battle');
     const { s } = play(s0, C('26ex1-N011').id);
-    expect([zone(s, a), zone(s, b)]).toEqual(['graveyard', 'graveyard']);
+    expect([zone(s, a), zone(s, b)]).toEqual(['battle', 'graveyard']);
   });
 
   it('ジャオウガ：山札の下に置いた枚数以下のコストの相手を破壊', () => {
