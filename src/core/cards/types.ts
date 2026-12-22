@@ -1346,6 +1346,10 @@ export interface CardDefinition {
   replacements?: ReplacementAbility[];
   /** ツインパクトの呪文側 */
   twin?: TwinSide;
+  /** オリジナルカードの枠（無ければ全面絵） */
+  frame?: 'standard' | 'gold' | 'image' | 'whole';
+  /** frame が 'image' の時の枠の画像（data URL。絵の窓は透明） */
+  frameUrl?: string;
   /** 進化元の条件（種族名 or 文明） */
   /** civilizations: いずれかの文明を持つ（「自分の水、闇、または自然いずれかのクリーチャー1体の上に置く」） */
   evolvesFrom?: { race?: string; civilization?: Civilization; civilizations?: Civilization[] };

@@ -18,6 +18,13 @@ describe('オリジナルカード', () => {
     }
   });
 
+  it('アビスラッシュは説明文つき（かっこ書き）でも自動処理になる', () => {
+    const text = 'アビスラッシュ（このクリーチャーを自分の墓地から召喚してもよい。そうしたら、このターン、このクリーチャーはプレイヤーを攻撃でき、ターンの終わりに山札の下に置かれる）';
+    const card = buildCustomCard({ ...draft, text }, 'custom:x');
+    expect(customManualLines(card)).toEqual([]);
+    expect(card.altPlays?.map((a) => a.name)).toEqual(['アビスラッシュ']);
+  });
+
   it('入力をカード定義にする（文明なしは無色、呪文はパワーなし）', () => {
     expect(buildCustomCard(draft, 'custom:x').races).toEqual(['A', 'B']);
     const spell = buildCustomCard({ ...draft, civilizations: [], type: 'spell' }, 'custom:y');

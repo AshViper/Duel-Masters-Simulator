@@ -47,8 +47,8 @@ generated: 2026-12-22
 | `src/core/cards/cards.sd1b6.test.ts` | 554 | SD1その6の読み取り / SD1その6の動作 | [[codemap/src-core-cards-cards.sd1b6.test\|地図]] |
 | `src/core/cards/cards.sd1b7.test.ts` | 602 | SD1その7の読み取り / SD1その7の動作 | [[codemap/src-core-cards-cards.sd1b7.test\|地図]] |
 | `src/core/cards/cards.special.test.ts` | 1743 | hyperspatial / 読み取り / 覚醒・解除 / ドラグハート | [[codemap/src-core-cards-cards.special.test\|地図]] |
-| `src/core/cards/customCard.test.ts` | 68 | オリジナルカード / 呪文と呪文のツインパクト |  |
-| `src/core/cards/customCard.ts` | 76 | 利用者が画面で作るオリジナルカード。能力は公式と同じ書き方の日本語で書き、公式カードと同じ読み取りで自動処理にする。 |  |
+| `src/core/cards/customCard.test.ts` | 75 | オリジナルカード / 呪文と呪文のツインパクト |  |
+| `src/core/cards/customCard.ts` | 81 | 利用者が画面で作るオリジナルカード。能力は公式と同じ書き方の日本語で書き、公式カードと同じ読み取りで自動処理にする。 |  |
 | `src/core/cards/effects.ts` | 53 | 移動先ごとの情報。新しい移動先を足す時はここと MoveDest に1行足すだけで、 |  |
 | `src/core/cards/grammar.ts` | 2625 | 能力テキストの構文解析：字句解析（lexer.ts）で分けた語の並びを、誘発・条件・目的語・動詞の部品として読み、効果定義を組み立てる。 | [[codemap/src-core-cards-grammar\|地図]] |
 | `src/core/cards/labelFrames.ts` | 600 | 能力語の行と、その本文の行（または同じ行の続き）を組にして読む。 | [[codemap/src-core-cards-labelFrames\|地図]] |
@@ -57,7 +57,7 @@ generated: 2026-12-22
 | `src/core/cards/officialConvert.ts` | 424 | 公式カード検索の詳細（OfficialCardDetail）を、デッキ構築・対戦で使うカード定義に変換する。 | [[codemap/src-core-cards-officialConvert\|地図]] |
 | `src/core/cards/registry.ts` | 89 | カードIDからカード定義を引く辞書。エンジン・UI 共通で使う。 |  |
 | `src/core/cards/textParser.ts` | 5219 | 公式カードの能力テキスト（日本語）を、エンジンが処理できる効果定義に変換する。 | [[codemap/src-core-cards-textParser\|地図]] |
-| `src/core/cards/types.ts` | 1437 | カードの基本情報（カードデータ）の型定義。 | [[codemap/src-core-cards-types\|地図]] |
+| `src/core/cards/types.ts` | 1441 | カードの基本情報（カードデータ）の型定義。 | [[codemap/src-core-cards-types\|地図]] |
 | `src/core/deck/deckShare.test.ts` | 35 | デッキの URL 共有 |  |
 | `src/core/deck/deckShare.ts` | 75 | デッキ構成を URL で共有する。deckToText のテキストを URL のハッシュ（#deck=…）に入れる。 |  |
 | `src/core/deck/deckText.test.ts` | 106 | parseDeckText / カード名の照合 / deckToText |  |
@@ -102,9 +102,9 @@ generated: 2026-12-22
 | `src/ui/components/AppShell.tsx` | 49 | アプリ全体の枠組み（design/app-ui.md）：左ナビ 64px ＋ 上部バー 48px ＋ メイン。対戦画面だけは枠なしの全画面。 |  |
 | `src/ui/components/BridgeImport.tsx` | 55 | ブックマークレット（またはユーザースクリプトの「DMシミュへ保存」）を押したページ（公式の検索結果・カード詳細）に出ていたカードを、自動で保存する。 |  |
 | `src/ui/components/CardDetail.tsx` | 236 | manualLines, Modal, backFace, CardDetail, CardInfoPanel |  |
-| `src/ui/components/CardEditor.tsx` | 193 | CardEditor |  |
+| `src/ui/components/CardEditor.tsx` | 270 | CardEditor | [[codemap/src-ui-components-CardEditor\|地図]] |
 | `src/ui/components/CardFilter.tsx` | 62 | カード検索フォーム（デッキ構築・図鑑で共用）。2列にまとめて縦に伸ばさない |  |
-| `src/ui/components/CardView.tsx` | 238 | CIV_COLOR, civGradient, CardSize, CardView |  |
+| `src/ui/components/CardView.tsx` | 250 | CIV_COLOR, civGradient, CardSize, CardView | [[codemap/src-ui-components-CardView\|地図]] |
 | `src/ui/components/DeckPicker.tsx` | 94 | デッキの代表カード（指定したカード、なければコストが一番高いカード）と文明ごとの枚数 |  |
 | `src/ui/components/DeckTextImport.tsx` | 269 | DeckTextImport | [[codemap/src-ui-components-DeckTextImport\|地図]] |
 | `src/ui/components/OfficialBridgePanel.tsx` | 87 | 中継サーバーのない版（GitHub Pages）で、公式サイトとつなぐ手順とブックマークレットを出す。 |  |

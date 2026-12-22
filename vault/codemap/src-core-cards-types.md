@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-22
 ---
-# src/core/cards/types.ts（1437行）
+# src/core/cards/types.ts（1441行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -42,10 +42,10 @@ generated: 2026-12-22
 - L1265 **export** interface `HandTrigger`
 - L1305 **export** interface `EvolveSpec`
 - L1325 **export** interface `CardDefinition`
-- L1401 **export** interface `PsychicSide`
-- L1407 **export** fn `isCreatureType`
-- L1412 **export** fn `isNonCreaturePermanent`
-- L1417 **export** fn `manaCivilizations`
-- L1422 **export** interface `PlayFace`
-- L1431 **export** fn `playFace`
+- L1405 **export** interface `PsychicSide`
+- L1411 **export** fn `isCreatureType`
+- L1416 **export** fn `isNonCreaturePermanent`
+- L1421 **export** fn `manaCivilizations`
+- L1426 **export** interface `PlayFace`
+- L1435 **export** fn `playFace`
 

@@ -73,6 +73,16 @@ function civSplit(civs: Civilization[], kind: 'conic' | '90deg' | '115deg'): str
   return kind === 'conic' ? `conic-gradient(${stops})` : `linear-gradient(${kind}, ${stops})`;
 }
 
+/** 能力欄：全文が欄に収まるまで文字を小さくする（大きさは枠の幅比なので、表示サイズが変わっても崩れない） */
+function OricaText({ className, text }: { className: string; text: string }) {
+  const fit = (el: HTMLDivElement | null) => {
+    if (!el) return;
+    el.style.fontSize = '';
+    for (let s = 4.4; s >= 2.4 && el.scrollHeight > el.clientHeight; s -= 0.2) el.style.fontSize = `${s}cqw`;
+  };
+  return <div className={className} ref={fit}>{text}</div>;
+}
+
 /** オリジナルカードの枠：太い黒縁、絵は全面、文明の色で分けた丸と帯 */
 function OricaFace({ card, size, power, cost }: { card: CardDefinition; size: CardSize; power?: number; cost?: number }) {
   const detail = size === 'md' || size === 'lg';
@@ -81,9 +91,11 @@ function OricaFace({ card, size, power, cost }: { card: CardDefinition; size: Ca
   // ツインパクトは両面の文明の色で塗る
   const civs = [...new Set([...card.civilizations, ...(twin?.civilizations ?? [])])];
   return (
-    <div className={'orica-face' + (twin ? ' twin' : '')} style={{ '--pie': civSplit(civs, 'conic'), '--band': civSplit(civs, '90deg'), '--pill': civSplit(civs, '115deg') } as CSSProperties}>
+    <div className={'orica-face' + (twin ? ' twin' : '') + (card.frame ? ` frame-${card.frame}` : '')} style={{ '--pie': civSplit(civs, 'conic'), '--band': civSplit(civs, '90deg'), '--pill': civSplit(civs, '115deg') } as CSSProperties}>
       <div className="orica-art">{card.imageUrl && <img src={card.imageUrl} alt="" draggable={false} />}</div>
+      {card.frame === 'image' ? card.frameUrl && <img className="orica-frame" src={card.frameUrl} alt="" draggable={false} /> : card.frame && <div className="orica-frame" />}
       <div className="orica-name">{card.name}</div>
+      {detail && card.races.length > 0 && <div className="orica-race">{card.races.join(' / ')}</div>}
       {twin && (
         <>
           <svg className="orica-base" viewBox="0 0 378 528" aria-hidden>
@@ -92,15 +104,14 @@ function OricaFace({ card, size, power, cost }: { card: CardDefinition; size: Ca
           <span className="orica-cost twin-cost" style={{ background: civSplit(twin.civilizations, 'conic') }}>{twin.cost}</span>
           <div className="orica-name twin-name">{twin.name}</div>
           <div className="orica-type twin-type" style={{ background: civSplit(twin.civilizations, '115deg') }}>呪文</div>
-          {detail && twin.text && <div className="orica-text twin-text">{twin.text}</div>}
+          {detail && twin.text && <OricaText className="orica-text twin-text" text={twin.text} />}
         </>
       )}
       <span className={'orica-cost' + (cost !== undefined && cost !== card.cost ? (cost < card.cost ? ' down' : ' up') : '')}>{cost ?? card.cost}</span>
       <div className="orica-type">
         {card.typeLabel ?? CARD_TYPE_LABEL[card.type]}
-        {detail && card.races.length > 0 && `：${card.races.join('/')}`}
       </div>
-      {detail && card.text && <div className="orica-text">{card.text}</div>}
+      {detail && card.text && <OricaText className="orica-text" text={card.text} />}
       <svg className="orica-base" viewBox="0 0 378 528" aria-hidden>
         <path d="M0 476H94L112 506H378V528H0Z" fill="#141414" />
         <circle cx="189" cy="497" r="29" fill="#141414" />
@@ -153,7 +164,8 @@ export function CardView({ card, faceDown, tapped, size = 'md', power, cost, sel
   const chosenImg = useCachedImage(faceDown ? undefined : look?.art);
   const ownImg = useCachedImage(faceDown ? undefined : card?.imageRef);
   // 選んだ画像が消えていたら本来の画像に戻す
-  const rawImg = chosenImg ?? ownImg;
+  // 完成したカード画像で作ったオリジナルカードは、公式の画像と同じくそのまま表示する
+  const rawImg = chosenImg ?? ownImg ?? (!faceDown && card?.frame === 'whole' ? card.imageUrl ?? null : null);
   // 最終禁断（5枚が十字に並んだカード）は、カードのない白い部分を透過して、四角い枠なしで描く
   const { url: cachedImg, cut: shaped } = useCutoutImage(rawImg, !faceDown && !!card?.typeLabel?.includes('最終禁断'));
   const foil = look?.foil && look.foil !== 'none' ? <span className={'foil-layer foil-' + look.foil} aria-hidden /> : null;

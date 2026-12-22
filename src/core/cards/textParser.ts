@@ -4852,7 +4852,7 @@ const ALT_PLAYS: { re: RegExp; kinds: ('creature' | 'spell')[]; build: (m: RegEx
   },
   { re: /^J・O・E(\d+)$/, kinds: ['creature'], build: (m) => ({ name: 'J・O・E', reduce: n(m[1]), endOfTurn: 'deckBottomDraw' }) },
   {
-    re: /^アビスラッシュ[:：]このクリーチャーを自分の墓地から召喚してもよい。そうしたら、このターン、このクリーチャーはプレイヤーを攻撃でき、ターンの終わりに山札の下に置かれる$/,
+    re: /^アビスラッシュ(?:[:：]このクリーチャーを自分の墓地から召喚してもよい。そうしたら、このターン、このクリーチャーはプレイヤーを攻撃でき、ターンの終わりに山札の下に置かれる)?$/,
     kinds: ['creature'],
     build: () => ({ name: 'アビスラッシュ', from: 'graveyard', speed: true, endOfTurn: 'deckBottom' }),
   },

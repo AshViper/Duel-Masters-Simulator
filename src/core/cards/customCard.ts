@@ -18,6 +18,9 @@ export interface CustomDraft {
   text: string;
   /** 縮小した絵の data URL。カード定義に入れるので、バックアップ・オンライン対戦にそのまま乗る */
   imageUrl?: string;
+  /** 枠の作り（無ければ全面絵） */
+  frame?: CardDefinition['frame'];
+  frameUrl?: string;
   /** ツインパクトの呪文の面（クリーチャー・進化・呪文） */
   twin?: { name: string; cost: number; civilizations: Civilization[]; text: string };
 }
@@ -48,6 +51,8 @@ export function buildCustomCard(d: CustomDraft, id: string): CardDefinition {
     text: tidy(d.text),
     set: 'オリジナル',
     ...(d.imageUrl ? { imageUrl: d.imageUrl } : {}),
+    ...(d.frame ? { frame: d.frame } : {}),
+    ...(d.frame === 'image' && d.frameUrl ? { frameUrl: d.frameUrl } : {}),
     support: 'manual',
   });
 }

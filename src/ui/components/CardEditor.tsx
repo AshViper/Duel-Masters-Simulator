@@ -18,6 +18,55 @@ async function shrinkImage(file: File): Promise<string> {
   return canvas.toDataURL('image/jpeg', 0.85);
 }
 
+/** 枠の画像をカードの比率（63:88）にそろえる。透明な所が無い画像は、絵の窓をくり抜く */
+async function frameImage(file: File): Promise<string> {
+  const img = await createImageBitmap(file);
+  const canvas = document.createElement('canvas');
+  canvas.width = 504;
+  canvas.height = 704;
+  const ctx = canvas.getContext('2d')!;
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const alpha = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  if (!alpha.some((v, i) => i % 4 === 3 && v < 250)) ctx.clearRect(canvas.width * 0.06, canvas.height * 0.15, canvas.width * 0.88, canvas.height * 0.46);
+  return canvas.toDataURL('image/webp', 0.85);
+}
+
+/** 完成したカード画像：まわりの白（か透明）の余白を切り落とし、角を丸くする */
+async function cardImage(file: File): Promise<string> {
+  const img = await createImageBitmap(file);
+  const src = document.createElement('canvas');
+  src.width = img.width;
+  src.height = img.height;
+  const sctx = src.getContext('2d')!;
+  sctx.drawImage(img, 0, 0);
+  const { data } = sctx.getImageData(0, 0, img.width, img.height);
+  const rows = new Array<number>(img.height).fill(0);
+  const cols = new Array<number>(img.width).fill(0);
+  for (let y = 0; y < img.height; y++) {
+    for (let x = 0; x < img.width; x++) {
+      const i = (y * img.width + x) * 4;
+      if (data[i + 3] > 20 && Math.min(data[i], data[i + 1], data[i + 2]) < 225) (rows[y]++, cols[x]++);
+    }
+  }
+  // 影や点の汚れは数が少ないので、3割以上が埋まっている行・列だけをカードとみなす
+  const range = (counts: number[], size: number) => {
+    const from = counts.findIndex((c) => c > size * 0.3);
+    let to = counts.length - 1;
+    while (to > 0 && counts[to] <= size * 0.3) to--;
+    return from < 0 ? [0, counts.length] : [from, to + 1 - from];
+  };
+  const [x, w] = range(cols, img.height);
+  const [y, h] = range(rows, img.width);
+  const canvas = document.createElement('canvas');
+  canvas.width = 630;
+  canvas.height = 880;
+  const ctx = canvas.getContext('2d')!;
+  ctx.roundRect(0, 0, canvas.width, canvas.height, canvas.width * 0.05);
+  ctx.clip();
+  ctx.drawImage(src, x, y, w, h, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/webp', 0.9);
+}
+
 function draftOf(card: CardDefinition | undefined): CustomDraft {
   if (!card) return { name: '', cost: 3, civilizations: ['fire'], type: 'creature', races: '', power: 3000, text: '' };
   return {
@@ -29,6 +78,8 @@ function draftOf(card: CardDefinition | undefined): CustomDraft {
     power: card.power ?? 3000,
     text: card.text,
     imageUrl: card.imageUrl,
+    frame: card.frame,
+    frameUrl: card.frameUrl,
     ...(card.twin ? { twin: { name: card.twin.name, cost: card.twin.cost, civilizations: card.twin.civilizations.filter((c) => c !== 'zero'), text: card.twin.text } } : {}),
   };
 }
@@ -158,14 +209,40 @@ export function CardEditor({ card, onClose, onSaved }: { card?: CardDefinition; 
             </>
           )}
           <label>
-            絵（省略できます）
+            カードの枠
+            <select value={d.frame ?? ''} onChange={(e) => patch({ frame: (e.target.value || undefined) as CustomDraft['frame'] })} data-testid="ce-frame">
+              <option value="">全面絵</option>
+              <option value="standard">通常</option>
+              <option value="gold">豪華（金枠）</option>
+              <option value="image">自分の画像</option>
+              <option value="whole">完成したカード画像をそのまま使う</option>
+            </select>
+          </label>
+          {d.frame === 'image' && (
+            <label>
+              枠の画像（縦長 63:88。透明な所が無い画像は、絵の窓を自動でくり抜きます）
+              <input
+                type="file"
+                accept="image/*"
+                data-testid="ce-frame-file"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = '';
+                  if (f) void frameImage(f).then((frameUrl) => (patch({ frameUrl }), setErr('')), () => setErr('画像を読み込めませんでした'));
+                }}
+              />
+            </label>
+          )}
+          <label>
+            {d.frame === 'whole' ? 'カード画像（まわりの白い余白は自動で切り抜きます。上の名前・能力は対戦の処理に使います）' : '絵（省略できます）'}
             <input
               type="file"
               accept="image/*"
+              data-testid="ce-image"
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 e.target.value = '';
-                if (f) void shrinkImage(f).then((imageUrl) => (patch({ imageUrl }), setErr('')), () => setErr('画像を読み込めませんでした'));
+                if (f) void (d.frame === 'whole' ? cardImage : shrinkImage)(f).then((imageUrl) => (patch({ imageUrl }), setErr('')), () => setErr('画像を読み込めませんでした'));
               }}
             />
           </label>
