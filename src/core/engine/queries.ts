@@ -1092,7 +1092,7 @@ function attackTargetsImpl(state: GameState, reg: CardRegistry, player: PlayerId
       continue;
     }
     // マッハファイター：出たターンはアンタップのクリーチャーも攻撃できる（スピードアタッカーを持っていても）
-    if (state.cards[t].tapped || kw.attackUntapped || machOnly || (kw.machFighter && state.cards[iid].enteredTurn === state.turn) || (kw.attackUntappedCrossed && gearsOn(state, reg, t).length)) out.push({ kind: 'creature', iid: t });
+    if (state.cards[t].tapped || kw.attackUntapped || kw.attackUntappedCivs?.some((civ) => def(state, reg, t).civilizations.includes(civ)) || machOnly || (kw.machFighter && state.cards[iid].enteredTurn === state.turn) || (kw.attackUntappedCrossed && gearsOn(state, reg, t).length)) out.push({ kind: 'creature', iid: t });
   }
   // 「相手のクリーチャーが攻撃するなら、可能ならこのクリーチャーを攻撃する」：攻撃できるなら攻撃先はそれに限られる
   const firstAttack = (state.players[player].attacksThisTurn ?? 0) === 0;
@@ -1120,6 +1120,7 @@ export function blockersFor(state: GameState, reg: CardRegistry, defender: Playe
     if (akw.immuneToPowerAtMost !== undefined && power(state, reg, b) <= akw.immuneToPowerAtMost) return false;
     // 飛行：「飛行」を持たないクリーチャーからブロックされない
     if (akw.flying && !kw.flying) return false;
+    if (akw.unblockableByPowerAtMost !== undefined && !kw.superGuardman && !kw.guardman && power(state, reg, b) <= akw.unblockableByPowerAtMost) return false;
     // 「このクリーチャーよりパワーが小さいクリーチャーにブロックされない」
     if (akw.unblockableBySmaller && !kw.superGuardman && !kw.guardman && power(state, reg, b) < power(state, reg, attacker)) return false;
     // ガードマンは「ブロック」ではなく攻撃先の変更なので、ブロックされないクリーチャーにも使える

@@ -1074,6 +1074,8 @@ export interface Keywords {
   /** シールドをブレイクする枚数（W・ブレイカー=2、T・ブレイカー=3） */
   breaker?: number;
   cannotAttackPlayers?: boolean;
+  /** アンタップしていても、この文明のクリーチャーは攻撃できる */
+  attackUntappedCivs?: Civilization[];
   cannotAttack?: boolean;
   /** クリーチャーを攻撃できない（プレイヤーは攻撃できる） */
   cannotAttackCreatures?: boolean;
@@ -1229,6 +1231,8 @@ export interface Keywords {
   maxBreakPerAttack?: number;
   /** パワーN以下のクリーチャーに攻撃もブロックもされない */
   immuneToPowerAtMost?: number;
+  /** このパワー以下のクリーチャーにはブロックされない（攻撃はされる） */
+  unblockableByPowerAtMost?: number;
   /** パワーN以下のクリーチャーとのバトル中、破壊されない */
   battleImmuneVsPowerAtMost?: number;
   /** クロスギアがクロスされた、タップされていないクリーチャーを攻撃できる */

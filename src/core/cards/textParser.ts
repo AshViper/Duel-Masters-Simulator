@@ -29,6 +29,42 @@ import { patternLineDef } from './linePatterns';
 import { fixWording, officialCondition, officialLineDef, officialRewrite, officialSentence } from './officialPatterns';
 import { diagnoseFirstSentence, parseByGrammar, parseSentenceByGrammar, probeGrammar, setSentenceFallback } from './grammar';
 
+const OLD_WORDING: [RegExp, string][] = [
+  [/このクリーチャーがバトルゾーンにあり、(?:タップされて|タップして)いれば/g, 'このクリーチャーがタップしていれば'],
+  [/バトルゾーンに(?=自分の|相手の)/g, ''],
+  [/山札の一番上のカードを(\d+)枚/g, '山札の上から$1枚を'],
+  [/表にして/g, '表向きにして'],
+  [/(加え|戻し|引い|置い)てよい/g, '$1てもよい'],
+  [/そうしたなら/g, 'そうしたら'],
+  [/(自分|相手)のターンが終わる(?:時|とき)/g, '$1のターンの終わりに'],
+  [/置かれる(?:時|とき)、/g, '置く時、'],
+  [/相手のシールドが1枚でもあれば、そのうちの1枚をブレイクする/g, '相手のシールドを1つブレイクする'],
+  [/^自分の([^、。]+?1体の上に置く)/, '進化-自分の$1'],
+  // 「このクリーチャーがバトルゾーンにある間」は常在能力そのもの
+  [/このクリーチャーがバトルゾーンにある間、?/g, ''],
+  [/持ち主の墓地に置かれる(?=。|$)/g, '持ち主の墓地に置く'],
+  [/代わりに/g, 'かわりに'],
+  [/そのあと/g, 'その後'],
+  [/バトルのあと/g, 'バトルの後'],
+  [/一番(下|上)/g, '$1'],
+  [/置かれるかわりに/g, '置くかわりに'],
+  [/タップされていない/g, 'アンタップしている'],
+  [/ひとつ/g, '1つ'],
+  [/このクリーチャーをバトルゾーンに出した(?:時|とき)/g, 'このクリーチャーが出た時'],
+  [/バトルゾーンにある/g, ''],
+  [/とき、/g, '時、'],
+  [/そうした場合/g, 'そうしたら'],
+  [/そうしない場合/g, 'そうしなければ'],
+  [/自分自身の/g, '自身の'],
+  [/上から1枚目/g, '上から1枚'],
+  [/そのカードが/g, 'それが'],
+  [/バトルゾーンを離れる/g, '離れる'],
+  [/攻撃できる時/g, '攻撃する時'],
+  [/バトルゾーンに出(る|た)時/g, '出$1時'],
+  [/をバトルゾーンに出(す|し|してもよい)(?=[。、]|$)/g, 'を出$1'],
+];
+const modernWording = (text: string) => OLD_WORDING.reduce((t, [from, to]) => t.replace(from, to), text);
+
 export interface ParsedAbilities {
   keywords: Keywords;
   abilities: TriggeredAbility[];
@@ -437,6 +473,11 @@ const KEYWORD_LINES: [string | string[] | RegExp, Keywords | ((m: RegExpMatchArr
   [/^このクリーチャーは(?:バトルゾーンを)?離れない$/, { cannotLeave: true }],
   // クロスギアの種類だけを書いた行（クロスの仕方はエンジンが処理する）
   ['クロスギア', {}],
+  ['このクリーチャーはクリーチャーを攻撃できない', { cannotAttackCreatures: true }],
+  ['このクリーチャーがバトルする時、バトルの後、このクリーチャーを破壊する', { suicideOnWin: true }],
+  [/^このクリーチャーは、?アンタップしている(光|水|闇|火|自然)(?:と(光|水|闇|火|自然))?のクリーチャーを攻撃できる$/, (m) => ({ attackUntappedCivs: m.slice(1).filter(Boolean).map((x) => ({ 光: 'light', 水: 'water', 闇: 'darkness', 火: 'fire', 自然: 'nature' } as const)[x as '光']) })],
+  [/^このクリーチャーは、?パワー(\d+)以下のクリーチャーにブロックされない$/, (m) => ({ unblockableByPowerAtMost: Number(m[1]) })],
+  [/^このクリーチャーはバトルに勝っても、?バトルの後、?(?:持ち主の)?墓地に置く$/, { suicideOnWin: true }],
   [/^このクリーチャーは、?パワー(\d+)以下のクリーチャーに攻撃(?:またはブロック|もブロックも)されない$/, (m) => ({ immuneToPowerAtMost: Number(m[1]) })],
   [/^このクリーチャーは、?クロスギアをクロスされた(?:タップされていない|アンタップしている)クリーチャーを攻撃できる$/, { attackUntappedCrossed: true }],
   [/^このクリーチャーは、?破壊以外の方法で(?:バトルゾーンを)?離れない$/, { cannotLeaveExceptDestroy: true }],
@@ -2975,7 +3016,7 @@ function parseStatic(t: string): StaticAbility[] | null {
     return [...(g[4] ? [{ type: 'powerMod' as const, amount: n(g[4]), appliesTo }] : []), { type: 'grantKeyword', keywords: kw, appliesTo }];
   }
   // 「自分のリキッド・ピープルはブロックされない」「相手のクリーチャーは、出たターンに攻撃できない」
-  g = t.match(/^(?:(自分|相手)の|すべての)(他の)?(.+?)は、?(?:すべて、?)?(ブロックされない|攻撃されない|攻撃もブロックもされない|攻撃もブロックもできない|攻撃できない|ブロックできない|自分を攻撃できない|出たターンに攻撃できない|出たターン、攻撃できない|ターンのはじめ以外、?アンタップしない|離れない|破壊以外の方法で離れない|可能(?:なら|であれば)(?:毎ターン)?、?攻撃する)$/);
+  g = t.match(/^(?:(自分|相手)の|すべての)(他の)?(.+?)は、?(?:すべて、?)?(ブロックされない|攻撃されない|攻撃もブロックもされない|攻撃もブロックもできない|攻撃できない|ブロックできない|自分を攻撃できない|相手プレイヤーを攻撃できない|出たターンに攻撃できない|出たターン、攻撃できない|ターンのはじめ以外、?アンタップしない|離れない|破壊以外の方法で離れない|可能(?:なら|であれば)(?:毎ターン)?、?攻撃する)$/);
   if (g) {
     const filter: CardFilter = {};
     // エレメント：条件なし（クリーチャー以外も含む、バトルゾーンのカードすべて）
@@ -2989,6 +3030,7 @@ function parseStatic(t: string): StaticAbility[] | null {
       攻撃もブロックもできない: { cannotAttack: true, cannotBlock: true },
       // 相手のクリーチャーが「自分（このカードの持ち主）を攻撃できない」＝プレイヤーを攻撃できない
       自分を攻撃できない: { cannotAttackPlayers: true },
+      相手プレイヤーを攻撃できない: { cannotAttackPlayers: true },
       出たターンに攻撃できない: { noAttackOnEnterTurn: true },
       出たターン攻撃できない: { noAttackOnEnterTurn: true },
       ターンのはじめ以外アンタップしない: { untapOnlyAtTurnStart: true },
@@ -3445,7 +3487,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       } else result.manualLines.push(rawLine);
       continue;
     }
-    const tapM = kind === 'creature' && !options.length ? nfkc.replace(/\s+/g, '').match(/^(この|これをクロスした|これを装備した)クリーチャーで攻撃するかわりに、?タップして次の(?:[a-zA-Z]|\{[a-zA-Z]+\})?能力を使ってもよい。?$/) : null;
+    const tapM = kind === 'creature' && !options.length ? modernWording(nfkc).replace(/\s+/g, '').match(/^(この|これをクロスした|これを装備した)クリーチャーで攻撃するかわりに、?タップして次の(?:[a-zA-Z]|\{[a-zA-Z]+\})?能力を使ってもよい。?$/) : null;
     if (tapM) {
       pendingTap = { viaEquip: tapM[1] !== 'この', key: rawLine };
       continue;
@@ -3583,8 +3625,10 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       result.parsedLines.push(line);
       continue;
     }
-    if (applyKeywordLine(line, result.keywords)) {
-      if (soul) applyKeywordLine(line, soul.keywords);
+    // 昔の言い回しのキーワードの文は、今の言い方に直して読む
+    const keywordLine = applyKeywordLine(line, {}) ? line : modernWording(line.normalize('NFKC'));
+    if (applyKeywordLine(keywordLine, result.keywords)) {
+      if (soul) applyKeywordLine(keywordLine, soul.keywords);
       continue;
     }
     const before = snapshot(result);
@@ -3623,7 +3667,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
     }
     // 古い言い回し（「バトルゾーンに出した時」「バトルゾーンにある」）は、今の言い方に直して読み直す
     const stillManual = !ok || JSON.stringify(result.abilities.slice(before.abilities)).includes('"type":"manual"');
-    const modern = line.normalize('NFKC').replace(/このクリーチャーをバトルゾーンに出した時/g, 'このクリーチャーが出た時').replace(/バトルゾーンにある/g, '');
+    const modern = modernWording(line.normalize('NFKC'));
     if (stillManual && modern !== line.normalize('NFKC')) {
       const tmp = empty();
       const g = readByGrammar(modern, options, kind);
