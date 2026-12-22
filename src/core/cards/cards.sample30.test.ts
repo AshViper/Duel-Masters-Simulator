@@ -40,6 +40,7 @@ const T = {
   mecha: mk({ race: 'メカ', cost: '4' }),
   kindan: mk({ race: '魔導具', cost: '2' }),
   bounce: mk({ type: '呪文', power: '', abilities: ['相手のクリーチャーを１体選び、持ち主の手札に戻す。'] }),
+  ramp1: mk({ type: '呪文', power: '', abilities: ['自分の山札の上から１枚をマナゾーンに置く。'] }),
   ramp2: mk({ type: '呪文', power: '', abilities: ['自分の山札の上から２枚をマナゾーンに置く。'] }),
   trigger: mk({ abilities: ['S・トリガー'] }),
   draw2: mk({ type: '呪文', power: '', abilities: ['カードを２枚引く。'] }),
@@ -92,12 +93,17 @@ const newGame = () => {
   }
   return s;
 };
-const giveMana = (s: GameState, n = 30, player: PlayerId = 0) =>
-  Array.from({ length: n }, () => {
+const giveMana = (s: GameState, n = 30, player: PlayerId = 0) => {
+  // 準備で置くマナは「このターンに置いた枚数」に数えない
+  const put0 = s.players[player].manaPutThisTurn;
+  const out = Array.from({ length: n }, () => {
     const m = put(s, player, T.mana.id, 'mana');
     s.cards[m].tapped = false;
     return m;
   });
+  s.players[player].manaPutThisTurn = put0;
+  return out;
+};
 /** 手札に置いて召喚する・唱える */
 const play = (s: GameState, cardId: string, extra: Record<string, unknown> = {}, pick?: Pick) => {
   giveMana(s);
@@ -641,8 +647,11 @@ describe('例文30：挙動（覚醒）', () => {
     return { s, a: put(s, 0, C(n).id, 'battle') };
   };
 
-  it('エボテム：このターン2枚目のマナで覚醒', () => {
+  it('エボテム：このターン2枚目のマナで覚醒（1枚目では覚醒しない）', () => {
     const { s: s0, a } = awaken('ex4-013');
+    const s1 = play(s0, T.ramp1.id).s;
+    expect(flipped(s1, a)).toBe(false);
+    expect(flipped(play(s1, T.ramp1.id).s, a)).toBe(true);
     expect(flipped(play(s0, T.ramp2.id).s, a)).toBe(true);
   });
 
