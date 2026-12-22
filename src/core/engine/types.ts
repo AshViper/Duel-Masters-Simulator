@@ -396,6 +396,7 @@ export interface GameState {
   inExtraTurn?: boolean;
   /** 効果で直前に選んだ（動かした）カード（「それ」「その捨てたカード」で指す） */
   lastChosen?: string[];
+  rememberedChosen?: string[];
   log: LogEntry[];
   winner: PlayerId | null;
   gameOverReason: string | null;

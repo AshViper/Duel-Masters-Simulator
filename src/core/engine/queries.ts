@@ -685,8 +685,8 @@ function powerImpl(state: GameState, reg: CardRegistry, iid: string): number {
   const battling = !!cb && (cb.attacker === iid || cb.blocker === iid || (cb.target.kind === 'creature' && cb.target.iid === iid));
   for (const a of activeStatics(state, reg)) {
     const s = a.static;
-    if (s.type === 'powerMod' && (!s.attackingOnly || attacking) && (!s.battleOnly || battling) && appliesToCreature(state, reg, a, s.appliesTo, iid))
-      p += s.perCount ? s.amount * countQuantity(state, reg, a.controller, s.perCount, true, a.source) : s.amount;
+    if (s.type === 'powerMod' && (!s.attackingOnly || attacking) && (!s.battleOnly || battling) && (!s.condition || evalCondition(state, reg, a.controller, s.condition, true, a.source)) && appliesToCreature(state, reg, a, s.appliesTo, iid))
+      p += s.double ? p : s.perCount ? s.amount * countQuantity(state, reg, a.controller, s.perCount, true, a.source) : s.amount;
   }
   if (attacking) p += keywords(state, reg, iid).powerAttacker ?? 0;
   // 付いているオーラのパワー
@@ -1249,6 +1249,15 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       return !!source && !!state.cards[source]?.underCosts?.includes(c.cost);
     case 'godLinkCount':
       return battleCards(state, reg, controller).some((b) => (state.cards[b].godLinks?.length ?? 0) + 1 >= c.min);
+    case 'linkedWithNames': {
+      if (!source || !state.cards[source]) return false;
+      const linked = [source, ...(state.cards[source].godLinks ?? [])].map((x) => def(state, reg, x).name);
+      return c.names.every((n) => linked.some((l) => l.includes(n)));
+    }
+    case 'chosenSameNameAsRemembered': {
+      const names = (state.rememberedChosen ?? []).map((x) => def(state, reg, x).name);
+      return (state.lastChosen ?? []).some((x) => state.cards[x] && names.includes(def(state, reg, x).name));
+    }
     case 'selfAttacking':
       return !!source && state.combat?.attacker === source;
     case 'civsInBattle': {

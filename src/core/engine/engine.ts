@@ -4094,6 +4094,9 @@ export class Ctx {
         else this.insertFront(...tasks);
         return false;
       }
+      case 'rememberChosen':
+        s.rememberedChosen = [...(s.lastChosen ?? [])];
+        return false;
       case 'chooseNumber': {
         const r = this.takeResponse();
         if (!r) {
@@ -4245,11 +4248,12 @@ export class Ctx {
         const amount = e.perCount ? e.amount * countQuantity(s, this.reg, controller, e.perCount, true, source) : e.amount;
         const apply = (iid: string) => {
           const inst = s.cards[iid];
-          if (e.untilLeave) inst.powerModLasting = (inst.powerModLasting ?? 0) + amount;
+          const amount2 = e.double ? power(s, this.reg, iid) : amount;
+          if (e.untilLeave) inst.powerModLasting = (inst.powerModLasting ?? 0) + amount2;
           else if (e.untilNextTurn) {
-            inst.powerModUntil = { ...inst.powerModUntil, [controller]: (inst.powerModUntil?.[controller] ?? 0) + amount };
-          } else inst.powerModTurn += amount;
-          this.log(`${this.name(iid)} のパワー${amount >= 0 ? '+' : ''}${amount}`, controller);
+            inst.powerModUntil = { ...inst.powerModUntil, [controller]: (inst.powerModUntil?.[controller] ?? 0) + amount2 };
+          } else inst.powerModTurn += amount2;
+          this.log(`${this.name(iid)} のパワー${amount2 >= 0 ? '+' : ''}${amount2}`, controller);
         };
         if (e.target === 'self') {
           if (s.cards[source]?.zone === 'battle') apply(source);
@@ -5092,13 +5096,14 @@ export class Ctx {
     }
     // 「自分がメクレイドする時、3枚のかわりに4枚を見る」：一番多いものを使う
     const count = e.mekuraid && e.count === 3 ? Math.max(3, ...activeStatics(s, this.reg).flatMap((a) => (a.static.type === 'mekuraidLook' && a.controller === controller ? [a.static.count] : []))) : e.count;
-    const top = e.from ? e.from.filter((iid) => s.cards[iid]?.zone === 'deck' && s.cards[iid].owner === deckOwner) : deck.slice(-count).reverse();
+    const top = e.from ? e.from.filter((iid) => s.cards[iid]?.zone === 'deck' && s.cards[iid].owner === deckOwner) : e.fromBottom ? deck.slice(0, count) : deck.slice(-count).reverse();
     if (top.length === 0) return false;
     const candidates = top.filter((iid) => matchFilter(s, this.reg, iid, e.pickFilter, source));
     let picked: string[] = [];
     const max = Math.min(e.pickCount, candidates.length);
     if (e.pickAll) {
-      picked = candidates;
+      // shortcut: 同じカードタイプが複数ある時はコストが大きい方を自動で取る。選ばせる必要が出たら選択に変える
+      picked = e.distinctType ? [...candidates].sort((a, b) => def(s, this.reg, b).cost - def(s, this.reg, a).cost).filter((x, i, l) => l.findIndex((y) => def(s, this.reg, y).type === def(s, this.reg, x).type) === i) : candidates;
       this.emit({ type: 'CARDS_REVEALED', player: controller, source, iids: top, picked, toLabel: LOOK_DEST_LABEL[e.pickTo] });
     } else if (e.ordered) {
       const r = this.takeResponse();
@@ -5814,7 +5819,7 @@ export class Ctx {
         this.triggerFrom(e.iid, 'onTargeted');
         break;
       case 'BLOCKED':
-        this.triggerFrom(e.blocker, 'onBlock');
+        this.triggerFrom(e.blocker, 'onBlock', undefined, e.attacker);
         // ニンジャ・ストライク：相手のクリーチャーがブロックした時
         if (s.cards[e.blocker]) this.offerHandTriggers(other(s.cards[e.blocker].owner), (ht) => ht.when === 'opponentAttackOrBlock');
         // バイオ・T：自分のクリーチャーが攻撃してバトルが始まった時

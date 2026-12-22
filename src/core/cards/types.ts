@@ -273,6 +273,10 @@ export type Condition =
   | { type: 'entry'; self?: boolean; iid?: string; summoned?: boolean; from?: ZoneName[]; notFrom?: ZoneName[] }
   /** このクリーチャーが攻撃中 */
   | { type: 'selfAttacking' }
+  /** このクリーチャーが、挙げた名前のカードすべてとリンクしていれば */
+  | { type: 'linkedWithNames'; names: string[] }
+  /** 直前に選んだカードが、rememberChosen で覚えたカードと同じ名前なら */
+  | { type: 'chosenSameNameAsRemembered' }
   /** 離れる直前に、下にこのコストのカードがあった */
   | { type: 'hadUnderCost'; cost: number }
   /** この枚数以上がリンクしている自分のゴッドがいる */
@@ -380,6 +384,10 @@ export type EffectDef =
       count: number;
       /** メクレイドで見る（「メクレイドする時、3枚のかわりに4枚を見る」の対象） */
       mekuraid?: boolean;
+  /** 山札の下から見る */
+  fromBottom?: boolean;
+  /** 異なるカードタイプのカードを1枚ずつ（pickAll と併用） */
+  distinctType?: boolean;
       pickCount: number;
       pickFilter?: CardFilter;
       /** none: 選ぶだけで動かさない（後の文の「選んだ呪文を唱える」で使う） */
@@ -483,7 +491,7 @@ export type EffectDef =
    */
   | { type: 'selfAction'; action: 'destroy' | 'tap' | 'untap' | 'toHand' | 'toMana' | Exclude<MoveDest, 'battle' | 'under' | 'shieldTop'>; tapped?: boolean }
   /** ターン終了時まで、パワーを変更する */
-  | { type: 'powerMod'; target: TargetSpec | 'self'; amount: number; untilNextTurn?: boolean; untilLeave?: boolean; perCount?: Quantity }
+  | { type: 'powerMod'; target: TargetSpec | 'self'; amount: number; untilNextTurn?: boolean; untilLeave?: boolean; perCount?: Quantity; /** 今のパワーの分だけ足す（2倍） */ double?: boolean }
   /** ターン終了時まで、キーワード能力を与える */
   /** untilNextTurn: 次の自分のターンのはじめまで（省略時はこのターン） */
   | { type: 'grantKeyword'; target: TargetSpec | 'self'; keywords: Keywords; untilNextTurn?: boolean }
@@ -549,6 +557,8 @@ export type EffectDef =
   | { type: 'afterAttack'; effects: EffectDef[] }
   /** 数字を1つ選ぶ（後の文の「その数字と同じコストの」で使う） */
   | { type: 'chooseNumber' }
+  /** 直前に選んだカードを覚える（後で chosenSameNameAsRemembered で比べる） */
+  | { type: 'rememberChosen' }
   /**
    * このカードを裏返す（覚醒・龍解・解除・ループ覚醒）。
    * to: back は裏面（コストの大きいほう・クリーチャー側）、front は表面、toggle はいまと反対の面。untap: 裏返した後アンタップする
@@ -809,7 +819,7 @@ export interface Applies {
 /** 常在効果（バトルゾーンにある間、または turnStatic でターン終了まで有効） */
 export type StaticAbility = (
   /** perCount: amount を「〜1枚につき」の数だけ掛ける */
-  | { type: 'powerMod'; amount: number; appliesTo: Applies; attackingOnly?: boolean; perCount?: Quantity; battleOnly?: boolean }
+  | { type: 'powerMod'; amount: number; appliesTo: Applies; attackingOnly?: boolean; perCount?: Quantity; battleOnly?: boolean; /** この条件を満たす間だけ */ condition?: Condition; /** パワーを2倍にする（amount は使わない） */ double?: boolean }
   | { type: 'grantKeyword'; keywords: Keywords; appliesTo: Applies }
   /**
    * 手札のカードのコストを増減する。コストは minCost（既定1）未満にならない。
