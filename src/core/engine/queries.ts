@@ -639,7 +639,7 @@ export function power(state: GameState, reg: CardRegistry, iid: string): number 
 function powerImpl(state: GameState, reg: CardRegistry, iid: string): number {
   const inst = state.cards[iid];
   const d = def(state, reg, iid);
-  let p = (d.power ?? 0) + inst.powerModTurn + (inst.powerModUntil?.amount ?? 0) + (inst.powerModLasting ?? 0);
+  let p = (d.power ?? 0) + inst.powerModTurn + (inst.powerModUntil?.[0] ?? 0) + (inst.powerModUntil?.[1] ?? 0) + (inst.powerModLasting ?? 0);
   if (inst.zone !== 'battle') return Math.max(0, p);
   const attacking = state.combat?.attacker === iid;
   // バトル中：攻撃しているか、ブロックしたか、攻撃されているクリーチャー

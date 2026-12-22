@@ -3,6 +3,7 @@ import { applyAction, Ctx } from '../engine/engine';
 import { createGame } from '../engine/setup';
 import type { Action, GameState, PlayerId } from '../engine/types';
 import { SAMPLE_CARDS } from '../testing/fixtureCards';
+import { power } from '../engine/queries';
 import { convertOfficialCard } from './officialConvert';
 import { buildRegistry } from './registry';
 import type { ZoneName } from './types';
@@ -126,5 +127,76 @@ describe('例文25', () => {
     // 自分の次のターンには効果が終わっている
     s = settle(act(s, { type: 'END_TURN', player: 1 }));
     expect(s.turnStatics.some((t) => t.static.type === 'grantKeyword')).toBe(false);
+  });
+});
+
+describe('シビルカウントの「以下の能力が与えられる」と、期限つきの全体パワー低下', () => {
+  const grimoire = mk('s25-9', 'グリモワール', [
+    'シビルカウント３（自分の闇のクリーチャーまたは闇のタマシードが合計３つ以上あれば、以下の能力が与えられる）',
+    '相手のターンの終わりに、自分の墓地にあるアビス・クリーチャーを１体選んでもよい。そうしたら、そのターン中に相手がカードを２枚以上引いていれば、そのクリーチャーをコストを支払わずに召喚する。',
+    'このクリーチャーが出た時、カードを２枚引き、その後、自分の手札を２枚捨てる。',
+  ], { civ: '闇', power: '4000' });
+  const abyss = mk('s25-10', 'アビス', [], { civ: '闇', race: 'アビス' });
+  const clock = mk('s25-11', '終焉の秒針', ['相手のクリーチャーすべてを、次の自分のターンのはじめまで、パワーを-4000する。'], { type: '呪文', civ: '闇', power: '', race: '' });
+  const big = mk('s25-12', 'おおきい', [], { power: '9000' });
+  const r2 = buildRegistry([...SAMPLE_CARDS, ...Object.values(C), grimoire, abyss, clock, big]);
+  const go = (s: GameState, a: Action) => {
+    const r = applyAction(s, a, r2);
+    if (r.error) throw new Error(r.error);
+    let n = r.state;
+    for (let i = 0; i < 20 && n.pending; i++) {
+      const p = n.pending as { kind: string; player: PlayerId; candidates?: string[] };
+      const res = applyAction(n, p.kind === 'selectCards' ? { type: 'RESPOND', player: p.player, selected: (p.candidates ?? []).slice(0, 1) } : { type: 'RESPOND', player: p.player, accept: true }, r2);
+      if (res.error) throw new Error(res.error);
+      n = res.state;
+    }
+    return n;
+  };
+  const add = (s: GameState, player: PlayerId, cardId: string, zone: ZoneName) => {
+    const iid = `u${s.nextIid++}`;
+    s.cards[iid] = { iid, cardId, owner: player, zone: 'deck', tapped: false, enteredTurn: 0, powerModTurn: 0, under: [], faceUp: false };
+    s.players[player].zones.deck.unshift(iid);
+    new Ctx(s, r2).moveCard(iid, zone);
+    return iid;
+  };
+
+  it('どちらも全自動で読める', () => {
+    expect(grimoire.support).toBe('full');
+    expect(clock.support).toBe('full');
+    // 条件がつくのは見出しの次の能力だけ
+    expect(grimoire.abilities?.map((a) => !!a.condition)).toEqual([true, false]);
+  });
+
+  it.each([
+    [2, 2, 'battle'],
+    [2, 1, 'graveyard'],
+    [1, 2, 'graveyard'],
+  ])('他の闇%i体・相手が%i枚引いた：墓地のアビスは%s', (others, draws, zone) => {
+    let s = newGame();
+    add(s, 0, grimoire.id, 'battle');
+    for (let i = 0; i < others; i++) add(s, 0, abyss.id, 'battle');
+    const target = add(s, 0, abyss.id, 'graveyard');
+    s = go(s, { type: 'END_TURN', player: 0 });
+    s.players[1].drawnThisTurn = draws;
+    s = go(s, { type: 'END_TURN', player: 1 });
+    expect(s.cards[target].zone).toBe(zone);
+  });
+
+  it('終焉の秒針：今いる相手のクリーチャーだけが、次の自分のターンのはじめまで-4000', () => {
+    let s = newGame();
+    const small = add(s, 1, C.p3.id, 'battle');
+    const large = add(s, 1, big.id, 'battle');
+    const spell = add(s, 0, clock.id, 'hand');
+    s.cards[add(s, 0, C.rainbow.id, 'mana')].tapped = false;
+    s = go(s, { type: 'PLAY_CARD', player: 0, iid: spell });
+    const pw = (iid: string) => power(s, r2, iid);
+    expect(s.cards[small].zone).toBe('graveyard');
+    expect(pw(large)).toBe(5000);
+    const later = add(s, 1, big.id, 'battle');
+    expect(pw(later)).toBe(9000);
+    s = go(s, { type: 'END_TURN', player: 0 });
+    expect(pw(large)).toBe(5000);
+    s = go(s, { type: 'END_TURN', player: 1 });
+    expect(pw(large)).toBe(9000);
   });
 });

@@ -505,7 +505,7 @@ export class Ctx {
         s.turnStatics = s.turnStatics.filter((t) => t.untilNextTurnOf !== pl);
         for (const c of Object.values(s.cards)) {
           if (c.keywordsUntil?.player === pl) delete c.keywordsUntil;
-          if (c.powerModUntil?.player === pl) delete c.powerModUntil;
+          if (c.powerModUntil) delete c.powerModUntil[pl];
           // ハイパーモードは次の自分のターンのはじめまで
           if (c.hyper && c.owner === pl) delete c.hyper;
         }
@@ -4142,8 +4142,7 @@ export class Ctx {
           const inst = s.cards[iid];
           if (e.untilLeave) inst.powerModLasting = (inst.powerModLasting ?? 0) + amount;
           else if (e.untilNextTurn) {
-            const prev = inst.powerModUntil?.player === controller ? inst.powerModUntil.amount : 0;
-            inst.powerModUntil = { amount: prev + amount, player: controller };
+            inst.powerModUntil = { ...inst.powerModUntil, [controller]: (inst.powerModUntil?.[controller] ?? 0) + amount };
           } else inst.powerModTurn += amount;
           this.log(`${this.name(iid)} のパワー${amount >= 0 ? '+' : ''}${amount}`, controller);
         };

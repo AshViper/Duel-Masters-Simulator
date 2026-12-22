@@ -37,7 +37,7 @@ export interface CardInstance {
   /** 無月の門で選んでいる途中の素材（step: 何番目の選択か） */
   gateProgress?: { step: number; picks: string[] };
   /** 次の player のターンのはじめまでのパワー修正 */
-  powerModUntil?: { amount: number; player: PlayerId };
+  powerModUntil?: Partial<Record<PlayerId, number>>;
   /** このカードに付いている封印（seal ゾーンのカード。最後が一番上） */
   seals?: string[];
   /** 禁断の鼓動がクリーチャー側に裏返った（禁断解放した）／サイキック・クリーチャーが裏返った（覚醒リンク） */

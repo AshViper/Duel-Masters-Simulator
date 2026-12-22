@@ -832,6 +832,8 @@ function parseObject(s: string): { target: TargetSpec; noun: string; filter: Car
     fromZone = true;
     text = text.replace(from[0], '');
   }
+  // 「クリーチャーすべてを、〜」は「クリーチャーをすべて、〜」と同じ
+  text = text.replace(/(クリーチャー|エレメント)すべてを、?/, '$1をすべて、');
   const m = text.match(
     /^(相手の|自分の)?(好きな数の)?(.*?)(クリーチャー|エレメント|カード|シールド|呪文|手札|ドラグハート|クロスギア)?を、?(?:(\d+)(?:体|枚|つ)(まで)?|(すべて)|(好きな(?:数|枚数)))(?:選び|選んで)?、?(.+)$/,
   );
@@ -973,8 +975,8 @@ function parseTargeted(s: string): EffectDef[] | null {
   }
   const lasting = verb.match(/^(?:その|それの|それらの)?パワーを、?バトルゾーンを離れるまで、?([+-]\d+)する$/);
   if (lasting) return zone === 'battle' ? [{ type: 'powerMod', target, amount: n(lasting[1]), untilLeave: true }] : null;
-  const pow = verb.match(/^(?:このターン、)?(?:その|それの|それらの)パワーを([+-]\d+)する$/);
-  if (pow) return zone === 'battle' ? [{ type: 'powerMod', target, amount: n(pow[1]) }] : null;
+  const pow = verb.match(/^(?:(このターン|次の自分のターンのはじめまで)、)?(?:(?:その|それの|それらの)?パワーを)([+-]\d+)する$/);
+  if (pow) return zone === 'battle' ? [{ type: 'powerMod', target, amount: n(pow[2]), ...(pow[1] === '次の自分のターンのはじめまで' ? { untilNextTurn: true } : {}) }] : null;
   // 「このターン、そのクリーチャーのパワーを、自分の墓地にあるクリーチャー1体につき-1000する」
   const powPer = verb.match(/^(?:このターン、)?(?:その|それの|それらの)パワーを、?(.+?につき)([+-]\d+)する$/);
   if (powPer && zone === 'battle') {
@@ -3100,7 +3102,7 @@ function parseZoneGate(t: string): ZoneGate | null {
  */
 function parseGrantFrame(line: string): { condition: Condition; label: string } | null {
   const raw = line.normalize('NFKC').replace(/[\s　]+/g, '');
-  const m = raw.match(/^([^()。、:]{2,20})\((.+?)、?このクリーチャー(?:は次の.?能力を得る|に次の.?能力を与える)\)$/);
+  const m = raw.match(/^([^()。、:]{2,20})\((.+?)、?(?:このクリーチャー(?:は次の.?能力を得る|に次の.?能力を与える)|以下の能力が与えられる)\)$/);
   if (!m) return null;
   const c = splitCondition(`${normalizeText(m[2])}、x`);
   return c.condition && c.body === 'x' ? { condition: c.condition, label: m[1] } : null;
@@ -3845,7 +3847,7 @@ function splitCondition(body: string): { body: string | null; condition?: Condit
   // 「このターンに自分がクリーチャーではないカードを実行していなければ、」
   const tally =
     body.match(/^(?:この|その)ターン(?:に|中)?、?(?<w>)他のクリーチャーが攻撃して(?<neg>いれば|いなければ)、(?<body>.+)$/) ??
-    body.match(/^(?:この|その)ターン(?:に|中)?、?(?<w>自分|相手)がカードを(?<n>\d+)枚以上引いて(?<neg>いれば|いなければ)、(?<body>.+)$/) ??
+    body.match(/^(?:この|その)ターン(?:中)?(?:に)?、?(?<w>自分|相手)がカードを(?<n>\d+)枚以上引いて(?<neg>いれば|いなければ)、(?<body>.+)$/) ??
     body.match(/^(?:この|その)ターン(?:に|中)?、?(?<w>自分|相手)が、?(?<f>[^、。]*?)カードを(?:実行|使用)して(?<neg>いれば|いなければ)、(?<body>.+)$/);
   if (tally?.groups) {
     const g = tally.groups;
