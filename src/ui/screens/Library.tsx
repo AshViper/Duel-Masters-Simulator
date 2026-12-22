@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { CUSTOM_PREFIX } from '../../core/cards/customCard';
 import { OFFICIAL_PREFIX } from '../../core/cards/officialConvert';
 import { buildBackup, isBackupFile, parseBackup, restoreBackup } from '../../db/backup';
 import { useCardLooks } from '../cardLooks';
@@ -9,12 +10,13 @@ import { groupByName, parseCardJson, searchCards, type CardQuery } from '../../c
 import type { CardDefinition } from '../../core/cards/types';
 import { useApp } from '../../store/appStore';
 import { CardDetail, CardInfoPanel } from '../components/CardDetail';
+import { CardEditor } from '../components/CardEditor';
 import { CardFilter } from '../components/CardFilter';
 import { CardView } from '../components/CardView';
 import { Header } from './Menus';
 
 export function LibraryScreen() {
-  const { cards, decks, importCards, go, init } = useApp();
+  const { cards, decks, importCards, deleteCard, go, init } = useApp();
   const [cache, setCache] = useState<{ count: number; bytes: number } | null>(null);
   const officialCount = useMemo(() => cards.filter((c) => c.id.startsWith(OFFICIAL_PREFIX)).length, [cards]);
   useEffect(() => {
@@ -25,6 +27,8 @@ export function LibraryScreen() {
   const [selected, setSelected] = useState<CardDefinition | null>(null);
   const [hover, setHover] = useState<CardDefinition | null>(null);
   const [msg, setMsg] = useState('');
+  // 作成中・編集中のオリジナルカード（'new' は新規）
+  const [editing, setEditing] = useState<CardDefinition | 'new' | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const results = useMemo(() => searchCards(cards, q), [cards, q]);
   // 同名カード（公式の別イラスト版）は1枚にまとめ、絵を切り替えられるようにする
@@ -45,6 +49,27 @@ export function LibraryScreen() {
 
   const [busy, setBusy] = useState(false);
   const backupRef = useRef<HTMLInputElement>(null);
+
+  const customActions = (c: CardDefinition) =>
+    c.id.startsWith(CUSTOM_PREFIX) ? (
+      <>
+        <button onClick={() => (setDetail(null), setEditing(c))} data-testid="ce-edit">編集</button>
+        <button
+          className="danger"
+          data-testid="ce-delete"
+          onClick={() => {
+            const used = decks.filter((d) => d.cards[c.id]).length;
+            if (!confirm(`「${c.name}」を削除しますか？${used ? `（使っているデッキ${used}個では「未登録」になります）` : ''}`)) return;
+            void deleteCard(c.id);
+            setDetail(null);
+            setSelected(null);
+            setHover(null);
+          }}
+        >
+          削除
+        </button>
+      </>
+    ) : undefined;
 
   const onExport = async () => {
     setBusy(true);
@@ -102,6 +127,7 @@ export function LibraryScreen() {
   return (
     <div className="screen fill">
       <Header title="カード図鑑" sub={<span className="muted">{cards.length}枚</span>}>
+        <button className="primary" onClick={() => setEditing('new')} data-testid="ce-new">オリジナルカードを作る</button>
         <button onClick={() => go('official')}>公式カード検索で追加</button>
         <button disabled={busy} onClick={() => void onExport()} data-testid="backup-export">バックアップを書き出す</button>
         <button disabled={busy} onClick={() => backupRef.current?.click()} data-testid="backup-import">読み込む</button>
@@ -176,9 +202,21 @@ export function LibraryScreen() {
             ))}
           </div>
         </main>
-        <CardInfoPanel card={hover ?? selected} />
+        <CardInfoPanel card={hover ?? selected} actions={(hover ?? selected) && customActions((hover ?? selected)!)} />
       </div>
-      {detail && <CardDetail card={detail} onClose={() => setDetail(null)} />}
+      {detail && <CardDetail card={detail} onClose={() => setDetail(null)} actions={customActions(detail)} />}
+      {editing && (
+        <CardEditor
+          card={editing === 'new' ? undefined : editing}
+          onClose={() => setEditing(null)}
+          onSaved={(c) => {
+            setEditing(null);
+            setQ({});
+            setHover(null);
+            setSelected(c);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -6,12 +6,13 @@ import { FOIL_LABEL, useCardLooks, type Foil } from '../cardLooks';
 import { CARD_TYPE_LABEL, CIV_LABEL, SUPPORT_LABEL, type CardDefinition } from '../../core/cards/types';
 import { CardView } from './CardView';
 import { faceKind, OFFICIAL_PREFIX } from '../../core/cards/officialConvert';
+import { CUSTOM_PREFIX } from '../../core/cards/customCard';
 import { parseAbilityText } from '../../core/cards/textParser';
 import { forbiddenDef, psychicBackDef } from '../../core/engine/queries';
 
-/** 公式カードのうち、自動処理できず手動で処理する能力の行 */
+/** 公式カード・オリジナルカードのうち、自動処理できず手動で処理する能力の行 */
 export function manualLines(card: CardDefinition): string[] {
-  if (!card.id.startsWith(OFFICIAL_PREFIX) || card.support === 'full') return [];
+  if (!(card.id.startsWith(OFFICIAL_PREFIX) || card.id.startsWith(CUSTOM_PREFIX)) || card.support === 'full') return [];
   return [...parseAbilityText(card.text, faceKind(card)).manualLines, ...(card.twin ? parseAbilityText(card.twin.text, 'spell').manualLines : [])];
 }
 

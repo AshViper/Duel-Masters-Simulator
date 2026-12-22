@@ -1,0 +1,152 @@
+import { useMemo, useState } from 'react';
+import { ABILITY_EXAMPLES, buildCustomCard, CUSTOM_PREFIX, customManualLines, hasPower, type CustomDraft } from '../../core/cards/customCard';
+import { CARD_TYPES, CARD_TYPE_LABEL, CIV_LABEL, CIVILIZATIONS, SUPPORT_LABEL, type CardDefinition, type CardType } from '../../core/cards/types';
+import { uid, useApp } from '../../store/appStore';
+import { Modal } from './CardDetail';
+import { CardView, CIV_COLOR } from './CardView';
+
+const COLORS = CIVILIZATIONS.filter((c) => c !== 'zero');
+
+/** 絵を長辺 480px の JPEG にする（カード定義に入れて持ち運ぶので小さくする） */
+async function shrinkImage(file: File): Promise<string> {
+  const img = await createImageBitmap(file);
+  const scale = Math.min(1, 480 / Math.max(img.width, img.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(img.width * scale);
+  canvas.height = Math.round(img.height * scale);
+  canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.85);
+}
+
+function draftOf(card: CardDefinition | undefined): CustomDraft {
+  if (!card) return { name: '', cost: 3, civilizations: ['fire'], type: 'creature', races: '', power: 3000, text: '' };
+  return {
+    name: card.name,
+    cost: card.cost,
+    civilizations: card.civilizations.filter((c) => c !== 'zero'),
+    type: card.type,
+    races: card.races.join('/'),
+    power: card.power ?? 3000,
+    text: card.text,
+    imageUrl: card.imageUrl,
+  };
+}
+
+/** オリジナルカードを作る・直す画面。card があればそのカードを直す */
+export function CardEditor({ card, onClose, onSaved }: { card?: CardDefinition; onClose: () => void; onSaved: (c: CardDefinition) => void }) {
+  const [id] = useState(() => card?.id ?? CUSTOM_PREFIX + uid());
+  const [d, setD] = useState(() => draftOf(card));
+  const [err, setErr] = useState('');
+  const importCards = useApp((s) => s.importCards);
+  const patch = (p: Partial<CustomDraft>) => setD((cur) => ({ ...cur, ...p }));
+  const preview = useMemo(() => buildCustomCard(d, id), [d, id]);
+  const manual = useMemo(() => customManualLines(preview), [preview]);
+  const examples = ABILITY_EXAMPLES[d.type === 'spell' || d.type === 'evolution' ? d.type : 'creature'];
+
+  // 外側のクリックや × で、入力した内容が黙って消えないようにする
+  const close = () => {
+    if (JSON.stringify(d) === JSON.stringify(draftOf(card)) || confirm('入力した内容を捨てて閉じますか？')) onClose();
+  };
+
+  const save = async () => {
+    if (!preview.name) return setErr('カード名を入れてください');
+    try {
+      await importCards([preview]);
+      onSaved(preview);
+    } catch (e) {
+      setErr(`保存できませんでした: ${(e as Error).message}`);
+    }
+  };
+
+  return (
+    <Modal wide onClose={close}>
+      <div className="card-editor" data-testid="card-editor">
+        <div className="card-editor-form">
+          <h2>{card ? 'オリジナルカードを編集' : 'オリジナルカードを作る'}</h2>
+          <label>
+            カード名
+            <input value={d.name} onChange={(e) => patch({ name: e.target.value })} data-testid="ce-name" />
+          </label>
+          <div>
+            文明（複数選ぶと多色、選ばないと無色）
+            <div className="civ-toggles">
+              {COLORS.map((c) => (
+                <button
+                  key={c}
+                  className={'civ-btn' + (d.civilizations.includes(c) ? ' on' : '')}
+                  style={{ '--c': CIV_COLOR[c] } as React.CSSProperties}
+                  onClick={() => patch({ civilizations: d.civilizations.includes(c) ? d.civilizations.filter((x) => x !== c) : COLORS.filter((x) => x === c || d.civilizations.includes(x)) })}
+                >
+                  {CIV_LABEL[c]}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="row">
+            <label>
+              種類
+              <select value={d.type} onChange={(e) => patch({ type: e.target.value as CardType })} data-testid="ce-type">
+                {CARD_TYPES.map((t) => (
+                  <option key={t} value={t}>{CARD_TYPE_LABEL[t]}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              コスト
+              <input className="num" type="number" min={0} max={99} value={d.cost} onChange={(e) => patch({ cost: Math.max(0, Math.floor(Number(e.target.value)) || 0) })} data-testid="ce-cost" />
+            </label>
+            {hasPower(d.type) && (
+              <label>
+                パワー
+                <input type="number" min={0} step={500} value={d.power} onChange={(e) => patch({ power: Math.max(0, Math.floor(Number(e.target.value)) || 0) })} data-testid="ce-power" />
+              </label>
+            )}
+          </div>
+          <label>
+            種族（「/」で区切る）
+            <input value={d.races} onChange={(e) => patch({ races: e.target.value })} />
+          </label>
+          <label>
+            能力（1行に1つ。公式カードと同じ書き方なら自動で処理します）
+            <textarea rows={6} value={d.text} onChange={(e) => patch({ text: e.target.value })} data-testid="ce-text" />
+          </label>
+          <div className="card-editor-examples">
+            {examples.map((line) => (
+              <button key={line} className="tiny" onClick={() => patch({ text: d.text.trim() ? `${d.text.replace(/\n+$/, '')}\n${line}` : line })}>
+                ＋{line}
+              </button>
+            ))}
+          </div>
+          <label>
+            絵（省略できます）
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = '';
+                if (f) void shrinkImage(f).then((imageUrl) => (patch({ imageUrl }), setErr('')), () => setErr('画像を読み込めませんでした'));
+              }}
+            />
+          </label>
+          {d.imageUrl && <button className="tiny" onClick={() => patch({ imageUrl: undefined })}>絵を外す</button>}
+        </div>
+        <div className="card-editor-preview">
+          <CardView card={preview} size="lg" />
+          {d.text.trim() && <div className={`support-${preview.support}`} data-testid="ce-support">{SUPPORT_LABEL[preview.support]}</div>}
+          {manual.length > 0 && (
+            <div className="detail-manual">
+              <p className="small">次の行は読み取れないので、対戦中に手動で処理します。</p>
+              <ul>{manual.map((l, i) => <li key={i}>{l}</li>)}</ul>
+            </div>
+          )}
+          {err && <p className="ng small">{err}</p>}
+          <div className="row">
+            <button onClick={close}>やめる</button>
+            <button className="primary" onClick={() => void save()} data-testid="ce-save">保存</button>
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}

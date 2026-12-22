@@ -1,12 +1,13 @@
 import { create } from 'zustand';
 import { buildRegistry, type CardRegistry } from '../core/cards/registry';
 import type { CardDefinition } from '../core/cards/types';
+import { CUSTOM_PREFIX } from '../core/cards/customCard';
 import { applyParsedEffects, OFFICIAL_PREFIX, unifySameName } from '../core/cards/officialConvert';
 import { setUserLineDefs, type LineDefs } from '../core/cards/lineDefs';
 
-/** 保存済みの公式カードは、読み込むたびに能力テキストを読み直す（読み取りの改良を反映するため） */
+/** 保存済みの公式カードとオリジナルカードは、読み込むたびに能力テキストを読み直す（読み取りの改良を反映するため） */
 function withParsedEffects(cards: CardDefinition[]): CardDefinition[] {
-  return unifySameName(cards.map((c) => (c.id.startsWith(OFFICIAL_PREFIX) ? applyParsedEffects(c) : c)));
+  return unifySameName(cards.map((c) => (c.id.startsWith(OFFICIAL_PREFIX) || c.id.startsWith(CUSTOM_PREFIX) ? applyParsedEffects(c) : c)));
 }
 
 /** オンライン対戦中に相手から受け取ったカード。手元のカードを読み直しても辞書から消さない（消すと盤面が描けない） */
@@ -63,6 +64,7 @@ interface AppState {
   newDeck: (name?: string) => Promise<Deck>;
   editDeck: (id: string) => void;
   importCards: (cards: CardDefinition[]) => Promise<void>;
+  deleteCard: (id: string) => Promise<void>;
   clearCustomCards: () => Promise<void>;
   updateSettings: (patch: Partial<Settings>) => Promise<void>;
   touchRecent: (deckId: string) => Promise<void>;
@@ -171,6 +173,12 @@ export const useApp = create<AppState>((set, get) => ({
     await db.customCards.bulkPut(cards);
     const all = withParsedEffects(await db.customCards.toArray());
     set({ cards: all, registry: registryOf(all) });
+  },
+
+  deleteCard: async (id) => {
+    await db.customCards.delete(id);
+    const cards = get().cards.filter((c) => c.id !== id);
+    set({ cards, registry: registryOf(cards) });
   },
 
   clearCustomCards: async () => {
