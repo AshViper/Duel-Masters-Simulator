@@ -573,3 +573,25 @@ describe('公式の言い回し：3回目に足したもの（2023〜2024年の�
     expect(r.players[0].zones.hand.some((x) => r.cards[x].cardId === D.abyss.id)).toBe(true);
   });
 });
+
+describe('公式の言い回し：4回目に足したもの', () => {
+  it.each([
+    'このクリーチャーが出た時、次の相手のターン、相手はクリーチャーを1体しか出せない。',
+    'このクリーチャーが出た時、各プレイヤーは自身のクリーチャーを1体選び、残りの自身のクリーチャーをすべて持ち主のマナゾーンに置く。',
+    'このクリーチャーが出た時、自分のマナゾーンと墓地から好きな数のドラゴンを出す。',
+    'このクリーチャーが出た時、このターン中に出た相手のクリーチャーをすべて破壊する。',
+    'メカではないクリーチャーはアンタップしない。',
+    '自分の山札が5枚以下なら、自分は攻撃される以外の方法でゲームに負けない。',
+  ])('%s', (text) => expect(parseAbilityText(text, 'creature').manualLines).toEqual([]));
+
+  it('各プレイヤーは1体だけ残して、ほかをマナゾーンに置く', () => {
+    const d = c('1体残し', 'このクリーチャーが出た時、各プレイヤーは自身のクリーチャーを1体選び、残りの自身のクリーチャーをすべて持ち主のマナゾーンに置く。');
+    Object.assign(reg, buildRegistry([...SAMPLE_CARDS, ...Object.values(C), ...Object.values(T), d]));
+    const s = newGame();
+    put(s, 0, T.dark.id, 'battle');
+    put(s, 1, T.dark.id, 'battle');
+    put(s, 1, T.dark.id, 'battle');
+    const after = play(s, d.id).s;
+    expect([after.players[0].zones.battle.length, after.players[1].zones.battle.length]).toEqual([1, 1]);
+  });
+});

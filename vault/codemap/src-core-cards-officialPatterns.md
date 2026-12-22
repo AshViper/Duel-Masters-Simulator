@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-22
 ---
-# src/core/cards/officialPatterns.ts（1797行）
+# src/core/cards/officialPatterns.ts（1830行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -13,13 +13,13 @@ generated: 2026-12-22
 - L9 type `Kind`
 - L10 type `M`
 - L11 type `ZoneWord`
-- L266 **export** const `fixWording`
-- L267 **export** const `officialRewrite`
-- L270 fn `np`
-- L415 **export** fn `officialCondition`
-- L929 **export** fn `officialSentence`
-- L940 fn `sub`
-- L945 fn `body`
-- L951 type `LineRule`
-- L1789 **export** fn `officialLineDef`
+- L269 **export** const `fixWording`
+- L270 **export** const `officialRewrite`
+- L273 fn `np`
+- L419 **export** fn `officialCondition`
+- L961 **export** fn `officialSentence`
+- L972 fn `sub`
+- L977 fn `body`
+- L983 type `LineRule`
+- L1822 **export** fn `officialLineDef`
 

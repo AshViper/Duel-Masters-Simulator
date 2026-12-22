@@ -14,6 +14,7 @@ const n = Number;
 
 /** 種族などに読み違えやすい言い回しの言い換え。いつもかける */
 const FIXES: [RegExp, string][] = [
+  [/\{k\}\s*/g, ''],
   // 公式の文字データの乱れ（アイコンの文字が残っているもの、誤字）
   [/^oS(?=[ァ-ヶ「])/, '{S}'],
   [/^k(?=クリーチャー)/, ''],
@@ -34,6 +35,8 @@ const FIXES: [RegExp, string][] = [
 
 /** ふつうに読めない行だけにかける言い換え */
 const REWRITES: [RegExp, string][] = [
+  [/山札をシャッフルし、(?:その後、)?(?:自分の山札の)?上から/g, '山札をシャッフルする。自分の山札の上から'],
+  [/(?<!自分の)次のターンのはじめまで/g, '次の自分のターンのはじめまで'],
   [/自分の([ァ-ヶー・]+?)(?:・クリーチャー)?と([ァ-ヶー・]+?)(?:・クリーチャー)?の召喚コスト/g, '自分の$1または$2・クリーチャーの召喚コスト'],
   [/([ァ-ヶー・]+)と([ァ-ヶー・]+)(?=すべて|をすべて手札)/g, '$1または$2'],
   [/捨てた(カード|手札)が(光|水|闇|火|自然)または(光|水|闇|火|自然)なら/g, '捨てた$1が$2または$3のカードなら'],
@@ -317,6 +320,7 @@ const THIS_TURN = '(?:(?:この|その)ターン中?に?、?)';
 
 /** 「〜なら、」「〜あれば、」：文の頭の条件（1つ） */
 const CONDITIONS: [RegExp, (m: M) => Condition | null][] = [
+  [/^自分の山札が(\d+)枚以下なら$/, (m) => cmp('self', 'deck', '<=', n(m[1]))],
   [
     /^自分の([^。、]+?の)エレメントが(\d+)つ以上あれば$/,
     (m) => {
@@ -445,6 +449,34 @@ const FOE: TargetSpec = { owner: 'opponent', zone: 'battle', count: 1 };
 const DEST: Record<string, MoveDest> = { 出す: 'battle', 手札に戻す: 'hand', 手札に加える: 'hand', マナゾーンに置く: 'mana' };
 
 const SENTENCES: [RegExp, (m: M) => EffectDef[] | null][] = [
+  [/^相手の、?クリーチャーとマナゾーンにあるカードをすべてタップする$/, () => [{ type: 'tap', target: { owner: 'opponent', zone: 'battle', count: 'all' } }, { type: 'tap', target: { owner: 'opponent', zone: 'mana', count: 'all' } }]],
+  [
+    /^自分の(マナゾーンと墓地|墓地とマナゾーン)から好きな数の([^。、]+?)を出す$/,
+    (m) => {
+      const f = np(m[2]);
+      return f && Object.keys(f).length ? [{ type: 'move', target: { owner: 'self', zone: 'mana', extraZones: ['graveyard'], count: 99, upTo: true, filter: { ...f, cardType: 'creature' } }, to: 'battle' }] : null;
+    },
+  ],
+  [/^次の相手のターン、?相手はクリーチャーを(\d+)体しか出せない$/, (m) => [{ type: 'turnStatic', static: { type: 'playLimit', who: 'opponent', what: 'creature', max: n(m[1]) }, untilNextTurn: true, onlyOpponentTurn: true }]],
+  [/^(?:その後、)?各プレイヤーはカードを(\d+)枚まで引く$/, (m) => [{ type: 'draw', count: n(m[1]), upTo: true, who: 'both' }]],
+  [/^(?:その後、)?裁きの紋章を1枚、?自分の手札からコストを支払わずに唱える$/, () => [{ type: 'playFromHandFree', filter: { race: '裁きの紋章', cardType: 'spell' } }]],
+  [
+    /^自分のマナゾーンの枚数以下のコストを持つ([^。、]+?)を1(?:枚|体)、?マナゾーンから出す$/,
+    (m) => {
+      const f = np(m[1]);
+      return f && [{ type: 'move', target: { owner: 'self', zone: 'mana', count: 1, filter: { ...f, maxCostCount: { who: 'self', zone: 'mana' } } }, to: 'battle' }];
+    },
+  ],
+  [/^このターン中に出た相手のクリーチャーをすべて破壊する$/, () => [{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 'all', filter: { enteredThisTurn: true } } }]],
+  [
+    /^次の自分のターンのはじめまで、そのクリーチャーに「ブロッカー」を与え、そのクリーチャーは離れない$/,
+    () => [{ type: 'grantKeyword', target: CHOSEN, keywords: { blocker: true, cannotLeave: true }, untilNextTurn: true }],
+  ],
+  [/^次の自分のターンのはじめまで、自分のクリーチャーは破壊されない$/, () => [{ type: 'turnStatic', static: { type: 'grantKeyword', keywords: { indestructible: true }, appliesTo: { owner: 'self' } }, untilNextTurn: true }]],
+  [
+    /^各プレイヤーは自身のクリーチャーを1体選び、残りの自身のクリーチャーをすべて持ち主のマナゾーンに置く$/,
+    () => (['self', 'opponent'] as const).map((owner): EffectDef => ({ type: 'move', target: { owner, zone: 'battle', count: 'all', keep: 1, chooser: 'owner' }, to: 'mana' })),
+  ],
   [
     /^自分の山札の上から(\d+)枚を表向きにし、(.+?)を1枚と(.+?)を1枚手札に加え、残りを(.+)$/,
     (m) => {
@@ -1282,6 +1314,7 @@ const LINES: LineRule[] = [
     const which = np(`${m[1]}・カード`);
     return which && (which.race || which.races) ? statics({ type: 'manaAllCivs', which }) : null;
   }],
+  [/^([^。、]+?)ではないクリーチャーはアンタップしない$/, (m) => statics({ type: 'grantKeyword', keywords: { noUntap: true }, appliesTo: { owner: 'any', filter: { not: { race: m[1] }, cardType: 'creature' } } })],
   // ─── コスト
   [
     /^(.+?)、この呪文を唱えるコストを(\d+)少なくする(?:。ただし、コストは0以下に(?:は)?ならない)?$/,
