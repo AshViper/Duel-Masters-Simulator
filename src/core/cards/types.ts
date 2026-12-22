@@ -71,6 +71,10 @@ export interface CardFilter {
   nonEvolution?: boolean;
   /** ツインパクト */
   twinpact?: boolean;
+  /** 超化獣（ハイパーモードを持つクリーチャー） */
+  hyperForm?: boolean;
+  /** ハイパーモードを解放している */
+  hyperMode?: boolean;
   /** 指定のキーワード能力を持つ（「「ブロッカー」を持つ」） */
   hasKeyword?: keyof Keywords;
   /** 多色 */
@@ -213,6 +217,8 @@ export interface Quantity {
   zone: 'battle' | 'mana' | 'shield' | 'graveyard' | 'hand' | 'deck' | 'under' | 'seal' | 'hyperspatial';
   /** zone の代わりに、このターンに引いた枚数を数える */
   drawnThisTurn?: boolean;
+  /** このターン捨てた手札の枚数 */
+  discardedThisTurn?: boolean;
   /** zone のほかに合わせて数えるゾーン（「バトルゾーンまたはマナゾーンに自分のジョーカーズが4枚以上」「ジョーカーズとマナゾーンにあるジョーカーズ・カードが合計7つ以上」） */
   extraZones?: Array<'battle' | 'mana' | 'shield' | 'graveyard' | 'hand' | 'deck'>;
   filter?: CardFilter;
@@ -236,7 +242,7 @@ export type Condition =
   /** 直前に選んだ（動かした）カードが、すべて異なる名前 */
   | { type: 'chosenDistinctNames' }
   /** このターン、どちらかのシールドがシールドゾーンを離れた */
-  | { type: 'shieldLeftThisTurn' }
+  | { type: 'shieldLeftThisTurn'; who?: 'self' | 'opponent' }
   /** 直前の「その中から選ぶ」効果で、何も選ばなかった（「こうして実行しなければ」） */
   | { type: 'didNot' }
   | { type: 'not'; condition: Condition }
@@ -390,6 +396,8 @@ export type EffectDef =
   | { type: 'attachGear'; target: TargetSpec; to: 'self' | 'choose'; iids?: string[] }
   | { type: 'tap'; target: TargetSpec }
   | { type: 'untap'; target: TargetSpec }
+  /** マナゾーンのカードを裏向きにする */
+  | { type: 'turnFaceDown'; target: TargetSpec }
   /** @deprecated 旧形式（保存済みのデータ用）。エンジンが move に読み替える */
   | { type: 'bounce' | 'toHand' | 'toGraveyard' | 'toShield' | 'toDeckBottom' | 'toDeckTop' | 'shieldToHand' | 'graveyardToHand'; target: TargetSpec }
   /** @deprecated 旧形式。move（to: 'mana'）に読み替える */
@@ -798,6 +806,8 @@ export type TriggerEvent = (typeof TRIGGER_EVENTS)[number];
 
 export interface TriggeredAbility {
   when: TriggerEvent;
+  /** バトルゾーンではなく、墓地にある間だけ誘発する（「〜時、このクリーチャーを自分の墓地から出してもよい」） */
+  fromGrave?: boolean;
   effects: EffectDef[];
   /** 任意効果（「〜してもよい」） */
   optional?: boolean;
@@ -978,7 +988,7 @@ export type StaticAbility = (
   /** 持ち主の zones 以外からはバトルゾーンに出ない（「相手のエレメントは、相手の手札以外から出ない」。who: カードの持ち主） */
   | { type: 'entryOnlyFrom'; who: 'self' | 'opponent' | 'both'; filter?: CardFilter; zones: Array<'hand' | 'deck'> }
   /** そのプレイヤーは「S・トリガー」を使えない（「このクリーチャーがタップしていれば、相手は「S・トリガー」を使えない」は condition: selfTapped） */
-  | { type: 'noShieldTrigger'; who: 'self' | 'opponent' | 'both' }
+  | { type: 'noShieldTrigger'; who: 'self' | 'opponent' | 'both'; filter?: CardFilter }
   /** そのプレイヤーのバトルゾーンのクリーチャーが元から持つ能力をすべて無視する（「このターン、相手のクリーチャーの能力すべてを無視する」） */
   /** filter: 条件に合うものだけ。elements: クリーチャー以外のエレメントも（「その数字と同じコストの相手のエレメントの能力を無視し」） */
   /** chosenOnly: turnStatic で使い、直前に選んだカードだけ（iids はエンジン内部用） */

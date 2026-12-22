@@ -766,6 +766,8 @@ function parseMods(mods: string, filter: CardFilter): boolean {
     [/^種族に([^、のをにがで「」]+?)とある/, (x) => (filter.race = x[1])],
     [/^(?:その|選んだ)数字と同じコスト(?:の|を持つ)/, () => (filter.costIsChosenNumber = true)],
     [/^ツインパクト・?/, () => (filter.twinpact = true)],
+    [/^超化獣・?/, () => (filter.hyperForm = true)],
+    [/^ハイパーモードを解放している/, () => (filter.hyperMode = true)],
     [/^無色(?!では)の?/, () => (filter.civilization = 'zero')],
     [/^(光|水|闇|火|自然)以外の/, (x) => (filter.not = { civilization: CIV[x[1]] })],
     [/^サイキック以外の/, () => (filter.not = { typeLabelIncludes: 'サイキック' })],
@@ -1052,6 +1054,7 @@ export function parseSubject(t: string, filter: CardFilter): boolean {
   // 「自分のカードが破壊された時」：どのカードでも
   if (t === 'カード') return true;
   if (NOT_RACE.test(t)) return false;
+  if (/超化獣$/.test(t)) t += 'クリーチャー';
   if (t === '多色エレメント') return !!Object.assign(filter, { multicolor: true });
   if (/^無色(?:クリーチャー|カード)?$/.test(t)) return !!Object.assign(filter, { civilization: 'zero' }, t.endsWith('クリーチャー') ? { cardType: 'creature' } : {});
   // 「自分の《弾丸超邪 クロスファイア》がなければ」：その名前のカード（名前に含むだけのカードは合わない）
@@ -3277,7 +3280,7 @@ export function splitAbilityLines(text: string): { line: string; options: string
  * @param kind creature: クリーチャー（誘発・常在） / spell: 呪文（誘発のない文は唱えた時の効果） / other: その他（キーワードのみ）
  */
 /** 種族ではない語を種族として読んでしまった能力（読めていないのに自動と表示しないため、手動に戻す） */
-const BOGUS_RACE = /"races?":\[?"(?:それら|[^"]*カードタイプ|[^"]*文明と[^"]*)"/;
+const BOGUS_RACE = /"races?":\[?"(?:それら|[^"]*カードタイプ|[^"]*文明と[^"]*|[^"]*クリーチャー[^"]*|[^"]*[ァ-ヶー・][^"+]*と[ァ-ヶー・][^"]*|[^"]*いずれか|進化[^"]*|無色|エレメント|クロスギア|闇|光|火|水|自然|[^"]*モード状態|ゴッドクリエイター[^"]*)"/;
 
 function dropMisread(r: ParsedAbilities, lines: string[], kind: 'creature' | 'spell' | 'other'): ParsedAbilities {
   const bad = (x: unknown) => BOGUS_RACE.test(JSON.stringify(x) ?? '');
@@ -3286,6 +3289,20 @@ function dropMisread(r: ParsedAbilities, lines: string[], kind: 'creature' | 'sp
   if (bad(out.selfCost)) delete out.selfCost;
   const wrong = lines.filter((x) => r.parsedLines.includes(x) && bad(parseAbilityLines(x, kind)));
   return { ...out, parsedLines: r.parsedLines.filter((x) => !wrong.includes(x)), manualLines: [...r.manualLines, ...wrong] };
+}
+
+const GRAVE_EVENTS = /^on(?:Other|ShieldAdded|TurnStart|TurnEnd)/;
+/** 「〜時、このクリーチャーを自分の墓地から出してもよい／手札に戻してもよい」：墓地にある間に誘発する。自分自身の出来事の分は要らない */
+function markFromGrave(r: ParsedAbilities): ParsedAbilities {
+  const toHand = r.parsedLines.some((x) => /このクリーチャーを、?自分の墓地から手札に戻/.test(x));
+  const fromGrave = (ab: TriggeredAbility) =>
+    ab.effects.some((e) => (e.type === 'move' && e.target.zone === 'graveyard' && !!e.target.filter?.selfOnly) || (toHand && e.type === 'selfAction' && e.action === 'hand'));
+  const abilities = r.abilities.flatMap((ab) => {
+    if (!fromGrave(ab)) return [ab];
+    if (GRAVE_EVENTS.test(ab.when)) return [{ ...ab, fromGrave: true }];
+    return (ab.when === 'onSummon' || ab.when === 'onAttack') && ab.who ? [] : [ab];
+  });
+  return { ...r, abilities };
 }
 
 /** 公式の言い回しの読み取り（officialPatterns.ts）を使っているか。ふつうに読めない行だけに使う */
@@ -3303,7 +3320,7 @@ export function parseAbilityText(text: string, kind: 'creature' | 'spell' | 'oth
     useOfficial = false;
     const linesOf = (t: string) => splitAbilityLines(t).map(({ line, options }) => [line, ...options.map((o) => `▶${o}`)].join('\n'));
     // 種族を読み違えた行は「読めない行」として数え、言い換えの対象にする
-    const parse = (t: string) => dropMisread(parseAbilityLines(t, kind), linesOf(t), kind);
+    const parse = (t: string) => markFromGrave(dropMisread(parseAbilityLines(t, kind), linesOf(t), kind));
     let best = parse(text);
     const raw = linesOf(text);
     if (!unread(best)) return best;
@@ -4739,7 +4756,8 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
   // アタック・チャンス：「アタック・チャンス：光のパワー4000以上のクリーチャー」
   const ac = t.match(/^アタック・チャンス[:：](.+?)。?$/);
   if (ac) {
-    const filter = parseSwapCondition(ac[1]);
+    const special: CardFilter | null = ac[1] === '無色クリーチャー' ? { civilization: 'zero', cardType: 'creature' } : ac[1] === 'ハイパーモード状態のクリーチャー' ? { hyperMode: true, cardType: 'creature' } : null;
+    const filter = special ?? parseSwapCondition(ac[1]);
     if (!filter) return false;
     out.attackSwap = { kind: 'attackChance', filter };
     return true;

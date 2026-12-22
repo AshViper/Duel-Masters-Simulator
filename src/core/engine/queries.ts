@@ -408,6 +408,8 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.race && !hasRace(d, f.race)) return false;
   if (f.races && !f.races.some((x) => d.races.some((r) => r.includes(x)))) return false;
   if (f.nonEvolution && (d.type === 'evolution' || (inst.zone === 'battle' && inst.under.length > 0))) return false;
+  if (f.hyperForm && !d.hyperForm) return false;
+  if (f.hyperMode && !inst.hyper) return false;
   if (f.twinpact && !d.twin) return false;
   // 常在効果の中からは元の能力で判定する（循環防止）
   if (f.hasKeyword && !(inst.zone === 'battle' && !noPower ? keywords(state, reg, iid) : (d.keywords ?? {}))[f.hasKeyword]) return false;
@@ -477,6 +479,7 @@ export function matchFace(face: PlayFace, d: CardDefinition, f: CardFilter | und
   if (f.race && (face.side === 'twin' || !hasRace(d, f.race))) return false;
   if (f.races && (face.side === 'twin' || !f.races.some((x) => d.races.some((r) => r.includes(x))))) return false;
   if (f.nonEvolution && face.type === 'evolution') return false;
+  if (f.hyperForm && !d.hyperForm) return false;
   if (f.twinpact && !d.twin) return false;
   if (f.multicolor && face.civilizations.length < 2) return false;
   if (f.nameIncludes && !face.name.replace(/\s/g, '').includes(f.nameIncludes.replace(/\s/g, ''))) return false;
@@ -604,10 +607,10 @@ export function shieldTriggerIgnored(state: GameState, reg: CardRegistry, iid: s
 }
 
 /** そのプレイヤーが「S・トリガー」を使えないなら、その効果の発生源を返す */
-export function shieldTriggerLocked(state: GameState, reg: CardRegistry, player: PlayerId): string | null {
+export function shieldTriggerLocked(state: GameState, reg: CardRegistry, player: PlayerId, face?: PlayFace, d?: CardDefinition): string | null {
   for (const a of activeStatics(state, reg)) {
     const s = a.static;
-    if (s.type === 'noShieldTrigger' && (s.who === 'both' || (s.who === 'self') === (a.controller === player))) return a.source;
+    if (s.type === 'noShieldTrigger' && (!s.filter || (face && d && matchFace(face, d, s.filter))) && (s.who === 'both' || (s.who === 'self') === (a.controller === player))) return a.source;
   }
   return null;
 }
@@ -1172,6 +1175,7 @@ export function countQuantity(state: GameState, reg: CardRegistry, controller: P
     q.filter?.cardType === 'field' ? state.players[p].zones.battle.filter((iid) => !state.cards[iid].flipped && !!reg[state.cards[iid].cardId]?.forbidden?.final) : [];
   // 「このクリーチャーの下にあるカード」
   // includeSource：「このクリーチャーに含まれるカード」＝下のカードとこのクリーチャー自身（バトルゾーンにある時）
+  if (q.discardedThisTurn) return players.reduce<number>((a, p) => a + (state.players[p].discardedThisTurn ?? 0), 0);
   if (q.drawnThisTurn) return players.reduce<number>((a, p) => a + (state.players[p].drawnThisTurn ?? 0), 0);
   if (q.zone === 'under') {
     const inst = source ? state.cards[source] : undefined;
@@ -1232,7 +1236,7 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
     case 'leftBattleThisTurn':
       return (state.players[c.who === 'self' ? controller : other(controller)].leftBattleThisTurn ?? 0) >= c.min;
     case 'shieldLeftThisTurn':
-      return state.players.some((p) => (p.shieldsLeftThisTurn ?? 0) > 0);
+      return (c.who ? [state.players[c.who === 'self' ? controller : other(controller)]] : state.players).some((p) => (p.shieldsLeftThisTurn ?? 0) > 0);
     case 'enteredFreeThisTurn':
       return (state.players[c.who === 'self' ? controller : other(controller)].freeEntriesThisTurn ?? 0) > 0;
     case 'nthAttackThisTurn':

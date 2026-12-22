@@ -455,3 +455,121 @@ describe('公式の言い回し：2回目に足したもの', () => {
     expect([zone(s, x), zone(s, cost)]).toEqual(['battle', 'graveyard']);
   });
 });
+
+const D = {
+  costSummon: c('墓：コスト6', '自分のコスト６以上のクリーチャーが召喚によって出た時、このクリーチャーを自分の墓地から出してもよい。'),
+  graveDragon: c('墓：竜', '自分のドラゴンが破壊された時、このクリーチャーが自分の墓地にあれば出す。'),
+  graveAttack: c('墓：攻撃', '自分のクリーチャーが攻撃する時、このクリーチャーを自分の墓地から出してもよい。'),
+  graveHand: c('墓：手札', '自分のコスト６以上のクリーチャーが出た時、このクリーチャーを自分の墓地から手札に戻してもよい。'),
+  graveTurn: c('墓：ターン', '自分のターンのはじめに、自分のクリーチャーがあれば、このクリーチャーを自分の墓地から手札に戻してもよい。'),
+  graveShield: c('墓：シールド', 'カードが自分のシールドゾーンに置かれた時、このクリーチャーを自分の墓地から出してもよい。'),
+  faceDown: c('裏向き', 'このクリーチャーが出た時、自分のマナゾーンのカードを１枚、裏向きにしてもよい。'),
+  more: c('多い分', 'このクリーチャーが出た時、相手の手札が自分のより多ければ、カードを１枚引く。相手のマナゾーンのカードが自分のより多ければ、自分の山札の上から１枚目をタップしてマナゾーンに置く。相手のシールドが自分のより多ければ、自分の山札の上から１枚目をシールド化する。'),
+  tapPay: c('タップで軽減', 'このクリーチャーを召喚する時、自分のクリーチャーを１体タップしてもよい。そうしたら、このクリーチャーの召喚コストを２少なくする。', { cost: '5' }),
+  thrown: c('捨てた数', 'このクリーチャーが出た時、カードを２枚引き、自分の手札を２枚捨てる。', { cost: '1' }),
+  thrownCost: c('捨てた分軽い', 'このターン中に捨てた自分の手札１枚につき、このクリーチャーの召喚コストを２少なくする。ただしコストは０以下にはならない。', { cost: '6' }),
+  toMana: c('かわりにマナ', '自分のドラゴンが破壊される時、墓地に置くかわりにマナゾーンに置く。'),
+  handLimit: c('手札の数', '相手は、自分の手札の枚数以下のコストを持つクリーチャーを召喚できない。'),
+  dragon: c('竜', 'ブロッカー', { race: 'ボルシャック・ドラゴン', cost: '7' }),
+  kill: spell('破壊', '自分のクリーチャーを1体選び、破壊する。'),
+  shield: spell('シールド化', '自分の山札の上から1枚目をシールド化する。'),
+  revive: spell('墓地を見る', '自分の山札の上から３枚を墓地に置く。その中からアビスを１枚、手札に戻してもよい。'),
+  abyss: c('アビス', 'ブロッカー', { race: 'アビス' }),
+};
+const regD = buildRegistry([...SAMPLE_CARDS, ...Object.values(C), ...Object.values(T), ...Object.values(D)]);
+Object.assign(reg, regD);
+
+describe('公式の言い回し：3回目に足したもの（2023〜2024年の商品）', () => {
+  it.each(Object.values(D).map((d) => [d.name, d] as const))('%s は全部読める', (_, d) => expect(d.support).toBe('full'));
+
+  it.each([
+    ['アタック・チャンス：無色クリーチャー', { civilization: 'zero', cardType: 'creature' }],
+    ['アタック・チャンス：ハイパーモード状態のクリーチャー', { hyperMode: true, cardType: 'creature' }],
+  ])('%s', (text, filter) => expect(parseAbilityText(text, 'spell').attackSwap?.filter).toEqual(filter));
+  it('「AとB」「エレメント」を1つの種族と読み違えない', () => {
+    const read = (t: string, kind: 'creature' | 'spell' = 'creature') => JSON.stringify(parseAbilityText(t, kind));
+    expect(read('自分のドラゴンとサムライの召喚コストを１少なくしてもよい。')).toContain('"races":["ドラゴン","サムライ"]');
+    expect(read('自分の山札の上から３枚を表向きにする。その中から、ジャイアントとスノーフェアリーをすべて手札に加え、残りを好きな順序で山札の下に置く。', 'spell')).toContain('"races":["ジャイアント","スノーフェアリー"]');
+    expect(read('自分の火のエレメントが３つ以上あれば、このクリーチャーの召喚コストを３少なくする。')).not.toContain('"race":"エレメント"');
+  });
+  it('表向きにした1枚：合わなければタップしてマナゾーンに置く', () => {
+    const r = parseAbilityText('このクリーチャーが攻撃する時、自分の山札の上から１枚を表向きにする。それがドラゴンなら出す。そうでなければ、タップしてマナゾーンに置く。', 'creature');
+    expect(r.abilities[0].effects[0]).toMatchObject({ restTo: 'mana', restTapped: true });
+  });
+
+  it('墓地にある間だけ誘発する：召喚・破壊・攻撃・シールド化・ターンのはじめ', () => {
+    const go = (d: { id: string }, f: (s: GameState) => GameState) => {
+      const s = newGame();
+      const g = put(s, 0, d.id, 'graveyard');
+      return zone(f(s), g);
+    };
+    const withCard = (s: GameState, id: string) => (put(s, 0, id, 'battle'), s);
+    expect(go(D.costSummon, (s) => play(s, D.dragon.id).s)).toBe('battle');
+    expect(go(D.costSummon, (s) => play(s, T.dark.id).s)).toBe('graveyard');
+    expect(go(D.graveHand, (s) => play(s, D.dragon.id).s)).toBe('hand');
+    expect(go(D.graveDragon, (s) => play(withCard(s, D.dragon.id), D.kill.id).s)).toBe('battle');
+    expect(go(D.graveAttack, (s) => attack(s, put(s, 0, T.dark.id, 'battle')))).toBe('battle');
+    expect(go(D.graveShield, (s) => play(s, D.shield.id).s)).toBe('battle');
+    expect(go(D.graveTurn, (s) => endTurn(endTurn(withCard(s, T.dark.id))))).toBe('hand');
+  });
+  it('相手の墓地にあるカードや、バトルゾーンにあるカードでは誘発しない', () => {
+    const s = newGame();
+    const mine = put(s, 0, D.costSummon.id, 'battle');
+    const foe = put(s, 1, D.costSummon.id, 'graveyard');
+    const after = play(s, D.dragon.id).s;
+    expect([zone(after, mine), zone(after, foe)]).toEqual(['battle', 'graveyard']);
+  });
+  it('マナゾーンのカードを裏向きにする', () => {
+    const { s } = play(newGame(), D.faceDown.id);
+    expect(s.players[0].zones.mana.filter((x) => s.cards[x].faceUp === false)).toHaveLength(1);
+  });
+  it('条件が文ごとに別々に働く', () => {
+    const s = newGame();
+    s.players[0].zones.hand = [];
+    put(s, 1, T.dark.id, 'hand');
+    put(s, 1, T.dark.id, 'hand');
+    put(s, 1, T.dark.id, 'shield');
+    const before = s.players[0].zones.shield.length;
+    const foe = s.players[1].zones.shield.length;
+    const after = play(s, D.more.id).s;
+    expect(after.players[0].zones.shield.length - before).toBe(foe > before ? 1 : 0);
+    expect(hand(after)).toBe(1);
+  });
+  it('クリーチャーをタップして召喚コストを下げる', () => {
+    const s = newGame();
+    const p = put(s, 0, T.dark.id, 'battle');
+    const r = play(s, D.tapPay.id, { alt: 0 });
+    expect([zone(r.s, r.iid), r.s.cards[p].tapped]).toEqual(['battle', true]);
+  });
+  it('このターンに捨てた手札の分だけ軽くなる', () => {
+    let { s } = play(newGame(), D.thrown.id);
+    const x = put(s, 0, D.thrownCost.id, 'hand');
+    expect(effectiveCost(s, reg, 0, x)).toBe(2);
+    s = endTurn(s);
+    expect(effectiveCost(s, reg, 0, x)).toBe(6);
+  });
+  it('破壊されるかわりにマナゾーンに置く', () => {
+    const s = newGame();
+    put(s, 0, D.toMana.id, 'battle');
+    const d = put(s, 0, D.dragon.id, 'battle');
+    const after = play(s, D.kill.id, {}, (p) => ids(p, d)).s;
+    expect(zone(after, d)).toBe('mana');
+  });
+  it('相手は、こちらの手札の枚数以下のコストのクリーチャーを召喚できない', () => {
+    const s = newGame();
+    put(s, 1, D.handLimit.id, 'battle');
+    giveMana(s);
+    const [cheap, big] = [put(s, 0, T.dark.id, 'hand'), put(s, 0, D.dragon.id, 'hand')];
+    s.players[1].zones.hand = s.players[1].zones.hand.slice(0, 1);
+    put(s, 1, T.dark.id, 'hand');
+    expect([canPlay(s, reg, 0, cheap), canPlay(s, reg, 0, big)].map((r) => (typeof r === 'object' ? (r as { ok?: boolean }).ok ?? r : r))).toEqual([false, true]);
+  });
+  it('墓地に置いた中からだけ手札に戻せる', () => {
+    const s = newGame();
+    const old = put(s, 0, D.abyss.id, 'graveyard');
+    top(s, 0, D.abyss.id);
+    const r = play(s, D.revive.id).s;
+    expect(zone(r, old)).toBe('graveyard');
+    expect(r.players[0].zones.hand.some((x) => r.cards[x].cardId === D.abyss.id)).toBe(true);
+  });
+});

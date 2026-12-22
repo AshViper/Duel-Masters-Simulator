@@ -2205,7 +2205,10 @@ export class Ctx {
     }
     sides.splice(0, sides.length, ...usable);
     // 「相手は「S・トリガー」を使えない」
-    const locked = shieldTriggerLocked(s, this.reg, player);
+    const card = def(s, this.reg, iid);
+    const lockedBy = sides.map((x) => shieldTriggerLocked(s, this.reg, player, playFace(card, x), card));
+    const locked = lockedBy.every(Boolean) ? lockedBy[0] : null;
+    if (!locked) sides.splice(0, sides.length, ...sides.filter((_, k) => !lockedBy[k]));
     if (locked) {
       this.log(`${this.name(locked)} の能力により、${this.name(iid)} の「S・トリガー」は使えない`, player);
       return false;
@@ -4390,6 +4393,11 @@ export class Ctx {
           this.untapCreature(iid);
           this.log(`${this.name(iid)} をアンタップ`, controller);
         });
+      case 'turnFaceDown':
+        return this.withTargets(controller, source, e.target, '裏向きにする', false, (iid) => {
+          s.cards[iid].faceUp = false;
+          this.log(`${this.name(iid)} を裏向きにした`, controller);
+        });
       case 'putSelfIntoBattle': {
         // ツインパクトの呪文側を唱えた後、このカードをクリーチャーとしてバトルゾーンに出す（墓地には置かない）
         const inst = s.cards[source];
@@ -5697,11 +5705,20 @@ export class Ctx {
     this.triggerOthers(iid, 'onOtherUntap', c.owner);
   }
 
+  /** 墓地にある間に誘発する能力を持つカード */
+  private graveWatchers(): string[] {
+    return this.s.players.flatMap((p) => p.zones.graveyard.filter((iid) => def(this.s, this.reg, iid).abilities?.some((ab) => ab.fromGrave)));
+  }
+
+  private awake(iid: string, ab: TriggeredAbility): boolean {
+    return (this.s.cards[iid].zone === 'graveyard') === !!ab.fromGrave;
+  }
+
   private triggerOthers(subject: string, when: TriggeredAbility['when'], player: PlayerId): void {
     const s = this.s;
-    for (const iid of [...s.players[0].zones.battle, ...s.players[1].zones.battle, ...castleShields(s, this.reg, 0), ...castleShields(s, this.reg, 1)]) {
+    for (const iid of [...s.players[0].zones.battle, ...s.players[1].zones.battle, ...castleShields(s, this.reg, 0), ...castleShields(s, this.reg, 1), ...this.graveWatchers()]) {
       if (iid === subject) continue;
-      this.triggerFrom(iid, when, (ab) => this.whoMatches(ab.who, s.cards[iid].owner, player) && matchFilter(s, this.reg, subject, ab.filter, iid), subject);
+      this.triggerFrom(iid, when, (ab) => this.awake(iid, ab) && this.whoMatches(ab.who, s.cards[iid].owner, player) && matchFilter(s, this.reg, subject, ab.filter, iid), subject);
     }
   }
 
@@ -5799,9 +5816,9 @@ export class Ctx {
             }
           }
         }
-        for (const other_ of battleAll()) {
+        for (const other_ of [...battleAll(), ...this.graveWatchers()]) {
           if (other_ === e.iid || (suppressed && s.cards[other_].owner === e.player)) continue;
-          this.triggerFrom(other_, 'onOtherSummon', (ab) => this.whoMatches(ab.who, s.cards[other_].owner, e.player) && (!ab.byEffect || !e.summoned) && (!ab.freeEntryOnly || !!s.cards[e.iid]?.enteredFree) && matchFilter(s, this.reg, e.iid, ab.filter), e.iid);
+          this.triggerFrom(other_, 'onOtherSummon', (ab) => this.awake(other_, ab) && this.whoMatches(ab.who, s.cards[other_].owner, e.player) && (!ab.byEffect || !e.summoned) && (!ab.freeEntryOnly || !!s.cards[e.iid]?.enteredFree) && matchFilter(s, this.reg, e.iid, ab.filter), e.iid);
         }
         s.players[e.player].creaturesThisTurn = (s.players[e.player].creaturesThisTurn ?? 0) + 1;
         (s.players[e.player].enteredNamesThisTurn ??= []).push(def(s, this.reg, e.iid).name);
@@ -5966,10 +5983,10 @@ export class Ctx {
       }
       // 「自分のターンのはじめに」(who: self) と「相手のターンのはじめに」(who: opponent)
       case 'TURN_STARTED':
-        for (const iid of battleAll()) this.triggerFrom(iid, 'onTurnStart', (ab) => this.whoMatches(ab.who, s.cards[iid].owner, e.player));
+        for (const iid of [...battleAll(), ...this.graveWatchers()]) this.triggerFrom(iid, 'onTurnStart', (ab) => this.awake(iid, ab) && this.whoMatches(ab.who, s.cards[iid].owner, e.player));
         break;
       case 'TURN_ENDED':
-        for (const iid of battleAll()) this.triggerFrom(iid, 'onTurnEnd', (ab) => this.whoMatches(ab.who, s.cards[iid].owner, e.player));
+        for (const iid of [...battleAll(), ...this.graveWatchers()]) this.triggerFrom(iid, 'onTurnEnd', (ab) => this.awake(iid, ab) && this.whoMatches(ab.who, s.cards[iid].owner, e.player));
         break;
       case 'BROKE_SHIELDS':
         if (s.cards[e.iid]) s.cards[e.iid].brokeThisAttack = (s.cards[e.iid].brokeThisAttack ?? 0) + e.count;
@@ -5983,7 +6000,7 @@ export class Ctx {
       // 「カードが自分のシールドゾーンに置かれた時」
       case 'SHIELD_ADDED':
         s.players[e.player].shieldsAddedThisTurn = (s.players[e.player].shieldsAddedThisTurn ?? 0) + 1;
-        for (const iid of battleAll()) this.triggerFrom(iid, 'onShieldAdded', (ab) => this.whoMatches(ab.who, s.cards[iid].owner, e.player) && matchFilter(s, this.reg, e.iid, ab.filter, iid), e.iid);
+        for (const iid of [...battleAll(), ...this.graveWatchers()]) this.triggerFrom(iid, 'onShieldAdded', (ab) => this.awake(iid, ab) && this.whoMatches(ab.who, s.cards[iid].owner, e.player) && matchFilter(s, this.reg, e.iid, ab.filter, iid), e.iid);
         break;
       // 「相手が自身の手札を1枚捨てた時」
       case 'CARD_DISCARDED': {
