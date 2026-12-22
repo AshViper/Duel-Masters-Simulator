@@ -832,3 +832,35 @@ a.bookmarklet, .official a.bookmarklet { display: inline-block; padding: 2px 10p
 .card-editor-examples { display: flex; flex-wrap: wrap; gap: 4px; }
 .card-editor-examples button { text-align: left; }
 .card-editor-preview { flex: 0 1 280px; margin: 0 auto; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+
+/* ───── オリジナルカードの枠（378×528 を基準に % と cqw で置く） ───── */
+.card.orica { padding: 0; background: #141414; container-type: inline-size; }
+.orica-face { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; color: #111; line-height: 1.25; }
+.orica-face > * { position: absolute; }
+.orica-art { inset: 3.2% 5% 4.2%; background: #fff; }
+.orica-art img { width: 100%; height: 100%; object-fit: cover; }
+.orica-art:has(img) ~ .orica-text { background: rgba(255, 255, 255, .85); }
+.orica-name { top: 3.8%; left: 17.5%; right: 6.5%; padding: .5cqw 2cqw; border-radius: 1.5cqw; background: rgba(255, 255, 255, .85); font-size: 6cqw; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.orica-cost, .orica-mana { border-radius: 50%; display: grid; place-items: center; font-weight: 900; color: #fff; background: var(--pie); text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 2px #000; }
+.orica-cost { left: 2.9%; top: 2.1%; width: 12.7cqw; height: 12.7cqw; border: .6cqw solid #141414; font-size: 7.5cqw; }
+.orica-cost.down { color: var(--ok); }
+.orica-cost.up { color: var(--ng); }
+.orica-type { left: 5%; top: 62.2%; max-width: 70%; padding: 0 3cqw 0 2cqw; border: .4cqw solid #141414; border-left: 0; border-radius: 0 4cqw 4cqw 0; background: var(--pill); font-size: 4.2cqw; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.orica-text { left: 6.5%; right: 6.5%; top: 67.5%; bottom: 11%; padding: 1cqw 2cqw; border-radius: 1.5cqw; font-size: 4.6cqw; white-space: pre-wrap; overflow: hidden; }
+.orica-base { inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.orica-line { inset: 0; background: var(--band); clip-path: polygon(0 90.2%, 24.6% 90.2%, 29.4% 95.9%, 100% 95.9%, 100% 96.8%, 28.8% 96.8%, 24% 91.1%, 0 91.1%); }
+.orica-mana { left: 45%; bottom: 1.6%; width: 10cqw; height: 10cqw; font-size: 6cqw; }
+.orica-power { left: 3%; bottom: 1.2%; color: #fff; font-size: 7cqw; font-weight: 900; }
+.orica-power.up { color: var(--ok); }
+.orica-power.down { color: var(--ng); }
+.orica-kw { right: 5%; bottom: 5%; display: flex; gap: 1cqw; font-size: 4.5cqw; }
+.card-xs.orica :is(.orica-name, .orica-type, .orica-kw, .orica-mana, .orica-base) { display: none; }
+/* ツインパクト：斜めの帯の下が呪文の面 */
+.orica-face.twin .orica-type { top: 35.4%; }
+.orica-face.twin .orica-text { top: 40.5%; bottom: 47%; }
+.orica-face.twin .twin-cost { left: auto; right: 2.9%; top: 49.2%; }
+.orica-face.twin .twin-name { top: 65.5%; left: 6.5%; right: 18%; font-size: 5cqw; }
+.orica-face.twin .orica-type.twin-type { top: 72.4%; }
+.orica-face.twin .orica-text.twin-text { top: 77.5%; bottom: 11%; }
+.card-xs.orica :is(.twin-name, .twin-type, .twin-cost) { display: none; }
+.card-editor-form label.card-editor-check { flex-direction: row; align-items: center; gap: 6px; }

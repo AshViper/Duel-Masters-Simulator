@@ -1,4 +1,5 @@
 import { useContext, useState, type CSSProperties, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { CUSTOM_PREFIX } from '../../core/cards/customCard';
 import { CARD_TYPE_LABEL, CIV_LABEL, type CardDefinition, type Civilization } from '../../core/cards/types';
 import { useCachedImage } from '../../db/imageCache';
 import { LookOwnerContext, useCardLooks } from '../cardLooks';
@@ -64,6 +65,66 @@ const EMBLEM: Record<Civilization, string> = {
   zero: 'M50 6 88 28v44L50 94 12 72V28Zm0 20L30 38v24l20 12 20-12V38Z',
 };
 
+/** 文明の色を順に等分した塗り。conic は丸（コスト・マナ）、それ以外は帯 */
+function civSplit(civs: Civilization[], kind: 'conic' | '90deg' | '115deg'): string {
+  const colors = (civs.length ? civs : (['zero'] as const)).map((c) => CIV_COLOR[c]);
+  const step = 100 / colors.length;
+  const stops = colors.map((c, i) => `${c} ${i * step}% ${(i + 1) * step}%`).join(', ');
+  return kind === 'conic' ? `conic-gradient(${stops})` : `linear-gradient(${kind}, ${stops})`;
+}
+
+/** オリジナルカードの枠：太い黒縁、絵は全面、文明の色で分けた丸と帯 */
+function OricaFace({ card, size, power, cost }: { card: CardDefinition; size: CardSize; power?: number; cost?: number }) {
+  const detail = size === 'md' || size === 'lg';
+  const shownPower = power ?? card.power;
+  const twin = card.twin;
+  // ツインパクトは両面の文明の色で塗る
+  const civs = [...new Set([...card.civilizations, ...(twin?.civilizations ?? [])])];
+  return (
+    <div className={'orica-face' + (twin ? ' twin' : '')} style={{ '--pie': civSplit(civs, 'conic'), '--band': civSplit(civs, '90deg'), '--pill': civSplit(civs, '115deg') } as CSSProperties}>
+      <div className="orica-art">{card.imageUrl && <img src={card.imageUrl} alt="" draggable={false} />}</div>
+      <div className="orica-name">{card.name}</div>
+      {twin && (
+        <>
+          <svg className="orica-base" viewBox="0 0 378 528" aria-hidden>
+            <path d="M16 334 362 246V258L16 346ZM362 448V460L172 508H126Z" fill="#141414" />
+          </svg>
+          <span className="orica-cost twin-cost" style={{ background: civSplit(twin.civilizations, 'conic') }}>{twin.cost}</span>
+          <div className="orica-name twin-name">{twin.name}</div>
+          <div className="orica-type twin-type" style={{ background: civSplit(twin.civilizations, '115deg') }}>呪文</div>
+          {detail && twin.text && <div className="orica-text twin-text">{twin.text}</div>}
+        </>
+      )}
+      <span className={'orica-cost' + (cost !== undefined && cost !== card.cost ? (cost < card.cost ? ' down' : ' up') : '')}>{cost ?? card.cost}</span>
+      <div className="orica-type">
+        {card.typeLabel ?? CARD_TYPE_LABEL[card.type]}
+        {detail && card.races.length > 0 && `：${card.races.join('/')}`}
+      </div>
+      {detail && card.text && <div className="orica-text">{card.text}</div>}
+      <svg className="orica-base" viewBox="0 0 378 528" aria-hidden>
+        <path d="M0 476H94L112 506H378V528H0Z" fill="#141414" />
+        <circle cx="189" cy="497" r="29" fill="#141414" />
+      </svg>
+      <div className="orica-line" />
+      <span className="orica-mana">1</span>
+      <svg className="orica-base" viewBox="0 0 378 528" aria-hidden>
+        <path id="orica-arc" d="M166 497a23 23 0 0 1 46 0" fill="none" />
+        <text fill="#fff" fontSize="5.4" fontWeight="700">
+          <textPath href="#orica-arc" startOffset="50%" textAnchor="middle">タップしてマナゾーンに置く</textPath>
+        </text>
+      </svg>
+      {shownPower !== undefined && (
+        <span className={'orica-power' + (power !== undefined && card.power !== undefined && power !== card.power ? (power > card.power ? ' up' : ' down') : '')}>{shownPower}</span>
+      )}
+      <span className="orica-kw">
+        {card.keywords?.shieldTrigger && <span className="kw kw-st">S・T</span>}
+        {card.keywords?.blocker && <span className="kw">B</span>}
+        {card.support !== 'full' && <span className="kw kw-manual" title="手動処理が必要な効果を含みます">手</span>}
+      </span>
+    </div>
+  );
+}
+
 /** 選択中の印と、効果で得た能力の札 */
 function Marks({ selected, chips }: { selected?: boolean; chips?: { label: string; bad?: boolean }[] }) {
   return (
@@ -120,6 +181,16 @@ export function CardView({ card, faceDown, tapped, size = 'md', power, cost, sel
         {powerChanged && <span className={'img-badge img-power ' + (power! > card.power! ? 'up' : 'down')}>{power}</span>}
         {foil}
         {card.support !== 'full' && size !== 'xs' && <span className="img-badge img-manual" title="手動処理が必要な効果を含みます">手</span>}
+        <Marks selected={selected} chips={chips} />
+        {badge}
+      </div>
+    );
+  }
+  if (card.id.startsWith(CUSTOM_PREFIX)) {
+    return (
+      <div className={cls + ' orica'} style={style} onClick={onClick} onDoubleClick={onDoubleClick} onContextMenu={onContextMenu} onMouseEnter={onHover && (() => onHover(true))} onMouseLeave={onHover && (() => onHover(false))} draggable={draggable} onDragStart={onDragStart} onPointerDown={onPointerDown} data-drop={dropId} title={title ?? card.name} data-testid={testId}>
+        <OricaFace card={card} size={size} power={power} cost={cost} />
+        {foil}
         <Marks selected={selected} chips={chips} />
         {badge}
       </div>

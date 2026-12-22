@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ABILITY_EXAMPLES, buildCustomCard, CUSTOM_PREFIX, customManualLines, hasPower, type CustomDraft } from '../../core/cards/customCard';
-import { CARD_TYPES, CARD_TYPE_LABEL, CIV_LABEL, CIVILIZATIONS, SUPPORT_LABEL, type CardDefinition, type CardType } from '../../core/cards/types';
+import { CARD_TYPES, CARD_TYPE_LABEL, CIV_LABEL, CIVILIZATIONS, SUPPORT_LABEL, type CardDefinition, type CardType, type Civilization } from '../../core/cards/types';
 import { uid, useApp } from '../../store/appStore';
 import { Modal } from './CardDetail';
 import { CardView, CIV_COLOR } from './CardView';
@@ -29,8 +29,23 @@ function draftOf(card: CardDefinition | undefined): CustomDraft {
     power: card.power ?? 3000,
     text: card.text,
     imageUrl: card.imageUrl,
+    ...(card.twin ? { twin: { name: card.twin.name, cost: card.twin.cost, civilizations: card.twin.civilizations.filter((c) => c !== 'zero'), text: card.twin.text } } : {}),
   };
 }
+
+function CivToggles({ value, onChange }: { value: Civilization[]; onChange: (v: Civilization[]) => void }) {
+  return (
+    <div className="civ-toggles">
+      {COLORS.map((c) => (
+        <button key={c} className={'civ-btn' + (value.includes(c) ? ' on' : '')} style={{ '--c': CIV_COLOR[c] } as React.CSSProperties} onClick={() => onChange(COLORS.filter((x) => (x === c ? !value.includes(c) : value.includes(x))))}>
+          {CIV_LABEL[c]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const toCost = (v: string) => Math.max(0, Math.floor(Number(v)) || 0);
 
 /** オリジナルカードを作る・直す画面。card があればそのカードを直す */
 export function CardEditor({ card, onClose, onSaved }: { card?: CardDefinition; onClose: () => void; onSaved: (c: CardDefinition) => void }) {
@@ -50,6 +65,7 @@ export function CardEditor({ card, onClose, onSaved }: { card?: CardDefinition; 
 
   const save = async () => {
     if (!preview.name) return setErr('カード名を入れてください');
+    if (preview.twin && !d.twin?.name.trim()) return setErr('呪文の名前を入れてください');
     try {
       await importCards([preview]);
       onSaved(preview);
@@ -69,18 +85,7 @@ export function CardEditor({ card, onClose, onSaved }: { card?: CardDefinition; 
           </label>
           <div>
             文明（複数選ぶと多色、選ばないと無色）
-            <div className="civ-toggles">
-              {COLORS.map((c) => (
-                <button
-                  key={c}
-                  className={'civ-btn' + (d.civilizations.includes(c) ? ' on' : '')}
-                  style={{ '--c': CIV_COLOR[c] } as React.CSSProperties}
-                  onClick={() => patch({ civilizations: d.civilizations.includes(c) ? d.civilizations.filter((x) => x !== c) : COLORS.filter((x) => x === c || d.civilizations.includes(x)) })}
-                >
-                  {CIV_LABEL[c]}
-                </button>
-              ))}
-            </div>
+            <CivToggles value={d.civilizations} onChange={(civilizations) => patch({ civilizations })} />
           </div>
           <div className="row">
             <label>
@@ -93,7 +98,7 @@ export function CardEditor({ card, onClose, onSaved }: { card?: CardDefinition; 
             </label>
             <label>
               コスト
-              <input className="num" type="number" min={0} max={99} value={d.cost} onChange={(e) => patch({ cost: Math.max(0, Math.floor(Number(e.target.value)) || 0) })} data-testid="ce-cost" />
+              <input className="num" type="number" min={0} max={99} value={d.cost} onChange={(e) => patch({ cost: toCost(e.target.value) })} data-testid="ce-cost" />
             </label>
             {hasPower(d.type) && (
               <label>
@@ -117,6 +122,41 @@ export function CardEditor({ card, onClose, onSaved }: { card?: CardDefinition; 
               </button>
             ))}
           </div>
+          {hasPower(d.type) && (
+            <label className="card-editor-check">
+              <input type="checkbox" checked={!!d.twin} onChange={(e) => patch({ twin: e.target.checked ? { name: '', cost: 2, civilizations: d.civilizations, text: '' } : undefined })} data-testid="ce-twin" />
+              ツインパクト（呪文の面を付ける）
+            </label>
+          )}
+          {hasPower(d.type) && d.twin && (
+            <>
+              <div className="row">
+                <label>
+                  呪文の名前
+                  <input value={d.twin.name} onChange={(e) => patch({ twin: { ...d.twin!, name: e.target.value } })} data-testid="ce-twin-name" />
+                </label>
+                <label>
+                  呪文のコスト
+                  <input className="num" type="number" min={0} max={99} value={d.twin.cost} onChange={(e) => patch({ twin: { ...d.twin!, cost: toCost(e.target.value) } })} />
+                </label>
+              </div>
+              <div>
+                呪文の文明
+                <CivToggles value={d.twin.civilizations} onChange={(civilizations) => patch({ twin: { ...d.twin!, civilizations } })} />
+              </div>
+              <label>
+                呪文の能力
+                <textarea rows={4} value={d.twin.text} onChange={(e) => patch({ twin: { ...d.twin!, text: e.target.value } })} data-testid="ce-twin-text" />
+              </label>
+              <div className="card-editor-examples">
+                {ABILITY_EXAMPLES.spell.map((line) => (
+                  <button key={line} className="tiny" onClick={() => patch({ twin: { ...d.twin!, text: d.twin!.text.trim() ? `${d.twin!.text.replace(/\n+$/, '')}\n${line}` : line } })}>
+                    ＋{line}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
           <label>
             絵（省略できます）
             <input
@@ -133,7 +173,7 @@ export function CardEditor({ card, onClose, onSaved }: { card?: CardDefinition; 
         </div>
         <div className="card-editor-preview">
           <CardView card={preview} size="lg" />
-          {d.text.trim() && <div className={`support-${preview.support}`} data-testid="ce-support">{SUPPORT_LABEL[preview.support]}</div>}
+          {(d.text.trim() || d.twin?.text.trim()) && <div className={`support-${preview.support}`} data-testid="ce-support">{SUPPORT_LABEL[preview.support]}</div>}
           {manual.length > 0 && (
             <div className="detail-manual">
               <p className="small">次の行は読み取れないので、対戦中に手動で処理します。</p>

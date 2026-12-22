@@ -18,20 +18,32 @@ export interface CustomDraft {
   text: string;
   /** 縮小した絵の data URL。カード定義に入れるので、バックアップ・オンライン対戦にそのまま乗る */
   imageUrl?: string;
+  /** ツインパクトの呪文の面（クリーチャー・進化だけ） */
+  twin?: { name: string; cost: number; civilizations: Civilization[]; text: string };
 }
 
 export const hasPower = (type: CardType) => type === 'creature' || type === 'evolution';
 
+const civsOf = (c: Civilization[]): Civilization[] => (c.length ? c : ['zero']);
+const tidy = (text: string) => text.split('\n').map((l) => l.trim()).filter(Boolean).join('\n');
+
 export function buildCustomCard(d: CustomDraft, id: string): CardDefinition {
+  const name = d.name.trim();
+  // 呪文の面の名前がカード名と同じだと、公式の古い保存の直し（applyParsedEffects）がハイパー化と取り違える
+  const spellName = d.twin?.name.trim() || '呪文';
+  const twin = d.twin && hasPower(d.type)
+    ? { name: spellName === name ? `${spellName}（呪文）` : spellName, cost: d.twin.cost, civilizations: civsOf(d.twin.civilizations), text: tidy(d.twin.text) }
+    : undefined;
   return applyParsedEffects({
     id,
-    name: d.name.trim(),
+    name,
+    ...(twin ? { twin } : {}),
     cost: d.cost,
-    civilizations: d.civilizations.length ? d.civilizations : ['zero'],
+    civilizations: civsOf(d.civilizations),
     type: d.type,
     races: d.races.split(/[/／]/).map((r) => r.trim()).filter(Boolean),
     power: hasPower(d.type) ? d.power : undefined,
-    text: d.text.split('\n').map((l) => l.trim()).filter(Boolean).join('\n'),
+    text: tidy(d.text),
     set: 'オリジナル',
     ...(d.imageUrl ? { imageUrl: d.imageUrl } : {}),
     support: 'manual',
@@ -40,7 +52,7 @@ export function buildCustomCard(d: CustomDraft, id: string): CardDefinition {
 
 /** 能力の文のうち、自動処理にできず対戦中に手動で処理する行 */
 export function customManualLines(card: CardDefinition): string[] {
-  return parseAbilityText(card.text, faceKind(card)).manualLines;
+  return [...parseAbilityText(card.text, faceKind(card)).manualLines, ...(card.twin ? parseAbilityText(card.twin.text, 'spell').manualLines : [])];
 }
 
 /** ボタンで足せる能力の例（すべて自動処理になることは customCard.test.ts で確かめる） */
