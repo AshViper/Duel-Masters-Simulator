@@ -420,9 +420,9 @@ export type Action =
   | { type: 'CROSS'; player: PlayerId; iid: string; target: string; manaIids?: string[] }
   /** 「攻撃するかわりに、タップして次の能力を使ってもよい」：このクリーチャー（またはクロスしたクロスギア）の能力を使う */
   | { type: 'TAP_ABILITY'; player: PlayerId; iid: string }
-  /** ループ証明（loop.ts）：記録開始 → 1周分を操作 → 回数を指定して証明 → 相手の承認 */
+  /** ループ証明（loop.ts）：記録開始 → 1周分を操作 → 証明 → 相手の承認 → 勝敗がつくまでくり返す */
   | { type: 'LOOP_START'; player: PlayerId }
-  | { type: 'LOOP_PROVE'; player: PlayerId; count: number }
+  | { type: 'LOOP_PROVE'; player: PlayerId }
   | { type: 'LOOP_ANSWER'; player: PlayerId; accept: boolean }
   | { type: 'LOOP_CANCEL'; player: PlayerId };
 
@@ -436,5 +436,5 @@ export interface LoopState {
   /** 記録を始めた時の枚数 */
   base: Record<string, number>;
   steps: LoopStep[];
-  proposal?: { count: number; delta: string[] };
+  proposal?: { delta: string[] };
 }

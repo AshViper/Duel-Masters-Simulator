@@ -1,9 +1,9 @@
-// ループ証明：1周分の操作を記録し、もう1周同じ操作ができて増減が同じなら、相手の承認を得て指定回数くり返す
+// ループ証明：1周分の操作を記録し、もう1周同じ操作ができて増減が同じなら、相手の承認を得て勝敗がつくまでくり返す
 import { other, type Action, type GameState, type LoopStep, type PlayerId } from './types';
 
 type Apply = (s: GameState, a: Action) => { state: GameState; error?: string };
 
-/** shortcut: 1回ずつ本当に処理するので上限を置く。足りなければ増減の掛け算で反映する */
+/** shortcut: 勝敗につながらないループはここで打ち切る。これより長い勝ち筋が出たら増やす */
 export const LOOP_MAX = 1000;
 
 const ZONE_LABEL: Record<string, string> = { deck: '山札', hand: '手札', mana: 'マナ', shield: 'シールド', battle: 'バトルゾーン', graveyard: '墓地' };
@@ -51,6 +51,8 @@ function retarget(s: GameState, { action, refs }: LoopStep): Action {
 /** 記録した1周を盤面に行う。どこかでできなければ null */
 function cycle(s: GameState, steps: LoopStep[], apply: Apply): GameState | null {
   for (const step of steps) {
+    // 周の途中で勝敗がついたら、残りの操作はしない
+    if (s.gameOverReason !== null) break;
     const r = apply(s, retarget(s, step));
     if (r.error) return null;
     s = r.state;
@@ -62,17 +64,17 @@ const note = (s: GameState, player: PlayerId, text: string): GameState => ({ ...
 
 function run(state: GameState, apply: Apply): GameState {
   const { loop, ...rest } = state;
-  const { player, steps, proposal } = loop!;
+  const { player, steps } = loop!;
   let s: GameState = rest;
   let done = 0;
-  while (done < proposal!.count && s.gameOverReason === null) {
+  while (done < LOOP_MAX && s.gameOverReason === null) {
     // 周ごとのログは残さない（回数が多いと盤面が重くなる）
     const next = cycle({ ...s, log: [] }, steps, apply);
     if (!next) break;
     s = { ...next, log: next.gameOverReason === null ? s.log : [...s.log, ...next.log] };
     done++;
   }
-  const short = done < proposal!.count ? `（指定は${proposal!.count}回。これ以上は続けられません）` : '';
+  const short = s.gameOverReason !== null ? '（勝敗がつきました）' : done < LOOP_MAX ? '（これ以上は続けられません）' : '（勝敗がつかないため打ち切りました）';
   return note(s, player, `ループ証明：${done}回くり返しました${short}`);
 }
 
@@ -94,13 +96,12 @@ export function applyLoop(state: GameState, a: Action, apply: Apply): { state: G
   if (a.type === 'LOOP_PROVE') {
     if (!loop || a.player !== loop.player || loop.proposal) return fail('ループを記録していません');
     if (!loop.steps.length) return fail('ループ1周分の操作をしてから証明してください');
-    if (!Number.isInteger(a.count) || a.count < 1 || a.count > LOOP_MAX) return fail(`回数は1〜${LOOP_MAX}で指定してください`);
     const before = counts(state);
     const delta = diff(loop.base, before);
     const again = cycle({ ...state, loop: undefined }, loop.steps, apply);
     if (!again) return fail('ループを証明できません：同じ操作をもう1周くり返せません');
     if (diff(before, counts(again)).join() !== delta.join()) return fail('ループを証明できません：1周目と2周目で増減が違います');
-    const proposed = note({ ...state, loop: { ...loop, proposal: { count: a.count, delta } } }, a.player, `ループ証明：${a.count}回くり返すことを宣言（1周につき ${delta.join('、') || '増減なし'}）`);
+    const proposed = note({ ...state, loop: { ...loop, proposal: { delta } } }, a.player, `ループ証明：勝敗がつくまでくり返すことを宣言（1周につき ${delta.join('、') || '増減なし'}）`);
     return { state: proposed.players[other(a.player)].isCpu ? run(proposed, apply) : proposed };
   }
   if (a.type === 'LOOP_ANSWER') {

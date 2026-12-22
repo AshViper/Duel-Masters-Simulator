@@ -21,25 +21,26 @@ const draw: Action = { type: 'MANUAL_DRAW', player: 0, target: 0 };
 const record = (s: GameState) => act(act(s, { type: 'LOOP_START', player: 0 }), draw);
 
 describe('ループ証明', () => {
-  it('認められたら指定回数くり返す', () => {
+  it('認められたら勝敗がつくまでくり返す', () => {
     let s = record(newGame());
     const hand = s.players[0].zones.hand.length;
-    s = act(s, { type: 'LOOP_PROVE', player: 0, count: 5 });
+    s = act(s, { type: 'LOOP_PROVE', player: 0 });
     expect(s.players[0].zones.hand.length).toBe(hand);
     expect(applyAction(s, draw, reg).error).toBeTruthy();
     expect(applyAction(s, { type: 'LOOP_ANSWER', player: 0, accept: true }, reg).error).toBeTruthy();
     s = act(s, { type: 'LOOP_ANSWER', player: 1, accept: true });
-    expect(s.players[0].zones.hand.length).toBe(hand + 5);
+    expect(s.players[0].zones.hand.length).toBeGreaterThan(hand + 5);
+    expect(s.gameOverReason).not.toBeNull();
     expect(s.loop).toBeUndefined();
   });
   it('認められなければ何も起きない', () => {
-    let s = act(record(newGame()), { type: 'LOOP_PROVE', player: 0, count: 5 });
+    let s = act(record(newGame()), { type: 'LOOP_PROVE', player: 0 });
     const hand = s.players[0].zones.hand.length;
     s = act(s, { type: 'LOOP_ANSWER', player: 1, accept: false });
     expect([s.players[0].zones.hand.length, s.loop]).toEqual([hand, undefined]);
   });
-  it('CPU は自動で認め、山札が尽きたら止まる', () => {
-    const s = act(record(newGame(true)), { type: 'LOOP_PROVE', player: 0, count: 1000 });
+  it('CPU は自動で認める', () => {
+    const s = act(record(newGame(true)), { type: 'LOOP_PROVE', player: 0 });
     expect(s.players[0].zones.deck.length).toBe(0);
     expect(s.loop).toBeUndefined();
   });
@@ -48,6 +49,6 @@ describe('ループ証明', () => {
     s.phase = 'charge';
     const iid = s.players[0].zones.hand[0];
     s = act(act(s, { type: 'LOOP_START', player: 0 }), { type: 'CHARGE_MANA', player: 0, iid });
-    expect(applyAction(s, { type: 'LOOP_PROVE', player: 0, count: 2 }, reg).error).toContain('くり返せません');
+    expect(applyAction(s, { type: 'LOOP_PROVE', player: 0 }, reg).error).toContain('くり返せません');
   });
 });
