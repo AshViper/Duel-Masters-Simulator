@@ -2228,6 +2228,15 @@ function parseBody(body: string, options: string[], allowPartial = false): Group
       lastE.endOfTurn = 'deckBottom';
       continue;
     }
+    // 「〜を出す。そのクリーチャーに「スピードアタッカー」を与え、このターンの終わりに破壊する」
+    const giveEot = s.match(/^(?:このターン、)?(?:そのクリーチャー|それ|それら)に(「.+」を与え)、このターンの終わりに(?:(破壊する)|(?:自分の)?山札の(?:一番)?下に置く)$/);
+    if (giveEot && lastE?.type === 'move' && lastE.to === 'battle' && !lastE.endOfTurn) {
+      const kw = parseGrant(`${giveEot[1]}る`);
+      if (!kw) return null;
+      lastE.grant = { keywords: kw };
+      lastE.endOfTurn = giveEot[2] ? 'destroy' : 'deckBottom';
+      continue;
+    }
     // 「〜を出す。このターンの終わりに、それらを好きな順序で山札の下に置き、こうして下に置いたクリーチャー1体につき、カードを1枚引く」
     const eot = s.match(/^このターンの終わりに、(?:それら|その(?:\d+体の)?クリーチャー|それ)を(?:(?:好きな順序で)?(?:自分の)?山札の(?:一番)?下に置(く|き、こうして(?:山札の)?下に置いたクリーチャー1体につき、カードを1枚引く)|(破壊する))$/);
     if (eot && lastE?.type === 'move' && lastE.to === 'battle' && !lastE.endOfTurn) {

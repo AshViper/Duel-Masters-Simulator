@@ -442,3 +442,53 @@ describe('深淵送り・ナイトラッシュ・ステイ・バースト など
     expect(def(s, r4, me).type).toBe('creature');
   });
 });
+
+describe('炎氷渦と鎮魂禍の決断（墓地から出して、スピードアタッカーを与え、ターンの終わりに破壊する）', () => {
+  const k = {
+    ketsudan: mk('e-1', '決断', ['自分の墓地にカードが６枚以上あれば、この呪文を[wdf04]支払って唱えてもよい。', '次の中から２回選ぶ。（同じものを選んでもよい）', '▶自分の手札をすべて捨て、その枚数より１枚多くカードを引く。', '▶相手のエレメントを１つ選び、持ち主の手札に戻す。その後、相手の手札を見ないで１枚選び、捨てさせる。', '▶コスト５以下のクリーチャーを１体、自分の墓地から出す。そのクリーチャーに「スピードアタッカー」を与え、このターンの終わりに破壊する。'], { type: '呪文', civ: '水/闇/火', cost: '6', power: '' }),
+    small: mk('e-2', 'こもの', [], { cost: '2' }),
+  };
+  const r5 = buildRegistry([...SAMPLE_CARDS, ...Object.values(C), ...Object.values(k)]);
+  const add = (s: GameState, player: PlayerId, cardId: string, zone: ZoneName) => {
+    const iid = `e${s.nextIid++}`;
+    s.cards[iid] = { iid, cardId, owner: player, zone: 'deck', tapped: false, enteredTurn: 0, powerModTurn: 0, under: [], faceUp: false };
+    s.players[player].zones.deck.unshift(iid);
+    new Ctx(s, r5).moveCard(iid, zone);
+    s.cards[iid].enteredTurn = 0;
+    return iid;
+  };
+  /** 決断を唱えて、2回とも mode を選ぶ */
+  const cast = (s: GameState, mode: number) => {
+    const iid = add(s, 0, k.ketsudan.id, 'hand');
+    for (let i = 0; i < 6; i++) s.cards[add(s, 0, C.rainbow.id, 'mana')].tapped = false;
+    let r = applyAction(s, { type: 'PLAY_CARD', player: 0, iid }, r5);
+    for (let i = 0; i < 30 && !r.error && r.state.pending; i++) {
+      const p = r.state.pending as { kind: string; player: PlayerId; candidates?: string[]; max?: number };
+      r = applyAction(r.state, p.kind === 'selectCards' ? { type: 'RESPOND', player: p.player, selected: (p.candidates ?? []).slice(0, p.max ?? 1) } : p.kind === 'chooseMode' ? { type: 'RESPOND', player: p.player, selected: [String(mode)] } : { type: 'RESPOND', player: p.player, accept: true }, r5);
+    }
+    if (r.error) throw new Error(r.error);
+    return r.state;
+  };
+
+  it('全自動で読める', () => {
+    expect(k.ketsudan.support).toBe('full');
+  });
+
+  it('手札をすべて捨て、1枚多く引く（2回で+2枚）', () => {
+    const s = newGame();
+    add(s, 0, k.small.id, 'hand');
+    add(s, 0, k.small.id, 'hand');
+    expect(cast(s, 0).players[0].zones.hand.length).toBe(4);
+  });
+
+  it('墓地から出したクリーチャーはすぐ攻撃でき、ターンの終わりに破壊される', () => {
+    const s = newGame();
+    const a = add(s, 0, k.small.id, 'graveyard');
+    const b = add(s, 0, k.small.id, 'graveyard');
+    const next = cast(s, 2);
+    for (const x of [a, b]) expect(next.cards[x].zone).toBe('battle');
+    expect(applyAction(next, { type: 'ATTACK', player: 0, attacker: a, target: { kind: 'player' } }, r5).error).toBeFalsy();
+    const end = settle(applyAction(next, { type: 'END_TURN', player: 0 }, r5).state);
+    for (const x of [a, b]) expect(end.cards[x].zone).toBe('graveyard');
+  });
+});
