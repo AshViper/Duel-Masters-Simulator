@@ -14,7 +14,6 @@ type F = { name: string; abilities: string[]; civ?: string; type?: string; power
 const face = (f: F) => ({ ...base, name: f.name, race: f.race ?? 'テスト', civilization: f.civ ?? '闇', type: f.type ?? 'クリーチャー', power: f.power ?? '1000', cost: f.cost ?? '1', abilities: f.abilities });
 let no = 0;
 const mk = (...faces: F[]) => convertOfficialCard({ id: `s28-${no++}`, detailUrl: '', faces: faces.map(face) } as never);
-const spell = (name: string, text: string, o: Partial<F> = {}) => mk({ name, abilities: [text], type: '呪文', power: '', ...o });
 const C = {
   mana: mk({ name: 'まな', civ: '光/水/闇/火/自然', abilities: [] }),
   dragon: mk({ name: 'りゅう', race: 'ドラゴン', power: '3000', abilities: [] }),
@@ -36,12 +35,6 @@ function put(s: GameState, player: PlayerId, cardId: string, zone: ZoneName): st
   s.cards[iid].enteredTurn = 0;
   return iid;
 }
-/** 山札の一番上に置く */
-const top = (s: GameState, player: PlayerId, cardId: string) => {
-  const iid = put(s, player, cardId, 'hand');
-  new Ctx(s, reg).moveCard(iid, 'deck');
-  return iid;
-};
 function act(s: GameState, a: Action): GameState {
   const r = applyAction(s, a, reg);
   if (r.error) throw new Error(r.error);
@@ -67,21 +60,8 @@ const newGame = () => {
   }
   return s;
 };
-const giveMana = (s: GameState, n = 25, player: PlayerId = 0) =>
-  Array.from({ length: n }, () => {
-    const m = put(s, player, T.mana.id, 'mana');
-    s.cards[m].tapped = false;
-    return m;
-  });
-/** 手札に置いて召喚する・唱える */
-const play = (s: GameState, cardId: string, extra: Record<string, unknown> = {}, pick?: (p: P) => string[] | undefined) => {
-  giveMana(s);
-  const iid = put(s, 0, cardId, 'hand');
-  return { s: settle(act(s, { type: 'PLAY_CARD', player: 0, iid, ...extra } as Action), pick), iid };
-};
 const attack = (s: GameState, attacker: string, pick?: (p: P) => string[] | undefined, player: PlayerId = 0) => settle(act(s, { type: 'ATTACK', player, attacker, target: { kind: 'player' } } as Action), pick);
 const zone = (s: GameState, iid: string) => s.cards[iid].zone;
-const endTurn = (s: GameState) => settle(act(s, { type: 'END_TURN', player: s.activePlayer }));
 
 describe('例文28：読み取り', () => {
   it('すべて全自動で読める', () => {
@@ -90,7 +70,6 @@ describe('例文28：読み取り', () => {
 });
 
 /** 相手のターンの終わりまで進めて、自分のターンを始める */
-const nextOwnTurn = (s: GameState, pick?: (p: P) => string[] | undefined) => settle(act(endTurn(s), { type: 'END_TURN', player: 1 }), pick);
 
 describe('2026-12-22 追加分（2回目）：文の読み取り', () => {
   const lines: [string, string][] = [
