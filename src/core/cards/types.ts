@@ -338,7 +338,7 @@ export type MoveDest = 'hand' | 'mana' | 'graveyard' | 'shield' | 'deckTop' | 'd
 export type EffectDef =
   /** upTo: 0〜count 枚の範囲で引く枚数を選ぶ（「N枚まで引く」） */
   /** who: chosenOwner は直前に選んだカードの持ち主が引く（「その持ち主は、それを山札の下に置き、カードを1枚引く」） */
-  | { type: 'draw'; count: number; upTo?: boolean; /** both: 各プレイヤー（ターンプレイヤーから） */ who?: 'chosenOwner' | 'both'; noReplace?: boolean }
+  | { type: 'draw'; count: number; upTo?: boolean; /** both: 各プレイヤー（ターンプレイヤーから） */ who?: 'chosenOwner' | 'both' | 'opponent'; noReplace?: boolean }
   | { type: 'addManaFromDeck'; count: number }
   | { type: 'addShieldFromDeck'; count: number; faceUp?: boolean }
   /** 山札の上から N 枚を指定ゾーンへ（墓地肥やし・マナ加速など） */
@@ -740,6 +740,11 @@ export const TRIGGER_EVENTS = [
   'onOtherAttackEnd',
   /** 他のクリーチャーがタップした時 */
   'onOtherTap',
+  /** このクリーチャー（他のクリーチャー）がアンタップした時（ターンのはじめ・効果） */
+  'onUntap',
+  'onOtherUntap',
+  /** カードが墓地を離れた時（who で誰の墓地か） */
+  'onGraveLeft',
   /** これ（オーラ）をクリーチャーに付けた時 */
   'onAttached',
   /** [P] 能力（キズナで使う。出来事では誘発しない） */

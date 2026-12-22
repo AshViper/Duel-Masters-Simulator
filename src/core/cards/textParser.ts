@@ -517,6 +517,7 @@ const EVENTS: { re: RegExp; self?: TriggerEvent; other?: TriggerEvent; ownInclud
   { re: /^禁断(?:解放|爆発)した時/, self: 'onUnleash' },
   { re: /^バトルに勝った時/, self: 'onBattleWin', other: 'onOtherBattleWin' },
   { re: /^タップした時/, self: 'onTap', other: 'onOtherTap' },
+  { re: /^アンタップした時/, self: 'onUntap', other: 'onOtherUntap' },
   { re: /^攻撃された時/, self: 'onAttacked' },
   { re: /^自分を攻撃する時/, other: 'onOtherAttackPlayer' },
   { re: /^相手に選ばれた時/, self: 'onTargeted' },
@@ -818,7 +819,7 @@ function civList(s: string): string {
 const NOT_RACE = /[:：]|^(?:シールド|手札|マナ|山札|墓地|カード|エレメント|プレイヤー)$|^すべて|^(?:このターン|そのターン)/;
 
 function setRaces(filter: CardFilter, text: string): void {
-  const races = text.split('または').map((r) => r.replace(/・?(?:クリーチャー|カード)$/, ''));
+  const races = text.replace(/^、/, '').split('または').map((r) => r.replace(/・?(?:クリーチャー|カード)$/, ''));
   // 「クリーチャーまたはタマシード」「タマシードまたは呪文」：種族ではなくカードの種類
   if (races.some((r) => r in TYPE_WORD)) {
     const parts = races.map((r): CardFilter => TYPE_WORD[r] ?? { race: r });
@@ -831,7 +832,7 @@ function setRaces(filter: CardFilter, text: string): void {
 }
 /** 「クリーチャーまたはタマシード」のように、クリーチャー以外の種類も指す条件か */
 const mixedTypes = (f: CardFilter) => !!f.anyOf?.some((x) => x.cardType && x.cardType !== 'creature');
-const TYPE_WORD: Record<string, CardFilter> = { '': { cardType: 'creature' }, クリーチャー: { cardType: 'creature' }, タマシード: { cardType: 'tamaseed' }, 呪文: { cardType: 'spell' }, フィールド: { cardType: 'field' }, NEO: { typeLabelIncludes: 'NEO' }, 進化: { cardType: 'evolution' } };
+const TYPE_WORD: Record<string, CardFilter> = { '': { cardType: 'creature' }, クリーチャー: { cardType: 'creature' }, タマシード: { cardType: 'tamaseed' }, 呪文: { cardType: 'spell' }, フィールド: { cardType: 'field' }, NEO: { typeLabelIncludes: 'NEO' }, 進化: { cardType: 'evolution' }, 多色エレメント: { multicolor: true }, ドラグハート: { typeLabelIncludes: 'ドラグハート' } };
 
 const ZONE_WORD: Record<string, TargetSpec['zone']> = { 墓地: 'graveyard', マナゾーン: 'mana', 手札: 'hand', シールドゾーン: 'shield', 山札: 'deck', 超次元ゾーン: 'hyperspatial' };
 
@@ -3268,6 +3269,18 @@ export function splitAbilityLines(text: string): { line: string; options: string
  * 能力テキストを読み取る。
  * @param kind creature: クリーチャー（誘発・常在） / spell: 呪文（誘発のない文は唱えた時の効果） / other: その他（キーワードのみ）
  */
+/** 種族ではない語を種族として読んでしまった能力（読めていないのに自動と表示しないため、手動に戻す） */
+const BOGUS_RACE = /"races?":\[?"(?:それら|[^"]*カードタイプ|[^"]*文明と[^"]*)"/;
+
+function dropMisread(r: ParsedAbilities, lines: string[], kind: 'creature' | 'spell' | 'other'): ParsedAbilities {
+  const bad = (x: unknown) => BOGUS_RACE.test(JSON.stringify(x) ?? '');
+  if (!bad(r)) return r;
+  const out: ParsedAbilities = { ...r, abilities: r.abilities.filter((x) => !bad(x)), statics: r.statics.filter((x) => !bad(x)), replacements: r.replacements.filter((x) => !bad(x)) };
+  if (bad(out.selfCost)) delete out.selfCost;
+  const wrong = lines.filter((x) => r.parsedLines.includes(x) && bad(parseAbilityLines(x, kind)));
+  return { ...out, parsedLines: r.parsedLines.filter((x) => !wrong.includes(x)), manualLines: [...r.manualLines, ...wrong] };
+}
+
 /** 公式の言い回しの読み取り（officialPatterns.ts）を使っているか。ふつうに読めない行だけに使う */
 let useOfficial = false;
 
@@ -3282,9 +3295,9 @@ export function parseAbilityText(text: string, kind: 'creature' | 'spell' | 'oth
   try {
     useOfficial = false;
     let best = parseAbilityLines(text, kind);
-    if (!unread(best)) return best;
-    useOfficial = true;
     const raw = splitAbilityLines(text).map(({ line, options }) => [line, ...options.map((o) => `▶${o}`)].join('\n'));
+    if (!unread(best)) return dropMisread(best, raw, kind);
+    useOfficial = true;
     const lines = [...raw];
     const retry = (next: string[]) => {
       const r = parseAbilityLines(next.join('\n'), kind);
@@ -3304,7 +3317,7 @@ export function parseAbilityText(text: string, kind: 'creature' | 'spell' | 'oth
       const k = lines.indexOf(x);
       return k >= 0 ? raw[k] : x;
     };
-    return { ...best, parsedLines: best.parsedLines.map(back), manualLines: best.manualLines.map(back) };
+    return dropMisread({ ...best, parsedLines: best.parsedLines.map(back), manualLines: best.manualLines.map(back) }, raw, kind);
   } finally {
     useOfficial = outer;
   }

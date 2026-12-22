@@ -615,7 +615,7 @@ function ownerMatches(owner: Applies['owner'], controller: PlayerId, target: Pla
 function appliesToCreature(state: GameState, reg: CardRegistry, a: ActiveStatic, applies: Applies, iid: string): boolean {
   const inst = state.cards[iid];
   // 「これを装備したクリーチャー」：発生源のウエポンを装備しているクリーチャーだけ
-  if (applies.equipped) return state.cards[a.source]?.equippedTo === iid;
+  if (applies.equipped) return state.cards[a.source]?.equippedTo === iid && (!applies.filter || matchFilter(state, reg, iid, applies.filter, a.source, true));
   if (!ownerMatches(applies.owner, a.controller, inst.owner)) return false;
   if (applies.excludeSelf && iid === a.source) return false;
   if (applies.onlySelf && iid !== a.source) return false;
@@ -966,6 +966,8 @@ export function useBlocked(state: GameState, reg: CardRegistry, player: PlayerId
     // 呪文を唱えられなくする効果を無視するカード（卍 新世壊 卍など）
     if (face.type === 'spell' && (d.keywords?.ignoreCastLocksSelf || activeStatics(state, reg).some((x) => x.static.type === 'ignoreCastLocks' && x.controller === player && matchFace(face, d, x.static.filter)))) continue;
     const hit = s.who === 'both' || (s.who === 'self') === (a.controller === player);
+    // 「自分の手札の枚数以下のコストを持つ〜を実行できない」：matchFace は枚数を見ない
+    if (s.filter?.maxCostCount && face.cost > countQuantity(state, reg, a.controller, s.filter.maxCostCount, true, a.source)) continue;
     if (hit && matchFace(face, d, s.filter)) return `${def(state, reg, a.source).name} の効果で、${face.name} は使えません`;
   }
   return null;
@@ -1007,6 +1009,7 @@ export function playRestriction(state: GameState, reg: CardRegistry, player: Pla
     // 卍 新世壊 卍：「自分の魔導具呪文を唱えられなくする能力を無視する」
     if (s.type === 'cannotCast' && (d.keywords?.ignoreCastLocksSelf || activeStatics(state, reg).some((x) => x.static.type === 'ignoreCastLocks' && x.controller === player && matchFace(face, d, x.static.filter)))) continue;
     const hit = s.who === 'both' || (s.who === 'self') === (a.controller === player);
+    if (s.filter?.maxCostCount && face.cost > countQuantity(state, reg, a.controller, s.filter.maxCostCount, true, a.source)) continue;
     if (hit && matchFace(face, d, s.filter)) return `${def(state, reg, a.source).name} の効果で${s.type === 'cannotSummon' ? '召喚' : '呪文を唱えることが'}できません`;
   }
   return null;

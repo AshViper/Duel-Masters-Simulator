@@ -98,8 +98,11 @@ export function createGame(opts: NewGameOptions, reg: CardRegistry): GameState {
     }
     ctx.draw(p, config.initialHand);
   }
-  // 最初の手札は「このターンに引いた枚数」に数えない
-  for (const pl of state.players) pl.drawnThisTurn = 0;
+  // 最初の手札・シールドは「このターンに引いた・置かれた枚数」に数えない
+  for (const pl of state.players) {
+    pl.drawnThisTurn = 0;
+    pl.shieldsAddedThisTurn = 0;
+  }
   let first = opts.firstPlayer;
   if (first === undefined) {
     const [v, next] = nextRandom(state.rngState);

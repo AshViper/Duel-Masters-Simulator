@@ -535,7 +535,7 @@ export class Ctx {
         for (const iid of P.zones.battle) {
           const kw = keywords(s, this.reg, iid);
           if (!kw.noUntap && !kw.silentSkill && s.cards[iid].tapped) {
-            s.cards[iid].tapped = false;
+            this.untapCreature(iid);
             s.untappedAtStart.push(iid);
           }
         }
@@ -2933,6 +2933,11 @@ export class Ctx {
           this.log(`各プレイヤーはカードを${count}枚引く`, controller);
           return false;
         }
+        if (e.who === 'opponent') {
+          this.draw(opp, count);
+          this.log(`${s.players[opp].name} はカードを${count}枚引く`, controller);
+          return false;
+        }
         // 「その持ち主は、カードを1枚引く」：直前に選んだカードの持ち主が引く（選んでいなければ何もしない）
         if (e.who === 'chosenOwner') {
           const owner = (s.lastChosen ?? []).map((x) => s.cards[x]?.owner).find((x) => x !== undefined);
@@ -3611,7 +3616,7 @@ export class Ctx {
           return false;
         }
         if (e.action === 'untap') {
-          if (!keywords(s, this.reg, source).untapOnlyAtTurnStart) inst.tapped = false;
+          if (!keywords(s, this.reg, source).untapOnlyAtTurnStart) this.untapCreature(source);
           this.log(`${this.name(source)} をアンタップ`, controller);
           return false;
         }
@@ -4127,7 +4132,7 @@ export class Ctx {
         }
         if (Number(r.selected?.[0]) === 0) this.setTapped(e.iid, controller);
         else if (!keywords(s, this.reg, e.iid).untapOnlyAtTurnStart) {
-          inst.tapped = false;
+          this.untapCreature(e.iid);
           this.log(`${this.name(e.iid)} をアンタップ`, controller);
         }
         return false;
@@ -4314,7 +4319,7 @@ export class Ctx {
         return this.withTargets(controller, source, e.target, 'アンタップする', false, (iid) => {
           // 「ターンのはじめ以外、アンタップしない」
           if (s.cards[iid].zone === 'battle' && keywords(s, this.reg, iid).untapOnlyAtTurnStart) return;
-          s.cards[iid].tapped = false;
+          this.untapCreature(iid);
           this.log(`${this.name(iid)} をアンタップ`, controller);
         });
       case 'putSelfIntoBattle': {
@@ -5597,6 +5602,16 @@ export class Ctx {
   }
 
   /** 他のクリーチャー（subject）に起きた出来事で、バトルゾーンの他のクリーチャーの能力を誘発させる */
+  /** アンタップする。バトルゾーンのタップしていたカードなら「アンタップした時」が誘発する */
+  private untapCreature(iid: string): void {
+    const c = this.s.cards[iid];
+    const was = c.tapped && c.zone === 'battle';
+    c.tapped = false;
+    if (!was) return;
+    this.triggerFrom(iid, 'onUntap');
+    this.triggerOthers(iid, 'onOtherUntap', c.owner);
+  }
+
   private triggerOthers(subject: string, when: TriggeredAbility['when'], player: PlayerId): void {
     const s = this.s;
     for (const iid of [...s.players[0].zones.battle, ...s.players[1].zones.battle]) {
@@ -5743,6 +5758,10 @@ export class Ctx {
         if (e.to === 'graveyard' && e.from !== 'graveyard' && s.cards[e.iid]?.zone === 'graveyard') {
           const gOwner = s.cards[e.iid].owner;
           for (const b of battleAll()) this.triggerFrom(b, 'onGravePut', (ab) => this.whoMatches(ab.who, s.cards[b].owner, gOwner) && matchFilter(s, this.reg, e.iid, ab.filter, b), e.iid);
+        }
+        if (e.from === 'graveyard' && e.to !== 'graveyard' && s.cards[e.iid]) {
+          const gOwner = s.cards[e.iid].owner;
+          for (const b of battleAll()) this.triggerFrom(b, 'onGraveLeft', (ab) => this.whoMatches(ab.who, s.cards[b].owner, gOwner), e.iid);
         }
         if (e.to === 'hyperspatial' && e.from !== 'hyperspatial' && s.cards[e.iid]?.zone === 'hyperspatial') {
           const hOwner = s.cards[e.iid].owner;
