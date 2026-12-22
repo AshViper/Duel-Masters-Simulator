@@ -60,7 +60,7 @@ export function OfficialSearchScreen() {
   const [bulk, setBulk] = useState<{ done: number; total: number; errors: string[]; signal: { cancelled: boolean } } | null>(null);
   const [bulkMsg, setBulkMsg] = useState('');
   const { check, toggleCheck, manual, checked } = useManualCheck(result);
-  const manualCards = result?.cards.flatMap((c) => (manual[c.id]?.lines.length ? [manual[c.id].card] : [])) ?? [];
+  const manualCards = result?.cards.flatMap((c) => (manual[c.id]?.lines.length ? [manual[c.id].card!] : [])) ?? [];
   const saveAll = async () => {
     if (!result) return;
     const ids = result.cards.map((c) => c.id).filter((id) => !registry[officialCardId(id)]);
