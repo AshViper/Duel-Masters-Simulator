@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-22
 ---
-# src/core/engine/engine.ts（6551行）
+# src/core/engine/engine.ts（6646行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -23,7 +23,7 @@ generated: 2026-12-22
 - L286 fn `bindCondition`
 - L293 fn `bindEvent`
 - L317 **export** class `Ctx`
-- L6546 **export** fn `cancelableSource`
+- L6641 **export** fn `cancelableSource`
 
 ## メソッド
 
@@ -56,74 +56,74 @@ generated: 2026-12-22
 - L1169 `takeResponse`
 - L1175 `effectTasks`
 - L1180 `exec`
-- L2187 `hasShieldTrigger`
-- L2192 `execShieldTrigger`
-- L2250 `spellTriggerGranted`
-- L2257 `chosenCount`
-- L2264 `conditionalTrigger`
-- L2272 `execAttackSwap`
-- L2353 `carryAttackCount`
-- L2362 `stackFromBattle`
-- L2393 `execCommandUnseal`
-- L2450 `finalField`
-- L2456 `sealsLocked`
-- L2464 `sealCard`
-- L2483 `afterSealRemoved`
-- L2511 `crossGear`
-- L2518 `godLinkHeads`
-- L2534 `linkGod`
-- L2544 `checkForcedAttack`
-- L2549 `execLeave`
-- L2920 `payCandidates`
-- L2964 `execEffect`
-- L4769 `useFree`
-- L4816 `playFree`
-- L4852 `execMove`
-- L4988 `popTop`
-- L5007 `faceUpShields`
-- L5013 `removeFromShield`
-- L5031 `placeOnShield`
-- L5054 `putUnder`
-- L5079 `underPlaced`
-- L5085 `fireHyperspatialTriggers`
-- L5100 `setTapped`
-- L5108 `moveTo`
-- L5118 `putEvolutionFree`
-- L5165 `evolveTask`
-- L5169 `putIntoBattle`
-- L5191 `lookAtTop`
-- L5337 `awakenLink`
-- L5369 `unlink`
-- L5391 `removeOwnSeals`
-- L5426 `soulRaid`
-- L5459 `withTargets`
-- L5609 `abilityTasks`
-- L5625 `fireElementEntered`
-- L5635 `triggerFrom`
-- L5690 `addSimultaneousSubject`
-- L5702 `untapCreature`
-- L5712 `graveWatchers`
-- L5716 `awake`
-- L5720 `triggerOthers`
-- L5728 `whoMatches`
-- L5733 `emit`
-- L6051 `random`
-- L6057 `shuffle`
-- L6072 `topOfDeck`
-- L6077 `draw`
-- L6110 `deckToGrave`
-- L6120 `moveCard`
-- L6315 `deckLockedBy`
-- L6320 `checkStateBased`
-- L6365 `gameOver`
-- L6385 `sendUnderToDeckBottom`
-- L6400 `avertLossFromHand`
-- L6417 `avertLossDestroySelf`
-- L6454 `avertLossDestroyOwn`
-- L6479 `avertLossUnder`
-- L6495 `avertLoss`
-- L6532 `name`
-- L6540 `log`
+- L2196 `hasShieldTrigger`
+- L2201 `execShieldTrigger`
+- L2259 `spellTriggerGranted`
+- L2266 `chosenCount`
+- L2273 `conditionalTrigger`
+- L2281 `execAttackSwap`
+- L2362 `carryAttackCount`
+- L2371 `stackFromBattle`
+- L2402 `execCommandUnseal`
+- L2459 `finalField`
+- L2465 `sealsLocked`
+- L2473 `sealCard`
+- L2492 `afterSealRemoved`
+- L2520 `crossGear`
+- L2527 `godLinkHeads`
+- L2543 `linkGod`
+- L2553 `checkForcedAttack`
+- L2558 `execLeave`
+- L2929 `payCandidates`
+- L2973 `execEffect`
+- L4849 `useFree`
+- L4896 `playFree`
+- L4932 `execMove`
+- L5068 `popTop`
+- L5087 `faceUpShields`
+- L5093 `removeFromShield`
+- L5111 `placeOnShield`
+- L5134 `putUnder`
+- L5159 `underPlaced`
+- L5165 `fireHyperspatialTriggers`
+- L5180 `setTapped`
+- L5188 `moveTo`
+- L5198 `putEvolutionFree`
+- L5245 `evolveTask`
+- L5249 `putIntoBattle`
+- L5271 `lookAtTop`
+- L5420 `awakenLink`
+- L5452 `unlink`
+- L5474 `removeOwnSeals`
+- L5509 `soulRaid`
+- L5542 `withTargets`
+- L5695 `abilityTasks`
+- L5711 `fireElementEntered`
+- L5721 `triggerFrom`
+- L5776 `addSimultaneousSubject`
+- L5788 `untapCreature`
+- L5798 `graveWatchers`
+- L5802 `awake`
+- L5806 `triggerOthers`
+- L5814 `whoMatches`
+- L5819 `emit`
+- L6142 `random`
+- L6148 `shuffle`
+- L6163 `topOfDeck`
+- L6168 `draw`
+- L6203 `deckToGrave`
+- L6213 `moveCard`
+- L6410 `deckLockedBy`
+- L6415 `checkStateBased`
+- L6460 `gameOver`
+- L6480 `sendUnderToDeckBottom`
+- L6495 `avertLossFromHand`
+- L6512 `avertLossDestroySelf`
+- L6549 `avertLossDestroyOwn`
+- L6574 `avertLossUnder`
+- L6590 `avertLoss`
+- L6627 `name`
+- L6635 `log`
 
 ## switch の case（`ラベル:行`）
 
@@ -134,17 +134,17 @@ RESPOND:334 · CROSS:336 · HYPERIZE:349 · CANCEL_EFFECT:358 · CONCEDE:368 · 
 start:513 · draw:576 · end:586
 
 ### exec
-phase:1183 · turnSwitch:1187 · effect:1191 · denyTriggers:1210 · confirmOptional:1230 · castSpell:1250 · spellToGrave:1289 · enterBattle:1420 · leave:1736 · commandUnseal:1739 · attackSwap:1742 · attackSwapOrder:1745 · pickTrigger:1758 · stepTrigger:1761 · abilityEnd:1786 · kirifudash:1789 · attackEnd:1804 · linkRelease:1829 · hyperize:1847 · blockStep:1868 · attackResolve:1890 · battle:1915 · battleWon:2002 · beforeBreak:2006 · breakShields:2014 · shieldTrigger:2164 · orderShieldTriggers:2167
+phase:1183 · turnSwitch:1187 · effect:1191 · denyTriggers:1210 · confirmOptional:1230 · castSpell:1250 · spellToGrave:1291 · enterBattle:1422 · leave:1739 · commandUnseal:1742 · attackSwap:1745 · attackSwapOrder:1748 · pickTrigger:1761 · stepTrigger:1764 · abilityEnd:1789 · kirifudash:1792 · attackEnd:1807 · linkRelease:1832 · hyperize:1850 · blockStep:1871 · attackResolve:1899 · battle:1924 · battleWon:2011 · beforeBreak:2015 · breakShields:2023 · shieldTrigger:2173 · orderShieldTriggers:2176
 
 ### execLeave
-stay:2652 · millCheck:2654 · shedUnder:2666 · underToDeckBottom:2681 · unflip:2691 · shedTop:2700 · seal:2712 · escape:2721 · selfToMana:2731 · destroySelf:2734 · shieldToGrave:2737 · forbiddenCores:2752 · detachGear:2762 · faceUpShieldDown:2767 · faceUpShieldToGrave:2778 · avertCost:2796 · payCards:2829 · destroyOther:2865
+stay:2661 · millCheck:2663 · shedUnder:2675 · underToDeckBottom:2690 · unflip:2700 · shedTop:2709 · seal:2721 · escape:2730 · selfToMana:2740 · destroySelf:2743 · shieldToGrave:2746 · forbiddenCores:2761 · detachGear:2771 · faceUpShieldDown:2776 · faceUpShieldToGrave:2787 · avertCost:2805 · payCards:2838 · destroyOther:2874
 
 ### execEffect
-draw:2971 · addManaFromDeck:3004 · addShieldFromDeck:3006 · choose:3014 · nextSummonDiscount:3019 · markUsed:3023 · deckTopTo:3028 · revealUntilSameCost:3084 · discardRandom:3105 · destroyDuplicates:3135 · seal:3153 · discardUnder:3157 · optional:3218 · opponentMay:3228 · sBack:3232 · ifChosen:3243 · repeat:3248 · chooseDest:3273 · revealTopAll:3292 · revealUntil:3319 · attachGear:3357 · buzzRenda:3387 · upToTimes:3416 · magibomber:3426 · crossToEvent:3456 · recross:3460 · yobinionFor:3475 · evolveOntoSelf:3486 · launcherE:3499 · lockAllBut:3524 · manual:3542 · extraTurn:3554 · skipRestOfTurn:3558 · ownerTopOrBottom:3567 · chooseName:3580 · useOnce:3600 · zoneGate:3605 · dSwitchFlip:3607 · winGame:3613 · breakShields:3617 · selfAction:3620 · turnStatic:3677 · playFree:3699 · cancelAttack:3716 · flipSelf:3723 · destroyTopCard:3744 · splitFate:3759 · castSelfTwin:3790 · castOwnTwin:3795 · atNextTurnStart:3814 · atTurnEnd:3815 · useAbilityOf:3828 · godLink:3866 · godUnlink:3881 · swapGraveMana:3899 · shieldForce:3908 · dynamo:3924 · shieldPlus:3934 · handPlay:3976 · revealTopUse:4012 · ninjaChange:4101 · payMana:4121 · grSummon:4131 · afterAttack:4142 · unlockHyper:4150 · drawWhenDestroyed:4155 · protectBelowChosen:4159 · ownerChoose:4166 · chooseNumber:4178 · lookAtHand:4188 · tapOrUntap:4193 · fight:4211 · fightPair:4219 · gachinko:4256 · flipShieldFace:4278 · forceBlock:4284 · conditional:4288 · chooseOne:4293 · lookAtTop:4316 · mekuraidDone:4318 · powerMod:4324 · grantKeyword:4344 · move:4364 · ownerSacrifice:4366 · bounce:4371 · toHand:4372 · shieldToHand:4373 · graveyardToHand:4374 · toMana:4375 · toGraveyard:4376 · toShield:4377 · toDeckBottom:4378 · toDeckTop:4379 · putIntoBattle:4380 · destroy:4382 · tap:4390 · untap:4392 · turnFaceDown:4399 · putSelfIntoBattle:4404 · warpSummon:4411 · shuffleDeck:4423 · graveToDeckBottom:4430 · keepOneEachToDeck:4453 · graveyardToDeck:4498 · refreshHandShields:4528 · selfUnder:4559 · underOrShieldPile:4572 · peekTopUse:4620 · revealTopCard:4655 · playRevealed:4700 · soulRaid:4723 · removeOwnSeals:4725 · awakenLink:4727 · shieldGamble:4730 · playFromHandFree:4750
+draw:2980 · addManaFromDeck:3013 · addShieldFromDeck:3015 · choose:3023 · nextSummonDiscount:3028 · markUsed:3032 · deckTopTo:3037 · revealUntilSameCost:3093 · discardRandom:3114 · destroyDuplicates:3149 · seal:3167 · discardUnder:3171 · optional:3232 · opponentMay:3242 · sBack:3246 · ifChosen:3257 · repeat:3262 · chooseDest:3287 · revealTopAll:3307 · revealUntil:3334 · attachGear:3372 · buzzRenda:3402 · upToTimes:3431 · magibomber:3441 · crossToEvent:3471 · recross:3475 · yobinionFor:3490 · evolveOntoSelf:3501 · launcherE:3514 · lockAllBut:3539 · manual:3557 · extraTurn:3569 · skipRestOfTurn:3573 · ownerTopOrBottom:3582 · chooseName:3595 · useOnce:3615 · zoneGate:3620 · dSwitchFlip:3622 · winGame:3628 · breakShields:3632 · selfAction:3635 · turnStatic:3692 · playFree:3714 · cancelAttack:3731 · flipSelf:3738 · destroyTopCard:3759 · splitFate:3774 · castSelfTwin:3805 · castOwnTwin:3810 · atNextTurnStart:3829 · atTurnEnd:3830 · useAbilityOf:3843 · godLink:3881 · godUnlink:3896 · swapGraveMana:3914 · shieldForce:3923 · dynamo:3939 · shieldPlus:3949 · handPlay:3991 · revealTopUse:4027 · ninjaChange:4116 · payMana:4136 · grSummon:4146 · afterAttack:4157 · unlockHyper:4165 · drawWhenDestroyed:4170 · protectBelowChosen:4174 · ownerChoose:4181 · chooseNumber:4193 · lookAtHand:4203 · tapOrUntap:4208 · fight:4226 · fightPair:4234 · gachinko:4271 · flipShieldFace:4293 · forceBlock:4299 · conditional:4303 · chooseOne:4308 · lookAtTop:4339 · redirectAttack:4341 · enterFromGrave:4356 · castManaTwins:4359 · mekuraidDone:4395 · powerMod:4401 · grantKeyword:4421 · move:4441 · ownerSacrifice:4443 · bounce:4448 · toHand:4449 · shieldToHand:4450 · graveyardToHand:4451 · toMana:4452 · toGraveyard:4453 · toShield:4454 · toDeckBottom:4455 · toDeckTop:4456 · putIntoBattle:4457 · destroy:4459 · tap:4467 · untap:4469 · turnFaceDown:4476 · putSelfIntoBattle:4481 · warpSummon:4488 · shuffleDeck:4500 · graveToDeckBottom:4507 · keepOneEachToDeck:4530 · graveyardToDeck:4575 · refreshHandShields:4605 · selfUnder:4636 · underOrShieldPile:4649 · peekTopUse:4697 · revealTopCard:4732 · playRevealed:4777 · soulRaid:4800 · removeOwnSeals:4802 · awakenLink:4804 · shieldGamble:4807 · playFromHandFree:4827
 
 ### execMove
-abyss:4897 · battle:4906 · under:4924 · deckTop:4927 · deckBottom:4939 · shieldTop:4941
+abyss:4977 · battle:4986 · under:5004 · deckTop:5007 · deckBottom:5019 · shieldTop:5021
 
 ### emit
-CARD_DRAWN:5739 · CREATURE_SUMMONED:5744 · CREATURE_DESTROYED:5835 · CARD_MOVED:5869 · CREATURE_LEFT:5906 · ATTACK_DECLARED:5918 · CREATURE_TAPPED:5932 · SHIELD_LEFT:5939 · UNDER_LEFT:5954 · CARD_TARGETED:5961 · BLOCKED:5964 · BATTLE_WON:5975 · TURN_STARTED:5988 · TURN_ENDED:5991 · BROKE_SHIELDS:5994 · SHIELD_BROKEN:5999 · SHIELD_ADDED:6004 · CARD_DISCARDED:6009 · CARD_PLAYED:6028 · SPELL_CAST:6035
+CARD_DRAWN:5825 · CREATURE_SUMMONED:5830 · CREATURE_DESTROYED:5921 · CARD_MOVED:5960 · CREATURE_LEFT:5997 · ATTACK_DECLARED:6009 · CREATURE_TAPPED:6023 · SHIELD_LEFT:6030 · UNDER_LEFT:6045 · CARD_TARGETED:6052 · BLOCKED:6055 · BATTLE_WON:6066 · TURN_STARTED:6079 · TURN_ENDED:6082 · BROKE_SHIELDS:6085 · SHIELD_BROKEN:6090 · SHIELD_ADDED:6095 · CARD_DISCARDED:6100 · CARD_PLAYED:6119 · SPELL_CAST:6126
 

@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-22
 ---
-# src/core/cards/cards.newParser.test.ts（1009行）
+# src/core/cards/cards.newParser.test.ts（1010行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -18,5 +18,5 @@ generated: 2026-12-22
 - L203 実際のカードの文
 - L267 grammar
 - L273 読み取り（textParser で手動だった文）
-- L535 grammar だけで読む（textParser と同じ結果になる形）
-- L746 エンジンで動く
+- L536 grammar だけで読む（textParser と同じ結果になる形）
+- L747 エンジンで動く

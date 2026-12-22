@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-22
 ---
-# src/core/cards/cards.official.test.ts（637行）
+# src/core/cards/cards.official.test.ts（658行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -15,3 +15,4 @@ generated: 2026-12-22
 - L577 公式の言い回し：4回目に足したもの
 - L599 公式の言い回し：古いカードの言い方
 - L622 公式の言い回し：サバイバー
+- L638 公式の言い回し：クロスギアとゴッドリンク
