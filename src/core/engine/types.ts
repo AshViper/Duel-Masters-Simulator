@@ -20,6 +20,8 @@ export interface CardInstance {
   keywordsTurn?: Keywords;
   /** 進化クリーチャーの下にあるカード */
   under: string[];
+  /** 出ることで起こる能力をすべて無視して出る（出た時に消える） */
+  silentEntry?: boolean;
   /** シールドが表向きかどうか（公開情報） */
   faceUp: boolean;
   /** 山札に横向きに刺したカード（《Q.Q.QX.》。山札を離れたら消える） */
@@ -384,6 +386,8 @@ export interface GameState {
   delayed?: { player: PlayerId; source: string; turn: number; effects: EffectDef[] }[];
   /** このターンに使った「各ターンに1度」の能力（カードID:能力の番号） */
   usedThisTurn?: string[];
+  /** このターンのはじめにアンタップしたクリーチャー */
+  untappedAtStart?: string[];
   /** 直前の「その中から選ぶ」効果で、1枚以上選んだか（「こうして実行しなければ」の判定用） */
   lastDid?: boolean;
   /** 効果で選んだ数字（「数字を1つ選ぶ」） */

@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-22
 ---
-# src/core/cards/textParser.ts（5338行）
+# src/core/cards/textParser.ts（5354行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -17,70 +17,70 @@ generated: 2026-12-22
 - L323 fn `findLineDef`
 - L334 fn `stripIcons`
 - L339 fn `normalizeKeepSpace`
-- L474 **export** fn `applyKeywordLine`
-- L534 type `ParsedTrigger`
-- L561 fn `parseOtherTrigger`
-- L596 fn `parseTrigger`
-- L697 fn `stripOptional`
-- L724 fn `parseMods`
-- L808 fn `civList`
-- L812 fn `setRaces`
-- L827 fn `parseObject`
-- L897 type `Zone`
-- L898 type `VerbRule`
-- L944 fn `parseSelfVerb`
-- L962 fn `parseTargeted`
-- L1007 fn `parseGrant`
-- L1029 fn `parseSubject`
-- L1065 fn `refTarget`
-- L1071 fn `refAnyZone`
-- L1077 fn `choosesCards`
-- L1085 fn `parseRefSentence`
-- L1164 fn `parseSentence`
-- L1168 fn `parseSentenceByRegex`
-- L1731 fn `splitClauses`
-- L1748 interface `Group`
-- L1754 fn `flattenGroups`
-- L1759 fn `hasRealEffect`
-- L1769 fn `parseBothCondition`
-- L1801 fn `parseBody`
-- L2329 fn `pushGroup`
-- L2338 fn `parseLook`
-- L2481 fn `parseLookMulti`
-- L2545 fn `parseRevealAll`
-- L2564 fn `parseRevealIf`
-- L2591 fn `parsePickWhat`
-- L2651 fn `parsePer`
-- L2676 fn `parseSelfCost`
-- L2702 fn `parseStatic`
-- L3058 fn `parseFromReminder`
-- L3113 fn `mergeParsed`
-- L3125 fn `parseGateTrigger`
-- L3148 fn `parseZoneGate`
-- L3171 fn `parseGrantFrame`
-- L3180 **export** fn `splitAbilityLines`
-- L3233 **export** fn `parseAbilityText`
-- L3527 fn `parseOverloadBody`
-- L3545 fn `readByGrammar`
-- L3567 **export** type `ManualDiagnosis`
-- L3586 **export** fn `diagnoseManualLine`
-- L3617 fn `cardInfoOf`
-- L3622 fn `auditGrammar`
-- L3653 fn `mergeGrammar`
-- L3663 type `Snapshot`
-- L3664 fn `snapshot`
-- L3668 fn `restore`
-- L3681 fn `parseAwakenLink`
-- L3689 fn `splitCondition`
-- L4004 fn `parseLine`
-- L4862 fn `isUnsafe`
-- L4867 fn `selfKeywordStatic`
-- L4881 **export** fn `parseMark`
-- L4974 fn `parseAltPlay`
-- L5049 fn `evolveFilter`
-- L5078 fn `parseEvolveSpec`
-- L5125 fn `sClassZones`
-- L5141 fn `parseSwapCondition`
-- L5188 fn `parseReplacement`
-- L5321 **export** fn `explainManual`
+- L476 **export** fn `applyKeywordLine`
+- L536 type `ParsedTrigger`
+- L563 fn `parseOtherTrigger`
+- L598 fn `parseTrigger`
+- L699 fn `stripOptional`
+- L726 fn `parseMods`
+- L810 fn `civList`
+- L814 fn `setRaces`
+- L829 fn `parseObject`
+- L899 type `Zone`
+- L900 type `VerbRule`
+- L946 fn `parseSelfVerb`
+- L964 fn `parseTargeted`
+- L1009 fn `parseGrant`
+- L1031 fn `parseSubject`
+- L1067 fn `refTarget`
+- L1073 fn `refAnyZone`
+- L1079 fn `choosesCards`
+- L1087 fn `parseRefSentence`
+- L1166 fn `parseSentence`
+- L1170 fn `parseSentenceByRegex`
+- L1740 fn `splitClauses`
+- L1757 interface `Group`
+- L1763 fn `flattenGroups`
+- L1768 fn `hasRealEffect`
+- L1778 fn `parseBothCondition`
+- L1810 fn `parseBody`
+- L2338 fn `pushGroup`
+- L2347 fn `parseLook`
+- L2490 fn `parseLookMulti`
+- L2554 fn `parseRevealAll`
+- L2573 fn `parseRevealIf`
+- L2600 fn `parsePickWhat`
+- L2660 fn `parsePer`
+- L2685 fn `parseSelfCost`
+- L2711 fn `parseStatic`
+- L3067 fn `parseFromReminder`
+- L3122 fn `mergeParsed`
+- L3134 fn `parseGateTrigger`
+- L3157 fn `parseZoneGate`
+- L3187 fn `parseGrantFrame`
+- L3196 **export** fn `splitAbilityLines`
+- L3249 **export** fn `parseAbilityText`
+- L3543 fn `parseOverloadBody`
+- L3561 fn `readByGrammar`
+- L3583 **export** type `ManualDiagnosis`
+- L3602 **export** fn `diagnoseManualLine`
+- L3633 fn `cardInfoOf`
+- L3638 fn `auditGrammar`
+- L3669 fn `mergeGrammar`
+- L3679 type `Snapshot`
+- L3680 fn `snapshot`
+- L3684 fn `restore`
+- L3697 fn `parseAwakenLink`
+- L3705 fn `splitCondition`
+- L4020 fn `parseLine`
+- L4878 fn `isUnsafe`
+- L4883 fn `selfKeywordStatic`
+- L4897 **export** fn `parseMark`
+- L4990 fn `parseAltPlay`
+- L5065 fn `evolveFilter`
+- L5094 fn `parseEvolveSpec`
+- L5141 fn `sClassZones`
+- L5157 fn `parseSwapCondition`
+- L5204 fn `parseReplacement`
+- L5337 **export** fn `explainManual`
 

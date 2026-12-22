@@ -1,5 +1,5 @@
 import type { CardRegistry } from '../cards/registry';
-import { attackTargets, canPlay, canTapAbility, forcedAttackers, canPlayAlt, altPlaysOf, choosePayment, def, defaultEvolveSources, multiEvolveSpec, evolutionBases, fushigiCandidates, isIdle, minimalSacrifice } from './queries';
+import { attackTargets, canPlay, canTapAbility, forcedAttackers, canPlayAlt, altPlaysOf, choosePayment, def, defaultEvolveSources, multiEvolveSpec, evolutionBases, fushigiCandidates, isIdle, minimalSacrifice, canChargeCard } from './queries';
 import type { Action, GameState, PlayerId } from './types';
 
 /**
@@ -11,7 +11,7 @@ export function getLegalActions(state: GameState, reg: CardRegistry, player: Pla
   const out: Action[] = [];
   const P = state.players[player];
   if (state.phase === 'charge' && !P.chargedThisTurn) {
-    for (const iid of P.zones.hand) out.push({ type: 'CHARGE_MANA', player, iid });
+    for (const iid of [...P.zones.hand, ...P.zones.graveyard.filter((x) => canChargeCard(state, reg, player, x))]) out.push({ type: 'CHARGE_MANA', player, iid });
   }
   if (state.phase === 'charge' || state.phase === 'main') {
     // 手札と、墓地などから召喚できるカード（「このクリーチャーを自分の墓地から召喚してもよい」）
@@ -34,7 +34,7 @@ export function getLegalActions(state: GameState, reg: CardRegistry, player: Pla
       } else out.push({ type: 'PLAY_CARD', player, iid, ...extra });
     }
     // 別のコストでの使い方（リサイクル・ギャラクシールド・フシギバースなど）
-    for (const iid of [...P.zones.hand, ...P.zones.graveyard, ...P.zones.mana]) {
+    for (const iid of [...P.zones.hand, ...P.zones.graveyard, ...P.zones.mana, ...P.zones.hyperspatial]) {
       altPlaysOf(state, reg, iid).forEach((alt, idx) => {
         if (alt.fushigi) {
           const c = fushigiCandidates(state, reg, player, iid, idx);

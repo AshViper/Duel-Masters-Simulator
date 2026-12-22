@@ -146,6 +146,8 @@ export interface CardFilter {
   maxCostChosenCount?: boolean;
   /** 文明がすべて、持ち主のマナゾーンにある */
   civsInOwnerMana?: boolean;
+  /** 持ち主のマナゾーンのカードと、同じ文明を1つでも持つ */
+  sharesCivOwnerMana?: boolean;
   /** 名前がこの文字列と同じ（「《ボルメテウス・武者・ドラゴン》に」。名前に含むだけのカードは合わない） */
   nameEquals?: string;
   /** 発生源が「選んだ名前」のカード */
@@ -210,6 +212,8 @@ export interface Quantity {
   withPermanents?: boolean;
   /** 枚数ではなく、異なるコストの種類を数える（「コストが異なる自分のクリーチャー1体につき」） */
   distinctCost?: boolean;
+  /** 枚数ではなく、文明の種類を「カードごと」でなく全体で数える（「相手のエレメントの文明1つにつき」） */
+  distinctCivs?: boolean;
   /** zone が under の時、発生源自身も1枚として数える（「このクリーチャーに含まれるカード」＝このクリーチャーと下のカード） */
   includeSource?: boolean;
 }
@@ -301,14 +305,17 @@ export type Condition =
   /** このターンに、その名前の能力をすでに使っていた（「そのターン中に他の「ファイナル革命」をまだ使っていなければ」は not で包む） */
   | { type: 'usedThisTurn'; key: string }
   /** 直前に選んだ（動かした）カードが条件に合う（「自分の山札の上から1枚目をマナゾーンに置く。それがドラゴンなら、〜」） */
-  | { type: 'chosenMatches'; filter: CardFilter }
+  /** owner self: 選んだカードがすべて自分のもの（「こうして自分のエレメントを破壊したら」） */
+  | { type: 'chosenMatches'; filter: CardFilter; owner?: 'self' }
+  /** このクリーチャーが、このターンのはじめにアンタップした */
+  | { type: 'selfUntappedAtStart' }
   /** このターンにタップした自分の（filter に合う）クリーチャーが、いまタップしたものだけ（「各ターン、はじめて自分の〜をタップした時」） */
   | { type: 'firstTapThisTurn'; filter?: CardFilter }
   /** このターン、そのプレイヤーのクリーチャーがパワー min 以上で攻撃していた（攻撃した時のパワー。《ヴァム・ウィングダム》） */
   | { type: 'attackedWithPower'; who: 'self' | 'opponent'; min: number };
 
 /** バトルゾーンに出したカードを、このターンの終わりにどうするか（deckBottomIfAttacked: そのターン中に攻撃していれば山札の下へ） */
-export type EndOfTurnLeave = 'destroy' | 'deckBottom' | 'deckBottomDraw' | 'deckBottomIfAttacked';
+export type EndOfTurnLeave = 'destroy' | 'deckBottom' | 'deckBottomDraw' | 'deckBottomIfAttacked' | 'hyperspatial';
 
 /** 効果でカードを動かす先（deckTop / deckBottom は山札の上 / 下） */
 /** under: 効果の発生源（このクリーチャー）の下に置く */
@@ -319,7 +326,7 @@ export type MoveDest = 'hand' | 'mana' | 'graveyard' | 'shield' | 'deckTop' | 'd
 export type EffectDef =
   /** upTo: 0〜count 枚の範囲で引く枚数を選ぶ（「N枚まで引く」） */
   /** who: chosenOwner は直前に選んだカードの持ち主が引く（「その持ち主は、それを山札の下に置き、カードを1枚引く」） */
-  | { type: 'draw'; count: number; upTo?: boolean; who?: 'chosenOwner'; noReplace?: boolean }
+  | { type: 'draw'; count: number; upTo?: boolean; /** both: 各プレイヤー（ターンプレイヤーから） */ who?: 'chosenOwner' | 'both'; noReplace?: boolean }
   | { type: 'addManaFromDeck'; count: number }
   | { type: 'addShieldFromDeck'; count: number; faceUp?: boolean }
   /** 山札の上から N 枚を指定ゾーンへ（墓地肥やし・マナ加速など） */
@@ -335,7 +342,8 @@ export type EffectDef =
   | { type: 'nextSummonDiscount'; amount: number; min: number; grant?: Partial<Keywords> }
   /** 「相手は〜してもよい」：相手が選んで、相手が行う（effects は相手から見た効果） */
   | { type: 'opponentMay'; effects: EffectDef[] }
-  | { type: 'destroy'; target: TargetSpec }
+  /** keepChosen: 「直前に選んだカード」を変えない（後の「こうして捨てたら」が指し続ける） */
+  | { type: 'destroy'; target: TargetSpec; keepChosen?: boolean }
   /**
    * カードを動かす共通の効果：対象（どこの・どのカードを・何枚）を移動先へ。
    * 手札に戻す・マナ送り・墓地送り・シールド化・山札の上/下・バトルゾーンに出す はすべてこれで表す。
@@ -345,7 +353,7 @@ export type EffectDef =
   /** endOfTurn: バトルゾーンに出したクリーチャーを、このターンの終わりに破壊する／山札の下に置く／山札の下に置いて1枚引く（「このターンの終わりに、それらを山札の下に置き、〜1体につき、カードを1枚引く」） */
   /** deckPos: to が deckTop の時、持ち主の山札の上から何枚目の位置に置くか。sideways: 横向きに刺す（《Q.Q.QX.》） */
   /** endOfTurn: deckBottomIfAttacked は「そのターン中に攻撃したら、ターンの終わりに山札の下に置く」（《邪幽 ジャガイスト》） */
-  | { type: 'move'; target: TargetSpec; to: MoveDest; tapped?: boolean; faceUp?: boolean; /** マナゾーンに裏向きで置く */ faceDown?: boolean; grant?: { keywords: Keywords; untilNextTurn?: boolean }; withGears?: boolean; endOfTurn?: EndOfTurnLeave; /** バトルゾーンに出す時、効果の発生源の上に重ねる */ ontoSource?: boolean; deckPos?: number; sideways?: boolean; /** バトルゾーンに出すオーラを、効果の発生源（このクリーチャー）に付ける（「〜からこのクリーチャーに付ける」） */ attachToSource?: boolean; /** 対象（すべて）の順番を混ぜて置く（「シャッフルして山札の下に置く」） */ shuffled?: boolean; /** シールドを手札に加えた時、その「S・トリガー」を使ってもよい */ shieldTrigger?: boolean }
+  | { type: 'move'; target: TargetSpec; to: MoveDest; tapped?: boolean; faceUp?: boolean; /** マナゾーンに裏向きで置く */ faceDown?: boolean; grant?: { keywords: Keywords; untilNextTurn?: boolean }; withGears?: boolean; endOfTurn?: EndOfTurnLeave; /** バトルゾーンに出す時、効果の発生源の上に重ねる */ ontoSource?: boolean; deckPos?: number; sideways?: boolean; /** バトルゾーンに出すオーラを、効果の発生源（このクリーチャー）に付ける（「〜からこのクリーチャーに付ける」） */ attachToSource?: boolean; /** 対象（すべて）の順番を混ぜて置く（「シャッフルして山札の下に置く」） */ shuffled?: boolean; /** シールドを手札に加えた時、その「S・トリガー」を使ってもよい */ shieldTrigger?: boolean; /** 出ることで起こる能力をすべて無視する */ silent?: boolean }
   /** 跳次元召喚N：コストN以下で文明がすべて自分のマナゾーンにあるクリーチャーを1体、超次元ゾーンから召喚してもよい */
   | { type: 'warpSummon'; maxCost: number }
   /**
@@ -390,7 +398,7 @@ export type EffectDef =
       /** エンジン内部用：from のカードをすべて、選んだ順に山札の下へ置く（「残りを好きな順序で山札の下に置く」） */
       ordered?: boolean;
       /** top: 山札の上に残す。topOrBottom: 山札の下に置くカードを選び、残りは上に残す */
-      restTo: 'deckBottom' | 'graveyard' | 'mana' | 'shuffle' | 'top' | 'topOrBottom';
+      restTo: 'deckBottom' | 'graveyard' | 'mana' | 'shuffle' | 'top' | 'topOrBottom' | 'hand';
       /** 相手の山札を見る（「相手の山札を見る。その中から1枚選び、持ち主の墓地に置いてもよい」） */
       deckOf?: 'opponent';
       /** 条件に合うものをすべて選ぶ（選択なし） */
@@ -824,7 +832,10 @@ export type StaticAbility = (
    * 指定がなければ、出たクリーチャーの持ち主のクリーチャーの能力すべてが、かわりにトリガーしない（《ブラキオ龍樹》）
    * subjectOnly: 出たクリーチャー自身の能力（出たことで誘発したもの）だけが、かわりにトリガーしない（《終末縫合王 ザ=キラー・キーナリー》）
    */
-  | { type: 'suppressEnterTriggers'; destroySelf?: boolean; subjectOnly?: boolean }
+  /** underCost: かわりにこのクリーチャーの下のカードを1枚墓地に置く（メテオバーン。下になければ働かない） */
+  | { type: 'suppressEnterTriggers'; destroySelf?: boolean; subjectOnly?: boolean; underCost?: boolean }
+  /** 自分はマナチャージを墓地から行ってもよい */
+  | { type: 'chargeFromGrave' }
   /** 自分は、このクリーチャーよりパワーが小さいクリーチャーに攻撃されない（プレイヤーへの攻撃を防ぐ） */
   | { type: 'protectFromWeaker' }
   | { type: 'cannotSummon'; who: 'self' | 'opponent' | 'both'; filter?: CardFilter }
@@ -884,7 +895,8 @@ export type StaticAbility = (
   /** 自分のマナゾーンにあるカードは、すべての文明を持つ（《怪盗妖精カサブランカ》。裏向きのカードも） */
   /** filter: そのカードを実行する（支払う）時だけ（「自分の生徒会組カードを実行する時、〜すべての文明を持つかのようにタップしてもよい」） */
   /** which: マナゾーンのカードのうち、これに合うものだけ（「自分のマナゾーンにあるツインパクトカードを、すべての文明のカードとして扱う」） */
-  | { type: 'manaAllCivs'; filter?: CardFilter; which?: CardFilter }
+  /** zone: そのゾーンのカードを実行する時だけ */
+  | { type: 'manaAllCivs'; filter?: CardFilter; which?: CardFilter; zone?: 'hyperspatial' }
   /** このクリーチャーが出た時に選んだ名前（chooseName）を持つクリーチャーの能力をすべて無視する（《神聖龍 エモーショナル・ハードコア》） */
   | { type: 'ignoreNamed' }
   /** 相手のクリーチャーがシールドを1つ以上ブレイクする時、かわりにこの（城の）シールドをブレイクさせてもよい（《我竜塔第一層 セイント・キャッスル》） */
@@ -901,9 +913,11 @@ export type StaticAbility = (
   /** 相手のクリーチャーの「ブレイカー」能力を無視する */
   | { type: 'ignoreBreakers' }
   /** 相手のクリーチャーが攻撃する時に起きる効果（期限つきで turnStatic に積む） */
-  | { type: 'onOpponentAttack'; effects: EffectDef[] }
-  /** 自分の墓地の条件に合うカードに、別の使い方（ナイトラッシュ）を与える */
-  | { type: 'grantAltPlay'; filter?: CardFilter; alt: AltPlay }
+  /** anyPlayer: 自分のクリーチャーが攻撃する時にも */
+  | { type: 'onOpponentAttack'; effects: EffectDef[]; anyPlayer?: boolean }
+  /** 自分の墓地（alt.from を省くと手札）の条件に合うカードに、別の使い方（ナイトラッシュ）を与える */
+  /** oncePerTurn: この能力は各ターンに1度。destroySelf: 使ったら、この能力のクリーチャーを破壊する */
+  | { type: 'grantAltPlay'; filter?: CardFilter; alt: AltPlay; oncePerTurn?: boolean; destroySelf?: boolean }
   /** 条件に合う自分のカードは、マナゾーンにアンタップして置かれる（「自分のスノーフェアリー・カードをマナゾーンに置いた時、それをアンタップする」） */
   /** fromHand: 手札からマナゾーンに置いた時だけ（「カードを自分の手札からマナゾーンに置いた時、そのカードをアンタップする」《怪盗妖精カサブランカ》） */
   | { type: 'manaEntersUntapped'; filter?: CardFilter; fromHand?: boolean }
@@ -1178,6 +1192,8 @@ export interface Keywords {
   gBreaker?: boolean;
   /** S・バック：この文明のカードを自分のシールドゾーンから手札に加える時、そのカードを捨ててもよい。そうしたら、コストを支払わずにこの呪文を唱える */
   sBack?: Civilization;
+  /** S・バック：種族を指定する形（「リキッド・ピープルまたはハンター」） */
+  sBackRaces?: string[];
   /** 飛行：「飛行」を持たないクリーチャーから攻撃もブロックもされない */
   flying?: boolean;
   /** このクリーチャーを、自分のマナゾーンにあり、すべての文明を持つかのようにタップしてもよい（コストの支払いに使える。《極楽鳥》） */
@@ -1245,11 +1261,13 @@ export interface AltPlay {
   /** 少なくした後のコストの下限（省略時は1） */
   min?: number;
   /** 使う時にカードがあるゾーン（省略時は手札） */
-  from?: 'graveyard' | 'battle' | 'mana';
+  from?: 'graveyard' | 'battle' | 'mana' | 'hyperspatial';
   /** ツインパクトの呪文側を、バトルゾーンに置いたまま唱える（輪廻∞。from: 'battle'） */
   twin?: boolean;
   /** 使える条件（「自分の墓地にカードが6枚以上あれば」） */
   condition?: Condition;
+  /** 各ターンに1度だけ使える（この名前で数える） */
+  onceKey?: string;
   /** 呪文：唱えた後、墓地のかわりに置く場所 */
   spellAfter?: 'deckBottom';
   /** ギャラクシールド：出す（唱える）かわりに、表向きでシールドゾーンに置く */
@@ -1257,7 +1275,7 @@ export interface AltPlay {
   /** パンドラ・シフト：出す（唱える）かわりに、自分の超次元ゾーンに置く */
   toHyperspatial?: boolean;
   /** このターンの終わりに：破壊する／山札の下に置く／山札の下に置いてカードを1枚引く */
-  endOfTurn?: 'destroy' | 'deckBottom' | 'deckBottomDraw';
+  endOfTurn?: 'destroy' | 'deckBottom' | 'deckBottomDraw' | 'hyperspatial';
   /** 出したターンにも攻撃できる（アビスラッシュ） */
   speed?: boolean;
   /** 出したターン、プレイヤーを攻撃できる（ナイトラッシュ） */

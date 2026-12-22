@@ -349,6 +349,8 @@ function normalizeKeepSpace(s: string): string {
  */
 const KEYWORD_LINES: [string | string[] | RegExp, Keywords | ((m: RegExpMatchArray | string[]) => Keywords)][] = [
   ['マッハファイター', { machFighter: true }],
+  // S・バック：リキッド・ピープルまたはハンター（種族を指定する形）
+  [/^S・バック[:：](?!光|水|闇|火|自然)([^（(]+?)(?:[（(].*[）)])?$/, (m) => ({ sBackRaces: m[1].split(/または|、/) })],
   // 「このクリーチャーは、出たターン、相手プレイヤーを攻撃できる」
   [/^このクリーチャーは出たターン、?相手プレイヤーを攻撃できる$/, { attackPlayersOnEnterTurn: true }],
   // S・バック：闇（闇のカードを自分のシールドゾーンから手札に加える時、そのカードを捨ててもよい。そうしたら、コストを支払わずにこの呪文を唱える）
@@ -1436,6 +1438,13 @@ function parseSentenceByRegex(s: string): EffectDef[] | null {
     const effects = parseSentence(m[1]);
     return effects ? [{ type: 'turnStatic', static: { type: 'onOpponentAttack', effects } }] : null;
   }
+  // 「このターン、クリーチャーが攻撃する時、その攻撃の終わりにそのクリーチャーを破壊する」（どちらのクリーチャーも）
+  if (/^このターン、クリーチャーが攻撃する時、その攻撃の終わりにそのクリーチャーを破壊する$/.test(s))
+    return [{ type: 'turnStatic', static: { type: 'onOpponentAttack', anyPlayer: true, effects: [{ type: 'afterAttack', effects: [{ type: 'destroy', target: { owner: 'any', zone: 'battle', count: 'all', ref: 'event' } }] }] } }];
+  // 「こうして自分のエレメントを破壊したら、このクリーチャーをアンタップする」
+  if (s === 'こうして自分のエレメントを破壊したら、このクリーチャーをアンタップする')
+    return [{ type: 'conditional', condition: { type: 'chosenMatches', filter: {}, owner: 'self' }, then: [{ type: 'selfAction', action: 'untap' }] }];
+  if (/^各プレイヤーはカードを(\d+)枚引く$/.test(s)) return [{ type: 'draw', count: n(s.match(/\d+/)![0]), who: 'both' }];
   // 「その中にある、選んだ数字と同じコストを持つカード1枚につき」：直前に見た相手の手札の中
   s = s.replace(/^その中にある、?(?=(?:その|選んだ)数字)/, '相手の手札にある');
   // 「進化クリーチャーではない、種族にドラゴンとある自分のクリーチャーを1体、〜」：持ち主より前に書かれた条件を後ろへ
@@ -3154,6 +3163,13 @@ function parseZoneGate(t: string): ZoneGate | null {
     setRaces(filter, gate[3]);
     const materials = gate[5] ? { filter, battle: n(gate[5]), graveyard: n(gate[5]) } : { filter, total: n(gate[6]) };
     return { label: gate[1], ...trig, zones: ['hand', 'graveyard'], materials, mugetsu: true };
+  }
+  // J無月の門：各ターンの終わりに、バトルゾーンと墓地から合わせて選び、その上に召喚する
+  const jgate = t.match(/^(J無月の門)[:：]各ターンの終わりに、自分の、(.+?)と、墓地にある(.+?)を合計(\d+)(?:つ|枚)選び、その上にこのクリーチャーを、自分の手札または墓地からコストを支払わずに召喚してもよい。?$/);
+  if (jgate) {
+    const filter: CardFilter = {};
+    setRaces(filter, jgate[2].replace(/カード|・クリーチャー/g, ''));
+    return { label: jgate[1], on: ['turnEnd'], zones: ['hand', 'graveyard'], materials: { filter, total: n(jgate[4]) }, mugetsu: true };
   }
   const back = t.match(/^(.+?時(?:とき)?)、このクリーチャーを自分の(墓地|手札)から(?:バトルゾーンに)?(タップして)?(?:バトルゾーンに)?出してもよい。?$/);
   if (back) {

@@ -19,6 +19,7 @@ import {
   type Quantity,
   type StaticAbility,
   type TargetSpec,
+  EffectDef,
 } from '../cards/types';
 import { other, type AttackTarget, type CardInstance, type GameState, type PlayerId } from './types';
 
@@ -222,6 +223,14 @@ export function canSummonFromZone(state: GameState, reg: CardRegistry, player: P
 }
 
 /** 「自分のターンに一度、魔導具クリーチャーを1体、自分の墓地から召喚してもよい」：召喚を許している常在効果の発生源 */
+/** マナチャージできるカードか（手札。「マナチャージを墓地から行ってもよい」があれば墓地も） */
+export function canChargeCard(state: GameState, reg: CardRegistry, player: PlayerId, iid: string): boolean {
+  const inst = state.cards[iid];
+  if (!inst || inst.owner !== player) return false;
+  if (inst.zone === 'hand') return true;
+  return inst.zone === 'graveyard' && !graveManaLocked(state, reg, iid) && activeStatics(state, reg).some((a) => a.static.type === 'chargeFromGrave' && a.controller === player);
+}
+
 /** 「カードは相手の墓地またはマナゾーンを離れない」が、このカードに効いているか */
 export function graveManaLocked(state: GameState, reg: CardRegistry, iid: string): boolean {
   const inst = state.cards[iid];
@@ -294,7 +303,7 @@ export function manaHasAllCivs(state: GameState, reg: CardRegistry, player: Play
   return state.players[player].zones.battle.some(
     (b) =>
       !!reg[state.cards[b].cardId]?.statics?.some(
-        (x) => x.type === 'manaAllCivs' && (!x.filter || (!!forIid && matchFilter(state, reg, forIid, x.filter, b, true))) && (!x.which || (!!manaIid && matchFilter(state, reg, manaIid, x.which, b, true))),
+        (x) => x.type === 'manaAllCivs' && (!x.zone || (!!forIid && state.cards[forIid]?.zone === x.zone)) && (!x.filter || (!!forIid && matchFilter(state, reg, forIid, x.filter, b, true))) && (!x.which || (!!manaIid && matchFilter(state, reg, manaIid, x.which, b, true))),
       ),
   );
 }
@@ -366,6 +375,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   // 誘発の原因と比べる条件が、誘発の時に置き換えられていない：何にも合わない
   if (f.subjectRel || f.sameRaceAsSubject) return false;
   if (f.destroyedThisTurn && inst.destroyedTurn !== state.turn) return false;
+  if (f.sharesCivOwnerMana && !state.players[inst.owner].zones.mana.some((m) => state.cards[m].faceUp !== false && def(state, reg, m).civilizations.some((c) => c !== 'zero' && def(state, reg, iid).civilizations.includes(c)))) return false;
   // 「自分の山札からクリーチャーが出た時」：そのゾーンからバトルゾーンに出たカード
   if (f.enteredFrom && (inst.zone !== 'battle' || inst.enteredFrom !== f.enteredFrom)) return false;
   if (f.neo && !d.neoEvolution && !d.typeLabel?.includes('NEO')) return false;
@@ -1148,6 +1158,7 @@ export function countQuantity(state: GameState, reg: CardRegistry, controller: P
   const zones = [q.zone, ...(q.extraZones ?? [])].filter((z, i, a) => a.indexOf(z) === i) as Exclude<Quantity['zone'], 'under'>[];
   const hits = players.flatMap((p) => zones.flatMap((zone) => (zone === 'battle' ? [...inBattle(p), ...finalFields(p)] : zoneList(state, p, zone)).filter((iid) => matchFilter(state, reg, iid, q.filter, source, noPower))));
   // 「コストが異なる〜1体につき」：コストの種類の数
+  if (q.distinctCivs) return new Set(hits.flatMap((iid) => def(state, reg, iid).civilizations).filter((c) => c !== 'zero')).size;
   if (q.distinctCost) return new Set(hits.map((iid) => def(state, reg, iid).cost)).size;
   return hits.length;
 }
@@ -1287,8 +1298,10 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       return !!state.usedThisTurn?.includes(`${controller}:${c.key}`);
     case 'chosenMatches': {
       const chosen = (state.lastChosen ?? []).filter((x) => state.cards[x]);
-      return chosen.length > 0 && chosen.every((x) => matchFilter(state, reg, x, c.filter, source, noPower));
+      return chosen.length > 0 && chosen.every((x) => (!c.owner || state.cards[x].owner === controller) && matchFilter(state, reg, x, c.filter, source, noPower));
     }
+    case 'selfUntappedAtStart':
+      return !!source && !!state.untappedAtStart?.includes(source);
     case 'firstTapThisTurn': {
       // タップした記録（tap:iid）のうち、自分の条件に合うクリーチャーが、いまタップした1回だけ
       const taps = (state.usedThisTurn ?? []).filter((k) => k.startsWith('tap:')).map((k) => k.slice(4));
@@ -1507,8 +1520,15 @@ export function altPayment(state: GameState, reg: CardRegistry, player: PlayerId
 export function altPlaysOf(state: GameState, reg: CardRegistry, iid: string): AltPlay[] {
   const own = def(state, reg, iid).altPlays ?? [];
   const inst = state.cards[iid];
-  if (inst?.zone !== 'graveyard') return own;
-  const granted = activeStatics(state, reg).flatMap((a) => (a.static.type === 'grantAltPlay' && a.controller === inst.owner && matchFilter(state, reg, iid, a.static.filter) ? [a.static.alt] : []));
+  if (inst?.zone !== 'graveyard' && inst?.zone !== 'hand' && inst?.zone !== 'hyperspatial') return own;
+  const granted = activeStatics(state, reg).flatMap((a): AltPlay[] => {
+    const st = a.static;
+    if (st.type !== 'grantAltPlay' || a.controller !== inst.owner || (st.alt.from ?? 'hand') !== inst.zone || !matchFilter(state, reg, iid, st.filter)) return [];
+    const self: EffectDef = { type: 'destroy', target: { owner: 'self', zone: 'battle', count: 'all', iids: [a.source] } };
+    // 超次元ゾーンから出したウエポンは、自分のクリーチャーに装備する
+    const equip: EffectDef[] = /ウエポン/.test(def(state, reg, iid).typeLabel ?? '') ? [{ type: 'attachGear', target: { owner: 'self', zone: 'battle', count: 'all' }, to: 'choose', iids: [iid] }] : [];
+    return [{ ...st.alt, ...(equip.length ? { then: [...(st.alt.then ?? []), ...equip] } : {}), ...(st.oncePerTurn ? { onceKey: `alt:${a.source}` } : {}), ...(st.destroySelf ? { payFirst: [...(st.alt.payFirst ?? []), self] } : {}) }];
+  });
   return granted.length ? [...own, ...granted] : own;
 }
 
@@ -1519,6 +1539,7 @@ export function altUsable(state: GameState, reg: CardRegistry, player: PlayerId,
   const alt = altPlaysOf(state, reg, iid)[idx];
   if (!alt || inst.zone !== (alt.from ?? 'hand') || (d.type === 'evolution' && !alt.twin) || (alt.twin && !d.twin)) return false;
   if (alt.condition && !evalCondition(state, reg, player, alt.condition, true, iid)) return false;
+  if (alt.onceKey && state.usedThisTurn?.includes(alt.onceKey)) return false;
   // ギャラクシールドは出す（唱える）わけではないので、召喚・呪文の制限を受けない
   if (!alt.toShield && !alt.toHyperspatial && playRestriction(state, reg, player, iid, alt.twin ? 'twin' : 'main')) return false;
   if (alt.fushigi && !(sacrifice[0] && battleCards(state, reg, player).includes(sacrifice[0]))) return false;
