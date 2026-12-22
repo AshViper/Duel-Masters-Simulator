@@ -4,9 +4,31 @@
 //   https://<この Worker>/wp-content/card/... → カード画像
 // それ以外のパスは取りに行かない。呼んでよいのは ALLOWED_ORIGINS のアプリだけ。Cookie は送らない。
 // GET はエッジで10分キャッシュして、公式への負荷を減らす。解析・間隔制御はアプリ側（src/server/dmOfficial.ts）。
+//   https://<この Worker>/ai/<部屋>/...        → 外部のAI（Muse・Claude など）との対戦の部屋（src/server/agentRoom.ts）
+import { AgentRoom, MAX_BODY } from '../src/server/agentRoom';
+
 const DM = 'https://dm.takaratomy.co.jp';
 const PATH_OK = /^\/(card\/|wp-content\/card\/)/;
 const CACHE_SECONDS = 600;
+
+// 部屋の名前はアプリが作る乱数（32桁）。知っている人だけが入れる
+const ROOM_PATH = /^\/ai\/([0-9a-f]{32})(\/\w+)?$/;
+
+/** 対戦の部屋1つ。盤面はメモリにだけ置き、保存しない */
+export class AgentRoomObject {
+  room = new AgentRoom();
+  async fetch(request) {
+    const url = new URL(request.url);
+    const [, id, path = ''] = url.pathname.match(ROOM_PATH);
+    const text = request.method === 'POST' ? await request.text() : '';
+    const out = text.length > MAX_BODY ? { status: 413, body: { error: '大きすぎます' } } : await this.room.handle(request.method, path, url.searchParams.has('wait'), text, `${url.origin}/ai/${id}`);
+    const plain = typeof out.body === 'string';
+    return new Response(plain ? out.body : JSON.stringify(out.body, null, 1), {
+      status: out.status,
+      headers: { 'Content-Type': `${plain ? 'text/plain' : 'application/json'}; charset=utf-8`, 'Cache-Control': 'no-store' },
+    });
+  }
+}
 
 export default {
   async fetch(request, env, ctx) {
@@ -22,6 +44,12 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     const url = new URL(request.url);
     if (url.pathname === '/' ) return new Response('dm-sim-relay ok', { headers: cors });
+    const room = url.pathname.match(ROOM_PATH);
+    if (room) {
+      // AIは Origin なしで来る。盤面を送れるのはアプリだけ。ほかのサイトを開いているブラウザからは受けない
+      if (origin ? !allowed.includes(origin) : room[2] === '/publish') return new Response('forbidden origin', { status: 403, headers: cors });
+      return withHeaders(await env.AGENT_ROOM.get(env.AGENT_ROOM.idFromName(room[1])).fetch(request), cors);
+    }
     // ブラウザ以外（Origin なし）や、許可していないサイトからは受けない
     if (!allowed.includes(origin)) return new Response('forbidden origin', { status: 403, headers: cors });
     if (!PATH_OK.test(url.pathname)) return new Response('not allowed', { status: 404, headers: cors });

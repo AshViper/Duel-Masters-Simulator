@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { DIFFICULTY_LABEL } from '../../core/ai/cpu';
 import { isDeckLegal } from '../../core/deck/rules';
 import type { PlayerId } from '../../core/engine/types';
+import { AGENT_URL } from '../../net/agentLink';
 import { useApp } from '../../store/appStore';
 import { useBattle, type BattleMode, type Opponent } from '../../store/battleStore';
 import { DeckPicker } from '../components/DeckPicker';
@@ -13,10 +14,9 @@ const MODES: { mode: BattleMode | 'online'; art: string; label: string; desc: st
   { mode: 'online', art: 'online', label: 'オンライン', desc: '部屋コードで友達と', testId: 'mode-online' },
 ];
 
-/** 外部AIの窓口は開発サーバー（npm run dev）にしかないので、公開版では出さない */
 const OPPONENTS: Partial<Record<Opponent, string>> = {
   ...DIFFICULTY_LABEL,
-  ...(import.meta.env.DEV ? { agent: '外部AI：Muse や Claude などが操作' } : {}),
+  ...(AGENT_URL ? { agent: '外部AI：Muse や Claude などが操作' } : {}),
 };
 
 /** 対戦開始：対戦方法（上）｜自分のデッキ VS 相手のデッキ｜強さ・先攻・開始（下） */
@@ -37,7 +37,7 @@ export function BattleSetupScreen() {
   const ok = d0 && d1 && legal(mine) && legal(theirs);
   const cpu = mode === 'cpu';
   const [copied, setCopied] = useState(false);
-  const agentPrompt = `このPCで動いているデュエマの対戦相手をしてください。${location.origin}/ai を GET すると使い方が出ます。決着がつくまで続けてください。`;
+  const agentPrompt = `デュエマの対戦相手をしてください。${AGENT_URL} を GET すると使い方が出ます。決着がつくまで続けてください。`;
 
   return (
     <div className="screen fill">
