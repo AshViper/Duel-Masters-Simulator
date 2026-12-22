@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
+import type { CardDefinition } from '../../core/cards/types';
 import type { OfficialCardDetail, OfficialOptions, OfficialSearchQuery, OfficialSearchResult } from '../../server/dmOfficial';
-import { officialCardId } from '../../core/cards/officialConvert';
+import { officialCardId, convertOfficialCard } from '../../core/cards/officialConvert';
 import { useApp } from '../../store/appStore';
 import { saveOfficialCard, saveOfficialCards } from '../../store/officialCards';
-import { Modal } from '../components/CardDetail';
+import { manualLines, Modal } from '../components/CardDetail';
 import { OfficialBridgePanel } from '../components/OfficialBridgePanel';
 import { useBridgeConnected } from '../officialBridge';
 import { api } from '../officialApi';
@@ -41,6 +42,13 @@ const SELECTS: { name: keyof OfficialSearchQuery; label: string }[] = [
   { name: 'sort', label: '並び順' },
 ];
 
+/** 保存した場合に手動操作が必要な能力の文（保存せずに、公式の詳細から変換して判定する） */
+function manualInfo(card: CardDefinition): ManualInfo {
+  return { support: card.support, lines: manualLines(card) };
+}
+type ManualInfo = { support: CardDefinition['support']; lines: string[] };
+const CHECK_KEY = 'dm-sim:official-check-manual';
+
 /** 画面を離れても検索条件と結果を保つ（メモリ上のみ。保存はしない） */
 const useOfficial = create<{
   query: OfficialSearchQuery;
@@ -57,6 +65,31 @@ export function OfficialSearchScreen() {
   const registry = useApp((st) => st.registry);
   const [bulk, setBulk] = useState<{ done: number; total: number; errors: string[]; signal: { cancelled: boolean } } | null>(null);
   const [bulkMsg, setBulkMsg] = useState('');
+  const [check, setCheck] = useState(() => localStorage.getItem(CHECK_KEY) === '1');
+  const [manual, setManual] = useState<Record<string, ManualInfo>>({});
+  const [checked, setChecked] = useState(0);
+  // 表示中のページを1枚ずつ調べる。詳細は中継が間隔をあけて取得し、しばらく覚えている
+  useEffect(() => {
+    setChecked(0);
+    if (!check || !result) return;
+    let stop = false;
+    void (async () => {
+      for (const c of result.cards) {
+        try {
+          const card = useApp.getState().registry[officialCardId(c.id)] ?? convertOfficialCard(await api<OfficialCardDetail>(`/dm-api/detail?id=${encodeURIComponent(c.id)}`));
+          if (stop) return;
+          setManual((m) => ({ ...m, [c.id]: manualInfo(card) }));
+        } catch {
+          // 取得できないカードは印なしのまま
+        }
+        if (stop) return;
+        setChecked((n) => n + 1);
+      }
+    })();
+    return () => {
+      stop = true;
+    };
+  }, [check, result]);
   const saveAll = async () => {
     if (!result) return;
     const ids = result.cards.map((c) => c.id).filter((id) => !registry[officialCardId(id)]);
@@ -164,6 +197,27 @@ export function OfficialSearchScreen() {
             <>
               <Pager result={result} onPage={(p) => void run(p)} />
               {result.cards.length > 0 && (
+                <div className="row manual-check">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={check}
+                      onChange={(e) => {
+                        setCheck(e.target.checked);
+                        localStorage.setItem(CHECK_KEY, e.target.checked ? '1' : '0');
+                      }}
+                      data-testid="official-check-manual"
+                    />
+                    手動操作が必要か調べる
+                  </label>
+                  {check && (
+                    <span className="muted small" role="status">
+                      {checked < result.cards.length ? `調べ中 ${checked} / ${result.cards.length}・` : ''}手動操作あり {result.cards.filter((c) => manual[c.id]?.lines.length).length}枚
+                    </span>
+                  )}
+                </div>
+              )}
+              {result.cards.length > 0 && (
                 <div className="row save-bar">
                   {bulk ? (
                     <>
@@ -184,6 +238,7 @@ export function OfficialSearchScreen() {
                   <button key={c.id} className={'official-thumb' + (registry[officialCardId(c.id)] ? ' saved' : '')} onClick={() => setDetailId(c.id)} title={c.id}>
                     <img src={c.thumbUrl} alt={c.id} loading="lazy" referrerPolicy="no-referrer" />
                     {registry[officialCardId(c.id)] && <span className="saved-badge">保存済</span>}
+                    {check && manual[c.id] && <ManualBadge info={manual[c.id]} />}
                   </button>
                 ))}
               </div>
@@ -198,6 +253,15 @@ export function OfficialSearchScreen() {
   );
 }
 
+function ManualBadge({ info }: { info: ManualInfo }) {
+  if (info.lines.length === 0) return <span className="manual-badge auto">自動</span>;
+  return (
+    <span className="manual-badge" title={info.lines.join('\n')}>
+      {info.support === 'manual' ? '手動' : '一部手動'}
+    </span>
+  );
+}
+
 function Pager({ result, onPage }: { result: OfficialSearchResult; onPage: (p: number) => void }) {
   if (result.lastPage <= 1) return null;
   return (
@@ -209,6 +273,19 @@ function Pager({ result, onPage }: { result: OfficialSearchResult; onPage: (p: n
       </span>
       <button disabled={result.page >= result.lastPage} onClick={() => onPage(result.page + 1)}>次へ ›</button>
       <button disabled={result.page >= result.lastPage} onClick={() => onPage(result.lastPage)}>»</button>
+    </div>
+  );
+}
+
+function ManualNotice({ detail }: { detail: OfficialCardDetail }) {
+  const { lines } = manualInfo(convertOfficialCard(detail));
+  if (lines.length === 0) return <p className="ok small" data-testid="official-manual">✓ すべて自動で処理できます</p>;
+  return (
+    <div className="manual-notice" data-testid="official-manual">
+      <b>⚠ 対戦中に手動操作が必要な能力（{lines.length}）</b>
+      <ul>
+        {lines.map((l, i) => <li key={i}>{l}</li>)}
+      </ul>
     </div>
   );
 }
@@ -245,6 +322,7 @@ function OfficialDetail({ id, onClose }: { id: string; onClose: () => void }) {
             {detail.faces[0]?.imageUrl && <img src={detail.faces[0].imageUrl} alt={detail.faces[0].name} referrerPolicy="no-referrer" />}
           </div>
           <div className="detail-info">
+            <ManualNotice detail={detail} />
             {detail.faces.map((f, i) => (
               <section key={i} className="official-face">
                 <h2>
