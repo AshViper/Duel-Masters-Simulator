@@ -54,6 +54,16 @@ interface Props {
   chips?: { label: string; bad?: boolean }[];
 }
 
+/** 枠の能力欄に薄く入れる文明の紋章（このアプリ独自の図案） */
+const EMBLEM: Record<Civilization, string> = {
+  light: 'M50 4 59 34 82 18 66 41 96 50 66 59 82 82 59 66 50 96 41 66 18 82 34 59 4 50 34 41 18 18 41 34Z',
+  water: 'M50 6C68 34 80 48 80 64a30 30 0 0 1-60 0C20 48 32 34 50 6Z',
+  darkness: 'M64 8a44 44 0 1 0 28 64A36 36 0 0 1 64 8Z',
+  fire: 'M52 4c4 22 30 32 30 58a32 32 0 0 1-64 0c0-14 8-24 16-30 0 10 4 16 10 18C38 34 46 16 52 4Z',
+  nature: 'M88 12C40 10 14 34 18 68L8 90l8 4 10-20c36 8 62-18 62-62ZM30 68c10-22 24-34 40-42-12 14-24 26-40 42Z',
+  zero: 'M50 6 88 28v44L50 94 12 72V28Zm0 20L30 38v24l20 12 20-12V38Z',
+};
+
 /** 選択中の印と、効果で得た能力の札 */
 function Marks({ selected, chips }: { selected?: boolean; chips?: { label: string; bad?: boolean }[] }) {
   return (
@@ -117,29 +127,35 @@ export function CardView({ card, faceDown, tapped, size = 'md', power, cost, sel
   }
   return (
     <div className={cls} style={style} onClick={onClick} onDoubleClick={onDoubleClick} onContextMenu={onContextMenu} onMouseEnter={onHover && (() => onHover(true))} onMouseLeave={onHover && (() => onHover(false))} draggable={draggable} onDragStart={onDragStart} onPointerDown={onPointerDown} data-drop={dropId} title={title ?? card.name} data-testid={testId}>
-      <div className="card-frame">
+      <div className={'card-frame' + (card.type === 'spell' ? ' is-spell' : '')}>
         <div className="card-head">
           <span className={'card-cost' + (cost !== undefined && cost !== card.cost ? (cost < card.cost ? ' down' : ' up') : '')}>{cost ?? card.cost}</span>
           <span className="card-name">{card.name}</span>
         </div>
         {card.imageUrl ? <img className="card-img" src={card.imageUrl} alt="" draggable={false} /> : <div className="card-art">{card.civilizations.map((c) => CIV_LABEL[c]).join('/')}</div>}
-        {(size === 'md' || size === 'lg') && (
+        {size !== 'xs' && (
           <>
             <div className="card-type">
               {card.typeLabel ?? CARD_TYPE_LABEL[card.type]}
-              {card.races.length > 0 && ` / ${card.races.join('/')}`}
+              {(size === 'md' || size === 'lg') && card.races.length > 0 && ` / ${card.races.join('/')}`}
             </div>
-            <div className="card-text">{card.text}</div>
+            <div className="card-box">
+              <svg className="card-emblem" viewBox="0 0 100 100" aria-hidden>
+                <path d={EMBLEM[card.civilizations[0] ?? 'zero']} fillRule="evenodd" />
+              </svg>
+              {(size === 'md' || size === 'lg') && <div className="card-text">{card.text}</div>}
+            </div>
           </>
         )}
         <div className="card-foot">
+          {shownPower !== undefined && (
+            <span className={'card-power' + (power !== undefined && card.power !== undefined && power !== card.power ? (power > card.power ? ' up' : ' down') : '')}>{shownPower}</span>
+          )}
+          <span className="card-mana" aria-hidden>1</span>
           {(card.keywords?.shieldTrigger || card.twin?.keywords?.shieldTrigger) && <span className="kw kw-st">S・T</span>}
           {card.twin && <span className="kw kw-twin" title={`ツインパクト：${card.twin.name}`}>T</span>}
           {card.keywords?.blocker && <span className="kw">B</span>}
           {card.support !== 'full' && <span className="kw kw-manual" title="手動処理が必要な効果を含みます">手</span>}
-          {shownPower !== undefined && (
-            <span className={'card-power' + (power !== undefined && card.power !== undefined && power !== card.power ? (power > card.power ? ' up' : ' down') : '')}>{shownPower}</span>
-          )}
         </div>
       </div>
       {foil}
