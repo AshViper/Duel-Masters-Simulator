@@ -213,8 +213,13 @@ export function HistoryScreen() {
   return (
     <div className="screen">
       <Header title="対戦履歴" />
-      {rows.length === 0 && <p className="muted pad">まだ対戦記録がありません</p>}
       <div className="history">
+        {rows.length === 0 && (
+          <div className="panel history-empty">
+            <p className="muted">まだ対戦記録がありません</p>
+            <button className="primary" onClick={() => useApp.getState().go('setup')}>対戦開始へ</button>
+          </div>
+        )}
         {rows.map((r) => (
           <div key={r.id} className="history-row">
             <button className="list-item" onClick={() => setOpen(open === r.id ? null : r.id!)}>

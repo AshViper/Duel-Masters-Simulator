@@ -76,7 +76,7 @@ export function CoverageScreen() {
   const manualCards = useMemo(() => new Set(rows.flatMap((r) => r.cards.map((c) => c.id))).size, [rows]);
 
   return (
-    <div className="screen">
+    <div className="screen cov-screen">
       <Header title="未対応の能力" sub={<span className="muted">手動操作のあるカード {manualCards}枚（選択を除く）・能力の文 {rows.length}種類</span>} />
       <div className="cov-bar">
         {FILTERS.map((f) => (

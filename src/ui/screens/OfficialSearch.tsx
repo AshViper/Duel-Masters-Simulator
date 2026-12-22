@@ -103,7 +103,7 @@ export function OfficialSearchScreen() {
     <div className="screen">
       <Header title="公式カード検索" />
       <div className="library official">
-        <aside>
+        <aside className="panel library-side">
           <form
             className="filter"
             onSubmit={(e) => {
@@ -156,7 +156,7 @@ export function OfficialSearchScreen() {
             からその都度取得しています。「保存」したカードだけ、情報と画像をこのブラウザ内に保存し、デッキ構築・対戦ではそれを使います（公式サーバーに再アクセスしません）。個人利用の範囲でお使いください。著作権は各権利者に帰属します。
           </p>
         </aside>
-        <main>
+        <main className="panel library-side">
           <OfficialBridgePanel />
           {error && <p className="ng">{error}</p>}
           {loading && <p className="muted">公式サイトから取得中…</p>}
@@ -190,7 +190,7 @@ export function OfficialSearchScreen() {
               <Pager result={result} onPage={(p) => void run(p)} />
             </>
           )}
-          {!result && !loading && <p className="muted">条件を指定して検索してください（条件なしで検索すると新しい順に表示します）。</p>}
+          {!result && !loading && <p className="muted official-empty">条件を指定して検索してください（条件なしで検索すると新しい順に表示します）。</p>}
         </main>
       </div>
       {detailId && <OfficialDetail id={detailId} onClose={() => setDetailId(null)} />}

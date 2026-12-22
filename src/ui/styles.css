@@ -400,13 +400,16 @@ button.stat-num:disabled { opacity: 1; }
   flex: 1; min-height: 0; display: grid; gap: var(--panel-gap); padding-top: var(--panel-gap); padding-bottom: var(--panel-gap);
   grid-template-columns: clamp(280px, 21vw, 380px) minmax(0, 1fr) clamp(250px, 18vw, 340px);
 }
-.library-side { display: flex; flex-direction: column; gap: 12px; overflow: auto; }
+.library-side { display: flex; flex-direction: column; gap: 12px; overflow: hidden auto; }
 .library-main { display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
 .coverage, .import { background: rgba(8, 13, 23, 0.5); border: 1px solid var(--line-subtle); border-radius: 8px; padding: 10px; }
 .coverage h4, .import h4 { margin: 0 0 6px; }
 .support-full { color: var(--ok); }
 .support-partial { color: var(--gold); }
 .support-manual { color: #ff8fc0; }
+
+.library.official { grid-template-columns: clamp(280px, 21vw, 380px) minmax(0, 1fr); }
+.official-empty { margin: auto; text-align: center; }
 
 /* ───── モーダル ───── */
 .modal-backdrop { position: fixed; inset: 0; background: #000a; display: grid; place-items: center; z-index: 50; }
@@ -429,7 +432,10 @@ button.stat-num:disabled { opacity: 1; }
 /* ───── 設定・その他 ───── */
 .mode-tabs { display: flex; gap: 6px; }
 .mode-tabs button.on { background: linear-gradient(180deg, #7fe4fa, #3fb8d8); border-color: #b8f1ff; color: #06243a; font-weight: 800; }
-.history-row { margin-bottom: 4px; }
+.history-row { margin-bottom: 6px; }
+.history-row > .list-item { flex-wrap: wrap; padding: 10px 14px; }
+.screen > .history, .cov-screen > :not(.screen-header) { width: 100%; max-width: 1100px; margin-left: auto; margin-right: auto; }
+.history-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 40px 16px; }
 .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #2a1830; border: 1px solid var(--ng); padding: 10px 18px; border-radius: 8px; z-index: 60; }
 
 
@@ -717,7 +723,7 @@ a.bookmarklet, .official a.bookmarklet { display: inline-block; padding: 2px 10p
 
 
 /* デッキ一覧：デフォルトデッキ */
-.default-decks { margin-bottom: 14px; padding: 10px 12px; border: 1px solid rgba(93, 217, 245, 0.25); border-radius: 10px; background: rgba(16, 24, 39, 0.6); }
+.default-decks { margin-top: 14px; padding: 10px 12px; border: 1px solid rgba(93, 217, 245, 0.25); border-radius: 10px; background: rgba(16, 24, 39, 0.6); }
 .default-decks > summary { display: flex; align-items: baseline; gap: 8px; cursor: pointer; list-style: none; }
 .default-decks > summary::-webkit-details-marker { display: none; }
 .default-decks > summary::before { content: '▸'; color: #5dd9f5; transition: transform 0.15s; }
@@ -743,7 +749,7 @@ a.bookmarklet, .official a.bookmarklet { display: inline-block; padding: 2px 10p
 .cov-bar input { margin-left: auto; min-width: 200px; }
 .cov-legend span { padding: 0 4px; border-radius: 3px; }
 .cov-list { list-style: none; margin: 0; padding: 0 16px 24px; display: flex; flex-direction: column; gap: 8px; }
-.cov-row { border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 8px; padding: 8px 10px; background: rgba(255, 255, 255, 0.03); }
+.cov-row { border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 8px; padding: 8px 10px; background: rgba(16, 24, 39, 0.85); }
 .cov-text { line-height: 1.7; white-space: pre-wrap; word-break: break-all; }
 .cov-read { color: #8fd18f; }
 .cov-part { color: #f0d184; }
@@ -780,12 +786,13 @@ a.bookmarklet, .official a.bookmarklet { display: inline-block; padding: 2px 10p
   .screen-header-actions button { white-space: nowrap; padding: 4px 8px; flex: none; }
   .screen-header h1 { font-size: 14px; }
   .screen.fill { overflow: auto; }
-  .home-body, .builder-body, .library, .setup-body, .setup-body.online, .settings-body, .restricted-split {
+  .home-body, .builder-body, .library, .library.official, .setup-body, .setup-body.online, .settings-body, .restricted-split {
     flex: none; grid-template-columns: minmax(0, 1fr); grid-template-rows: none;
   }
   .home-body > *, .builder-body > *, .library > *, .setup-body > *, .settings-body > * { grid-column: 1; grid-row: auto; min-height: 0; }
   .builder-search, .builder-deck, .library-side, .settings-col { overflow: visible; }
   .builder-body > *, .library > * { max-height: 80dvh; }
+  .library > .library-side { max-height: none; }
   .home-menu { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: minmax(90px, auto); }
   .home-tile.primary { grid-area: auto / span 2; min-height: 130px; }
   .home-manual { max-height: none; }

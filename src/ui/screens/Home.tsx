@@ -197,7 +197,6 @@ export function DeckListScreen() {
         <button className="primary" onClick={() => void newDeck()}>＋ 新しいデッキ</button>
       </Header>
       <div className="screen-body">
-        <DefaultDecks decks={decks} onPick={(d) => void fromDefault(d)} />
         <div className="deck-grid">
           <button className="deck-tile new" onClick={() => void newDeck()}>
             <span className="deck-tile-new-icon">＋</span>
@@ -227,6 +226,7 @@ export function DeckListScreen() {
             );
           })}
         </div>
+        <DefaultDecks decks={decks} onPick={(d) => void fromDefault(d)} />
       </div>
     </div>
   );
