@@ -6,12 +6,12 @@ import { LookOwnerContext, useCardLooks } from '../cardLooks';
 import { useCutoutImage } from '../cutoutImage';
 
 export const CIV_COLOR: Record<Civilization, string> = {
-  light: '#f4d35e',
-  water: '#4ea8ff',
-  darkness: '#9b6bd6',
-  fire: '#ff5a4e',
-  nature: '#4cc26b',
-  zero: '#b8c0cc',
+  light: '#fee900',
+  water: '#00bffe',
+  darkness: '#c5b8cc',
+  fire: '#ff0000',
+  nature: '#00e526',
+  zero: '#ffffff',
 };
 
 export function civGradient(civs: Civilization[]): string {

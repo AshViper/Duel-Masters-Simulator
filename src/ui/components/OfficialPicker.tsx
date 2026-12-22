@@ -12,12 +12,12 @@ import { OfficialBridgePanel } from './OfficialBridgePanel';
 // まだ保存していないカードは、入れる時に情報と画像をブラウザへ保存する（以後は通信しない）。
 
 const CIVS = [
-  { value: '光', color: '#f4d35e' },
-  { value: '水', color: '#4ea8ff' },
-  { value: '闇', color: '#9b6bd6' },
-  { value: '火', color: '#ff5a4e' },
-  { value: '自然', color: '#4cc26b' },
-  { value: 'ゼロ', color: '#b8c0cc' },
+  { value: '光', color: '#fee900' },
+  { value: '水', color: '#00bffe' },
+  { value: '闇', color: '#c5b8cc' },
+  { value: '火', color: '#ff0000' },
+  { value: '自然', color: '#00e526' },
+  { value: 'ゼロ', color: '#ffffff' },
 ];
 
 const usePicker = create<{

@@ -23,12 +23,12 @@ const KEYWORD_TYPES = [
   { value: 'illustrator_name', label: 'イラストレーター' },
 ];
 const CIVS = [
-  { value: '光', color: '#f4d35e' },
-  { value: '水', color: '#4ea8ff' },
-  { value: '闇', color: '#9b6bd6' },
-  { value: '火', color: '#ff5a4e' },
-  { value: '自然', color: '#4cc26b' },
-  { value: 'ゼロ', color: '#b8c0cc' },
+  { value: '光', color: '#fee900' },
+  { value: '水', color: '#00bffe' },
+  { value: '闇', color: '#c5b8cc' },
+  { value: '火', color: '#ff0000' },
+  { value: '自然', color: '#00e526' },
+  { value: 'ゼロ', color: '#ffffff' },
 ];
 const SELECTS: { name: keyof OfficialSearchQuery; label: string }[] = [
   { name: 'cardtype', label: 'カードの種類' },
