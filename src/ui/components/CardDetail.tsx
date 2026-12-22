@@ -7,13 +7,71 @@ import { CARD_TYPE_LABEL, CIV_LABEL, SUPPORT_LABEL, type CardDefinition } from '
 import { CardView } from './CardView';
 import { faceKind, OFFICIAL_PREFIX } from '../../core/cards/officialConvert';
 import { CUSTOM_PREFIX } from '../../core/cards/customCard';
-import { parseAbilityText } from '../../core/cards/textParser';
+import { registerRaces } from '../../core/cards/lexer';
+import { diagnoseManualLine, parseAbilityText } from '../../core/cards/textParser';
+import { ManualDiag, ManualLegend } from './ManualDiag';
 import { forbiddenDef, psychicBackDef } from '../../core/engine/queries';
 
 /** 公式カード・オリジナルカードのうち、自動処理できず手動で処理する能力の行 */
-export function manualLines(card: CardDefinition): string[] {
+/** カード定義の中の手動の効果（{ type: 'manual' }）の文 */
+export function manualEffectTexts(v: unknown, out: Set<string>): Set<string> {
+  if (Array.isArray(v)) v.forEach((x) => manualEffectTexts(x, out));
+  else if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    if (o.type === 'manual' && typeof o.text === 'string') out.add(o.text);
+    for (const [k, x] of Object.entries(o)) if (k !== 'twin' && k !== 'text') manualEffectTexts(x, out);
+  }
+  return out;
+}
+
+/** part は、行の一部だけが手動の時の、その文（他の部分は自動） */
+type ManualEntry = { line: string; kind: 'creature' | 'spell' | 'other'; part?: string };
+
+function manualEntries(card: CardDefinition): ManualEntry[] {
   if (!(card.id.startsWith(OFFICIAL_PREFIX) || card.id.startsWith(CUSTOM_PREFIX)) || card.support === 'full') return [];
-  return [...parseAbilityText(card.text, faceKind(card)).manualLines, ...(card.twin ? parseAbilityText(card.twin.text, 'spell').manualLines : [])];
+  const of = (text: string, kind: ManualEntry['kind']): ManualEntry[] => {
+    const parsed = parseAbilityText(text, kind);
+    const whole = parsed.manualLines.map((line) => ({ line, kind }));
+    const parts = [...manualEffectTexts(parsed, new Set())]
+      .filter((part) => !parsed.manualLines.some((l) => l.includes(part)))
+      .map((part) => ({ line: text.split('\n').find((l) => l.includes(part)) ?? part, kind, part }));
+    return [...whole, ...parts];
+  };
+  return [...of(card.text, faceKind(card)), ...(card.twin ? of(card.twin.text, 'spell') : [])];
+}
+
+export function manualLines(card: CardDefinition): string[] {
+  return manualEntries(card).map((e) => e.part ?? e.line);
+}
+
+function ManualPart({ line, part }: { line: string; part: string }) {
+  const at = line.indexOf(part);
+  return (
+    <>
+      <div className="cov-text">
+        <span className="cov-read">{line.slice(0, at)}</span>
+        <span className="cov-stuck">{part}</span>
+        <span className="cov-read">{line.slice(at + part.length)}</span>
+      </div>
+      <div className="cov-meta"><span className="cov-tag">この部分だけ手動（他は自動）</span></div>
+    </>
+  );
+}
+
+/** 手動になる能力ごとに、文のどこで読めなくなったかを出す */
+export function ManualLines({ card }: { card: CardDefinition }) {
+  // 種族名を辞書に足す（「辞書にない語」に種族名を出さない）
+  registerRaces(card.races);
+  return (
+    <>
+      <ManualLegend />
+      <ul>
+        {manualEntries(card).map((e, i) => (
+          <li key={i}>{e.part ? <ManualPart line={e.line} part={e.part} /> : <ManualDiag diag={diagnoseManualLine(e.line, e.kind)} />}</li>
+        ))}
+      </ul>
+    </>
+  );
 }
 
 export function Modal({ children, onClose, wide }: { children: ReactNode; onClose: () => void; wide?: boolean }) {
@@ -81,7 +139,7 @@ function CardInfoBody({ card: front, actions, panel }: { card: CardDefinition; a
           <div className="detail-manual">
             <h3>手動で処理する能力</h3>
             <p className="muted">次の能力は自動では読み取れませんでした。対戦中にこの能力の場面になると判断パネルで止まるので、手動で処理してから「処理完了」を押してください（タイミングの分からない能力は、盤面の右クリックメニューで処理してください）。</p>
-            <ul>{manual.map((l, i) => <li key={i}>{l}</li>)}</ul>
+            <ManualLines card={front} />
           </div>
         )}
         <CardLookEditor card={card} />

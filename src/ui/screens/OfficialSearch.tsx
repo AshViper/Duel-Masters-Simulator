@@ -4,7 +4,7 @@ import type { OfficialCardDetail, OfficialOptions, OfficialSearchQuery, Official
 import { officialCardId, convertOfficialCard } from '../../core/cards/officialConvert';
 import { useApp } from '../../store/appStore';
 import { saveOfficialCard, saveOfficialCards } from '../../store/officialCards';
-import { Modal } from '../components/CardDetail';
+import { ManualLines, Modal } from '../components/CardDetail';
 import { groupManualLines, ManualCopyButton } from '../components/ManualCopy';
 import { ManualBadge, manualInfo, useManualCheck } from '../components/ManualCheck';
 import { OfficialBridgePanel } from '../components/OfficialBridgePanel';
@@ -238,9 +238,7 @@ function ManualNotice({ detail }: { detail: OfficialCardDetail }) {
   return (
     <div className="manual-notice" data-testid="official-manual">
       <b>⚠ 対戦中に手動操作が必要な能力（{lines.length}）</b>
-      <ul>
-        {lines.map((l, i) => <li key={i}>{l}</li>)}
-      </ul>
+      <ManualLines card={card} />
       <ManualCopyButton groups={groupManualLines([card])} />
     </div>
   );

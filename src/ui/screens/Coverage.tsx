@@ -4,22 +4,12 @@ import { registerRaces } from '../../core/cards/lexer';
 import { diagnoseManualLine, parseAbilityText, type ManualDiagnosis } from '../../core/cards/textParser';
 import type { CardDefinition } from '../../core/cards/types';
 import { useApp } from '../../store/appStore';
-import { CardDetail } from '../components/CardDetail';
+import { CardDetail, manualEffectTexts } from '../components/CardDetail';
 import { Header } from '../components/AppShell';
 import { ManualCopyButton } from '../components/ManualCopy';
+import { ManualDiag, ManualLegend } from '../components/ManualDiag';
 
 type Row = { diag: ManualDiagnosis; cards: CardDefinition[] };
-
-/** カード定義の中の手動の効果（{ type: 'manual' }）の文 */
-function manualEffectTexts(v: unknown, out: Set<string>): Set<string> {
-  if (Array.isArray(v)) v.forEach((x) => manualEffectTexts(x, out));
-  else if (v && typeof v === 'object') {
-    const o = v as Record<string, unknown>;
-    if (o.type === 'manual' && typeof o.text === 'string') out.add(o.text);
-    for (const [k, x] of Object.entries(o)) if (k !== 'twin' && k !== 'text') manualEffectTexts(x, out);
-  }
-  return out;
-}
 
 /** 選択肢（▶）の行は除く */
 const isChoice = (line: string) => line.includes('▶');
@@ -89,9 +79,9 @@ export function CoverageScreen() {
         ))}
         <input placeholder="文・カード名で絞り込み" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
-      <p className="muted pad cov-legend">
-        <span className="cov-read">読めた部分</span> <span className="cov-part">止まった文の読めた所</span> <span className="cov-stuck">読めなくなった所</span> <span className="cov-rest">未確認（後ろの文）</span>
-      </p>
+      <div className="pad">
+        <ManualLegend />
+      </div>
       {shown.length > 0 && (
         <details className="pad cov-copy">
           <summary>コピペ用の一覧（{shown.length}種類）</summary>
@@ -108,16 +98,7 @@ export function CoverageScreen() {
           const d = r.diag;
           return (
             <li key={d.line + r.cards[0].id} className="cov-row">
-              <div className="cov-text">
-                <span className="cov-read">{d.readText}</span>
-                <span className="cov-part">{d.partText}</span>
-                <span className="cov-stuck">{d.stuckText}</span>
-                <span className="cov-rest">{d.restText}</span>
-              </div>
-              <div className="cov-meta">
-                {d.note ? <span className="cov-tag">{d.note}</span> : <span className="cov-tag">{d.stage === 'trigger' ? '誘発・常在効果の言い方で止まった' : '効果の本文で止まった'}</span>}
-                {d.unknown.length > 0 && <span className="cov-tag warn">辞書にない語：{d.unknown.join('・')}</span>}
-              </div>
+              <ManualDiag diag={d} />
               <div className="cov-cards">
                 {r.cards.map((c) => (
                   <button key={c.id} className="tiny" onClick={() => setDetail(c)}>
