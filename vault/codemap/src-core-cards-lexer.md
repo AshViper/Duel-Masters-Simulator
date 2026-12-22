@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-22
 ---
-# src/core/cards/lexer.ts（501行）
+# src/core/cards/lexer.ts（503行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -31,19 +31,19 @@ generated: 2026-12-22
 - L191 **export** fn `conjugate`
 - L233 fn `add`
 - L269 **export** fn `normalizeForLexer`
-- L290 fn `closing`
-- L300 fn `dictWordAt`
-- L306 fn `readAt`
-- L366 fn `tokenizeNormalized`
-- L408 **export** fn `tokenize`
-- L425 **export** fn `registerRaces`
-- L433 **export** fn `isRaceWord`
-- L444 **export** fn `formatTokens`
-- L448 fn `formatToken`
-- L480 **export** fn `unknownStats`
+- L292 fn `closing`
+- L302 fn `dictWordAt`
+- L308 fn `readAt`
+- L368 fn `tokenizeNormalized`
+- L410 **export** fn `tokenize`
+- L427 **export** fn `registerRaces`
+- L435 **export** fn `isRaceWord`
+- L446 **export** fn `formatTokens`
+- L450 fn `formatToken`
+- L482 **export** fn `unknownStats`
 
 ## switch の case（`ラベル:行`）
 
 ### formatToken
-player:450 · zone:451 · noun:452 · stat:453 · civ:454 · number:455 · count:456 · compare:457 · quant:458 · demo:459 · rel:460 · time:461 · adv:462 · adj:463 · verb:464 · aux:465 · conj:466 · particle:467 · keyword:468 · punct:469 · cardName:470 · icon:471 · label:472 · quote:473 · reminder:474 · word:475
+player:452 · zone:453 · noun:454 · stat:455 · civ:456 · number:457 · count:458 · compare:459 · quant:460 · demo:461 · rel:462 · time:463 · adv:464 · adj:465 · verb:466 · aux:467 · conj:468 · particle:469 · keyword:470 · punct:471 · cardName:472 · icon:473 · label:474 · quote:475 · reminder:476 · word:477
 

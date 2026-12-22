@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, Ctx } from '../engine/engine';
-import { blockersFor, canPlay, effectiveCost, keywords, power } from '../engine/queries';
+import { blockersFor, canPlay, crossCost, effectiveCost, keywords, power } from '../engine/queries';
 import { createGame } from '../engine/setup';
 import type { Action, GameState, PlayerId } from '../engine/types';
 import { SAMPLE_CARDS } from '../testing/fixtureCards';
@@ -632,5 +632,26 @@ describe('公式の言い回し：サバイバー', () => {
     expect(keywords(s, reg, t1).unblockable).toBeFalsy();
     put(s, 0, giver.id, 'battle');
     expect(keywords({ ...s }, reg, t1).unblockable).toBe(true);
+  });
+});
+
+describe('公式の言い回し：クロスギアとゴッドリンク', () => {
+  it.each([
+    'これをクロスしたクリーチャーのパワーを+2000し、シールドをさらにもう1つブレイクする。',
+    'このクロスギアを、コストを支払わずにドラゴンにクロスしてもよい。',
+    'このクリーチャーが離れる時、かわりに、クロスギア側に裏返す。',
+    'このクリーチャーにクロスギアをクロスする時、支払うコストは1少なくなる。ただしコストは1より少なくならない。',
+    'このクリーチャーは、リンクしている時「パワーアタッカー+5000」を得る。',
+    'このクリーチャーがリンクしている間、このクリーチャーはシールドをさらに1枚ブレイクする。',
+  ])('%s', (text) => expect(parseAbilityText(text, 'creature').manualLines).toEqual([]));
+
+  it('クロスするコストが少なくなる（1より少なくはならない）', () => {
+    const gear = c('歯車', '', { type: 'クロスギア', cost: '3', power: '' });
+    const host = c('安くクロス', 'このクリーチャーにクロスギアをクロスする時、支払うコストは1少なくなる。ただしコストは1より少なくならない。');
+    Object.assign(reg, buildRegistry([...SAMPLE_CARDS, gear, host]));
+    const s = newGame();
+    const g = put(s, 0, gear.id, 'battle');
+    const h = put(s, 0, host.id, 'battle');
+    expect(crossCost(s, reg, 0, g, h)).toBe(2);
   });
 });

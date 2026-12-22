@@ -1034,6 +1034,8 @@ export type StaticAbility = (
   | { type: 'battleSubstitute'; filter?: CardFilter }
   /** このクロスギアを、条件に合う自分のクリーチャーにコストを支払わずにクロスしてもよい */
   | { type: 'freeCross'; filter?: CardFilter }
+  /** クロスするコストを少なくする（1より少なくならない）。on='gear' はこのクロスギアを、'target' はこのクリーチャーへクロスする時 */
+  | { type: 'crossDiscount'; on: 'gear' | 'target'; amount: number; filter?: CardFilter }
   /** 相手がクリーチャーを選ぶ時、かわりに自分が選ぶ（《ジ・オリジナル》） */
   | { type: 'chooseForOpponent' }
   /** そのプレイヤーのエレメントは、実行（召喚・唱える）以外の方法で出ない */

@@ -929,7 +929,7 @@ export function canCross(state: GameState, reg: CardRegistry, player: PlayerId, 
   const g = state.cards[gear];
   if (!g || g.owner !== player || g.zone !== 'battle' || !isCrossGear(reg[g.cardId])) return false;
   if (g.equippedTo === target || !battleCards(state, reg, player).includes(target)) return false;
-  return freeCross(state, reg, gear, target) || choosePayment(state, reg, player, gear) !== null;
+  return crossPayment(state, reg, player, gear, target) !== null;
 }
 
 /** 「このクリーチャーは離れない」「破壊以外の方法で離れない」：いまバトルゾーンを離れられないか */
@@ -998,7 +998,20 @@ export function freeCross(state: GameState, reg: CardRegistry, gear: string, tar
 
 /** クロスするのに支払うコスト */
 export function crossCost(state: GameState, reg: CardRegistry, player: PlayerId, gear: string, target: string): number {
-  return freeCross(state, reg, gear, target) ? 0 : effectiveCost(state, reg, player, gear);
+  if (freeCross(state, reg, gear, target)) return 0;
+  const cost = effectiveCost(state, reg, player, gear);
+  let less = 0;
+  for (const a of activeStatics(state, reg)) {
+    const s = a.static;
+    if (s.type === 'crossDiscount' && a.source === (s.on === 'gear' ? gear : target) && matchFilter(state, reg, target, s.filter, a.source)) less += s.amount;
+  }
+  return less ? Math.max(Math.min(cost, 1), cost - less) : cost;
+}
+
+/** クロスの支払いに使うマナ（払えなければ null） */
+export function crossPayment(state: GameState, reg: CardRegistry, player: PlayerId, gear: string, target: string, preferred?: string[]): string[] | null {
+  if (freeCross(state, reg, gear, target)) return [];
+  return payMana(state, reg, player, crossCost(state, reg, player, gear, target), def(state, reg, gear).civilizations, preferred, gear);
 }
 
 export function playRestriction(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, side: 'main' | 'twin' = 'main'): string | null {
