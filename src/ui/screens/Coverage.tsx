@@ -73,6 +73,8 @@ export function CoverageScreen() {
     return n;
   }, [rows]);
   const shown = rows.filter((r) => (filter === 'all' || kindOf(r.diag) === filter) && (!q || r.diag.line.includes(q) || r.cards.some((c) => c.name.includes(q))));
+  const [copied, setCopied] = useState(false);
+  const listText = shown.map((r, i) => `${i + 1}. ${r.diag.line.replace(/\n/g, '')}〔${r.cards.map((c) => c.name).join(' / ')}〕`).join('\n');
   const manualCards = useMemo(() => new Set(rows.flatMap((r) => r.cards.map((c) => c.id))).size, [rows]);
 
   return (
@@ -89,6 +91,15 @@ export function CoverageScreen() {
       <p className="muted pad cov-legend">
         <span className="cov-read">読めた部分</span> <span className="cov-part">止まった文の読めた所</span> <span className="cov-stuck">読めなくなった所</span> <span className="cov-rest">未確認（後ろの文）</span>
       </p>
+      {shown.length > 0 && (
+        <details className="pad cov-copy">
+          <summary>コピペ用の一覧（{shown.length}種類）</summary>
+          <button className="primary" onClick={() => void navigator.clipboard?.writeText(listText).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })}>
+            {copied ? 'コピーしました' : '一覧をコピー'}
+          </button>
+          <textarea readOnly aria-label="コピペ用の一覧" rows={12} value={listText} onFocus={(e) => e.target.select()} />
+        </details>
+      )}
       {shown.length === 0 && <p className="muted pad">該当する能力はありません</p>}
       <ol className="cov-list">
         {shown.map((r) => {
