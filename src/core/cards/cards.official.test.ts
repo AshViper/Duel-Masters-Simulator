@@ -32,6 +32,7 @@ const C = {
   destroyed: c('はかいずみ', '自分のターンの終わりに、このターン、エレメントが２つ以上破壊されていれば、カードを１枚引く。'),
   shieldTrig: c('とりがー付与', '自分のシールドゾーンにあるコスト７以下のテスト・カードすべてに「S・トリガー」を与える。'),
   handCount: c('てふだ', '相手は、自分の手札の枚数以下のコストを持つクリーチャーまたは呪文を実行できない。'),
+  loseMana: c('まけない', '自分がゲームに負ける時、かわりにこのクリーチャーをマナゾーンに置く。'),
   tooBig: c('おおきすぎ', '相手のコストがマナ枚数より大きいクリーチャーが出る時、相手はかわりにそのクリーチャーをマナゾーンに置く。'),
   bySpell: c('えらばれない', 'このクリーチャーは呪文によって相手に選ばれない。'),
   alt: c('べつこすと', '自分のマナゾーンにあるカードとエレメントが、合計５つ以上、種族にフェニックスまたはテストを持っていれば、このクリーチャーを[ff03]支払って召喚してもよい。', { cost: '9' }),
@@ -123,6 +124,12 @@ describe('公式の言い回し：読み取り', () => {
     const r = parseAbilityText('このクリーチャーの召喚コストを、自分のマナゾーンにあるカードタイプ1つにつき7少なくする。', 'creature');
     expect(r.manualLines).toHaveLength(1);
     expect(r.selfCost).toBeUndefined();
+  });
+  it('クリーチャー以外の種類・それら・エレメントの読み分け', () => {
+    const p = (x: string) => JSON.stringify(parseAbilityText(x, 'creature'));
+    expect(p('このクリーチャーが出た時、光のタマシードを1つ、自分の手札から出してもよい。')).toContain('"cardType":"tamaseed"');
+    expect(p('このクリーチャーが離れた時、自分のクリーチャーをすべてアンタップし、このターンそれらに「スピードアタッカー」を与える。')).toContain('"speedAttacker":true');
+    expect(p('相手のクリーチャーが離れた時、コスト5以下の、クリーチャーではないエレメントを1つ、自分の超次元ゾーンから出してもよい。')).toContain('"not":{"anyOf":[{"cardType":"creature"},{"cardType":"spell"}]}');
   });
   it('画面に出す手動の文は、言い換える前のまま', () => {
     const t = '次のうちいずれか1つを選ぶような、だれも読めない文。';
@@ -278,5 +285,17 @@ describe('公式の言い回し：挙動', () => {
     s.cards[iid].powerModTurn = 5000;
     expect(hand(attack(structuredClone(s), iid))).toBe(2);
     expect(hand(settle(act(s, { type: 'ATTACK', player: 0, attacker: iid, target: { kind: 'creature', iid: e } } as Action)))).toBe(1);
+  });
+  it('ゲームに負ける時、かわりにマナゾーンに置く（2回目は負ける）', () => {
+    let s = newGame();
+    const x = put(s, 0, C.loseMana.id, 'battle');
+    const lose = (st: typeof s) => {
+      const ctx = new Ctx(structuredClone(st), reg);
+      ctx.gameOver(1, 'テスト');
+      return ctx.s;
+    };
+    s = lose(s);
+    expect([zone(s, x), s.winner]).toEqual(['mana', null]);
+    expect(lose(s).winner).toBe(1);
   });
 });

@@ -6287,8 +6287,14 @@ export class Ctx {
     const used = (s.usedThisTurn ?? []).filter((k) => k.startsWith(`diehard:${loser}:`)).map((k) => k.split(':')[2]);
     if (used.some((iid) => queued.has(iid) || s.cards[iid]?.zone !== 'battle')) return true;
     for (const iid of battleCards(s, this.reg, loser)) {
-      const rep = queued.has(iid) || abilitiesIgnored(s, this.reg, iid) ? undefined : (def(s, this.reg, iid).replacements ?? []).find((r) => r.event === 'lose' && r.instead === 'destroySelf');
+      const rep = queued.has(iid) || abilitiesIgnored(s, this.reg, iid) ? undefined : (def(s, this.reg, iid).replacements ?? []).find((r) => r.event === 'lose' && (r.instead === 'destroySelf' || r.instead === 'toMana'));
       if (!rep) continue;
+      if (rep.instead === 'toMana') {
+        this.log(`${this.name(iid)} の能力：ゲームに負けるかわりに、このクリーチャーをマナゾーンに置く`, loser);
+        this.moveCard(iid, 'mana');
+        this.emit({ type: 'CREATURE_LEFT', player: s.cards[iid].owner, iid, to: 'mana' });
+        return true;
+      }
       // 《MAX・ザ・ジョニー》：「かわりにこのクリーチャーを破壊するか、自分の手札から《MAX・ザ・ジョニー》を1枚捨てる」。
       // バトルゾーンのクリーチャーを残せるので、捨てられるなら手札から捨てる
       const nm = rep.orDiscardName?.replace(/\s/g, '');

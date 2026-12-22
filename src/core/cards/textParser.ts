@@ -830,8 +830,8 @@ function setRaces(filter: CardFilter, text: string): void {
   if (races.length === 1) filter.race = races[0];
   else filter.races = races;
 }
-/** 「クリーチャーまたはタマシード」のように、クリーチャー以外の種類も指す条件か */
-const mixedTypes = (f: CardFilter) => !!f.anyOf?.some((x) => x.cardType && x.cardType !== 'creature');
+/** 「タマシード」「クリーチャーまたはタマシード」のように、カードの種類がもう決まっている条件か（クリーチャーで上書きしない） */
+const mixedTypes = (f: CardFilter) => !!f.cardType || !!f.anyOf?.some((x) => x.cardType && x.cardType !== 'creature');
 const TYPE_WORD: Record<string, CardFilter> = { '': { cardType: 'creature' }, クリーチャー: { cardType: 'creature' }, タマシード: { cardType: 'tamaseed' }, 呪文: { cardType: 'spell' }, フィールド: { cardType: 'field' }, NEO: { typeLabelIncludes: 'NEO' }, 進化: { cardType: 'evolution' }, 多色エレメント: { multicolor: true }, ドラグハート: { typeLabelIncludes: 'ドラグハート' } };
 
 const ZONE_WORD: Record<string, TargetSpec['zone']> = { 墓地: 'graveyard', マナゾーン: 'mana', 手札: 'hand', シールドゾーン: 'shield', 山札: 'deck', 超次元ゾーン: 'hyperspatial' };
@@ -910,7 +910,8 @@ function parseObject(s: string): { target: TargetSpec; noun: string; filter: Car
     ...((zone === 'battle' && (noun === 'カード' || noun === 'ドラグハート' || noun === 'クロスギア')) || noun === 'エレメント' ? { element: true } : {}),
   };
   // 手札・墓地などの「エレメント」：呪文以外のカード（クリーチャー・フィールド・タマシードなど）
-  if (noun === 'エレメント' && zone !== 'battle') target.filter = { ...(target.filter ?? {}), not: { cardType: 'spell' } };
+  if (noun === 'エレメント' && zone !== 'battle')
+    target.filter = { ...(target.filter ?? {}), not: target.filter?.not ? { anyOf: [target.filter.not, { cardType: 'spell' }] } : { cardType: 'spell' } };
   return { target, noun, filter, explicitOwner: !!ownerWord || fromZone, verb };
 }
 
@@ -952,7 +953,7 @@ const VERBS: VerbRule[] = [
       re: r.re,
       zones: r.from,
       build: (t, m) =>
-        move(r.creatureOnly && !t.filter?.typeLabelIncludes && !t.element ? { ...t, filter: { ...(t.filter ?? {}), cardType: 'creature' } } : t, r.to, {
+        move(r.creatureOnly && !t.filter?.typeLabelIncludes && !t.element && !mixedTypes(t.filter ?? {}) ? { ...t, filter: { ...(t.filter ?? {}), cardType: 'creature' } } : t, r.to, {
           ...(r.tapped?.test(m[0]) ? { tapped: true } : {}),
           ...(r.faceUp?.test(m[0]) ? { faceUp: true } : {}),
         }),
@@ -3294,13 +3295,16 @@ export function parseAbilityText(text: string, kind: 'creature' | 'spell' | 'oth
   const outer = useOfficial;
   try {
     useOfficial = false;
-    let best = parseAbilityLines(text, kind);
-    const raw = splitAbilityLines(text).map(({ line, options }) => [line, ...options.map((o) => `▶${o}`)].join('\n'));
-    if (!unread(best)) return dropMisread(best, raw, kind);
+    const linesOf = (t: string) => splitAbilityLines(t).map(({ line, options }) => [line, ...options.map((o) => `▶${o}`)].join('\n'));
+    // 種族を読み違えた行は「読めない行」として数え、言い換えの対象にする
+    const parse = (t: string) => dropMisread(parseAbilityLines(t, kind), linesOf(t), kind);
+    let best = parse(text);
+    const raw = linesOf(text);
+    if (!unread(best)) return best;
     useOfficial = true;
     const lines = [...raw];
     const retry = (next: string[]) => {
-      const r = parseAbilityLines(next.join('\n'), kind);
+      const r = parse(next.join('\n'));
       if (unread(r) >= unread(best)) return false;
       best = r;
       return true;
@@ -3317,7 +3321,7 @@ export function parseAbilityText(text: string, kind: 'creature' | 'spell' | 'oth
       const k = lines.indexOf(x);
       return k >= 0 ? raw[k] : x;
     };
-    return dropMisread({ ...best, parsedLines: best.parsedLines.map(back), manualLines: best.manualLines.map(back) }, raw, kind);
+    return { ...best, parsedLines: best.parsedLines.map(back), manualLines: best.manualLines.map(back) };
   } finally {
     useOfficial = outer;
   }
