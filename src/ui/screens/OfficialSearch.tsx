@@ -6,6 +6,7 @@ import { officialCardId, convertOfficialCard } from '../../core/cards/officialCo
 import { useApp } from '../../store/appStore';
 import { saveOfficialCard, saveOfficialCards } from '../../store/officialCards';
 import { manualLines, Modal } from '../components/CardDetail';
+import { groupManualLines, ManualCopyButton } from '../components/ManualCopy';
 import { OfficialBridgePanel } from '../components/OfficialBridgePanel';
 import { useBridgeConnected } from '../officialBridge';
 import { api } from '../officialApi';
@@ -44,9 +45,9 @@ const SELECTS: { name: keyof OfficialSearchQuery; label: string }[] = [
 
 /** 保存した場合に手動操作が必要な能力の文（保存せずに、公式の詳細から変換して判定する） */
 function manualInfo(card: CardDefinition): ManualInfo {
-  return { support: card.support, lines: manualLines(card) };
+  return { card, lines: manualLines(card) };
 }
-type ManualInfo = { support: CardDefinition['support']; lines: string[] };
+type ManualInfo = { card: CardDefinition; lines: string[] };
 const CHECK_KEY = 'dm-sim:official-check-manual';
 
 /** 画面を離れても検索条件と結果を保つ（メモリ上のみ。保存はしない） */
@@ -90,6 +91,7 @@ export function OfficialSearchScreen() {
       stop = true;
     };
   }, [check, result]);
+  const manualCards = result?.cards.flatMap((c) => (manual[c.id]?.lines.length ? [manual[c.id].card] : [])) ?? [];
   const saveAll = async () => {
     if (!result) return;
     const ids = result.cards.map((c) => c.id).filter((id) => !registry[officialCardId(id)]);
@@ -212,9 +214,10 @@ export function OfficialSearchScreen() {
                   </label>
                   {check && (
                     <span className="muted small" role="status">
-                      {checked < result.cards.length ? `調べ中 ${checked} / ${result.cards.length}・` : ''}手動操作あり {result.cards.filter((c) => manual[c.id]?.lines.length).length}枚
+                      {checked < result.cards.length ? `調べ中 ${checked} / ${result.cards.length}・` : ''}手動操作あり {manualCards.length}枚
                     </span>
                   )}
+                  {check && manualCards.length > 0 && <ManualCopyButton groups={groupManualLines([...new Map(manualCards.map((c) => [c.name, c])).values()])} disabled={checked < result.cards.length} />}
                 </div>
               )}
               {result.cards.length > 0 && (
@@ -257,7 +260,7 @@ function ManualBadge({ info }: { info: ManualInfo }) {
   if (info.lines.length === 0) return <span className="manual-badge auto">自動</span>;
   return (
     <span className="manual-badge" title={info.lines.join('\n')}>
-      {info.support === 'manual' ? '手動' : '一部手動'}
+      {info.card.support === 'manual' ? '手動' : '一部手動'}
     </span>
   );
 }
@@ -278,7 +281,7 @@ function Pager({ result, onPage }: { result: OfficialSearchResult; onPage: (p: n
 }
 
 function ManualNotice({ detail }: { detail: OfficialCardDetail }) {
-  const { lines } = manualInfo(convertOfficialCard(detail));
+  const { card, lines } = manualInfo(convertOfficialCard(detail));
   if (lines.length === 0) return <p className="ok small" data-testid="official-manual">✓ すべて自動で処理できます</p>;
   return (
     <div className="manual-notice" data-testid="official-manual">
@@ -286,6 +289,7 @@ function ManualNotice({ detail }: { detail: OfficialCardDetail }) {
       <ul>
         {lines.map((l, i) => <li key={i}>{l}</li>)}
       </ul>
+      <ManualCopyButton groups={groupManualLines([card])} />
     </div>
   );
 }

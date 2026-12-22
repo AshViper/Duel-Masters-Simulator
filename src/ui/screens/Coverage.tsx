@@ -6,6 +6,7 @@ import type { CardDefinition } from '../../core/cards/types';
 import { useApp } from '../../store/appStore';
 import { CardDetail } from '../components/CardDetail';
 import { Header } from '../components/AppShell';
+import { ManualCopyButton } from '../components/ManualCopy';
 
 type Row = { diag: ManualDiagnosis; cards: CardDefinition[] };
 
@@ -96,7 +97,8 @@ export function CoverageScreen() {
           <summary>コピペ用の一覧（{shown.length}種類）</summary>
           <button className="primary" onClick={() => void navigator.clipboard?.writeText(listText).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })}>
             {copied ? 'コピーしました' : '一覧をコピー'}
-          </button>
+          </button>{' '}
+          <ManualCopyButton groups={shown.map((r) => ({ line: r.diag.line.replace(/\n/g, ''), cards: r.cards }))} />
           <textarea readOnly aria-label="コピペ用の一覧" rows={12} value={listText} onFocus={(e) => e.target.select()} />
         </details>
       )}

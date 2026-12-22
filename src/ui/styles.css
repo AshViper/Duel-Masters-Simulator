@@ -465,6 +465,7 @@ a.btn { display: inline-block; padding: 6px 12px; border: 1px solid var(--line);
 .manual-badge { position: absolute; left: 4px; bottom: 4px; font-size: 11px; font-weight: 800; padding: 1px 7px; border-radius: 9px; background: #c2185b; color: #fff; box-shadow: 0 1px 4px #000a; }
 .manual-badge.auto { background: rgba(10, 40, 25, 0.9); color: var(--ok); font-weight: 600; }
 .manual-notice { border: 1px solid #ff8fc0; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; color: #ffc4dd; }
+.manual-notice button { margin-top: 8px; }
 .manual-notice ul { margin: 4px 0 0; padding-left: 18px; color: var(--text); white-space: pre-line; }
 .official-thumb.saved img { box-shadow: 0 0 0 2px var(--ok); }
 .saved-badge { position: absolute; top: 4px; right: 4px; background: var(--ok); color: #062; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; }
