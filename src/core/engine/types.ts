@@ -50,6 +50,12 @@ export interface CardInstance {
   forbiddenCores?: number;
   /** 最後に攻撃したターン（「そのターンこのクリーチャーが攻撃していたら」） */
   attackedTurn?: number;
+  /** 召喚する時にタップしたマナのカードの種族（フォートE） */
+  paidRaces?: string[];
+  /** バトルゾーンを離れる直前に下にあったカードのコスト */
+  underCosts?: number[];
+  /** 今の攻撃でブレイクしたシールドの数（攻撃を始めると0に戻す） */
+  brokeThisAttack?: number;
   /** 進化ではないクリーチャーの上に置いて（進化して）出た */
   evolvedOnNonEvolution?: boolean;
   /** Dスイッチを使った（D2フィールドを上下逆さまにした） */
@@ -97,6 +103,8 @@ export interface PlayerState {
   usedOnceNames?: string[];
   /** このターンに引いたカードの枚数 */
   drawnThisTurn?: number;
+  /** このターンに捨てた手札の枚数 */
+  discardedThisTurn?: number;
   /** このターンに唱えた呪文の数 */
   spellsThisTurn?: number;
   /** このターンに出したクリーチャーの数 */
@@ -184,7 +192,7 @@ export type GameEvent =
   | { type: 'GACHINKO_JUDGE'; player: PlayerId; power?: boolean; mine: string | null; theirs: string | null; myValue: number; theirValue: number; win: boolean }
   | { type: 'SHIELD_BROKEN'; player: PlayerId; iid: string }
   /** クリーチャー iid がシールドをブレイクした（1回のブレイクで1度。player はそのクリーチャーの持ち主） */
-  | { type: 'BROKE_SHIELDS'; player: PlayerId; iid: string }
+  | { type: 'BROKE_SHIELDS'; player: PlayerId; iid: string; count: number }
   /** カードがシールドゾーンに置かれた（player: そのシールドゾーンの持ち主） */
   | { type: 'SHIELD_ADDED'; player: PlayerId; iid: string }
   /** 手札を捨てた（効果で手札から墓地へ） */
@@ -233,7 +241,7 @@ export type Task =
   /** after: 唱えた後、墓地のかわりに置く場所 */
   /** paid: マナゾーンのカードをタップして唱えた */
   /** from: 唱える前にカードがあったゾーン（「自分の手札から呪文を唱えた時」「自分の墓地から呪文を唱えた時」） */
-  | { kind: 'castSpell'; player: PlayerId; iid: string; side: 'main' | 'twin'; after?: 'deckBottom' | 'hand'; paid?: boolean; from?: ZoneName }
+  | { kind: 'castSpell'; player: PlayerId; iid: string; side: 'main' | 'twin'; after?: 'deckBottom' | 'hand'; paid?: boolean; from?: ZoneName; counterAsked?: boolean }
   /** summoned: 召喚で出る（効果で「出す」のではない） */
   /** godLinkTo: G・リンクするゴッド（'' はリンクしない。未定なら出る前に選ぶ） */
   | { kind: 'enterBattle'; godLinkTo?: string; player: PlayerId; iid: string; evolveFrom?: string[]; evolveDeck?: { count: number; creatureOnly?: boolean; pickCreature?: boolean }; evolveOn?: string; tapped?: boolean; replaceAttacker?: boolean; summoned?: boolean; paid?: boolean; byRevolution?: boolean; byInvasionZero?: boolean; equipTo?: string; auraGrAsked?: boolean; endOfTurn?: EndOfTurnLeave; grant?: { keywords: Keywords; untilNextTurn?: boolean; by: PlayerId } }
@@ -341,6 +349,8 @@ export interface GameState {
   /** 攻撃の後に出す手札のカード（「攻撃の後、このクリーチャーをバトルゾーンに出してもよい」） */
   /** 進化クリーチャーを使う時に選んだ進化元の数（「進化元1体につきコストを少なくする」の計算に使う。使う処理の間だけ入る） */
   evolveCountHint?: number;
+  /** 召喚する進化元のコストの合計（ソウルシフト） */
+  evolveCostHint?: number;
   afterAttackPlays?: { player: PlayerId; iid: string }[];
   manualResume?: boolean;
   config: GameConfig;

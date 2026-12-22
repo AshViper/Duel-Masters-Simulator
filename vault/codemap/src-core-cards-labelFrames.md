@@ -1,0 +1,17 @@
+---
+tags: [codemap, generated]
+generated: 2026-12-22
+---
+# src/core/cards/labelFrames.ts（600行）
+
+> 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
+
+能力語の行と、その本文の行（または同じ行の続き）を組にして読む。
+
+## トップレベル
+
+- L5 **export** type `Line`
+- L6 **export** interface `FrameHelpers`
+- L18 fn `specialBody`
+- L32 **export** fn `readLabelFrame`
+

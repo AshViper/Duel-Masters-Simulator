@@ -22,6 +22,7 @@ import type {
   TriggeredAbility,
   TriggerEvent,
 } from './types';
+import { readLabelFrame } from './labelFrames';
 import { asMove, move } from './effects';
 import { allLineDefs, type LineDef } from './lineDefs';
 import { diagnoseFirstSentence, parseByGrammar, parseSentenceByGrammar, probeGrammar, setSentenceFallback } from './grammar';
@@ -39,7 +40,7 @@ export interface ParsedAbilities {
   /** シールドゾーンにある時に「S・トリガー」を得る条件 */
   shieldTriggerIf?: Condition;
   /** このカード自身のコスト軽減 */
-  selfCost?: { amount: number; per: Quantity; unit: number; min: number; perEvolve?: boolean; extra?: { amount: number; per: Quantity; unit: number }[] };
+  selfCost?: { amount: number; per: Quantity; unit: number; min: number; perEvolveCost?: boolean; perEvolve?: boolean; extra?: { amount: number; per: Quantity; unit: number }[] };
   /** ハイパー化のコスト */
   hyper?: { count: number; excludeSelf: boolean; filter?: CardFilter };
   /** 侵略・革命チェンジ */
@@ -3171,7 +3172,14 @@ export function parseAbilityText(text: string, kind: 'creature' | 'spell' | 'oth
   let pendingTap: { viaEquip: boolean; key: string } | null = null;
   // シールド・フォース：{l} で始まる行は、選んだシールドがある間だけ働く
   const labelConds: Record<string, Condition> = {};
-  for (const { line: rawLine, options } of splitAbilityLines(text)) {
+  const lines = splitAbilityLines(text);
+  for (let li = 0; li < lines.length; li++) {
+    const { line: rawLine, options } = lines[li];
+    const framed = readLabelFrame(lines, li, kind, result, { body: (b) => parseOverloadBody(b, []), grant: parseGrantFrame });
+    if (framed) {
+      li += framed - 1;
+      continue;
+    }
     const nfkc = rawLine.normalize('NFKC').trim();
     if (pendingTap) {
       const tap = pendingTap;
@@ -3418,6 +3426,19 @@ export function parseAbilityText(text: string, kind: 'creature' | 'spell' | 'oth
         ok = true;
       }
     }
+    // 古い言い回し（「バトルゾーンに出した時」「バトルゾーンにある」）は、今の言い方に直して読み直す
+    const stillManual = !ok || JSON.stringify(result.abilities.slice(before.abilities)).includes('"type":"manual"');
+    const modern = line.normalize('NFKC').replace(/このクリーチャーをバトルゾーンに出した時/g, 'このクリーチャーが出た時').replace(/バトルゾーンにある/g, '');
+    if (stillManual && modern !== line.normalize('NFKC')) {
+      const tmp = empty();
+      const g = readByGrammar(modern, options, kind);
+      if (g) mergeGrammar(tmp, g);
+      if (g || (parseLine(modern, options, kind, tmp) && !JSON.stringify(tmp.abilities).includes('"type":"manual"'))) {
+        restore(result, before);
+        mergeParsed(result, tmp);
+        ok = true;
+      }
+    }
     // npm run grammar:audit：textParser が読めた行を grammar だけでも読めるか記録する（作り替えの進み具合を測る。ブラウザでは何もしない）
     if (auditFile && cardBefore && ok && !partial) auditGrammar(auditFile, line, options, kind, result, before, cardBefore);
     if (soul && !parseLine(line, options, kind, soul)) parseFromReminder(line, options, kind, soul);
@@ -3656,7 +3677,7 @@ function splitCondition(body: string): { body: string | null; condition?: Condit
       condition: { type: 'or', conditions: [{ type: 'compare', left: { who: 'self', zone: 'hand' }, op: '<=', right: 0 }, { type: 'compare', left: { who: 'opponent', zone: 'hand' }, op: '<=', right: 0 }] },
     };
   // ウェーブストライカー：「「ウェーブストライカー」を持つクリーチャーが他に2体以上あれば、」
-  const wave = body.match(/^「ウェーブストライカー」を持つクリーチャーが他に(\d+)体以上あれば、(.+)$/);
+  const wave = body.match(/^(?:バトルゾーンに)?「ウェーブストライカー」を持つクリーチャーが他に(\d+)体以上あれば、(.+)$/);
   if (wave) return { body: wave[2], condition: { type: 'compare', left: { who: 'any', zone: 'battle', filter: { hasKeyword: 'waveStriker', excludeSelf: true } }, op: '>=', right: n(wave[1]) } };
   // 「このターンが自分のターンなら、」「相手のターン中なら、」
   const turnIs = body.match(/^(?:(?:この|その)ターンが(自分|相手)のターン|(自分|相手)のターン中)(なら|であれば|でなければ)、(.+)$/);

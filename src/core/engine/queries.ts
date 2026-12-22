@@ -719,7 +719,7 @@ export function oncePerTurnCostMods(state: GameState, reg: CardRegistry, player:
 /** 常在効果込みのコスト */
 /** neo: NEO進化クリーチャーとして（重ねて）召喚する */
 export function effectiveCost(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, side: 'main' | 'twin' = 'main', sacrifice: string[] = [], neo = false): number {
-  return cached(state, `ec:${player}:${iid}:${side}:${sacrifice.join(",")}:${neo}:${state.evolveCountHint ?? ''}`, () => effectiveCostImpl(state, reg, player, iid, side, sacrifice, neo));
+  return cached(state, `ec:${player}:${iid}:${side}:${sacrifice.join(",")}:${neo}:${state.evolveCountHint ?? ''}:${state.evolveCostHint ?? ''}`, () => effectiveCostImpl(state, reg, player, iid, side, sacrifice, neo));
 }
 
 function effectiveCostImpl(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, side: 'main' | 'twin' = 'main', sacrifice: string[] = [], neo = false): number {
@@ -762,7 +762,12 @@ function effectiveCostImpl(state: GameState, reg: CardRegistry, player: PlayerId
   const selfCost = side === 'main' ? d.selfCost : d.twin?.selfCost;
   if (selfCost) {
     const sc = selfCost;
-    const cnt = sc.perEvolve ? (state.evolveCountHint ?? evolveSourceCandidates(state, reg, player, iid).length) : countQuantity(state, reg, player, sc.per, true, iid);
+    const cnt = sc.perEvolveCost
+      ? // 進化元が決まる前は、いちばん大きいコストの進化元を使う前提で数える
+        (state.evolveCostHint ?? Math.max(0, ...evolveSourceCandidates(state, reg, player, iid).map((x) => def(state, reg, x).cost)))
+      : sc.perEvolve
+        ? (state.evolveCountHint ?? evolveSourceCandidates(state, reg, player, iid).length)
+        : countQuantity(state, reg, player, sc.per, true, iid);
     cost -= sc.amount * Math.floor(cnt / sc.unit);
     for (const x of sc.extra ?? []) cost -= x.amount * Math.floor(countQuantity(state, reg, player, x.per, true, iid) / x.unit);
     floor = Math.min(face.cost, Math.max(floor, sc.min));
@@ -1176,6 +1181,12 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       const p = power(state, reg, source);
       return c.op === '>' ? p > c.value : c.op === '>=' ? p >= c.value : p <= c.value;
     }
+    case 'paidWithRace':
+      return !!source && !!state.cards[source]?.paidRaces?.some((r) => r.includes(c.race));
+    case 'hadUnderCost':
+      return !!source && !!state.cards[source]?.underCosts?.includes(c.cost);
+    case 'godLinkCount':
+      return battleCards(state, reg, controller).some((b) => (state.cards[b].godLinks?.length ?? 0) + 1 >= c.min);
     case 'selfAttacking':
       return !!source && state.combat?.attacker === source;
     case 'civsInBattle': {
@@ -1364,8 +1375,27 @@ export function payMana(state: GameState, reg: CardRegistry, player: PlayerId, c
   const allCivs = manaHasAllCivs(state, reg, player, forIid);
   const mciv = (m: string) => payCivs(state, reg, m, allCivs);
   if (preferred) {
-    if (preferred.length !== cost || preferred.some((m) => !untapped.includes(m)) || new Set(preferred).size !== preferred.length) return null;
+    // 水晶ソウル：裏向きのマナがあると、枚数はコストより少なくてよい
+    const n = forIid ? def(state, reg, forIid).keywords?.crystalSoul : undefined;
+    const total = preferred.reduce((a, m) => a + (n && state.cards[m]?.faceUp === false ? n : 1), 0);
+    if ((n ? total < cost : preferred.length !== cost) || preferred.some((m) => !untapped.includes(m)) || new Set(preferred).size !== preferred.length) return null;
     return assignCivs(civs, preferred, mciv) ? preferred : null;
+  }
+  // 水晶ソウル：裏向きのマナは N として数える
+  const soul = forIid ? def(state, reg, forIid).keywords?.crystalSoul : undefined;
+  if (soul) {
+    const weight = (m: string) => (state.cards[m].zone === 'mana' && state.cards[m].faceUp === false ? soul : 1);
+    const heavy = [...untapped].sort((a, b) => weight(b) - weight(a));
+    const picked = assignCivs(civs, [...untapped].sort((a, b) => weight(a) - weight(b)), mciv);
+    if (!picked) return null;
+    let sum = picked.reduce((n, m) => n + weight(m), 0);
+    for (const m of heavy) {
+      if (sum >= cost) break;
+      if (picked.includes(m)) continue;
+      picked.push(m);
+      sum += weight(m);
+    }
+    return sum >= cost ? picked : null;
   }
   if (untapped.length < cost) return null;
   // 残しておく価値の低いカードからタップする：少ない文明（その文明を持つ最後の1枚など）・多色は残し、
@@ -1399,8 +1429,13 @@ function assignCivs(civs: Civilization[], mana: string[], mciv: (m: string) => C
 
 /** 別のコストで使う時に支払うコスト。sacrifice[0] はフシギバースでマナゾーンに置くクリーチャー */
 export function altCost(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, alt: AltPlay, sacrifice: string[] = []): number {
+  if (alt.both) return effectiveCost(state, reg, player, iid, 'main') + effectiveCost(state, reg, player, iid, 'twin');
   if (alt.cost === undefined) {
-    const k = alt.reducePer ? Math.floor(countQuantity(state, reg, player, alt.reducePer.per, true, iid) / alt.reducePer.unit) : 1;
+    const k = alt.perDiscarded
+      ? (state.players[player].discardedThisTurn ?? 0) + 1
+      : alt.reducePer
+        ? Math.floor(countQuantity(state, reg, player, alt.reducePer.per, true, iid) / alt.reducePer.unit) + (alt.reducePer.plus ?? 0)
+        : 1;
     return Math.max(alt.min ?? 1, effectiveCost(state, reg, player, iid, alt.twin ? 'twin' : 'main') - (alt.reduce ?? 0) * k);
   }
   if (alt.fushigi) {
@@ -1414,7 +1449,7 @@ export function altCost(state: GameState, reg: CardRegistry, player: PlayerId, i
 }
 
 export function altPayment(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, alt: AltPlay, preferred?: string[], sacrifice: string[] = []): string[] | null {
-  return payMana(state, reg, player, altCost(state, reg, player, iid, alt, sacrifice), alt.civilizations ?? (alt.twin ? def(state, reg, iid).twin?.civilizations : undefined) ?? def(state, reg, iid).civilizations, preferred, iid);
+  return payMana(state, reg, player, altCost(state, reg, player, iid, alt, sacrifice), (alt.both ? [...new Set([...def(state, reg, iid).civilizations, ...(def(state, reg, iid).twin?.civilizations ?? [])])] : alt.civilizations) ?? (alt.twin ? def(state, reg, iid).twin?.civilizations : undefined) ?? def(state, reg, iid).civilizations, preferred, iid);
 }
 
 /** その使い方の条件（ゾーン・条件・使用制限・支払い）を満たしているか。タイミングは見ない */
@@ -1509,6 +1544,8 @@ export function attackSwapCandidates(state: GameState, reg: CardRegistry, player
     return matchFilter(state, reg, attacker, sw.filter, undefined, true);
   };
   const out = z.hand.filter(ok);
+  // S革命チェンジ：表向きのシールドからも入れ替えられる
+  out.push(...z.shield.filter((iid) => state.cards[iid].faceUp && def(state, reg, iid).attackSwap?.kind === 'revolution' && def(state, reg, iid).attackSwap?.zones?.includes('shield') && ok(iid)));
   // S級侵略：攻撃する時にそのゾーンにあったカードだけ（攻撃時の能力で置かれたカードは使えない）
   const eligible = state.combat ? (state.combat.sClassEligible ?? []) : undefined;
   for (const zone of ['graveyard', 'mana', 'battle', 'hyperspatial'] as const) {

@@ -22,7 +22,7 @@ export interface NewGameOptions {
 }
 
 const emptyZones = (): Record<ZoneName, string[]> => ({
-  deck: [], hand: [], mana: [], shield: [], battle: [], graveyard: [], hyperspatial: [], grZone: [], seal: [],
+  deck: [], hand: [], mana: [], shield: [], battle: [], graveyard: [], hyperspatial: [], grZone: [], seal: [], abyss: [],
 });
 
 /** ゲーム開始：デッキ読込 → シャッフル → シールド配置 → 初期手札 → 先攻決定 → ターン開始 */
