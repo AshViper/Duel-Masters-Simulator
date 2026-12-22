@@ -543,10 +543,10 @@ PATTERNS.push(
       return tail(m[1], kind, () => [{ type: 'conditional', condition: { type: 'chosenMatches', filter }, then: then.optional ? [{ type: 'optional', effects: then.effects }] : then.effects }]);
     },
   ],
-  // ファイナル革命
+  // ファイナル革命（通常の読み取りが読める文はそちらに任せる）
   [
     /^ファイナル革命:このクリーチャーが「革命チェンジ」によって出た時、そのターンに他の「ファイナル革命」を使っていなければ、(.+)$/,
-    (m, kind) => {
+    (m, kind) => fallback(m[0], kind, () => {
       const num = m[1].match(/^数字を1つ選ぶ。(?:相手の、その数字と同じコストのエレメントをすべて破壊する|その数字と同じコストの相手のエレメントをすべて破壊する)。次の自分のターンのはじめまで、相手はその数字と同じコストのカードを実行できない$/);
       const then: EffectDef[] | undefined = num
         ? [
@@ -559,7 +559,7 @@ PATTERNS.push(
       return {
         abilities: [{ when: 'onSummon', condition: { type: 'enteredByRevolution' }, effects: [{ type: 'conditional', condition: { type: 'not', condition: { type: 'usedThisTurn', key: 'ファイナル革命' } }, then: [{ type: 'markUsed', key: 'ファイナル革命' }, ...then] }] }],
       };
-    },
+    }),
   ],
   // 「〜表向きにしてもよい。それがXなら出してもよい。こうして出さなければ、それを手札に加える」
   [
