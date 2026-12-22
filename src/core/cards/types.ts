@@ -1372,7 +1372,7 @@ export interface CardDefinition {
   /** 条件を満たしていれば、シールドゾーンにあるこのカードは「S・トリガー」を持つ */
   shieldTriggerIf?: Condition;
   /** このカード自身の召喚コストを「〜1枚につきN」少なくする。コストは min 未満にならない */
-  selfCost?: { amount: number; per: Quantity; unit: number; min: number; /** 進化元のコストの合計を数える（ソウルシフト） */ perEvolveCost?: boolean; /** 進化元にするカードの数を数える（「進化元クリーチャー1体につき」） */ perEvolve?: boolean; /** 2つ目以降の数え方（「Aに1体につき3、Bに1体につき1」） */ extra?: { amount: number; per: Quantity; unit: number }[] };
+  selfCost?: { amount: number; per: Quantity; unit: number; min: number; /** 進化元のコストの合計を数える（ソウルシフト） */ perEvolveCost?: boolean; /** 進化元にするクリーチャーの数を数える（「進化元クリーチャー1体につき」） */ perEvolve?: boolean; /** perEvolve で、進化元の下にあるカードも数える（「進化元に含まれるカード1枚につき」） */ perEvolveCards?: boolean; /** 2つ目以降の数え方（「Aに1体につき3、Bに1体につき1」） */ extra?: { amount: number; per: Quantity; unit: number }[] };
   /** 条件を満たす時、このカード自身のコストを amount 少なくする（「〜があれば、このクリーチャーの召喚コストを3少なくする」） */
   condCost?: { amount: number; condition: Condition };
   /** ハイパー化：自分のクリーチャーを count 体タップして、次の自分のターンのはじめまでハイパーモードになる */

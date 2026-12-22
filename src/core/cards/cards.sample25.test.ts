@@ -3,7 +3,7 @@ import { applyAction, Ctx } from '../engine/engine';
 import { createGame } from '../engine/setup';
 import type { Action, GameState, PlayerId } from '../engine/types';
 import { SAMPLE_CARDS } from '../testing/fixtureCards';
-import { def, effectiveCost, power } from '../engine/queries';
+import { canPlay, def, effectiveCost, power } from '../engine/queries';
 import { convertOfficialCard } from './officialConvert';
 import { buildRegistry } from './registry';
 import type { ZoneName } from './types';
@@ -550,5 +550,42 @@ describe('進化して出た時・進化元になる時と、多色カードの�
     expect(effectiveCost(s, r6, 0, card)).toBe(6);
     for (let i = 0; i < 3; i++) add(s, 0, k.plain.id, 'battle');
     expect(effectiveCost(structuredClone(s), r6, 0, card)).toBe(3);
+  });
+});
+
+describe('召喚コストを、進化元に含まれるカード1枚につき少なくする', () => {
+  const k = {
+    evo: mk('c-1', 'しんか', ['このクリーチャーの召喚コストを、進化元に含まれるカード１枚につき２少なくする。ただしコストは２以下にはならない。'], { type: '進化クリーチャー', civ: '自然', cost: '9' }),
+    plain: mk('c-2', 'ふつう', [], { civ: '自然' }),
+  };
+  const r7 = buildRegistry([...SAMPLE_CARDS, ...Object.values(C), ...Object.values(k)]);
+  const add = (s: GameState, player: PlayerId, cardId: string, zone: ZoneName) => {
+    const iid = `c${s.nextIid++}`;
+    s.cards[iid] = { iid, cardId, owner: player, zone: 'deck', tapped: false, enteredTurn: 0, powerModTurn: 0, under: [], faceUp: false };
+    s.players[player].zones.deck.unshift(iid);
+    new Ctx(s, r7).moveCard(iid, zone);
+    s.cards[iid].enteredTurn = 0;
+    return iid;
+  };
+
+  it('下にあるカードも数えて支払える（3枚で9→3）。下のない進化元を選ぶと7', () => {
+    const s = newGame();
+    const thick = add(s, 0, k.plain.id, 'battle');
+    for (let i = 0; i < 2; i++) {
+      const u = add(s, 0, k.plain.id, 'deck');
+      s.players[0].zones.deck.splice(s.players[0].zones.deck.indexOf(u), 1);
+      s.cards[u].zone = 'battle';
+      s.cards[thick].under.push(u);
+    }
+    const thin = add(s, 0, k.plain.id, 'battle');
+    const card = add(s, 0, k.evo.id, 'hand');
+    for (let i = 0; i < 3; i++) s.cards[add(s, 0, C.rainbow.id, 'mana')].tapped = false;
+    expect(k.evo.support).toBe('full');
+    expect(effectiveCost(s, r7, 0, card)).toBe(3);
+    expect(canPlay(s, r7, 0, card)).toBe(true);
+    expect(applyAction(s, { type: 'PLAY_CARD', player: 0, iid: card, evolveOn: thin } as Action, r7).error).toContain('コスト7');
+    const done = applyAction(s, { type: 'PLAY_CARD', player: 0, iid: card, evolveOn: thick } as Action, r7);
+    expect(done.error).toBeFalsy();
+    expect(done.state.cards[card].zone).toBe('battle');
   });
 });

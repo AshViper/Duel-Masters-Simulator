@@ -40,7 +40,7 @@ export interface ParsedAbilities {
   /** シールドゾーンにある時に「S・トリガー」を得る条件 */
   shieldTriggerIf?: Condition;
   /** このカード自身のコスト軽減 */
-  selfCost?: { amount: number; per: Quantity; unit: number; min: number; perEvolveCost?: boolean; perEvolve?: boolean; extra?: { amount: number; per: Quantity; unit: number }[] };
+  selfCost?: { amount: number; per: Quantity; unit: number; min: number; perEvolveCost?: boolean; perEvolve?: boolean; perEvolveCards?: boolean; extra?: { amount: number; per: Quantity; unit: number }[] };
   /** ハイパー化のコスト */
   hyper?: { count: number; excludeSelf: boolean; filter?: CardFilter };
   /** 侵略・革命チェンジ */
@@ -2670,8 +2670,8 @@ function parseSelfCost(t: string): ParsedAbilities['selfCost'] | null {
     t.match(/^(.+?につき)、?この呪文を唱えるコスト(?:は|を)(\d+)少なく(?:なる|する)(?:。ただし、?コストは(\d+)(以下|より少なく)(?:には|に)?ならない)?$/);
   if (!m) return null;
   const min = m[3] === undefined ? 1 : m[4] === '以下' ? n(m[3]) + 1 : n(m[3]);
-  const pe = m[1].match(/^(?:このクリーチャーの)?進化元(?:クリーチャー|カード)(\d+)(?:体|枚)につき$/);
-  if (pe) return { amount: n(m[2]), per: { who: 'self', zone: 'battle' }, unit: n(pe[1]), min, perEvolve: true };
+  const pe = m[1].match(/^(?:このクリーチャーの)?進化元(クリーチャー|カード)(\d+)(?:体|枚)につき$/);
+  if (pe) return { amount: n(m[2]), per: { who: 'self', zone: 'battle' }, unit: n(pe[2]), min, perEvolve: true, ...(pe[1] === 'カード' ? { perEvolveCards: true } : {}) };
   const p = parsePer(m[1]);
   if (!p) return null;
   return { amount: n(m[2]), per: p.per, unit: p.unit, min };

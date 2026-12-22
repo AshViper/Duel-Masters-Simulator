@@ -56,7 +56,7 @@ import {
   multiEvolveSpec,
   validEvolveSources,
   defaultEvolveSources,
-  evolveSourceCandidates,
+  evolveCount, evolveSourceCandidates,
   ignoresAttackLocks,
   abilitiesIgnored,
   spellEffectsIgnored,
@@ -713,7 +713,7 @@ export class Ctx {
     // NEO進化クリーチャーとして（重ねて）召喚する
     const neo = (!!evolveOn || !!evolveFrom?.length) && face.type !== 'evolution';
     // 「進化元1体につきコストを少なくする」：選んだ進化元の数でコストを決める
-    if (d.selfCost?.perEvolve) s.evolveCountHint = evolveFrom?.length ?? (evolveOn ? 1 : 0);
+    if (d.selfCost?.perEvolve) s.evolveCountHint = (evolveFrom ?? (evolveOn ? [evolveOn] : [])).reduce((a, x) => a + evolveCount(s, x, d.selfCost?.perEvolveCards), 0);
     if (d.selfCost?.perEvolveCost) s.evolveCostHint = (evolveFrom ?? (evolveOn ? [evolveOn] : [])).reduce((a, x) => a + def(s, this.reg, x).cost, 0);
     const cost = effectiveCost(s, this.reg, player, iid, side, sacrifice, neo);
     const pay = choosePayment(s, this.reg, player, iid, manaIids, side, sacrifice, neo);

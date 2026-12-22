@@ -768,9 +768,9 @@ function effectiveCostImpl(state: GameState, reg: CardRegistry, player: PlayerId
     const sc = selfCost;
     const cnt = sc.perEvolveCost
       ? // 進化元が決まる前は、いちばん大きいコストの進化元を使う前提で数える
-        (state.evolveCostHint ?? Math.max(0, ...evolveSourceCandidates(state, reg, player, iid).map((x) => def(state, reg, x).cost)))
+        (state.evolveCostHint ?? bestEvolveTotal(state, reg, player, iid, (x) => def(state, reg, x).cost))
       : sc.perEvolve
-        ? (state.evolveCountHint ?? evolveSourceCandidates(state, reg, player, iid).length)
+        ? (state.evolveCountHint ?? bestEvolveTotal(state, reg, player, iid, (x) => evolveCount(state, x, sc.perEvolveCards)))
         : countQuantity(state, reg, player, sc.per, true, iid);
     cost -= sc.amount * Math.floor(cnt / sc.unit);
     for (const x of sc.extra ?? []) cost -= x.amount * Math.floor(countQuantity(state, reg, player, x.per, true, iid) / x.unit);
@@ -791,6 +791,18 @@ function effectiveCostImpl(state: GameState, reg: CardRegistry, player: PlayerId
 /** コストを少なくしても、必要な文明の数より下にはならない（1枚のマナで出せる文明は1つ） */
 function civFloor(civs: Civilization[]): number {
   return new Set(civs.filter((c) => c !== 'zero')).size;
+}
+
+/** 進化元1体を何枚と数えるか（cards なら下にあるカードも） */
+export function evolveCount(state: GameState, iid: string, cards?: boolean): number {
+  return cards ? 1 + state.cards[iid].under.length : 1;
+}
+
+/** 進化元を選ぶ前の見込み：選べる中でいちばん軽減が大きくなる進化元の合計 */
+function bestEvolveTotal(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, value: (x: string) => number): number {
+  const spec = multiEvolveSpec(def(state, reg, iid));
+  const values = (spec ? evolveSourceCandidates(state, reg, player, iid) : evolutionBases(state, reg, player, iid)).map(value).sort((a, b) => b - a);
+  return values.slice(0, spec ? (spec.atLeast ? values.length : spec.count) : 1).reduce((a, b) => a + b, 0);
 }
 
 /** ハイパーエナジーを持つカードか（このカードを使う時、コストが異なる自分のクリーチャーをタップしてコストを少なくできる） */
