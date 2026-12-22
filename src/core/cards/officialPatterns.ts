@@ -1322,6 +1322,28 @@ const LINES: LineRule[] = [
     return which && (which.race || which.races) ? statics({ type: 'manaAllCivs', which }) : null;
   }],
   [/^([^。、]+?)ではないクリーチャーはアンタップしない$/, (m) => statics({ type: 'grantKeyword', keywords: { noUntap: true }, appliesTo: { owner: 'any', filter: { not: { race: m[1] }, cardType: 'creature' } } })],
+  [
+    /^これをクロスしたクリーチャー(?:のパワーを\+(\d+)し、|は、?)シールドをさらに(?:もう)?(\d+)(?:枚|つ)ブレイクする$/,
+    (m) => statics(...(m[1] ? [{ type: 'powerMod' as const, amount: n(m[1]), appliesTo: { owner: 'self' as const, equipped: true } }] : []), { type: 'grantKeyword', keywords: { extraBreak: n(m[2]) }, appliesTo: { owner: 'self', equipped: true } }),
+  ],
+  [
+    /^(?:このクロスギアを、?コストを支払わずに(.+?)に|(.+?)に、?このカードをコストを支払わずに)クロスしてもよい$/,
+    (m) => {
+      const f = np(m[1] ?? m[2]);
+      return f && Object.keys(f).length ? statics({ type: 'freeCross', filter: { ...f, cardType: 'creature' } }) : null;
+    },
+  ],
+  [
+    /^このクリーチャーにクロスギアをクロスする時、支払うコストは(\d+)少なくなる(?:。ただし、?コストは1より少なくならない)?$/,
+    (m) => statics({ type: 'crossDiscount', on: 'target', amount: n(m[1]) }),
+  ],
+  [
+    /^このカードを(.+?)にクロスする時、そのコストを(?:最大)?(\d+)少なくしてもよい(?:。ただし、?コストは1より少なくならない)?$/,
+    (m) => {
+      const f = np(m[1]);
+      return f && statics({ type: 'crossDiscount', on: 'gear', amount: n(m[2]), filter: f });
+    },
+  ],
   // ─── コスト
   [
     /^(.+?)、この呪文を唱えるコストを(\d+)少なくする(?:。ただし、コストは0以下に(?:は)?ならない)?$/,

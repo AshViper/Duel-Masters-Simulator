@@ -815,6 +815,9 @@ export const BUILT_IN_LINE_DEFS: LineDefs = {
       ];
     })(),
   },
+  'このクリーチャーにクロスギアをクロスする時、支払うコストは1少なくなる。ただしコストは1より少なくならない。': {
+    statics: [{ type: 'crossDiscount', on: 'target', amount: 1 }],
+  },
   'このカードは、コストを支払わずに《ボルメテウス・武者・ドラゴン》にクロスしてもよい。': {
     note: '竜装 ザンゲキ・マッハアーマー（名前が《ボルメテウス・武者・ドラゴン》のクリーチャーだけ）',
     statics: [{ type: 'freeCross', filter: { nameEquals: 'ボルメテウス・武者・ドラゴン' } }],

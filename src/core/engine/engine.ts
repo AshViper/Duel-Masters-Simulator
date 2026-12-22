@@ -50,7 +50,7 @@ import {
   countQuantity,
   entryBlocked,
   canCross,
-  freeCross,
+  crossPayment,
   useBlocked,
   isCrossGear,
   isAura,
@@ -336,7 +336,7 @@ export class Ctx {
       case 'CROSS': {
         if (!canCross(s, this.reg, a.player, a.iid, a.target)) throw new IllegalAction('クロスできません');
         // 「このクロスギアをコストを支払わずに〜にクロスしてもよい」
-        const pay = freeCross(s, this.reg, a.iid, a.target) ? [] : choosePayment(s, this.reg, a.player, a.iid, a.manaIids);
+        const pay = crossPayment(s, this.reg, a.player, a.iid, a.target, a.manaIids);
         if (!pay) throw new IllegalAction('マナが足りません');
         if (s.phase === 'charge') {
           s.phase = 'main';

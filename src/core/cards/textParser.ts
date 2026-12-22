@@ -30,6 +30,10 @@ import { fixWording, officialCondition, officialLineDef, officialRewrite, offici
 import { diagnoseFirstSentence, parseByGrammar, parseSentenceByGrammar, probeGrammar, setSentenceFallback } from './grammar';
 
 const OLD_WORDING: [RegExp, string][] = [
+  [/このクリーチャーは、リンクしている(?:時|間|場合)、?/g, 'このクリーチャーがリンクしていれば、このクリーチャーは'],
+  [/リンクしている(?:時|間|場合)、/g, 'リンクしていれば、'],
+  [/可能であれば/g, '可能なら'],
+  [/かわりに、(?=クロスギア側に)/g, 'かわりに'],
   [/このクリーチャーがバトルゾーンにあり、(?:タップされて|タップして)いれば/g, 'このクリーチャーがタップしていれば'],
   [/バトルゾーンに(?=自分の|相手の)/g, ''],
   [/山札の一番上のカードを(\d+)枚/g, '山札の上から$1枚を'],
@@ -4340,9 +4344,18 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
     return true;
   }
   // 「このクリーチャーがリンクしていれば、シールドをさらに1枚ブレイクする」
-  const linkedBreak = t.match(/^このクリーチャーが(?:G・)?リンクしていれば、シールドをさらに(\d+)(?:枚|つ)ブレイクする。?$/);
+  const linkedBreak = t.match(/^このクリーチャーが(?:G・)?リンクしていれば、(?:このクリーチャーは)?シールドをさらに(?:もう)?(\d+)(?:枚|つ)ブレイクする。?$/);
   if (linkedBreak && kind === 'creature') {
     out.statics.push({ type: 'grantKeyword', keywords: { extraBreak: n(linkedBreak[1]) }, appliesTo: { owner: 'self', onlySelf: true }, condition: { type: 'godLinked' } });
+    return true;
+  }
+  if (/^このクリーチャーがリンクしていれば、相手のクリーチャーはこのクリーチャーを可能なら攻撃する。?$/.test(t) && kind === 'creature') {
+    out.statics.push({ type: 'grantKeyword', keywords: { attackLure: true }, appliesTo: { owner: 'self', onlySelf: true }, condition: { type: 'godLinked' } });
+    return true;
+  }
+  const crossLess = t.match(/^このクリーチャーにクロスギアをクロスする時、支払うコストは(\d+)少なくなる(?:。ただし、?コストは1より少なくならない)?。?$/);
+  if (crossLess && kind === 'creature') {
+    out.statics.push({ type: 'crossDiscount', on: 'target', amount: n(crossLess[1]) });
     return true;
   }
   // 「クリーチャーが攻撃する時、そのクリーチャーは可能であればクリーチャーを攻撃する」：すべてのクリーチャー
@@ -5498,6 +5511,7 @@ function parseReplacement(t: string): ReplacementAbility | null {
     他のクリーチャーを1体破壊する: 'destroyOther',
     コストが小さいほうに裏返す: 'unflip',
     フォートレス側に裏返す: 'unflip',
+    クロスギア側に裏返す: 'unflip',
   };
   const instead = INSTEAD[text];
   if (!instead) return null;
