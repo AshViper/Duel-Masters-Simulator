@@ -126,7 +126,7 @@ const CIV: Record<string, Civilization> = { 光: 'light', 水: 'water', 闇: 'da
 
 /** 全角→半角、空白除去、カッコ内の補足説明（リマインダー）を除く */
 export function normalizeText(s: string): string {
-  let t = s.normalize('NFKC').replace(/[\s　]+/g, '').replace(/[−‐－–]/g, '-').replace(/[︎️]/g, '');
+  let t = s.normalize('NFKC').replace(/[\s　]+/g, '').replace(/[−‐－–]/g, '-').replace(/をー(?=\d)/g, 'を-').replace(/[︎️]/g, '');
   // 「次の中から2回選ぶ。（同じものを選んでもよい）」：カッコの中が大事な指定なので、カッコを消す前に文にする
   t = t.replace(/。?\(同じものを選んでもよい\)。?/g, (m: string, off: number, str: string) => `。同じものを選んでもよい${off + m.length < str.length ? '。' : ''}`);
   // 「自分のシールドを1つ選び、自分の手札に加える。（その「S・トリガー」を使ってもよい）」：カッコの中が大事な指定なので文にする
@@ -506,6 +506,7 @@ const KEYWORD_LINES: [string | string[] | RegExp, Keywords | ((m: RegExpMatchArr
   [/^このカードを(?:自分の)?手札からマナゾーンに置いた時、アンタップする$/, { manaUntapped: true }],
   [/^相手のターンにこのクリーチャーが(?:自分の)?手札から捨てられる時、墓地に置くかわりに(?:バトルゾーンに)?出す$/, { discardToBattle: 'always' }],
   [/^このクリーチャーがシールドをブレイクする時、そのシールドを、?かわりに持ち主の山札の一番上に置く$/, { shieldBreakTo: 'deckTop' }],
+  [/^このクリーチャーは、?バトル中、?破壊されない$/, () => ({ battleImmuneVsPowerAtMost: 1e9 })],
   [/^このクリーチャーは、?パワー(\d+)以下のクリーチャーとのバトル中、?破壊されない$/, (m) => ({ battleImmuneVsPowerAtMost: Number(m[1]) })],
   [/^この呪文を唱えられなくする(?:効果|能力)を無視する$/, { ignoreCastLocksSelf: true }],
   // G・リンク：出す時、つながるゴッドにリンクしてもよい（補足説明の決まった文はエンジンが処理する）
@@ -1244,6 +1245,8 @@ function parseSentenceByRegex(s: string): EffectDef[] | null {
   const official = useOfficial ? officialSentence(s) : null;
   if (official) return official;
   let m: RegExpMatchArray | null;
+  if (/^コストの合計がその捨てたカードのコスト以下になるように、?相手のクリーチャーを(\d+)体まで選び、破壊する$/.test(s))
+    return [{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: Number(RegExp.$1), upTo: true, filter: { cardType: 'creature' }, maxTotalCostOfChosen: true } }];
   if ((m = s.match(/^攻撃しているクリーチャーよりコストが小さいクリーチャーを1体、自分の(手札|墓地|マナゾーン)から出(?:してもよい|す)$/)))
     return [{ type: 'move', target: { owner: 'self', zone: m[1] === '手札' ? 'hand' : m[1] === '墓地' ? 'graveyard' : 'mana', count: 1, upTo: true, filter: { cardType: 'creature', ltAttackerCost: true } }, to: 'battle' }];
   if ((m = s.match(/^相手のクリーチャーを(\d+)体(まで)?選び、深淵送りにする$/)))
@@ -3515,7 +3518,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       buzz = { cost: Number(buzzM[1]), key: rawLine };
       continue;
     }
-    const olM = nfkc.match(/^[[{]OL[\]}]\s*([\s\S]+)$/);
+    const olM = nfkc.match(/^[[{]OL?[\]}]\s*([\s\S]+)$/);
     if (olM) {
       const key = [rawLine, ...options.map((o) => `▶${o}`)].join('\n');
       const effects = buzz ? parseOverloadBody(olM[1], options) : null;
@@ -3587,7 +3590,9 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
     if (icon) {
       let tmp = empty();
       const key = [rawLine, ...options.map((o) => `▶${o}`)].join('\n');
-      let ok = applyKeywordLine(line, tmp.keywords) || parseLine(line, options, kind, tmp);
+      const lineDef = findLineDef(line, options, kind);
+      if (lineDef?.abilities) tmp.abilities = lineDef.abilities;
+      let ok = !!lineDef?.abilities || applyKeywordLine(line, tmp.keywords) || parseLine(line, options, kind, tmp);
       if (!ok) {
         const g = readByGrammar(line, options, kind);
         if (g) {
@@ -3715,8 +3720,10 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
 /** [OL] 能力の本文を効果の列にする（出た時の能力として読み、手動の効果や条件が残れば null） */
 function parseOverloadBody(body: string, options: string[]): EffectDef[] | null {
   const line = `このクリーチャーが出た時、${body}`;
+  const lineDef = findLineDef(line, options, 'creature');
   let tmp: ParsedAbilities = { keywords: {}, abilities: [], statics: [], replacements: [], manualLines: [], parsedLines: [] };
-  if (!parseLine(line, options, 'creature', tmp) || JSON.stringify(tmp.abilities).includes('"type":"manual"')) {
+  if (lineDef?.abilities) tmp.abilities = lineDef.abilities;
+  else if (!parseLine(line, options, 'creature', tmp) || JSON.stringify(tmp.abilities).includes('"type":"manual"')) {
     const g = readByGrammar(line, options, 'creature');
     if (!g) return null;
     tmp = { keywords: {}, abilities: [], statics: [], replacements: [], manualLines: [], parsedLines: [] };

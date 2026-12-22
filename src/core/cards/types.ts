@@ -180,6 +180,8 @@ export interface TargetSpec {
   maxTotalCost?: number;
   /** 選んだカードのコストの合計がこれに満たなければ、何も選ばなかったことにする（「コストの合計が7以上になるように好きな数」） */
   minTotalCost?: number;
+  /** 選んだカードのコストの合計が、直前に選んだ（捨てた）カードのコスト以下になるように */
+  maxTotalCostOfChosen?: boolean;
   /** 直前に選んだ（捨てた）カードのコスト以下だけ（「こうして捨てた手札以下のコストを持つ〜」） */
   maxCostOfChosen?: boolean;
   /** 持ち主のマナゾーンのカードの枚数以上のコストを持つものだけ（「自身のマナゾーンにあるカードの枚数以上のコストを持つ」） */
@@ -438,6 +440,8 @@ export type EffectDef =
       from?: string[];
       /** エンジン内部用：from のカードをすべて、選んだ順に山札の下へ置く（「残りを好きな順序で山札の下に置く」） */
       ordered?: boolean;
+      /** 山札の下から見る */
+      fromBottom?: boolean;
       /** top: 山札の上に残す。topOrBottom: 山札の下に置くカードを選び、残りは上に残す */
       restTo: 'deckBottom' | 'graveyard' | 'mana' | 'shuffle' | 'top' | 'topOrBottom' | 'hand';
       /** 相手の山札を見る（「相手の山札を見る。その中から1枚選び、持ち主の墓地に置いてもよい」） */
@@ -493,7 +497,7 @@ export type EffectDef =
    * 手札から条件に合うカードを1枚、コストを支払わずに使ってもよい（maxCostHandSize: コストが手札の枚数以下）。
    * zones: 手札以外からも使える（「自分の手札または墓地から」）。spellAfter: 唱えた呪文を墓地のかわりに置く場所（山札の下・手札）
    */
-  | { type: 'playFromHandFree'; filter?: CardFilter; maxCostHandSize?: boolean; zones?: Array<'hand' | 'graveyard' | 'mana'>; spellAfter?: 'deckBottom' | 'hand'; /** 使うカードの{xB}能力を、自分のシールドがないものとして使ってもよい */ superBack?: boolean }
+  | { type: 'playFromHandFree'; filter?: CardFilter; maxCostHandSize?: boolean; zones?: Array<'hand' | 'graveyard' | 'mana'>; spellAfter?: 'deckBottom' | 'hand'; /** 使うカードの{xB}能力を、自分のシールドがないものとして使ってもよい */ superBack?: boolean; /** 相手の墓地などからも選ぶ（「いずれかのプレイヤーの墓地から」） */ anyOwner?: boolean }
   /** 同じ名前のカードが2枚以上あるものをすべて、バトルゾーンなら破壊し、マナゾーンなら持ち主の墓地に置く */
   | { type: 'destroyDuplicates'; zone: 'battle' | 'mana' }
   /** エンジン内部用：公開したカードを出す／唱える（てもよい）。しなければそのまま */
@@ -624,7 +628,9 @@ export type EffectDef =
   /** 選んだクリーチャーを、それぞれタップまたはアンタップする。iid: エンジン内部用（どちらにするか聞いているクリーチャー） */
   | { type: 'tapOrUntap'; target: TargetSpec; iid?: string }
   /** エンジン内部用：山札から選んだカードの行き先を、1枚ずつ2つの中から選ぶ */
-  | { type: 'chooseDest'; iids: string[]; options: ('hand' | 'battle' | 'mana' | 'shield' | 'graveyard')[] }
+  | { type: 'chooseDest'; iids: string[]; options: ('hand' | 'battle' | 'mana' | 'shield' | 'graveyard')[]; /** マナゾーンに置く時はタップする */ tapped?: boolean }
+  /** エンジン内部用：攻撃先を、このクリーチャーか自分のタップしているクリーチャーに変える */
+  | { type: 'redirectAttack'; iid: string }
   /**
    * 条件に合うカードが count 枚出るまで、山札の上から表向きにする。出たカードを to へ、残りを restTo へ
    * （「ファイアー・バードが3体出るまで表向きにし、その3体を出す。その後、山札をシャッフルする」）
@@ -967,6 +973,8 @@ export type StaticAbility = (
   /** シールドゾーンから自分の手札に加えられる呪文はすべて「S・トリガー」を得る（《天雷龍姫エリザベス》。ツインパクトは呪文側） */
   | { type: 'shieldSpellsTrigger' }
   /** 「自分のシールドゾーンから手札に加えるドラゴンすべてに「S・トリガー」を与える」：filter に合うカード（表の面）が S・トリガーを得る */
+  /** このターンの間の誘発（「このターン、相手のクリーチャーが破壊された時、〜」） */
+  | { type: 'onDestroyedThisTurn'; who: 'self' | 'opponent'; effects: EffectDef[] }
   | { type: 'shieldTriggerGrant'; filter: CardFilter; /** 「EXライフ」で置いたシールドだけ */ exOnly?: boolean; /** ツインパクトの呪文側にも与える（「手札に加えるシールドカードすべてに」） */ allSides?: boolean; /** turnStatic で使い、直前に選んだ（シールド化した）カードだけ（iids はエンジン内部用） */ chosenOnly?: boolean; iids?: string[] }
   /** 自分のマナゾーンにあるカードは、すべての文明を持つ（《怪盗妖精カサブランカ》。裏向きのカードも） */
   /** filter: そのカードを実行する（支払う）時だけ（「自分の生徒会組カードを実行する時、〜すべての文明を持つかのようにタップしてもよい」） */
@@ -1181,6 +1189,8 @@ export interface Keywords {
   shieldGo?: boolean;
   /** マナゾーンにタップして置かれる */
   manaTapped?: boolean;
+  /** 相手のクリーチャーの攻撃先を、アンタップして自分かタップしている自分のクリーチャーに変えられる */
+  untapGuard?: boolean;
   /** ガードマン：相手のクリーチャーが自分の他のクリーチャーを攻撃する時、攻撃先をこのクリーチャーに変更できる */
   guardman?: boolean;
   /** スーパーガードマン：相手のクリーチャーが攻撃する時、攻撃先をこのクリーチャーに変更できる */
@@ -1366,6 +1376,8 @@ export interface AltPlay {
   twin?: boolean;
   /** 使える条件（「自分の墓地にカードが6枚以上あれば」） */
   condition?: Condition;
+  /** ビビッドロー：このターン、攻撃の前にドローしたカードだけ */
+  vivid?: boolean;
   /** 各ターンに1度だけ使える（この名前で数える） */
   onceKey?: string;
   /** 呪文：唱えた後、墓地のかわりに置く場所 */

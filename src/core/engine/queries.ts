@@ -1131,8 +1131,9 @@ export function blockersFor(state: GameState, reg: CardRegistry, defender: Playe
   // 「各ターン1度しか、クリーチャーでブロックできない」：ガードマンはブロックではないので使える
   const blockLimited = !!playLimitReached(state, reg, defender, 'block');
   return battleCards(state, reg, defender).filter((b) => {
-    if (state.cards[b].tapped) return false;
     const kw = keywords(state, reg, b);
+    if (kw.untapGuard && state.cards[b].tapped) return true;
+    if (state.cards[b].tapped) return false;
     if (kw.cannotBlock) return false;
     if (akw.immuneToPowerAtMost !== undefined && power(state, reg, b) <= akw.immuneToPowerAtMost) return false;
     // 飛行：「飛行」を持たないクリーチャーからブロックされない
@@ -1612,6 +1613,7 @@ export function altUsable(state: GameState, reg: CardRegistry, player: PlayerId,
   if (!alt || inst.zone !== (alt.from ?? 'hand') || (d.type === 'evolution' && !alt.twin) || (alt.twin && !d.twin)) return false;
   if (alt.condition && !evalCondition(state, reg, player, alt.condition, true, iid)) return false;
   if (alt.onceKey && state.usedThisTurn?.includes(alt.onceKey)) return false;
+  if (alt.vivid && inst.vividTurn !== state.turn) return false;
   // ギャラクシールドは出す（唱える）わけではないので、召喚・呪文の制限を受けない
   if (!alt.toShield && !alt.toHyperspatial && playRestriction(state, reg, player, iid, alt.twin ? 'twin' : 'main')) return false;
   if (alt.fushigi && !(sacrifice[0] && battleCards(state, reg, player).includes(sacrifice[0]))) return false;
