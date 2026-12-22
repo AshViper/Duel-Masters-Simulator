@@ -3522,9 +3522,9 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
     }
     // 条件つきの能力のアイコン：{S} サバイバー、{x+} S・トリガー・プラス、{xB} スーパー・S・トリガー
     // （アイコンが文字になって「xB次の自分のターンの〜」のように本文の頭に付いていることもある）
-    const iconM = rawLine.normalize('NFKC').trim().match(/^(?:\{(S|x\+|xB)\}|(x\+|xB)(?=[^\x00-\x7F]))\s*([\s\S]*)$/);
-    const icon = iconM ? [iconM[0], iconM[1] ?? iconM[2], iconM[3]] : null;
-    const line = icon ? icon[2] : rawLine;
+    const iconM = rawLine.normalize('NFKC').trim().match(/^(?:\{(S|x\+|xB)\}|(x\+|xB)(?=[^\x00-\x7F])|o(S)(?=\s|[^\x00-\x7F]))\s*([\s\S]*)$/);
+    const icon = iconM ? [iconM[0], iconM[1] ?? iconM[2] ?? iconM[3], iconM[4]] : null;
+    const line = icon ? modernWording(icon[2]) : rawLine;
     const t = stripIcons(normalizeText(line));
     // 補足説明（カッコ書き）だけの行は能力ではない
     if (!t && !options.length) continue;
@@ -3570,7 +3570,11 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       result.parsedLines.push([rawLine, ...options.map((o) => `▶${o}`)].join('\n'));
       continue;
     }
-    if (t === 'サバイバー' && result.survivor) {
+    if (t === 'サバイバー' && kind === 'creature') {
+      const { breaker: _, ...keywords } = result.keywords;
+      const { abilities, statics, replacements } = result;
+      if (!result.survivor && (Object.keys(keywords).length || abilities.length || statics.length || replacements.length))
+        result.survivor = { keywords, abilities: [...abilities], statics: [...statics], replacements: [...replacements] };
       result.parsedLines.push(rawLine);
       continue;
     }

@@ -618,3 +618,19 @@ describe('公式の言い回し：古いカードの言い方', () => {
     expect(blockersFor(s, reg, 1, attacker)).toEqual([s4]);
   });
 });
+
+describe('公式の言い回し：サバイバー', () => {
+  it.each([
+    ['oS の印', ['oS このクリーチャーはブロックされない。', 'サバイバー（自分の他のサバイバーすべてに、上のoS 能力を与える）']],
+    ['印の無い古いカード', ['このクリーチャーはブロックされない。', 'サバイバー（このクリーチャーがバトルゾーンにある間、自分の他のサバイバーも上の能力を得る）']],
+  ])('%s：ほかの自分のサバイバーにも能力を与える', (_, ability) => {
+    const giver = c('与える側', ability, { race: 'サバイバー' });
+    const taker = c('受ける側', '', { race: 'サバイバー' });
+    Object.assign(reg, buildRegistry([...SAMPLE_CARDS, giver, taker]));
+    const s = newGame();
+    const t1 = put(s, 0, taker.id, 'battle');
+    expect(keywords(s, reg, t1).unblockable).toBeFalsy();
+    put(s, 0, giver.id, 'battle');
+    expect(keywords({ ...s }, reg, t1).unblockable).toBe(true);
+  });
+});
