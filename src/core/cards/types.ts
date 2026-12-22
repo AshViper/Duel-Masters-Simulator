@@ -125,6 +125,8 @@ export interface CardFilter {
   sameNameAsEquipped?: boolean;
   /** コストが、発生源の持ち主から数えた数以下（「自分のマナゾーンにあるカードの枚数以下のコストを持つ」） */
   maxCostCount?: Quantity;
+  /** いま攻撃しているクリーチャーよりコストが小さい（攻撃中でなければ合うものはない） */
+  ltAttackerCost?: boolean;
   /** コストが、発生源の持ち主から数えた数より小さい（「自分のマナゾーンにあるツインパクトカードの枚数よりコストの小さい」） */
   costBelowCount?: Quantity;
   /** 効果の発生源（このクリーチャー）がバトルゾーンを離れた時に、その下にあったカード（「下にあったカード」） */
@@ -176,6 +178,8 @@ export interface TargetSpec {
   count: number | 'all';
   /** 選んだカードのコストの合計の上限（「コストの合計がN以下になるように」） */
   maxTotalCost?: number;
+  /** 選んだカードのコストの合計がこれに満たなければ、何も選ばなかったことにする（「コストの合計が7以上になるように好きな数」） */
+  minTotalCost?: number;
   /** 直前に選んだ（捨てた）カードのコスト以下だけ（「こうして捨てた手札以下のコストを持つ〜」） */
   maxCostOfChosen?: boolean;
   /** 持ち主のマナゾーンのカードの枚数以上のコストを持つものだけ（「自身のマナゾーンにあるカードの枚数以上のコストを持つ」） */
@@ -408,11 +412,13 @@ export type EffectDef =
   | { type: 'putSelfIntoBattle' }
   /** 手札を見ないで選んで捨てさせる（self: 自分の手札を相手に選ばせる。perChosen: 直前に選んだ（捨てた）カード1枚につき count 枚） */
   /** to: deckBottom なら捨てずに山札の下に置く（「相手はそれを見せて、山札の下に置く」） */
-  | { type: 'discardRandom'; count: number; self?: boolean; perChosen?: boolean; to?: 'deckBottom' }
+  | { type: 'discardRandom'; count: number; self?: boolean; perChosen?: boolean; to?: 'deckBottom'; /** 捨てたカードが直前に選んだ（動かした）カードと同じ名前なら行う */ sameNameThen?: EffectDef[] }
   /** 山札の上から count 枚を見て、条件に合うものを pickCount 枚まで pickTo へ。残りは restTo へ */
   | {
       type: 'lookAtTop';
       count: number;
+      /** count のかわりに、この数だけ見る（「自分のエレメントの数だけ見る」） */
+      countOf?: Quantity;
       /** メクレイドで見る（「メクレイドする時、3枚のかわりに4枚を見る」の対象） */
       mekuraid?: boolean;
       pickCount: number;
@@ -487,7 +493,7 @@ export type EffectDef =
    * 手札から条件に合うカードを1枚、コストを支払わずに使ってもよい（maxCostHandSize: コストが手札の枚数以下）。
    * zones: 手札以外からも使える（「自分の手札または墓地から」）。spellAfter: 唱えた呪文を墓地のかわりに置く場所（山札の下・手札）
    */
-  | { type: 'playFromHandFree'; filter?: CardFilter; maxCostHandSize?: boolean; zones?: Array<'hand' | 'graveyard' | 'mana'>; spellAfter?: 'deckBottom' | 'hand' }
+  | { type: 'playFromHandFree'; filter?: CardFilter; maxCostHandSize?: boolean; zones?: Array<'hand' | 'graveyard' | 'mana'>; spellAfter?: 'deckBottom' | 'hand'; /** 使うカードの{xB}能力を、自分のシールドがないものとして使ってもよい */ superBack?: boolean }
   /** 同じ名前のカードが2枚以上あるものをすべて、バトルゾーンなら破壊し、マナゾーンなら持ち主の墓地に置く */
   | { type: 'destroyDuplicates'; zone: 'battle' | 'mana' }
   /** エンジン内部用：公開したカードを出す／唱える（てもよい）。しなければそのまま */
@@ -542,7 +548,11 @@ export type EffectDef =
   /** モード選択（「次の中から1つ選ぶ」） */
   /** times: 選ぶ回数（「次の中から2回選ぶ」）。distinct: 同じものは選べない */
   /** bothIf: この条件を満たしていれば、すべての選択肢を選んでもよい（「〜があれば、両方選んでもよい」） */
-  | { type: 'chooseOne'; options: { label: string; effects: EffectDef[] }[]; times?: number; distinct?: boolean; bothIf?: Condition }
+  | { type: 'chooseOne'; options: { label: string; effects: EffectDef[]; /** unchosenThisTurn 用の番号（エンジン内部用） */ id?: number }[]; times?: number; distinct?: boolean; bothIf?: Condition; /** このターンにこの能力で選んでいないものからだけ選ぶ */ unchosenThisTurn?: boolean }
+  /** 各プレイヤーのマナゾーンから、その枚数以下のコストのツインパクト呪文を1枚まで選び、唱えた後、持ち主が墓地からエレメント側を出す。picked・asked はエンジン内部用 */
+  | { type: 'castManaTwins'; picked?: string[]; asked?: number }
+  /** エンジン内部用：墓地にあるカードを、持ち主がバトルゾーンに出す */
+  | { type: 'enterFromGrave'; iids: string[] }
   /** 効果の途中の「〜してもよい」：使うかどうかを聞いてから行う（選択肢の中など） */
   /**
    * 「そのプレイヤーは自身の手札をすべて山札の一番下に置き、その枚数と同じ数、カードを引く。その後、自身のシールドゾーンにあるカードをすべて山札の一番下に置き、
@@ -805,6 +815,8 @@ export const TRIGGER_EVENTS = [
 export type TriggerEvent = (typeof TRIGGER_EVENTS)[number];
 
 export interface TriggeredAbility {
+  /** {xB} の能力（スーパー・S・トリガー）。シールドがないものとして使う時は条件を無視する */
+  superBack?: boolean;
   when: TriggerEvent;
   /** バトルゾーンではなく、墓地にある間だけ誘発する（「〜時、このクリーチャーを自分の墓地から出してもよい」） */
   fromGrave?: boolean;
@@ -955,7 +967,7 @@ export type StaticAbility = (
   /** シールドゾーンから自分の手札に加えられる呪文はすべて「S・トリガー」を得る（《天雷龍姫エリザベス》。ツインパクトは呪文側） */
   | { type: 'shieldSpellsTrigger' }
   /** 「自分のシールドゾーンから手札に加えるドラゴンすべてに「S・トリガー」を与える」：filter に合うカード（表の面）が S・トリガーを得る */
-  | { type: 'shieldTriggerGrant'; filter: CardFilter; /** ツインパクトの呪文側にも与える（「手札に加えるシールドカードすべてに」） */ allSides?: boolean; /** turnStatic で使い、直前に選んだ（シールド化した）カードだけ（iids はエンジン内部用） */ chosenOnly?: boolean; iids?: string[] }
+  | { type: 'shieldTriggerGrant'; filter: CardFilter; /** 「EXライフ」で置いたシールドだけ */ exOnly?: boolean; /** ツインパクトの呪文側にも与える（「手札に加えるシールドカードすべてに」） */ allSides?: boolean; /** turnStatic で使い、直前に選んだ（シールド化した）カードだけ（iids はエンジン内部用） */ chosenOnly?: boolean; iids?: string[] }
   /** 自分のマナゾーンにあるカードは、すべての文明を持つ（《怪盗妖精カサブランカ》。裏向きのカードも） */
   /** filter: そのカードを実行する（支払う）時だけ（「自分の生徒会組カードを実行する時、〜すべての文明を持つかのようにタップしてもよい」） */
   /** which: マナゾーンのカードのうち、これに合うものだけ（「自分のマナゾーンにあるツインパクトカードを、すべての文明のカードとして扱う」） */
@@ -1343,7 +1355,7 @@ export interface AltPlay {
   /** 少なくした後のコストの下限（省略時は1） */
   min?: number;
   /** 使う時にカードがあるゾーン（省略時は手札） */
-  from?: 'graveyard' | 'battle' | 'mana' | 'hyperspatial';
+  from?: 'graveyard' | 'battle' | 'mana' | 'hyperspatial' | 'deck';
   /** ツインパクトの呪文側を、バトルゾーンに置いたまま唱える（輪廻∞。from: 'battle'） */
   twin?: boolean;
   /** 使える条件（「自分の墓地にカードが6枚以上あれば」） */

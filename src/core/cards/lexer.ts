@@ -276,7 +276,8 @@ export function normalizeForLexer(s: string): string {
     .replace(/ふたつ/g, '2つ')
     .replace(/みっつ/g, '3つ')
     .replace(/一度/g, '1度')
-    .replace(/自分自身/g, '自身');
+    .replace(/自分自身/g, '自身')
+    .replace(/ツインパクト(?=クリーチャー|呪文)/g, 'ツインパクト・');
 }
 
 const isKatakana = (c: string | undefined) => !!c && /[゠-ヿ]/.test(c) && c !== '・';

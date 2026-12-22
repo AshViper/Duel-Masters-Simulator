@@ -411,6 +411,10 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.hyperForm && !d.hyperForm) return false;
   if (f.hyperMode && !inst.hyper) return false;
   if (f.twinpact && !d.twin) return false;
+  if (f.ltAttackerCost) {
+    const a = state.combat?.attacker;
+    if (!a || !state.cards[a] || d.cost >= def(state, reg, a).cost) return false;
+  }
   // 常在効果の中からは元の能力で判定する（循環防止）
   if (f.hasKeyword && !(inst.zone === 'battle' && !noPower ? keywords(state, reg, iid) : (d.keywords ?? {}))[f.hasKeyword]) return false;
   if (f.multicolor && civs.length < 2) return false;
@@ -1572,7 +1576,9 @@ export function altPayment(state: GameState, reg: CardRegistry, player: PlayerId
 export function altPlaysOf(state: GameState, reg: CardRegistry, iid: string): AltPlay[] {
   const own = def(state, reg, iid).altPlays ?? [];
   const inst = state.cards[iid];
-  if (inst?.zone !== 'graveyard' && inst?.zone !== 'hand' && inst?.zone !== 'hyperspatial') return own;
+  // 山札の上のカードにも与えられる（「手札または山札の上にある〜に J・O・E」）。出してよいかは summonFromZone が決める
+  const deckTop = inst?.zone === 'deck' && state.players[inst.owner].zones.deck.at(-1) === iid && canSummonFromZone(state, reg, inst.owner, iid);
+  if (inst?.zone !== 'graveyard' && inst?.zone !== 'hand' && inst?.zone !== 'hyperspatial' && !deckTop) return own;
   const granted = activeStatics(state, reg).flatMap((a): AltPlay[] => {
     const st = a.static;
     if (st.type !== 'grantAltPlay' || a.controller !== inst.owner || (st.alt.from ?? 'hand') !== inst.zone || !matchFilter(state, reg, iid, st.filter)) return [];

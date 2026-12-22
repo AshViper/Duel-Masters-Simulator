@@ -1088,3 +1088,60 @@ PATTERNS.push(...LINES30, [/^.+$/, (m, kind) => fallback(m[0], kind, () => {
   }
   return undefined;
 })]);
+
+// ───── 2026-12-23 依頼の文（手動だった形）─────
+
+const CIV_LETTER: Record<string, Civilization> = { l: 'light', w: 'water', d: 'darkness', f: 'fire', n: 'nature' };
+
+BODIES30.push(
+  [/^各プレイヤーのマナゾーンから、そのプレイヤーのマナゾーンの枚数以下のコストを持つツインパクト呪文をそれぞれ1枚まで選ぶ。自分は選んだ呪文を、好きな順序でコストを支払わずに唱える。すべて唱えた後、その持ち主は自身の墓地からそのエレメント側を出す$/, () =>
+    eff({ type: 'castManaTwins' })],
+  [/^(?:自分の墓地にあるカードの枚数以下のコストを持つ|【自分墓地枚数以下】の、?)(光|水|闇|火|自然)のカードを1枚、自分の墓地からコストを支払わずに実行してもよい。それが「スーパー・S・トリガー」を持つなら、自分のシールドがないものとしてその.{0,4}能力を使ってもよい。こうして呪文を唱えたなら、それを唱えた後、墓地(?:に置く)?かわりに山札の下に置く$/, (m) =>
+    eff({ type: 'playFromHandFree', zones: ['graveyard'], filter: { civilization: CIV[m[1]], maxCostCount: { who: 'self', zone: 'graveyard' } }, spellAfter: 'deckBottom', superBack: true })],
+  [/^自分の山札をシャッフルし、上から自分のエレメントの数だけ見る。その中からカードを1枚、コストを支払わずに実行してもよい。残りを好きな順序で山札の下に置く$/, () => eff(
+    { type: 'shuffleDeck' },
+    { type: 'lookAtTop', count: 0, countOf: { who: 'self', zone: 'battle', withPermanents: true }, pickCount: 1, pickTo: 'none', restTo: 'deckBottom' },
+    { type: 'playFree', target: { owner: 'self', zone: 'deck', count: 'all', ref: 'chosen' } },
+  )],
+  [/^自分の山札の上から(\d+)枚を表向きにする。その中のツインパクトカード1枚につき、それを手札に加えるかマナゾーンに置く。残りを好きな順序で山札の下に置く$/, (m) => eff(
+    { type: 'lookAtTop', count: NUM(m[1]), pickCount: NUM(m[1]), pickAll: true, pickFilter: { twinpact: true }, pickTo: 'hand', pickToAlt: 'mana', restTo: 'deckBottom' },
+  )],
+);
+
+PATTERNS.unshift(
+  [/^自分の「EXライフ」シールドすべてに「S・トリガー」を与える$/, () => st({ type: 'shieldTriggerGrant', filter: {}, exOnly: true })],
+  [/^自分のエレメントを(\d+)つ破壊し、\[([lwdfn]+)(\d+)\]支払ってこの呪文を唱えてもよい$/, (m) => ({
+    altPlays: [{
+      name: `エレメントを${m[1]}つ破壊して唱える`, cost: NUM(m[3]), civilizations: [...m[2]].map((c) => CIV_LETTER[c]),
+      condition: { type: 'compare', left: { who: 'self', zone: 'battle', withPermanents: true }, op: '>=', right: NUM(m[1]) },
+      payFirst: [{ type: 'destroy', target: { owner: 'self', zone: 'battle', count: NUM(m[1]), element: true } }],
+    }],
+  })],
+  [/^自分のターンの終わりに、この(?:クリーチャー|カード)が自分の手札にあれば、自分の(.+?)をコストの合計が(\d+)以上になるように好きな数手札に戻してもよい。そうしたら、この(?:クリーチャー|カード)を出す$/, (m) => {
+    const filter = filterOf(m[1]);
+    return filter && { handTriggers: [{ when: 'ownTurnEnd', cutIn: '', effects: [
+      { type: 'move', target: own(99, filter, { upTo: true, minTotalCost: NUM(m[2]) }), to: 'hand' },
+      { type: 'ifChosen', then: [{ type: 'putSelfIntoBattle' }] },
+    ] }] };
+  }],
+  [/^自分の手札または山札の上にある(.+?)すべてに「J・O・E(\d+)」を与える$/, (m) => {
+    const filter = filterOf(m[1]);
+    const alt = { name: 'J・O・E', reduce: NUM(m[2]), endOfTurn: 'deckBottomDraw' as const };
+    return filter && st({ type: 'grantAltPlay', filter, alt }, { type: 'grantAltPlay', filter, alt: { ...alt, from: 'deck' } });
+  }],
+  // 「〜した時、次の中から、このターンにこの効果で選んでいないものを選ぶ」
+  [/^(.+?次の中から)、このターンにこの(?:フィールド|クリーチャー|カード|タマシード)の(?:効果|能力)で選んでいないものを(1回)?選ぶ。?(▶.+)$/, (m, kind) => {
+    const r = sub(`${m[1]}${m[2] ?? '1回'}選ぶ。\n${m[3].split('▶').filter(Boolean).map((x) => `▶${x.trim()}`).join('\n')}`, kind);
+    const mark = (effects: EffectDef[]): EffectDef[] => effects.map((e) => (e.type === 'chooseOne' ? { ...e, unchosenThisTurn: true } : e.type === 'optional' ? { ...e, effects: mark(e.effects) } : e));
+    return r?.abilities.length ? { abilities: r.abilities.map((a) => ({ ...a, effects: mark(a.effects) })) } : undefined;
+  }],
+  // 「（手札に戻し、捨てさせる）。その捨てたカードが手札に戻したクリーチャーと同じ名前なら、〜」
+  [/^(.+手札に戻す。.*捨てさせる)。その捨てたカードが手札に戻したクリーチャーと同じ名前なら、(.+)$/, (m, kind) => {
+    const r = sub(`${m[1]}。`, kind);
+    const then = body(m[2], kind);
+    const last = r?.abilities.at(-1)?.effects.at(-1);
+    if (!r || !then || last?.type !== 'discardRandom') return undefined;
+    last.sameNameThen = then.effects;
+    return { abilities: r.abilities };
+  }],
+);

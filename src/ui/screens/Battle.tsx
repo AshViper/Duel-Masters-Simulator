@@ -1049,7 +1049,7 @@ function Inspector({ g, iid, onClose, act, play, canControl }: {
     rule.push({ label: `${inst.zone === 'graveyard' ? '墓地' : inst.zone === 'deck' ? '山札の上' : 'マナゾーン'}から召喚する`, run: () => play(iid), disabled: !canPlay(g, registry, owner, iid), primary: true });
   }
   // 別のコストでの使い方（リサイクル・ギャラクシールド・フシギバース・B・A・D など）。キリフダッシュのように決まった時に聞かれるものは出さない
-  if ((inst.zone === 'hand' || inst.zone === 'graveyard' || inst.zone === 'battle' || inst.zone === 'hyperspatial') && canControl(owner)) {
+  if ((inst.zone === 'hand' || inst.zone === 'graveyard' || inst.zone === 'battle' || inst.zone === 'hyperspatial' || inst.zone === 'deck') && canControl(owner)) {
     altPlaysOf(g, registry, iid).forEach((alt, idx) => {
       if (alt.timing || inst.zone !== (alt.from ?? 'hand')) return;
       if (alt.fushigi) {

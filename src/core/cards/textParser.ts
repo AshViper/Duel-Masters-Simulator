@@ -1199,6 +1199,8 @@ function parseSentenceByRegex(s: string): EffectDef[] | null {
   const official = useOfficial ? officialSentence(s) : null;
   if (official) return official;
   let m: RegExpMatchArray | null;
+  if ((m = s.match(/^攻撃しているクリーチャーよりコストが小さいクリーチャーを1体、自分の(手札|墓地|マナゾーン)から出(?:してもよい|す)$/)))
+    return [{ type: 'move', target: { owner: 'self', zone: m[1] === '手札' ? 'hand' : m[1] === '墓地' ? 'graveyard' : 'mana', count: 1, upTo: true, filter: { cardType: 'creature', ltAttackerCost: true } }, to: 'battle' }];
   if ((m = s.match(/^相手のクリーチャーを(\d+)体(まで)?選び、深淵送りにする$/)))
     return [{ type: 'move', target: { owner: 'opponent', zone: 'battle', count: n(m[1]), ...(m[2] ? { upTo: true } : {}) }, to: 'abyss' }];
   if (/^相手は(?:自身の)?山札の上から1枚目?を墓地に置く$/.test(s)) return [{ type: 'deckTopTo', count: 1, to: 'graveyard', who: 'opponent' }];
@@ -3567,7 +3569,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
             : { type: 'compare', left: { who: 'self', zone: 'shield' }, op: '<=', right: 0 };
         for (const ab of tmp.abilities) {
           const conds: Condition[] = [{ type: 'opponentTurn' }, extra, ...(ab.condition ? [ab.condition] : [])];
-          result.abilities.push({ ...ab, condition: { type: 'and', conditions: conds } });
+          result.abilities.push({ ...ab, condition: { type: 'and', conditions: conds }, ...(icon[1] === 'xB' ? { superBack: true } : {}) });
         }
       }
       result.parsedLines.push(key);

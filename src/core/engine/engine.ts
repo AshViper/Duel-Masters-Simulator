@@ -1278,7 +1278,9 @@ export class Ctx {
         const ignBy = castle ? null : spellEffectsIgnored(s, this.reg, task.iid, task.side);
         if (ignBy) this.log(`${face.name} の効果は ${cardLabel(s, this.reg, ignBy)} によって無視される`, task.player);
         // 「〜なら、〜」の文は、その文を処理する時に条件を調べる（前の文で置いたカードも数える：「1枚目をマナゾーンに置く。マナゾーンにすべての文明が揃っていれば、さらにもう1枚」）
-        if (!ignBy) for (const ab of face.abilities)
+        const xb = !!s.cards[task.iid].superBack;
+        delete s.cards[task.iid].superBack;
+        if (!ignBy) for (const ab of face.abilities.map((a) => (a.superBack && xb ? { ...a, condition: undefined, optional: true } : a)))
           if (ab.when === 'onCast')
             tasks.push(...(ab.condition && !ab.optional ? this.effectTasks(task.player, task.iid, [{ type: 'conditional', condition: ab.condition, then: ab.effects }]) : this.abilityTasks(ab, task.player, task.iid)));
         // 呪文の効果をすべて処理し終えるまで、途中で誘発した能力は解決を待つ
@@ -1691,6 +1693,7 @@ export class Ctx {
         for (let i = 0; i < exCount && deck.length; i++) {
           const top = deck[deck.length - 1];
           this.moveCard(top, 'shield');
+          s.cards[top].exShield = true;
           if (!inst.exLifeShield) inst.exLifeShield = top;
           else inst.exLifeShields = [...(inst.exLifeShields ?? []), top];
         }
@@ -2265,7 +2268,7 @@ export class Ctx {
     const cond = def(this.s, this.reg, iid).shieldTriggerIf;
     if (!twinSide && cond && evalCondition(this.s, this.reg, player, cond, false, iid)) return true;
     // twinSide：ツインパクトの呪文側にも与える効果（「手札に加えるシールドカードすべてに」）だけを見る
-    return activeStatics(this.s, this.reg).some((a) => a.static.type === 'shieldTriggerGrant' && (!twinSide || a.static.allSides) && (!a.static.chosenOnly || !!a.static.iids?.includes(iid)) && a.controller === player && matchFilter(this.s, this.reg, iid, a.static.filter, a.source));
+    return activeStatics(this.s, this.reg).some((a) => a.static.type === 'shieldTriggerGrant' && (!a.static.exOnly || !!this.s.cards[iid].exShield) && (!twinSide || a.static.allSides) && (!a.static.chosenOnly || !!a.static.iids?.includes(iid)) && a.controller === player && matchFilter(this.s, this.reg, iid, a.static.filter, a.source));
   }
 
   /** 侵略・革命チェンジ：攻撃中のクリーチャーが条件に合えば、手札のカードを使ってもよい（何度でも） */
@@ -3127,6 +3130,11 @@ export class Ctx {
           picked.push(pick);
           this.log(`${s.players[who].name} の手札から ${this.name(pick)} を捨てさせた`, controller);
           this.emit({ type: 'CARD_DISCARDED', player: who, iid: pick, by: { player: controller, source } });
+        }
+        // 「その捨てたカードが手札に戻したクリーチャーと同じ名前なら」
+        if (e.sameNameThen) {
+          const names = new Set((s.lastChosen ?? []).filter((x) => s.cards[x]).map((x) => def(s, this.reg, x).name));
+          if (picked.some((x) => names.has(def(s, this.reg, x).name))) this.insertFront(...this.effectTasks(controller, source, e.sameNameThen));
         }
         // 「その捨てたカード」で指す
         s.lastChosen = picked;
@@ -4291,6 +4299,13 @@ export class Ctx {
         return false;
       }
       case 'chooseOne': {
+        // 「このターンにこの能力で選んでいないもの」：選んだものは番号で覚える
+        const usedKey = (i: number) => `opt:${source}:${i}`;
+        if (e.unchosenThisTurn) {
+          const options = e.options.map((o, i) => ({ ...o, id: o.id ?? i })).filter((o) => !s.usedThisTurn?.includes(usedKey(o.id)));
+          if (!options.length) return false;
+          e.options = options;
+        }
         const r = this.takeResponse();
         if (!r) {
           const times = e.times && e.times > 1 ? `（あと${e.times}回）` : '';
@@ -4306,6 +4321,7 @@ export class Ctx {
           return false;
         }
         const opt = e.options[idx];
+        if (e.unchosenThisTurn) (s.usedThisTurn ??= []).push(usedKey(opt.id!));
         this.log(`${this.name(source)}：「${opt.label}」を選んだ`, controller);
         const left = (e.times ?? 1) - 1;
         const options = e.distinct ? e.options.filter((_, i) => i !== idx) : e.options;
@@ -4314,7 +4330,46 @@ export class Ctx {
         return false;
       }
       case 'lookAtTop':
-        return this.lookAtTop(controller, source, e);
+        return this.lookAtTop(controller, source, e.countOf ? { ...e, countOf: undefined, count: countQuantity(s, this.reg, controller, e.countOf, true, source) } : e);
+      case 'enterFromGrave':
+        this.insertFront(...e.iids.filter((x) => s.cards[x]?.zone === 'graveyard' && isCreatureType(def(s, this.reg, x).type)).map((x): Task => ({ kind: 'enterBattle', player: s.cards[x].owner, iid: x, paid: false })));
+        return false;
+      case 'castManaTwins': {
+        const picked = (e.picked ??= []);
+        for (let k = e.asked ?? 0; k < 2; k++) {
+          const who = k === 0 ? controller : other(controller);
+          const mana = s.players[who].zones.mana;
+          const cands = mana.filter((x) => {
+            const d = def(s, this.reg, x);
+            return !!d.twin && !d.twin.missing && d.twin.cost <= mana.length;
+          });
+          if (!cands.length) continue;
+          const r = this.takeResponse();
+          if (!r) {
+            e.asked = k;
+            s.pending = { kind: 'selectCards', player: controller, source, prompt: `${this.name(source)}：${s.players[who].name}のマナゾーンから唱える呪文を1枚まで選んでください`, candidates: cands, min: 0, max: 1, harmful: false, reveal: true };
+            return true;
+          }
+          const pick = r.selected?.[0];
+          if (pick && cands.includes(pick)) picked.push(pick);
+          e.asked = k + 1;
+        }
+        if (!picked.length) return false;
+        // 2枚なら唱える順を選ぶ
+        if (picked.length > 1) {
+          const r = this.takeResponse();
+          if (!r) {
+            e.asked = 2;
+            s.pending = { kind: 'selectCards', player: controller, source, prompt: `${this.name(source)}：先に唱える呪文を選んでください`, candidates: [...picked], min: 1, max: 1, harmful: false, reveal: true };
+            return true;
+          }
+          if (r.selected?.[0] === picked[1]) picked.reverse();
+        }
+        // 後ろから積む（唱え終わった後に、墓地からエレメント側を出す）
+        this.insertFront(...this.effectTasks(controller, source, [{ type: 'enterFromGrave', iids: [...picked] }]));
+        for (const x of [...picked].reverse()) this.useFree(controller, x, undefined, undefined, true, 'twin');
+        return false;
+      }
       case 'mekuraidDone': {
         const s = this.s;
         const all = [...s.players[0].zones.battle, ...s.players[1].zones.battle, ...castleShields(s, this.reg, 0), ...castleShields(s, this.reg, 1)];
@@ -4759,7 +4814,10 @@ export class Ctx {
           return true;
         }
         const pick = r.selected?.[0];
-        if (pick) this.useFree(controller, pick, e.spellAfter, e.filter);
+        if (pick) {
+          if (e.superBack) s.cards[pick].superBack = true;
+          this.useFree(controller, pick, e.spellAfter, e.filter);
+        }
         return false;
       }
     }
@@ -5588,6 +5646,8 @@ export class Ctx {
     if (lures.length && spec.count !== 'all' && lures.length < spec.count && !lures.every((l) => chosen.includes(l))) {
       chosen = [...lures, ...chosen.filter((c) => !lures.includes(c))].slice(0, Math.max(chosen.length, lures.length));
     }
+    // 「コストの合計がN以上になるように」：足りなければ選ばなかったことにする
+    if (spec.minTotalCost !== undefined && chosen.reduce((a, c) => a + def(s, this.reg, c).cost, 0) < spec.minTotalCost) chosen = [];
     // 「それ」「その捨てたカード」で指すために覚える
     if (!spec.ref && !spec.iids) s.lastChosen = [...chosen];
     // 「その中から選ぶ」：選んだかどうかを覚える（「こうして実行しなければ」）
@@ -6220,6 +6280,8 @@ export class Ctx {
     delete inst.hyper;
     delete inst.exLifeShield;
     delete inst.exLifeShields;
+    // 「EXライフ」で置いたシールドの印は、手札に加わるまで残す（S・トリガーを与える時に使う）
+    if (inst.zone !== 'shield') delete inst.exShield;
     delete inst.leaveAtTurnEnd;
     inst.faceUp = to !== 'shield' && to !== 'deck' && to !== 'seal';
     if (to === 'shield' && (opts.faceUp || this.placingFaceUp)) inst.faceUp = true;
