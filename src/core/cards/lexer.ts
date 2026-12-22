@@ -272,6 +272,7 @@ export function normalizeForLexer(s: string): string {
     .replace(/[−‐－–—]/g, '-')
     .replace(/️/g, '')
     .replace(/[\s　]+/g, '')
+    .replace(/をー(?=\d)/g, 'を-')
     .replace(/ひとつ/g, '1つ')
     .replace(/ふたつ/g, '2つ')
     .replace(/みっつ/g, '3つ')

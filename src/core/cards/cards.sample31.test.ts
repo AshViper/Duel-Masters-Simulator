@@ -41,7 +41,22 @@ const C = {
   reveal: spell('自分の山札の上から２枚を表向きにする。その中のツインパクトカード１枚につき、それを手札に加えるかマナゾーンに置く。残りを好きな順序で山札の下に置く。'),
   drama: cr(['自分のターン中、ジョーカーズ・クリーチャーを自分の山札の上から召喚してもよい。（コストは支払う）', '自分の手札または山札の上にあるジョーカーズ・クリーチャーすべてに「Ｊ・Ｏ・Ｅ ２」を与える。 (「Ｊ・Ｏ・Ｅ ２」を持つクリーチャーを、コストを２少なくして召喚してもよい。こうして出したら、このターンの終わりに、それを自分の山札の下に置く。そうしたら、カードを１枚引く)']),
 };
-const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(T), ...Object.values(C)]);
+const D = {
+  buzz: cr(['バズレンダ [cc02]（このクリーチャーのコストを支払う時、追加で [cc02]を好きな回数支払ってもよい。このクリーチャーが出た時、その{O} 能力を１回と、追加で [cc02]支払った回数、使う）', '{O} 自分の山札の上から１枚を見る。そのカードを手札に加えるか、タップしてマナゾーンに置く。']),
+  grimoire: spell('スーパー・S・トリガー\n{xB} コスト９以下の呪文を１枚、いずれかのプレイヤーの墓地からコストを支払わずに唱える。それを唱えた後、墓地のかわりに持ち主の山札の下に置く。'),
+  dodonga: spell('スーパー・S・トリガー\n{xB} このターン、相手のクリーチャーが破壊された時、シールドを１つ選び、持ち主の墓地に置いてもよい。'),
+  sum: spell('自分の手札を１枚捨てる。その後、コストの合計がその捨てたカードのコスト以下になるように、相手のクリーチャーを２体まで選び、破壊する。'),
+  best: cr(['このクリーチャーが攻撃する時、自分の山札の下から３枚を表向きにする。その中からコスト８以下のジョーカーズ・クリーチャーを１体、出してもよい。残りを好きな順序で山札の上に置く。']),
+  jbig: cr(['このクリーチャーが出た時、次の中から１回選ぶ。\n▶自分のクリーチャーを１体選ぶ。次の自分のターンのはじめまで、そのクリーチャーはバトル中破壊されない。\n▶Jビッグ１する。（自分の他のジョーカーズの、Jビッグ１以外の、出た時にトリガーする能力を１つ使う）']),
+  leave: cr(['このクリーチャーが離れた時、次の自分のターンのはじめまで、自分のクリーチャー１体に「ブロッカー」を与える。（「ブロッカー」を持つクリーチャーをタップして、相手クリーチャーの攻撃先をそのクリーチャーに変更してもよい）']),
+  guard: cr(['このクリーチャーをアンタップして、相手クリーチャーの攻撃先をこのクリーチャーまたは自分のタップしているクリーチャーに変更してもよい。']),
+  konda: cr(['ディスタス・カードまたはディスペクター・カードを自分のマナゾーンに置いた時、そのカードをアンタップする。']),
+  vivid: cr(['ビビッドロー [wf02]（自分のターン中、攻撃の前にこのカードをドローした時、表向きにしてもよい。そうしたら、このターンこのカードを[wf02]支払って実行してもよい）'], { civ: '水/火', cost: '9' }),
+  alone: cr(['自分のクリーチャーがこのクリーチャーだけなら、このクリーチャーは離れない。']),
+  minus: spell('相手のクリーチャーを１体選ぶ。このターン、そのクリーチャーのパワーをー3000する。（パワー０以下のクリーチャーは破壊される）'),
+};
+const distas = mk({ race: 'ディスタス' });
+const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(T), ...Object.values(C), ...Object.values(D), distas]);
 const filler = Array.from({ length: 40 }, () => 'S01-043');
 
 function put(s: GameState, player: PlayerId, cardId: string, zone: ZoneName, faceUp = false): string {
@@ -114,7 +129,7 @@ const move = (s: GameState, iid: string, to: ZoneName) => {
 const full = (list: { name: string; support?: string }[]) => list.filter((c) => c.support !== 'full').map((c) => c.name);
 
 describe('例文31：読み取り', () => {
-  it('すべて全自動で読める', () => expect(full(Object.values(C))).toEqual([]));
+  it('すべて全自動で読める', () => expect(full([...Object.values(C), ...Object.values(D)])).toEqual([]));
 });
 
 describe('例文31：挙動（依頼1）', () => {
@@ -232,5 +247,108 @@ describe('例文31：挙動（依頼1）', () => {
     giveMana(s0, 2);
     const s = settle(act(s0, { type: 'PLAY_CARD', player: 0, iid: j, alt: 0 } as Action));
     expect(zone(s, j)).toBe('battle');
+  });
+});
+
+/** 呪文を、{xB}能力を使ってもよい状態で唱える */
+const xb = (s: GameState, cardId: string) => {
+  giveMana(s);
+  const iid = put(s, 0, cardId, 'hand');
+  s.cards[iid].superBack = true;
+  return settle(act(s, { type: 'PLAY_CARD', player: 0, iid } as Action));
+};
+
+describe('例文31：挙動（依頼2）', () => {
+  it('バズレンダの{O}能力：見たカードを手札かマナへ', () => {
+    const s0 = newGame();
+    const x = top(s0, 0, T.plain.id);
+    const { s } = play(s0, D.buzz.id, {}, (p) => (p.kind === 'selectCards' ? p.candidates?.slice(0, 1) : ['0']));
+    expect(['hand', 'mana']).toContain(zone(s, x));
+  });
+  it('コストの合計が捨てたカードのコスト以下になるように破壊する', () => {
+    const s0 = newGame();
+    const cheap = put(s0, 1, T.cheap.id, 'battle');
+    const big = put(s0, 1, T.big.id, 'battle');
+    const d = put(s0, 0, T.joker.id, 'hand');
+    const { s } = play(s0, D.sum.id, {}, (p) => (p.candidates?.includes(d) ? [d] : p.candidates));
+    expect([zone(s, cheap), zone(s, big)]).toEqual(['graveyard', 'battle']);
+  });
+  it('山札の下の3枚からジョーカーズを出し、残りは上へ', () => {
+    const s0 = newGame();
+    const b = put(s0, 0, D.best.id, 'battle');
+    const j = put(s0, 0, T.joker.id, 'deck');
+    new Ctx(s0, reg)['moveTo'](j, 'deck', 0, false);
+    const rest = s0.players[0].zones.deck.slice(1, 3);
+    const s = attack(s0, b);
+    expect(zone(s, j)).toBe('battle');
+    expect(s.players[0].zones.deck.slice(-2).sort()).toEqual([...rest].sort());
+  });
+  it('選んだクリーチャーはバトル中破壊されない', () => {
+    const s0 = newGame();
+    const a = put(s0, 0, T.plain.id, 'battle');
+    const { s } = play(s0, D.jbig.id, {}, (p) => (p.options ? ['0'] : p.candidates?.includes(a) ? [a] : undefined));
+    expect(s.cards[a].keywordsUntil?.keywords.battleImmuneVsPowerAtMost).toBe(1e9);
+  });
+  it('離れた時にブロッカーを与える', () => {
+    const s0 = newGame();
+    const l = put(s0, 0, D.leave.id, 'battle');
+    const a = put(s0, 0, T.plain.id, 'battle');
+    const { s } = play(s0, T.kill.id, {}, (p) => (p.candidates?.includes(l) ? [l] : undefined));
+    expect(s.cards[a].keywordsUntil?.keywords.blocker).toBe(true);
+  });
+  it('タップしていればアンタップして攻撃先を変える', () => {
+    const s0 = newGame();
+    shields(s0, 0, 1);
+    s0.activePlayer = 1;
+    s0.phase = 'attack';
+    const g = put(s0, 0, D.guard.id, 'battle');
+    s0.cards[g].tapped = true;
+    const foe = put(s0, 1, T.plain.id, 'battle');
+    const s = attack(s0, foe, (p) => (p.kind === 'block' ? [g] : undefined), 1);
+    expect(size(s, 0, 'shield')).toBe(1);
+    expect(zone(s, g)).toBe('graveyard');
+  });
+  it('ディスタスをマナゾーンに置いたらアンタップ', () => {
+    const s0 = newGame();
+    put(s0, 0, D.konda.id, 'battle');
+    s0.phase = 'charge';
+    const m = put(s0, 0, distas.id, 'hand');
+    s0.cards[m].tapped = false;
+    const s = settle(act(s0, { type: 'CHARGE_MANA', player: 0, iid: m } as Action));
+    expect(s.cards[m].tapped).toBe(false);
+  });
+  it('攻撃の前にドローしたカードは別のコストで使える', () => {
+    const s0 = newGame();
+    const v = top(s0, 0, D.vivid.id);
+    giveMana(s0, 2);
+    new Ctx(s0, reg)['draw'](0, 1);
+    const s = settle(act(s0, { type: 'PLAY_CARD', player: 0, iid: v, alt: 0 } as Action));
+    expect(zone(s, v)).toBe('battle');
+  });
+  it('このクリーチャーだけなら離れない', () => {
+    const s0 = newGame();
+    const a = put(s0, 0, D.alone.id, 'battle');
+    const { s } = play(s0, T.kill.id, {}, (p) => (p.candidates?.includes(a) ? [a] : undefined));
+    expect(zone(s, a)).toBe('battle');
+  });
+  it('パワー-3000で破壊する', () => {
+    const s0 = newGame();
+    const a = put(s0, 1, T.plain.id, 'battle');
+    const { s } = play(s0, D.minus.id);
+    expect(zone(s, a)).toBe('graveyard');
+  });
+  it('{xB}：いずれかの墓地の呪文を唱えて山札の下へ', () => {
+    const s0 = newGame();
+    const sp = put(s0, 1, T.draw.id, 'graveyard');
+    const s = xb(s0, D.grimoire.id);
+    expect(s.players[1].zones.deck[0]).toBe(sp);
+  });
+  it('{xB}：このターン相手のクリーチャーが破壊された時にシールドを墓地へ', () => {
+    const s0 = newGame();
+    shields(s0, 1, 2);
+    const a = put(s0, 1, T.plain.id, 'battle');
+    let s = xb(s0, D.dodonga.id);
+    s = play(s, T.kill.id, {}, (p) => (p.candidates?.includes(a) ? [a] : undefined)).s;
+    expect(size(s, 1, 'shield')).toBe(1);
   });
 });

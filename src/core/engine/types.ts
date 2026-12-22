@@ -28,6 +28,8 @@ export interface CardInstance {
   sideways?: boolean;
   /** このカードが「EXライフ」で置かれたシールド */
   exShield?: boolean;
+  /** このターン、攻撃の前にドローしたターン番号（ビビッドロー） */
+  vividTurn?: number;
   /** 次に使う時、{xB}能力を使ってもよい */
   superBack?: boolean;
   /** EXライフで置いたシールド */

@@ -860,6 +860,7 @@ const TRIGGERS30: [RegExp, (m: M) => Trig][] = [
   [/^このクリーチャーがアンタップした時/, () => [{ when: 'onUntap' }]],
   [/^このクリーチャーがブロックされた時/, () => [{ when: 'onBlocked' }]],
   [/^このクリーチャーが破壊された時/, () => [{ when: 'onDestroyed' }]],
+  [/^このクリーチャーが離れた時/, () => [{ when: 'onLeave' }]],
   [/^このクリーチャーが出た時または攻撃する時/, () => [{ when: 'onSummon' }, { when: 'onAttack' }]],
   [/^このクリーチャーが出た時、または自分のターンのはじめに/, () => [{ when: 'onSummon' }, { when: 'onTurnStart' }]],
   [/^このクリーチャーが攻撃する時または離れた時/, () => [{ when: 'onAttack' }, { when: 'onLeave' }]],
@@ -1144,4 +1145,37 @@ PATTERNS.unshift(
     last.sameNameThen = then.effects;
     return { abilities: r.abilities };
   }],
+);
+
+BODIES30.push(
+  [/^自分の山札の上から1枚を見る。そのカードを手札に加えるか、タップしてマナゾーンに置く$/, () => eff(
+    { type: 'lookAtTop', count: 1, pickCount: 1, pickAll: true, pickTo: 'hand', pickToAlt: 'mana', pickTapped: true, restTo: 'deckBottom' },
+  )],
+  [/^コスト(\d+)以下の呪文を1枚、いずれかのプレイヤーの墓地からコストを支払わずに唱える。それを唱えた後、墓地(?:に置く)?かわりに持ち主の山札の下に置く$/, (m) => eff(
+    { type: 'playFromHandFree', zones: ['graveyard'], anyOwner: true, filter: { cardType: 'spell', maxCost: NUM(m[1]) }, spellAfter: 'deckBottom' },
+  )],
+  [/^このターン、(自分|相手)のクリーチャーが破壊された時、シールドを1つ選び、持ち主の墓地に置いてもよい$/, (m) => eff(
+    { type: 'turnStatic', static: { type: 'onDestroyedThisTurn', who: m[1] === '自分' ? 'self' : 'opponent', effects: [{ type: 'move', target: { owner: 'any', zone: 'shield', count: 1, upTo: true }, to: 'graveyard' }] } },
+  )],
+  [/^自分の山札の下から(\d+)枚を表向きにする。その中からコスト(\d+)以下の(.+?)を1体、(?:バトルゾーンに)?出してもよい。残りを好きな順序で山札の上に置く$/, (m) => {
+    const filter = filterOf(m[3]);
+    return filter ? eff({ type: 'lookAtTop', count: NUM(m[1]), fromBottom: true, pickCount: 1, pickFilter: { ...filter, maxCost: NUM(m[2]) }, pickTo: 'battle', restTo: 'top' }) : null;
+  }],
+  [/^次の自分のターンのはじめまで、自分のクリーチャー1体に「(.+?)」を与える$/, (m) => {
+    const kw: Keywords = {};
+    return applyKeywordLine(m[1], kw) ? eff({ type: 'grantKeyword', target: own(1, creature), keywords: kw, untilNextTurn: true }) : null;
+  }],
+);
+
+PATTERNS.unshift(
+  [/^このクリーチャーをアンタップして、相手クリーチャーの攻撃先をこのクリーチャーまたは自分のタップしているクリーチャーに変更してもよい$/, () =>
+    st({ ...self, keywords: { untapGuard: true } })],
+  [/^(.+?)・カードまたは(.+?)・カードを自分のマナゾーンに置いた時、そのカードをアンタップする$/, (m) => ({
+    abilities: [{ when: 'onManaPut', filter: { anyOf: [{ race: m[1] }, { race: m[2] }] }, effects: [{ type: 'untap', target: EV('mana') }] }],
+  })],
+  [/^ビビッドロー\[([lwdfn]+)(\d+)\]$/, (m) => ({
+    altPlays: [{ name: 'ビビッドロー', cost: NUM(m[2]), civilizations: [...m[1]].map((c) => CIV_LETTER[c]), vivid: true }],
+  })],
+  [/^自分のクリーチャーがこのクリーチャーだけなら、このクリーチャーは離れない$/, () =>
+    st({ ...self, keywords: { cannotLeave: true }, condition: { type: 'compare', left: { who: 'self', zone: 'battle', filter: { cardType: 'creature' } }, op: '<=', right: 1 } })],
 );
