@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
-import type { CardDefinition } from '../../core/cards/types';
 import type { OfficialCardDetail, OfficialOptions, OfficialSearchQuery, OfficialSearchResult } from '../../server/dmOfficial';
 import { officialCardId, convertOfficialCard } from '../../core/cards/officialConvert';
 import { useApp } from '../../store/appStore';
 import { saveOfficialCard, saveOfficialCards } from '../../store/officialCards';
-import { manualLines, Modal } from '../components/CardDetail';
+import { Modal } from '../components/CardDetail';
 import { groupManualLines, ManualCopyButton } from '../components/ManualCopy';
+import { ManualBadge, manualInfo, useManualCheck } from '../components/ManualCheck';
 import { OfficialBridgePanel } from '../components/OfficialBridgePanel';
 import { useBridgeConnected } from '../officialBridge';
 import { api } from '../officialApi';
@@ -43,13 +43,6 @@ const SELECTS: { name: keyof OfficialSearchQuery; label: string }[] = [
   { name: 'sort', label: '並び順' },
 ];
 
-/** 保存した場合に手動操作が必要な能力の文（保存せずに、公式の詳細から変換して判定する） */
-function manualInfo(card: CardDefinition): ManualInfo {
-  return { card, lines: manualLines(card) };
-}
-type ManualInfo = { card: CardDefinition; lines: string[] };
-const CHECK_KEY = 'dm-sim:official-check-manual';
-
 /** 画面を離れても検索条件と結果を保つ（メモリ上のみ。保存はしない） */
 const useOfficial = create<{
   query: OfficialSearchQuery;
@@ -66,31 +59,7 @@ export function OfficialSearchScreen() {
   const registry = useApp((st) => st.registry);
   const [bulk, setBulk] = useState<{ done: number; total: number; errors: string[]; signal: { cancelled: boolean } } | null>(null);
   const [bulkMsg, setBulkMsg] = useState('');
-  const [check, setCheck] = useState(() => localStorage.getItem(CHECK_KEY) === '1');
-  const [manual, setManual] = useState<Record<string, ManualInfo>>({});
-  const [checked, setChecked] = useState(0);
-  // 表示中のページを1枚ずつ調べる。詳細は中継が間隔をあけて取得し、しばらく覚えている
-  useEffect(() => {
-    setChecked(0);
-    if (!check || !result) return;
-    let stop = false;
-    void (async () => {
-      for (const c of result.cards) {
-        try {
-          const card = useApp.getState().registry[officialCardId(c.id)] ?? convertOfficialCard(await api<OfficialCardDetail>(`/dm-api/detail?id=${encodeURIComponent(c.id)}`));
-          if (stop) return;
-          setManual((m) => ({ ...m, [c.id]: manualInfo(card) }));
-        } catch {
-          // 取得できないカードは印なしのまま
-        }
-        if (stop) return;
-        setChecked((n) => n + 1);
-      }
-    })();
-    return () => {
-      stop = true;
-    };
-  }, [check, result]);
+  const { check, toggleCheck, manual, checked } = useManualCheck(result);
   const manualCards = result?.cards.flatMap((c) => (manual[c.id]?.lines.length ? [manual[c.id].card] : [])) ?? [];
   const saveAll = async () => {
     if (!result) return;
@@ -201,15 +170,7 @@ export function OfficialSearchScreen() {
               {result.cards.length > 0 && (
                 <div className="row manual-check">
                   <label>
-                    <input
-                      type="checkbox"
-                      checked={check}
-                      onChange={(e) => {
-                        setCheck(e.target.checked);
-                        localStorage.setItem(CHECK_KEY, e.target.checked ? '1' : '0');
-                      }}
-                      data-testid="official-check-manual"
-                    />
+                    <input type="checkbox" checked={check} onChange={(e) => toggleCheck(e.target.checked)} data-testid="official-check-manual" />
                     手動操作が必要か調べる
                   </label>
                   {check && (
@@ -253,15 +214,6 @@ export function OfficialSearchScreen() {
       </div>
       {detailId && <OfficialDetail id={detailId} onClose={() => setDetailId(null)} />}
     </div>
-  );
-}
-
-function ManualBadge({ info }: { info: ManualInfo }) {
-  if (info.lines.length === 0) return <span className="manual-badge auto">自動</span>;
-  return (
-    <span className="manual-badge" title={info.lines.join('\n')}>
-      {info.card.support === 'manual' ? '手動' : '一部手動'}
-    </span>
   );
 }
 

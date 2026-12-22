@@ -534,7 +534,7 @@ a.btn { display: inline-block; padding: 6px 12px; border: 1px solid var(--line);
 .official-picker { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; }
 .official-picker .grow { flex: 1; min-width: 0; }
 .official-picker .filter { flex: none; }
-.picker-grid { flex: 1; min-height: 0; grid-template-columns: repeat(auto-fill, minmax(clamp(80px, 5.4vw, 104px), 1fr)); overflow: auto; padding: 4px; align-content: start; }
+.picker-grid { flex: 1; min-height: 0; grid-template-columns: repeat(auto-fill, minmax(clamp(80px, 5.4vw, 104px), 1fr)); overflow: auto; padding: 4px; align-content: start; grid-auto-rows: max-content; }
 .official-thumb.busy img { opacity: .4; }
 .busy-badge { background: var(--gold); color: #111; }
 .issues .warning-summary { color: var(--gold); cursor: pointer; }

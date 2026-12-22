@@ -6,6 +6,7 @@ import { useCachedImage } from '../../db/imageCache';
 import { useApp } from '../../store/appStore';
 import { saveOfficialCard } from '../../store/officialCards';
 import { api } from '../officialApi';
+import { ManualBadge, useManualCheck } from './ManualCheck';
 import { OfficialBridgePanel } from './OfficialBridgePanel';
 
 // デッキ構築画面から公式カード検索を使い、見つけたカードをそのままデッキに入れる。
@@ -42,6 +43,7 @@ export function OfficialPicker({ onPick, count, max, onDetail, onHover }: Props)
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState<Set<string>>(new Set());
   const [error, setError] = useState('');
+  const { check, toggleCheck, manual, checked } = useManualCheck(result);
 
   const update = (p: Partial<OfficialSearchQuery>) => set({ query: { ...query, ...p } });
   const num = (v: string) => (v === '' ? undefined : Number(v));
@@ -120,6 +122,15 @@ export function OfficialPicker({ onPick, count, max, onDetail, onHover }: Props)
       {result && !loading && (
         <>
           {result.cards.length === 0 && <p className="muted">該当するカードがありません</p>}
+          {result.cards.length > 0 && (
+            <div className="row manual-check small">
+              <label>
+                <input type="checkbox" checked={check} onChange={(e) => toggleCheck(e.target.checked)} />
+                手動操作が必要か調べる
+              </label>
+              {check && checked < result.cards.length && <span className="muted" role="status">調べ中 {checked} / {result.cards.length}</span>}
+            </div>
+          )}
           <div className="official-grid picker-grid" data-testid="picker-results">
             {result.cards.map((c) => {
               const cardId = officialCardId(c.id);
@@ -138,11 +149,12 @@ export function OfficialPicker({ onPick, count, max, onDetail, onHover }: Props)
                   }}
                   onMouseEnter={() => saved && onHover?.(cardId)}
                   onMouseLeave={() => onHover?.(null)}
-                  title={saved ? registry[cardId].name : c.id}
+                  title={[saved ? registry[cardId].name : c.id, ...((check && manual[c.id]?.lines) || [])].join('\n')}
                 >
                   <Thumb thumbUrl={c.thumbUrl} imageRef={saved ? registry[cardId].imageRef : undefined} alt={c.id} />
                   {busy && <span className="saved-badge busy-badge">保存中…</span>}
                   {saved && !busy && <span className="saved-badge">{n}/{max(cardId)}</span>}
+                  {check && manual[c.id] && <ManualBadge info={manual[c.id]} />}
                 </button>
               );
             })}
