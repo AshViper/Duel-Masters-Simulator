@@ -21,6 +21,7 @@ const C = {
   toMana: mk('o-6', ['このクリーチャーが破壊される時、墓地に置くかわりに自分のマナゾーンに置く。']),
   saver: mk('o-7', ['自分の他のクリーチャーが破壊される時、かわりにそのクリーチャーに封印を付ける。'.replace('自分の他の', '自分の')]),
   optHand: mk('o-8', ['このクリーチャーが破壊される時、かわりに手札に戻してもよい。', 'このクリーチャーが破壊される時、かわりに自分の山札の下に置いてもよい。']),
+  onceDraw: mk('o-9', ['各ターンに一度、クリーチャーが破壊された時、カードを１枚引いてもよい。']),
   sacDraw: mk('o-5', ['自分のクリーチャーを１体破壊する。その後、カードを１枚引く。'], '呪文'),
 };
 const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(C)]);
@@ -93,6 +94,22 @@ describe('効果の処理順', () => {
     expect(s.pending).toBeFalsy();
     // 破壊 → 呪文の続き（引く）→ 破壊された時の能力（マナゾーンに置く）
     expect(order(s, from, 'カードを1枚引く', 'マナゾーンへ').map((x) => x[1])).toEqual(['カードを1枚引く', 'マナゾーンへ']);
+  });
+});
+
+describe('各ターンに一度（公式Q&A 44212）', () => {
+  it('使わなければ次の機会に使え、使った後は聞かれない', () => {
+    let s = newGame();
+    put(s, 0, C.onceDraw.id, 'battle');
+    const [a, b, c] = [1, 2, 3].map(() => put(s, 1, C.vanilla.id, 'battle'));
+    const hand = s.players[0].zones.hand.length;
+    destroy(s, a);
+    s = act(s, { type: 'RESPOND', player: 0, accept: false });
+    destroy(s, b);
+    s = act(s, { type: 'RESPOND', player: 0, accept: true });
+    destroy(s, c);
+    expect(s.pending).toBeFalsy();
+    expect(s.players[0].zones.hand.length).toBe(hand + 1);
   });
 });
 

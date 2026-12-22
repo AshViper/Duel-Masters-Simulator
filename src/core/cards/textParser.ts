@@ -3363,8 +3363,19 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
   // シールド・フォース：{l} で始まる行は、選んだシールドがある間だけ働く
   const labelConds: Record<string, Condition> = {};
   const lines = splitAbilityLines(text);
+  // 「各ターンに一度」の任意の能力は、使った時だけ数える（公式Q&A 44212・41155）。「はじめて」は別で、誘発した時に数える
+  let from = 0;
+  let onceLine = false;
+  const markOnce = () => {
+    for (; from < result.abilities.length; from++) {
+      const a = result.abilities[from];
+      if (onceLine && a.oncePerTurn && a.optional) result.abilities[from] = { ...a, oncePerTurnOnUse: true };
+    }
+  };
   for (let li = 0; li < lines.length; li++) {
     const { line: rawLine, options } = lines[li];
+    markOnce();
+    onceLine = /(?:各|自分の)ターンに?[1一]度/.test(rawLine.normalize('NFKC'));
     const framed = readLabelFrame(lines, li, kind, result, { body: (b) => parseOverloadBody(b, []), grant: parseGrantFrame });
     if (framed) {
       li += framed - 1;
@@ -3639,6 +3650,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
     if (soul && !parseLine(line, options, kind, soul)) parseFromReminder(line, options, kind, soul);
     (ok ? result.parsedLines : result.manualLines).push([line, ...options.map((o) => `▶${o}`)].join('\n'));
   }
+  markOnce();
   // [OL] の行がなかったバズレンダ、次の行がなかった「タップして次の能力を使う」は手動
   if (buzz) result.manualLines.push(buzz.key);
   if (pendingTap) result.manualLines.push(pendingTap.key);

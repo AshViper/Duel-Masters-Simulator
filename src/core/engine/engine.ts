@@ -1228,6 +1228,9 @@ export class Ctx {
         return false;
       }
       case 'confirmOptional': {
+        // もう使った「各ターンに一度」の能力は、聞かない
+        const only = task.effects[0];
+        if (only?.type === 'conditional' && only.condition.type === 'not' && only.condition.condition.type === 'usedThisTurn' && !evalCondition(s, this.reg, task.controller, only.condition, false, task.source)) return false;
         const r = this.takeResponse();
         if (!r) {
           s.pending = { kind: 'confirm', player: task.controller, source: task.source, prompt: `${this.name(task.source)} の能力を使いますか？` };
