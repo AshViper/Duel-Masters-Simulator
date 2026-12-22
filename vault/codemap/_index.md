@@ -42,7 +42,7 @@ generated: 2026-12-22
 | `src/core/cards/cards.sample26.test.ts` | 262 | 例文26 | [[codemap/src-core-cards-cards.sample26.test\|地図]] |
 | `src/core/cards/cards.sample27.test.ts` | 556 | 例文27 | [[codemap/src-core-cards-cards.sample27.test\|地図]] |
 | `src/core/cards/cards.sample28.test.ts` | 490 | 例文28：読み取り / 例文28：挙動 | [[codemap/src-core-cards-cards.sample28.test\|地図]] |
-| `src/core/cards/cards.sample30.test.ts` | 507 | 例文30：読み取り / 例文30：挙動 | [[codemap/src-core-cards-cards.sample30.test\|地図]] |
+| `src/core/cards/cards.sample30.test.ts` | 990 | 例文30：読み取り / 例文30：挙動 / 例文30：挙動（G城） / 例文30：挙動（覚醒） | [[codemap/src-core-cards-cards.sample30.test\|地図]] |
 | `src/core/cards/cards.sample7.test.ts` | 137 | 例文7の読み取り / 例文7の動作 |  |
 | `src/core/cards/cards.sample8.test.ts` | 127 | 例文8の読み取り / 例文8の動作 |  |
 | `src/core/cards/cards.sample9.test.ts` | 221 | 例文9の読み取り / 例文9の動作 |  |

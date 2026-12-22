@@ -538,7 +538,7 @@ export class Ctx {
           const kw = keywords(s, this.reg, iid);
           if (!kw.noUntap && !kw.silentSkill && s.cards[iid].tapped) {
             this.untapCreature(iid);
-            s.untappedAtStart.push(iid);
+            s.untappedAtStart.push(iid);
           }
         }
         P.chargedThisTurn = false;
@@ -779,7 +779,7 @@ export class Ctx {
     if (s.phase === 'charge') {
       s.phase = 'main';
       this.emit({ type: 'PHASE_CHANGED', phase: 'main' });
-    }
+    }
     this.payAlt(player, iid, alt, manaIids, sacrifice);
     this.run();
   }
@@ -4367,7 +4367,7 @@ export class Ctx {
           // 「ターンのはじめ以外、アンタップしない」
           if (s.cards[iid].zone === 'battle' && keywords(s, this.reg, iid).untapOnlyAtTurnStart) return;
           this.untapCreature(iid);
-          this.log(`${this.name(iid)} をアンタップ`, controller);
+          this.log(`${this.name(iid)} をアンタップ`, controller);
         });
       case 'putSelfIntoBattle': {
         // ツインパクトの呪文側を唱えた後、このカードをクリーチャーとしてバトルゾーンに出す（墓地には置かない）
@@ -5439,7 +5439,7 @@ export class Ctx {
     const candidates = targetCandidates(s, this.reg, controller, spec, source).filter(
       (c) =>
         // 解決中の呪文（手札にある）は、手札を含む選択（extraZones も）の候補にしない。「それ」などで決まった相手は除外しない
-        (c !== source || s.cards[c].zone !== 'hand' || !!spec.ref || !!spec.iids) &&
+        (c !== source || s.cards[c].zone !== 'hand' || !!spec.ref || !!spec.iids || !!spec.filter?.selfOnly) &&
         (!spec.minCostOwnerMana || def(s, this.reg, c).cost >= s.players[s.cards[c].owner].zones.mana.length) &&
         // 「相手に選ばれない」クリーチャーは、相手が選ぶ効果の候補にしない（「すべて」は選ばないので対象になる）
         !(spec.count !== 'all' && spec.chooser !== 'owner' && s.cards[c].owner !== controller && isUntargetable(s, this.reg, c, spellCost, creatureCost)),
