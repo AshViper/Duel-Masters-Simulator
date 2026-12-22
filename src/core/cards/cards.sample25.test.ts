@@ -492,3 +492,63 @@ describe('炎氷渦と鎮魂禍の決断（墓地から出して、スピード�
     for (const x of [a, b]) expect(end.cards[x].zone).toBe('graveyard');
   });
 });
+
+describe('進化して出た時・進化元になる時と、多色カードのコスト軽減の下限', () => {
+  const TEXT = 'このクリーチャーが、進化して出た時、または進化元になる時、自分の山札の上から４枚を見る。その中からクリーチャーを１体表向きにし、手札に加えてもよい。その後、残りを好きな順序で山札の下に置く。';
+  const k = {
+    takasugi: mk('t-1', 'タカスギ', ['NEO進化：光、火、または自然のクリーチャー１体の上に置いてもよい。', TEXT], { type: 'NEOクリーチャー', civ: '自然', cost: '3' }),
+    three: mk('t-2', 'さんしょく', ['このクリーチャーの召喚コストを、自分のクリーチャー１体につき２少なくする。'], { civ: '水/闇/火', cost: '6' }),
+    plain: mk('t-3', 'ふつう', [], { civ: '自然' }),
+  };
+  const r6 = buildRegistry([...SAMPLE_CARDS, ...Object.values(C), ...Object.values(k)]);
+  const add = (s: GameState, player: PlayerId, cardId: string, zone: ZoneName) => {
+    const iid = `k${s.nextIid++}`;
+    s.cards[iid] = { iid, cardId, owner: player, zone: 'deck', tapped: false, enteredTurn: 0, powerModTurn: 0, under: [], faceUp: false };
+    s.players[player].zones.deck.unshift(iid);
+    new Ctx(s, r6).moveCard(iid, zone);
+    s.cards[iid].enteredTurn = 0;
+    return iid;
+  };
+
+  it('全自動で読める（進化して出た時と進化元になる時の2つの能力）', () => {
+    expect(k.takasugi.support).toBe('full');
+    expect(k.takasugi.abilities?.map((a) => a.when)).toEqual(['onSummon', 'onEvolved']);
+    expect(k.three.support).toBe('full');
+  });
+
+  it('進化して出た時と、進化元になる時に、山札の上からクリーチャーを手札に加える', () => {
+    const summon = (s: GameState) => {
+      const iid = add(s, 0, k.takasugi.id, 'hand');
+      for (let i = 0; i < 3; i++) s.cards[add(s, 0, C.rainbow.id, 'mana')].tapped = false;
+      // 山札の上（配列の末尾）にクリーチャーを置く
+      for (let i = 0; i < 2; i++) {
+        const top = add(s, 0, k.plain.id, 'deck');
+        const deck = s.players[0].zones.deck;
+        deck.splice(deck.indexOf(top), 1);
+        deck.push(top);
+      }
+      const base = s.players[0].zones.battle.at(-1)!;
+      let r = applyAction(s, { type: 'PLAY_CARD', player: 0, iid, evolveOn: base } as Action, r6);
+      for (let i = 0; i < 30 && !r.error && r.state.pending; i++) {
+        const p = r.state.pending as { kind: string; player: PlayerId; candidates?: string[]; max?: number };
+        r = applyAction(r.state, p.kind === 'selectCards' ? { type: 'RESPOND', player: p.player, selected: (p.candidates ?? []).slice(0, p.max ?? 1) } : p.kind === 'chooseMode' ? { type: 'RESPOND', player: p.player, selected: ['0'] } : { type: 'RESPOND', player: p.player, accept: true }, r6);
+      }
+      if (r.error) throw new Error(r.error);
+      return r.state;
+    };
+    const s = newGame();
+    add(s, 0, k.plain.id, 'battle');
+    const first = summon(s);
+    expect(first.players[0].zones.hand.length).toBe(1);
+    // 2体目を1体目の上に重ねる：進化して出た時と、進化元になる時の両方
+    expect(summon(first).players[0].zones.hand.length).toBe(3);
+  });
+
+  it('多色は、コストを文明の数より少なくできない', () => {
+    const s = newGame();
+    const card = add(s, 0, k.three.id, 'hand');
+    expect(effectiveCost(s, r6, 0, card)).toBe(6);
+    for (let i = 0; i < 3; i++) add(s, 0, k.plain.id, 'battle');
+    expect(effectiveCost(structuredClone(s), r6, 0, card)).toBe(3);
+  });
+});

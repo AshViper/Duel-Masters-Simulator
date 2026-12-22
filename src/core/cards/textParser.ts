@@ -4084,14 +4084,14 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
     out.statics.push(...tmp.statics);
     return !tmp.replacements.length;
   }
-  // 「このクリーチャーが、進化して出た時、またはタップした時、〜」：出た時は進化クリーチャーの時だけ
-  const evoOrTap = t.match(/^このクリーチャーが、?進化して(?:バトルゾーンに)?出た時、?または、?タップした時、(.+)$/);
+  // 「このクリーチャーが、進化して出た時、またはタップした時／進化元になる時、〜」：出た時は進化クリーチャーの時だけ
+  const evoOrTap = t.match(/^このクリーチャーが、?進化して(?:バトルゾーンに)?出た時、?または、?(タップした時|進化元になる時)、(.+)$/);
   if (evoOrTap && kind === 'creature') {
     const tmp: ParsedAbilities = { keywords: {}, abilities: [], statics: [], replacements: [], manualLines: [], parsedLines: [] };
-    if (!parseLine(`このクリーチャーが出た時、${evoOrTap[1]}`, options, kind, tmp) || tmp.abilities.length !== 1 || JSON.stringify(tmp.abilities).includes('"type":"manual"')) return false;
+    if (!parseLine(`このクリーチャーが出た時、${evoOrTap[2]}`, options, kind, tmp) || tmp.abilities.length !== 1 || JSON.stringify(tmp.abilities).includes('"type":"manual"')) return false;
     const ab = tmp.abilities[0];
     const evo: Condition = { type: 'selfIsEvolution' };
-    out.abilities.push({ ...ab, condition: ab.condition ? { type: 'and', conditions: [evo, ab.condition] } : evo }, { ...ab, when: 'onTap' });
+    out.abilities.push({ ...ab, condition: ab.condition ? { type: 'and', conditions: [evo, ab.condition] } : evo }, { ...ab, when: evoOrTap[1] === 'タップした時' ? 'onTap' : 'onEvolved' });
     return true;
   }
   // 「自分の墓地にカードが7枚以上あれば、このクリーチャーの召喚コストを7少なくする。さらに、自分の墓地から召喚してもよい」

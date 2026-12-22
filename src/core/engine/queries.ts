@@ -785,7 +785,12 @@ function effectiveCostImpl(state: GameState, reg: CardRegistry, player: PlayerId
     cost -= sacrifice.reduce((a, b) => a + (keywords(state, reg, b).sasageru ?? 0), 0);
     floor = Math.min(face.cost, Math.max(floor, 1));
   }
-  return Math.max(floor, cost);
+  return Math.max(floor, Math.min(face.cost, civFloor(face.civilizations)), cost);
+}
+
+/** コストを少なくしても、必要な文明の数より下にはならない（1枚のマナで出せる文明は1つ） */
+function civFloor(civs: Civilization[]): number {
+  return new Set(civs.filter((c) => c !== 'zero')).size;
 }
 
 /** ハイパーエナジーを持つカードか（このカードを使う時、コストが異なる自分のクリーチャーをタップしてコストを少なくできる） */
@@ -1441,15 +1446,17 @@ export function altCost(state: GameState, reg: CardRegistry, player: PlayerId, i
       : alt.reducePer
         ? Math.floor(countQuantity(state, reg, player, alt.reducePer.per, true, iid) / alt.reducePer.unit) + (alt.reducePer.plus ?? 0)
         : 1;
-    return Math.max(alt.min ?? 1, effectiveCost(state, reg, player, iid, alt.twin ? 'twin' : 'main') - (alt.reduce ?? 0) * k);
+    const d = def(state, reg, iid);
+    const civs = alt.civilizations ?? (alt.twin ? d.twin?.civilizations : undefined) ?? d.civilizations;
+    return Math.max(alt.min ?? 1, civFloor(civs), effectiveCost(state, reg, player, iid, alt.twin ? 'twin' : 'main') - (alt.reduce ?? 0) * k);
   }
   if (alt.fushigi) {
     const sac = sacrifice[0];
-    return Math.max(alt.fushigi.min, alt.cost - (sac && state.cards[sac] ? def(state, reg, sac).cost : 0));
+    return Math.max(alt.fushigi.min, civFloor(alt.civilizations ?? def(state, reg, iid).civilizations), alt.cost - (sac && state.cards[sac] ? def(state, reg, sac).cost : 0));
   }
   // 「そのコストを攻撃中のクリーチャーのコストの数少なくする」
   const attacker = alt.reduceByAttacker ? state.combat?.attacker : undefined;
-  if (attacker && state.cards[attacker]) return Math.max(alt.min ?? 1, alt.cost - def(state, reg, attacker).cost);
+  if (attacker && state.cards[attacker]) return Math.max(alt.min ?? 1, civFloor(alt.civilizations ?? def(state, reg, iid).civilizations), alt.cost - def(state, reg, attacker).cost);
   return alt.cost;
 }
 
