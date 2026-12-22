@@ -449,6 +449,13 @@ const FOE: TargetSpec = { owner: 'opponent', zone: 'battle', count: 1 };
 const DEST: Record<string, MoveDest> = { 出す: 'battle', 手札に戻す: 'hand', 手札に加える: 'hand', マナゾーンに置く: 'mana' };
 
 const SENTENCES: [RegExp, (m: M) => EffectDef[] | null][] = [
+  [/^このターンの攻撃中、そのクリーチャーのパワーは\+(\d+)される$/, (m) => [{ type: 'powerMod', target: CHOSEN, amount: n(m[1]) }]],
+  [/^自分の山札からカードを1枚さがして表向きにし、自分のマナゾーンに置く$/, () => [{ type: 'lookAtTop', count: 99, pickCount: 1, pickTo: 'mana', restTo: 'shuffle' }]],
+  [/^このクリーチャーと相手のクリーチャー(?:を)?1体を?バトルさせる$/, () => [{ type: 'fight', target: FOE }]],
+  [/^(?:その)?選んだクリーチャーとこのクリーチャーをバトルさせる$/, () => [{ type: 'fight', target: CHOSEN }]],
+  [/^このクリーチャーと(?:その)?選んだクリーチャーをバトルさせる$/, () => [{ type: 'fight', target: CHOSEN }]],
+  [/^(?:その後、)?山札をシャッフルする$/, () => [{ type: 'shuffleDeck' }]],
+  [/^自分のシールドが1(?:枚|つ)でもあれば、裏向きのまま1(?:枚|つ)選び、自分の墓地に置く$/, () => [{ type: 'move', target: { owner: 'self', zone: 'shield', count: 1 }, to: 'graveyard' }]],
   [/^相手の、?クリーチャーとマナゾーンにあるカードをすべてタップする$/, () => [{ type: 'tap', target: { owner: 'opponent', zone: 'battle', count: 'all' } }, { type: 'tap', target: { owner: 'opponent', zone: 'mana', count: 'all' } }]],
   [
     /^自分の(マナゾーンと墓地|墓地とマナゾーン)から好きな数の([^。、]+?)を出す$/,

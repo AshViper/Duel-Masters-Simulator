@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, Ctx } from '../engine/engine';
-import { canPlay, effectiveCost, keywords, power } from '../engine/queries';
+import { blockersFor, canPlay, effectiveCost, keywords, power } from '../engine/queries';
 import { createGame } from '../engine/setup';
 import type { Action, GameState, PlayerId } from '../engine/types';
 import { SAMPLE_CARDS } from '../testing/fixtureCards';
@@ -593,5 +593,44 @@ describe('公式の言い回し：4回目に足したもの', () => {
     put(s, 1, T.dark.id, 'battle');
     const after = play(s, d.id).s;
     expect([after.players[0].zones.battle.length, after.players[1].zones.battle.length]).toEqual([1, 1]);
+  });
+});
+
+describe('公式の言い回し：古いカードの言い方', () => {
+  it.each([
+    'このクリーチャーをバトルゾーンに出した時、カードを1枚引いてよい。',
+    'このクリーチャーがバトルゾーンに出たとき、自分のマナゾーンからカードを1枚選び、自分の墓地に置く。',
+    'このクリーチャーは、パワー3000以下のクリーチャーにブロックされない。',
+    'このクリーチャーは、タップされていない光と水のクリーチャーを攻撃できる。',
+    'このクリーチャーはバトルに勝っても、バトルのあと、持ち主の墓地に置かれる。',
+    'このクリーチャーで攻撃する代わりに、タップして次の能力を使ってもよい。\n\n自分の墓地から闇クリーチャーを1体選び、自分の手札に戻す。',
+  ])('%s', (text) => expect(parseAbilityText(text, 'creature').manualLines).toEqual([]));
+
+  it('パワーがその値以下のクリーチャーにはブロックされない', () => {
+    const a = c('よけ3000', 'このクリーチャーは、パワー3000以下のクリーチャーにブロックされない。', { power: '5000' });
+    const weak = c('壁1000', 'ブロッカー', { power: '1000' });
+    const strong = c('壁4000', 'ブロッカー', { power: '4000' });
+    Object.assign(reg, buildRegistry([...SAMPLE_CARDS, ...Object.values(C), ...Object.values(T), a, weak, strong]));
+    const s = newGame();
+    const attacker = put(s, 0, a.id, 'battle');
+    put(s, 1, weak.id, 'battle');
+    const s4 = put(s, 1, strong.id, 'battle');
+    expect(blockersFor(s, reg, 1, attacker)).toEqual([s4]);
+  });
+});
+
+describe('公式の言い回し：サバイバー', () => {
+  it.each([
+    ['oS の印', ['oS このクリーチャーはブロックされない。', 'サバイバー（自分の他のサバイバーすべてに、上のoS 能力を与える）']],
+    ['印の無い古いカード', ['このクリーチャーはブロックされない。', 'サバイバー（このクリーチャーがバトルゾーンにある間、自分の他のサバイバーも上の能力を得る）']],
+  ])('%s：ほかの自分のサバイバーにも能力を与える', (_, ability) => {
+    const giver = c('与える側', ability, { race: 'サバイバー' });
+    const taker = c('受ける側', '', { race: 'サバイバー' });
+    Object.assign(reg, buildRegistry([...SAMPLE_CARDS, giver, taker]));
+    const s = newGame();
+    const t1 = put(s, 0, taker.id, 'battle');
+    expect(keywords(s, reg, t1).unblockable).toBeFalsy();
+    put(s, 0, giver.id, 'battle');
+    expect(keywords({ ...s }, reg, t1).unblockable).toBe(true);
   });
 });
