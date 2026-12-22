@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-22
 ---
-# src/core/cards/linePatterns.ts（542行）
+# src/core/cards/linePatterns.ts（1091行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -13,7 +13,12 @@ generated: 2026-12-22
 - L7 type `Kind`
 - L8 type `M`
 - L15 fn `sub`
-- L29 fn `tail`
-- L37 fn `filterOf`
-- L532 **export** fn `patternLineDef`
+- L30 fn `tail`
+- L38 fn `filterOf`
+- L684 **export** fn `patternLineDef`
+- L697 type `Eff`
+- L698 type `Trig`
+- L840 fn `readBody`
+- L901 fn `fallback`
+- L910 fn `triggeredInner`
 

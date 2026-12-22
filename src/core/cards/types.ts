@@ -154,6 +154,10 @@ export interface CardFilter {
   nameIsChosen?: boolean;
   /** 発生源が出る時にシールド化したカード（《秘王邪伏 メモッタ》） */
   copyShield?: boolean;
+  /** シールド：下に重ねたカードも含めて、表向きのカードがない */
+  noFaceUpShield?: boolean;
+  /** 名前が互いに異なるように選ぶ */
+  distinctNames?: boolean;
 }
 
 /** 効果の対象指定 */
@@ -206,7 +210,9 @@ export interface Quantity {
   who: 'self' | 'opponent' | 'any';
   /** under: 効果の発生源（このクリーチャー）の下にあるカード */
   /** seal: 封印（そのプレイヤーのカードに付いている封印） */
-  zone: 'battle' | 'mana' | 'shield' | 'graveyard' | 'hand' | 'deck' | 'under' | 'seal';
+  zone: 'battle' | 'mana' | 'shield' | 'graveyard' | 'hand' | 'deck' | 'under' | 'seal' | 'hyperspatial';
+  /** zone の代わりに、このターンに引いた枚数を数える */
+  drawnThisTurn?: boolean;
   /** zone のほかに合わせて数えるゾーン（「バトルゾーンまたはマナゾーンに自分のジョーカーズが4枚以上」「ジョーカーズとマナゾーンにあるジョーカーズ・カードが合計7つ以上」） */
   extraZones?: Array<'battle' | 'mana' | 'shield' | 'graveyard' | 'hand' | 'deck'>;
   filter?: CardFilter;
@@ -214,6 +220,8 @@ export interface Quantity {
   withPermanents?: boolean;
   /** 枚数ではなく、異なるコストの種類を数える（「コストが異なる自分のクリーチャー1体につき」） */
   distinctCost?: boolean;
+  /** 枚数ではなく、カードタイプの種類を数える */
+  distinctTypes?: boolean;
   /** 枚数ではなく、文明の種類を「カードごと」でなく全体で数える（「相手のエレメントの文明1つにつき」） */
   distinctCivs?: boolean;
   /** zone が under の時、発生源自身も1枚として数える（「このクリーチャーに含まれるカード」＝このクリーチャーと下のカード） */
@@ -276,7 +284,6 @@ export type Condition =
   /** 攻撃中のクリーチャーがプレイヤーを攻撃している（「相手プレイヤーを攻撃する時」） */
   | { type: 'attackingPlayer' }
   /** このクリーチャーが、その能力（D・D・D など。AltPlay.name）で出た */
-  | { type: 'enteredByAlt'; name: string }
   /** このクリーチャー自身が条件に合う（「このクリーチャーの名前が《〜》であれば」） */
   | { type: 'selfMatches'; filter: CardFilter }
   /** このターン、そのプレイヤーのシールドゾーンにカードが置かれた */
@@ -321,6 +328,14 @@ export type Condition =
   | { type: 'chosenMatches'; filter: CardFilter; owner?: 'self' }
   /** このクリーチャーが、このターンのはじめにアンタップした */
   | { type: 'selfUntappedAtStart' }
+  /** このクリーチャーがハイパーモード */
+  | { type: 'selfHyper' }
+  /** このタマシード・クリーチャーに封印が付いている */
+  | { type: 'selfSealed' }
+  /** このターン、そのプレイヤーがマナゾーンにカードを min 枚以上置いた */
+  | { type: 'manaPutThisTurn'; min: number }
+  /** このクリーチャーがその名前の使い方（D・D・Dなど）で出た */
+  | { type: 'selfEnteredByAlt'; name: string }
   /** このターンにタップした自分の（filter に合う）クリーチャーが、いまタップしたものだけ（「各ターン、はじめて自分の〜をタップした時」） */
   | { type: 'firstTapThisTurn'; filter?: CardFilter }
   /** このターン、そのプレイヤーのクリーチャーがパワー min 以上で攻撃していた（攻撃した時のパワー。《ヴァム・ウィングダム》） */
@@ -345,7 +360,7 @@ export type EffectDef =
   /** who: chosenOwner は直前に選んだカードの持ち主の山札（「そのプレイヤーは自身の山札の上から〜」）。shieldTop は表向きにして自分のシールド1つの上に置く */
   /** fromBottom: 山札の一番下から（「自分の山札の一番下のカードを墓地に置く」） */
   /** countUnder: 枚数の代わりに、この能力の発生源に含まれるカード（自身と下のカード）の枚数（「このクリーチャーに含まれるカードの枚数まで」）。upTo: 0 枚から、その枚数までを選ぶ */
-  | { type: 'deckTopTo'; count: number; to: 'graveyard' | 'mana' | 'shield' | 'hand' | 'under' | 'shieldTop'; who?: 'self' | 'opponent' | 'chosenOwner'; tapped?: boolean; fromBottom?: boolean; countUnder?: boolean; upTo?: boolean; /** 山札の上1枚を表向きにし、そのコストを枚数の上限にする */ topCost?: boolean; /** 枚数は、直前に選んだ（捨てた）カードのコストの合計 */ chosenCost?: boolean; /** マナゾーンに裏向きで置く */ faceDown?: boolean }
+  | { type: 'deckTopTo'; count: number; to: 'graveyard' | 'mana' | 'shield' | 'hand' | 'under' | 'shieldTop' | 'hyperspatial'; who?: 'self' | 'opponent' | 'chosenOwner'; tapped?: boolean; fromBottom?: boolean; countUnder?: boolean; upTo?: boolean; /** 山札の上1枚を表向きにし、そのコストを枚数の上限にする */ topCost?: boolean; /** 枚数は、直前に選んだ（捨てた）カードのコストの合計 */ chosenCost?: boolean; /** マナゾーンに裏向きで置く */ faceDown?: boolean }
   /** カードを選ぶだけ（動かさない）。選んだカードは後の文の「それ」「その2体」で指す。reveal: 選んだカードを見る（シールドなど） */
   | { type: 'choose'; target: TargetSpec; reveal?: boolean }
   /** その名前の能力をこのターンに使ったことを記録する（usedThisTurn で調べる） */
@@ -458,7 +473,8 @@ export type EffectDef =
   /** 覚醒リンク：条件のクリーチャーがそろっていれば、このクリーチャーと裏返してリンクする */
   | { type: 'awakenLink' }
   /** 自分の封印を count 枚まで墓地に置く（封印の付いたカードを選び、その封印から外す） */
-  | { type: 'removeOwnSeals'; count: number }
+  /** self: この能力の発生源に付いている封印だけ */
+  | { type: 'removeOwnSeals'; count: number; self?: boolean }
   /**
    * 手札から条件に合うカードを1枚、コストを支払わずに使ってもよい（maxCostHandSize: コストが手札の枚数以下）。
    * zones: 手札以外からも使える（「自分の手札または墓地から」）。spellAfter: 唱えた呪文を墓地のかわりに置く場所（山札の下・手札）
@@ -470,7 +486,7 @@ export type EffectDef =
   | { type: 'playRevealed'; invasionZero?: boolean; iid: string; as: 'creature' | 'spell'; /** 呪文と呪文のツインパクトで、唱える面を決めた */ face?: 'main' | 'twin'; confirmed?: boolean; after?: 'deckBottom' | 'hand'; /** 進化クリーチャーを効果で出す：進化元を選んで重ねる */ evolve?: boolean; /** evolve：出る時に付ける条件 */ enter?: { endOfTurn?: EndOfTurnLeave; grant?: { keywords: Keywords; untilNextTurn?: boolean; by: 0 | 1 }; summoned?: boolean; paid?: boolean } }
   /** 相手のシールドをブレイクする（S・トリガー可） */
   /** self: 自分のシールドをブレイクする（G・ブレイカーの「その攻撃の後、自分のシールドをすべてブレイクする」） */
-  | { type: 'breakShields'; count: number; self?: boolean }
+  | { type: 'breakShields'; count: number; self?: boolean; /** 発生源のシールド以外 */ excludeSource?: boolean; /** どのシールドかは持ち主が選ぶ */ ownerPicks?: boolean }
   | { type: 'extraTurn' }
   /** ターンの残りをとばす（攻撃・ターンの終わりの処理をせず、すぐに次のターンを始める） */
   | { type: 'skipRestOfTurn' }
@@ -497,7 +513,8 @@ export type EffectDef =
    */
   | { type: 'selfAction'; action: 'destroy' | 'tap' | 'untap' | 'toHand' | 'toMana' | Exclude<MoveDest, 'battle' | 'under' | 'shieldTop'>; tapped?: boolean }
   /** ターン終了時まで、パワーを変更する */
-  | { type: 'powerMod'; target: TargetSpec | 'self'; amount: number; untilNextTurn?: boolean; untilLeave?: boolean; perCount?: Quantity }
+  /** perChosen: 直前に選んだ（動かした）カードのうち、これに合う枚数を amount に掛ける。double: 今のパワーの分だけ足す（2倍） */
+  | { type: 'powerMod'; target: TargetSpec | 'self'; amount: number; untilNextTurn?: boolean; untilLeave?: boolean; perCount?: Quantity; perChosen?: CardFilter; double?: boolean }
   /** ターン終了時まで、キーワード能力を与える */
   /** untilNextTurn: 次の自分のターンのはじめまで（省略時はこのターン） */
   | { type: 'grantKeyword'; target: TargetSpec | 'self'; keywords: Keywords; untilNextTurn?: boolean }
@@ -529,7 +546,7 @@ export type EffectDef =
    * このクリーチャーと選んだクリーチャーをバトルさせる。
    * fighter: chosen なら、このクリーチャーのかわりに直前に選んだ（出した）クリーチャーがバトルする
    */
-  | { type: 'fight'; target: TargetSpec; fighter?: 'chosen' }
+  | { type: 'fight'; target: TargetSpec; fighter?: 'chosen' | 'event'; iid?: string }
   /** 選んだ2体をバトルさせる（「クリーチャーを2体選ぶ。その2体をバトルさせる」） */
   /** eachSide: 自分と相手のクリーチャーを1体ずつ選ぶ（mine: エンジン内部用、選んだ自分のクリーチャー） */
   | { type: 'fightPair'; target: TargetSpec; eachSide?: boolean; mine?: string }
@@ -562,7 +579,7 @@ export type EffectDef =
   /** 「その攻撃の後、〜」：いまの攻撃が終わった後に行う */
   | { type: 'afterAttack'; effects: EffectDef[] }
   /** 数字を1つ選ぶ（後の文の「その数字と同じコストの」で使う） */
-  | { type: 'chooseNumber' }
+  | { type: 'chooseNumber'; min?: number }
   /**
    * このカードを裏返す（覚醒・龍解・解除・ループ覚醒）。
    * to: back は裏面（コストの大きいほう・クリーチャー側）、front は表面、toggle はいまと反対の面。untap: 裏返した後アンタップする
@@ -660,6 +677,14 @@ export type EffectDef =
   | { type: 'evolveOntoSelf'; count: number; nameIncludes: string }
   | { type: 'launcherE'; race: string; tapped?: number; step?: number }
   | { type: 'lockAllBut'; mine?: string; step?: number }
+  /** 自分（または対象）のクリーチャーのハイパーモードを解放する */
+  | { type: 'unlockHyper'; target: TargetSpec }
+  /** このターン、選んだクリーチャーが破壊された時、自分はカードを draw 枚引く */
+  | { type: 'drawWhenDestroyed'; target: TargetSpec; draw: number }
+  /** 次の自分のターンのはじめまで、直前に選んだクリーチャーよりパワーが小さいクリーチャーに攻撃されない */
+  | { type: 'protectBelowChosen' }
+  /** 選んだカードの持ち主が、options の1つを選んで行う */
+  | { type: 'ownerChoose'; options: { label: string; effects: EffectDef[] }[]; iid?: string }
   | { type: 'manual'; text: string };
 
 export const TRIGGER_EVENTS = [
@@ -676,6 +701,8 @@ export const TRIGGER_EVENTS = [
   'onBlock',
   'onBattleWin',
   'onOtherSummon',
+  /** クリーチャーがアンタップした時（who で誰のクリーチャーか） */
+  'onOtherUntap',
   'onLeave',
   'onShieldBroken',
   /** カードを引いた時（who で誰が引いたか、minDrawCount でそのターン何枚目以降か） */
@@ -740,9 +767,6 @@ export const TRIGGER_EVENTS = [
   'onOtherAttackEnd',
   /** 他のクリーチャーがタップした時 */
   'onOtherTap',
-  /** このクリーチャー（他のクリーチャー）がアンタップした時（ターンのはじめ・効果） */
-  'onUntap',
-  'onOtherUntap',
   /** カードが墓地を離れた時（who で誰の墓地か） */
   'onGraveLeft',
   /** これ（オーラ）をクリーチャーに付けた時 */
@@ -761,6 +785,12 @@ export const TRIGGER_EVENTS = [
   'onHyperPut',
   'onMekuraid',
   'onMilled',
+  /** このクリーチャーがアンタップした時 */
+  'onUntap',
+  /** このクリーチャーがブロックされた時 */
+  'onBlocked',
+  /** このカードの封印がすべて外れた時 */
+  'onSealsCleared',
 ] as const;
 export type TriggerEvent = (typeof TRIGGER_EVENTS)[number];
 
@@ -788,6 +818,8 @@ export interface TriggeredAbility {
   /** onSelfMoved：移る前・移った後のゾーン（どちらも省略できる） */
   movedFrom?: ZoneName;
   movedTo?: ZoneName;
+  /** onSelfMoved：表向きのシールドとして置かれた（movedTo）／表向きのまま離れた（movedFrom）時だけ */
+  faceUp?: boolean;
   /** onOtherSummon：召喚以外の方法（効果など）で出た時だけ（「相手が召喚以外の方法でクリーチャーを出した時」） */
   byEffect?: boolean;
   /** onOtherSummon：マナゾーンのカードをタップせずに（コストを支払わずに）出た時だけ（「相手がマナゾーンのカードをタップせずにクリーチャーを出した時」） */
@@ -826,7 +858,7 @@ export interface Applies {
 /** 常在効果（バトルゾーンにある間、または turnStatic でターン終了まで有効） */
 export type StaticAbility = (
   /** perCount: amount を「〜1枚につき」の数だけ掛ける */
-  | { type: 'powerMod'; amount: number; appliesTo: Applies; attackingOnly?: boolean; perCount?: Quantity; battleOnly?: boolean }
+  | { type: 'powerMod'; amount: number; appliesTo: Applies; attackingOnly?: boolean; perCount?: Quantity; battleOnly?: boolean; /** この条件を満たす間だけ */ condition?: Condition; /** パワーを2倍にする（amount は使わない） */ double?: boolean }
   | { type: 'grantKeyword'; keywords: Keywords; appliesTo: Applies }
   /**
    * 手札のカードのコストを増減する。コストは minCost（既定1）未満にならない。
@@ -836,7 +868,7 @@ export type StaticAbility = (
    * oncePerTurn: 各ターンに一度（この能力ごと）。使った（そのカードのコストが少なくなった）時に数える（「各ターンに一度、自分のアーマードを使うコストを1少なくしてもよい」）
    */
   /** perCount: amount を数えた数だけ掛ける。handOnly: 手札にあるカードだけ（与えた「W・シンパシー」。《天風のゲイル・ヴェスパー》） */
-  | { type: 'costMod'; amount: number; appliesTo: Applies; minCost?: number; firstPerTurn?: boolean; oncePerTurn?: boolean; perCount?: Quantity; handOnly?: boolean; /** このゾーンにあるカードだけ */ fromZone?: 'graveyard' }
+  | { type: 'costMod'; amount: number; appliesTo: Applies; minCost?: number; firstPerTurn?: boolean; oncePerTurn?: boolean; perCount?: Quantity; handOnly?: boolean; /** このゾーンにあるカードだけ */ fromZone?: 'graveyard'; /** この条件を満たす間だけ */ condition?: Condition }
   /** 自分のターンに1枚目のカードを引く時、もう1枚余分に引いてもよい */
   | { type: 'extraTurnDraw' }
   /** 「自分がカードを1枚引く時、1枚のかわりに2枚引いてもよい。そうした場合、自分の手札を1枚捨てる」 */
@@ -856,7 +888,8 @@ export type StaticAbility = (
   /** 自分はマナチャージを墓地から行ってもよい */
   | { type: 'chargeFromGrave' }
   /** 自分は、このクリーチャーよりパワーが小さいクリーチャーに攻撃されない（プレイヤーへの攻撃を防ぐ） */
-  | { type: 'protectFromWeaker' }
+  /** below: このパワー未満（省略時は発生源のパワー） */
+  | { type: 'protectFromWeaker'; below?: number }
   | { type: 'cannotSummon'; who: 'self' | 'opponent' | 'both'; filter?: CardFilter }
   | { type: 'cannotCast'; who: 'self' | 'opponent' | 'both'; filter?: CardFilter }
   /** カードをマナゾーンにタップして置く（「相手はカードをマナゾーンに置く時、タップして置く」） */
@@ -880,7 +913,7 @@ export type StaticAbility = (
   /** zone: deck は山札の上から1枚目（「自分の山札の上から1枚目をいつでも見てもよい。それがクリーチャーなら、召喚してもよい」） */
   /** then: この能力で召喚したら、続けて行う効果（「そうしたら、自分の山札の上から1枚目をマナゾーンに置く」。《チアスカーレット アカネ》） */
   /** chosenOnly: turnStatic で使い、直前に選んだカードだけ召喚できる（「〜を1体選ぶ。このターン、そのクリーチャーをマナゾーンから召喚してもよい」）。iids はエンジン内部用 */
-  | { type: 'summonFromZone'; zone: 'graveyard' | 'mana' | 'deck'; filter?: CardFilter; oncePerTurn?: boolean; then?: EffectDef[]; chosenOnly?: boolean; iids?: string[] }
+  | { type: 'summonFromZone'; zone: 'graveyard' | 'mana' | 'deck'; free?: boolean; filter?: CardFilter; oncePerTurn?: boolean; then?: EffectDef[]; chosenOnly?: boolean; iids?: string[] }
   /** 自分がカードを引く時、山札が0枚なら、かわりに effects を行う（引く1枚ごと。《不死鳥縫合 ブラック・ビッグバン》） */
   | { type: 'emptyDrawInstead'; effects: EffectDef[] }
   /** そのプレイヤーは、自身の山札の横向きのカードを手札に加えた時、ゲームに負ける（《Q.Q.QX.》） */
@@ -894,7 +927,7 @@ export type StaticAbility = (
   /** 自分の墓地から唱えた呪文は、唱えた後、墓地のかわりに山札の下に置く（《龍素記号ｗD サイクルペディア》） */
   | { type: 'graveCastToDeckBottom' }
   /** 条件に合う相手のクリーチャーはタップしてバトルゾーンに出る。firstPerTurn: 各ターン、はじめて出る相手のクリーチャーだけ */
-  | { type: 'opponentEntersTapped'; filter?: CardFilter; firstPerTurn?: boolean }
+  | { type: 'opponentEntersTapped'; filter?: CardFilter; firstPerTurn?: boolean; /** マナゾーンのカードをタップせずに出る時だけ */ freeOnly?: boolean }
   /** 各ターン、はじめて自分のクリーチャーがバトルする時、そのクリーチャーはそのバトルに勝つ（《輝く革命 ボルシャック・フレア》） */
   | { type: 'winFirstBattle' }
   /**
@@ -915,7 +948,7 @@ export type StaticAbility = (
   /** filter: そのカードを実行する（支払う）時だけ（「自分の生徒会組カードを実行する時、〜すべての文明を持つかのようにタップしてもよい」） */
   /** which: マナゾーンのカードのうち、これに合うものだけ（「自分のマナゾーンにあるツインパクトカードを、すべての文明のカードとして扱う」） */
   /** zone: そのゾーンのカードを実行する時だけ */
-  | { type: 'manaAllCivs'; filter?: CardFilter; which?: CardFilter; zone?: 'hyperspatial' }
+  | { type: 'manaAllCivs'; filter?: CardFilter; which?: CardFilter; /** マナゾーンにあるこのカードだけ（このカード自身の能力） */ inMana?: boolean; zone?: 'hyperspatial' }
   /** このクリーチャーが出た時に選んだ名前（chooseName）を持つクリーチャーの能力をすべて無視する（《神聖龍 エモーショナル・ハードコア》） */
   | { type: 'ignoreNamed' }
   /** 相手のクリーチャーがシールドを1つ以上ブレイクする時、かわりにこの（城の）シールドをブレイクさせてもよい（《我竜塔第一層 セイント・キャッスル》） */
@@ -957,6 +990,20 @@ export type StaticAbility = (
   | { type: 'battleSubstitute'; filter?: CardFilter }
   /** このクロスギアを、条件に合う自分のクリーチャーにコストを支払わずにクロスしてもよい */
   | { type: 'freeCross'; filter?: CardFilter }
+  /** 相手がクリーチャーを選ぶ時、かわりに自分が選ぶ（《ジ・オリジナル》） */
+  | { type: 'chooseForOpponent' }
+  /** そのプレイヤーのエレメントは、実行（召喚・唱える）以外の方法で出ない */
+  | { type: 'entryOnlyPlayed'; who: 'self' | 'opponent' | 'both' }
+  /** 自分のマナゾーンにあるカードのマナの数字を amount にする */
+  | { type: 'manaNumber'; amount: number }
+  /** 相手のターン中、相手がそのターン2枚目以降にマナゾーンに置くカードは、かわりに山札の下に置く */
+  | { type: 'secondManaToDeckBottom' }
+  /** 自分の墓地にカードが置かれる時、かわりに超次元ゾーンに置く */
+  | { type: 'graveToHyperspatial' }
+  /** 各ターン、相手のクリーチャーがはじめて攻撃する時、可能ならクリーチャーを攻撃する */
+  | { type: 'firstAttackCreature' }
+  /** 自分の山札の上から1枚目をいつでも見てもよい */
+  | { type: 'peekTop' }
 ) & {
   /** 有効なターン（「自分のターン中」= self）。省略時は常に有効 */
   duringTurn?: 'self' | 'opponent';
@@ -985,7 +1032,7 @@ export interface ReplacementAbility {
   /** shieldToGrave: かわりに自分のシールドを count 枚（既定1）墓地に置く（「かわりに自分のシールドを1枚墓地に置いてもよい」） */
   /** forbiddenCores: かわりに禁断コアを2枚このカードの下に置き、自分のシールドを1つ墓地に置く（《終焉の禁断 ドルマゲドンX》） */
   /** destroyOwn: かわりに自分の（filter に合う）カードを1つ破壊する。このクリーチャー自身も選べる（event: lose。「かわりに自分のハンターを1つ破壊してもよい」） */
-  instead: 'toHand' | 'toMana' | 'toShield' | 'toDeckBottom' | 'toDeckTop' | 'destroySelf' | 'stay' | 'escape' | 'shedUnder' | 'seal' | 'destroyOther' | 'shedTop' | 'unflip' | 'faceUpShieldToGrave' | 'faceUpShieldDown' | 'detachGear' | 'avertCost' | 'underToDeckBottom' | 'payCards' | 'destroyOwn' | 'forbiddenCores' | 'shieldToGrave' | 'millCheck';
+  instead: 'toHand' | 'toMana' | 'toShield' | 'toDeckBottom' | 'toDeckTop' | 'destroySelf' | 'stay' | 'escape' | 'shedUnder' | 'seal' | 'destroyOther' | 'shedTop' | 'unflip' | 'faceUpShieldToGrave' | 'faceUpShieldDown' | 'detachGear' | 'avertCost' | 'underToDeckBottom' | 'payCards' | 'destroyOwn' | 'forbiddenCores' | 'shieldToGrave' | 'millCheck' | 'selfToMana';
   /** millCheck：山札の上から1枚を墓地に置き、それが millFilter に合えばバトルゾーンにとどまる（《インフィニティ・ドラゴン》） */
   millFilter?: CardFilter;
   pay?: { from: 'mana' | 'hand' | 'graveyard' | 'deckTop'; count: number; filter?: CardFilter; to: 'graveyard' | 'deckBottom' | 'deckShuffle' | 'hand' | 'faceUp' };
@@ -1195,6 +1242,8 @@ export interface Keywords {
   /** シールドをさらに N 枚ブレイクする（「このクリーチャーがリンクしていれば、シールドをさらに1枚ブレイクする」） */
   extraBreak?: number;
   /** 相手のターンに手札から捨てられる時、墓地に置くかわりにバトルゾーンに出す（may: 出してもよい） */
+  /** このクリーチャーの攻撃先は変更されない */
+  fixedTarget?: boolean;
   discardToBattle?: 'always' | 'may';
   /** discardToBattle の条件：opponentEffect は「相手の呪文の効果または相手のクリーチャーの能力によって」捨てられる時（相手のターンでなくてもよい） */
   discardToBattleCause?: 'opponentEffect';

@@ -1048,6 +1048,8 @@ function parseGrant(t: string): Keywords | null {
 
 /** 「自分のドラゴン」「自分の多色クリーチャー」の主語部分を CardFilter にする */
 export function parseSubject(t: string, filter: CardFilter): boolean {
+  // 「自分のカードが破壊された時」：どのカードでも
+  if (t === 'カード') return true;
   if (NOT_RACE.test(t)) return false;
   if (t === '多色エレメント') return !!Object.assign(filter, { multicolor: true });
   if (/^無色(?:クリーチャー|カード)?$/.test(t)) return !!Object.assign(filter, { civilization: 'zero' }, t.endsWith('クリーチャー') ? { cardType: 'creature' } : {});
@@ -3220,6 +3222,8 @@ function parseGrantFrame(line: string): { condition: Condition; label: string } 
 export function splitAbilityLines(text: string): { line: string; options: string[] }[] {
   // 「（補足説明）**Dスイッチ：〜」「（補足説明）Dスイッチ：〜」：改行がなくても、補足説明の後の能力語は別の行
   const paras = text
+    // 「その後、こうして山札の下に置かれたカードの枚数…」は前の行の続き（分けると枚数が分からない）
+    .replace(/。\s*\n+(?=その後、こうして山札の下に)/g, "。")
     .split(/\n+|\*{2,}|(?<=[)）])\s*(?=[^\s、。()（）:：]{1,12}[:：])/)
     .map((x) => x.trim())
     .filter(Boolean);
@@ -3487,6 +3491,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       if (lineDef.altPlays?.length) (result.altPlays ??= []).push(...lineDef.altPlays);
       if (lineDef.handTriggers?.length) (result.handTriggers ??= []).push(...lineDef.handTriggers);
       if (lineDef.selfCost) result.selfCost = lineDef.selfCost;
+      if (lineDef.condCost) result.condCost = lineDef.condCost;
       if (lineDef.shieldTriggerIf) result.shieldTriggerIf = lineDef.shieldTriggerIf;
       result.parsedLines.push([rawLine, ...options.map((o) => `▶${o}`)].join('\n'));
       continue;
@@ -3722,7 +3727,7 @@ function auditGrammar(file: string, line: string, options: string[], kind: 'crea
   const card = Object.fromEntries(CARD_INFO_KEYS.filter((k) => now[k] !== cardBefore[k]).map((k) => [k, JSON.parse(now[k])]));
   const tp = { keywords, abilities: result.abilities.slice(before.abilities), statics: result.statics.slice(before.statics), replacements: result.replacements.slice(before.replacements), card };
   const g = readByGrammar(line, options, kind);
-  const gr = g && { keywords: g.keywords, abilities: g.abilities, statics: g.statics, replacements: g.replacements, card: { ...(g.selfCost ? { selfCost: g.selfCost } : {}), ...g.card } };
+  const gr = g && { keywords: g.keywords, abilities: g.abilities, statics: g.statics, replacements: g.replacements, card: { ...(g.selfCost ? { selfCost: g.selfCost } : {}), ...(g.condCost ? { condCost: g.condCost } : {}), ...g.card } };
   // キーの順番は比べない
   const stable = (v: unknown): string =>
     Array.isArray(v) ? `[${v.map(stable).join(',')}]` : v && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${k}:${stable((v as Record<string, unknown>)[k])}`).join(',')}}` : JSON.stringify(v);
@@ -3749,6 +3754,7 @@ function auditGrammar(file: string, line: string, options: string[], kind: 'crea
 
 function mergeGrammar(out: ParsedAbilities, g: NonNullable<ReturnType<typeof parseByGrammar>>): void {
   if (g.selfCost) out.selfCost = g.selfCost;
+  if (g.condCost) out.condCost = g.condCost;
   Object.assign(out.keywords, g.keywords);
   out.abilities.push(...g.abilities);
   out.statics.push(...g.statics);
@@ -4446,7 +4452,7 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
   }
   // 革命0トリガー：「クリーチャーが自分を攻撃する時、自分のシールドが1枚もなければ、このクリーチャーを手札から見せてもよい。そうしたら、〜」
   // 手札から見せて、このカードの効果を使う（効果の source は手札にあるこのカード）
-  const rev0 = t.match(/^革命0トリガー[―ー—\-－:：]?クリーチャーが自分を攻撃する時、(?:(.+?)、)?この(?:クリーチャー|カード)を(?:自分の)?手札から(?:相手に)?見せてもよい。そうしたら、(.+?)。?$/);
+  const rev0 = t.match(/^革命0トリガー[―ー—\-－:：]?クリーチャーが自分を攻撃する時、(?:(.+?)、)?この(?:クリーチャー|カード)を(?:自分の)?手札から(?:相手に)?(?:見せて|表向きにして)もよい。そうしたら、(.+?)。?$/);
   if (rev0) {
     let condition: Condition | undefined;
     if (rev0[1]) {

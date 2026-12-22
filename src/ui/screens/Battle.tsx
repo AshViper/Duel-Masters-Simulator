@@ -128,7 +128,7 @@ export function BattleScreen() {
   useEffect(() => {
     if (!game || game.gameOverReason) return;
     const p = game.players[game.activePlayer];
-    const text = mode === 'solo' ? `${p.name} のターン` : game.activePlayer === me ? 'あなたのターン' : mode === 'cpu' ? 'CPU のターン' : `${p.name} のターン`;
+    const text = mode === 'solo' ? `${p.name} のターン` : game.activePlayer === me ? 'あなたのターン' : `${p.name} のターン`;
     setBanner({ text, key: Date.now() });
     const t = setTimeout(() => setBanner(null), 1300);
     return () => clearTimeout(t);
@@ -673,7 +673,7 @@ export function BattleScreen() {
     : attacker
       ? '赤く光っている相手（クリーチャー・シールド）をクリックして攻撃。もう一度クリックで取り消し'
       : cpuThinking
-        ? 'CPU 思考中…'
+        ? `${g.players[isCpuTurnPlayer(g, mode)!].name} 思考中…`
         : g.pending
           ? g.pending.kind === 'block'
             ? `相手がブロックするか選んでいます…（攻撃：${def(g.pending.attacker).name}）`

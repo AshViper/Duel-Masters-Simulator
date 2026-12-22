@@ -33,6 +33,7 @@ export function getSentenceFallback(): SentenceFallback | null {
 
 /** 構文解析の結果（textParser の ParsedAbilities の一部と同じ形） */
 export interface GrammarResult {
+  condCost?: { amount: number; condition: import('./types').Condition };
   keywords: Keywords;
   abilities: TriggeredAbility[];
   statics: StaticAbility[];

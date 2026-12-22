@@ -189,7 +189,8 @@ export function isIgnored(state: GameState, reg: CardRegistry, iid: string): boo
   const inst = state.cards[iid];
   if (!inst || inst.zone !== 'battle') return false;
   // 無視されるのは封印された「クリーチャー」だけ（禁断フィールドは封印があっても働く）
-  if (inst.seals?.length && reg[inst.cardId]?.type !== 'field') return true;
+  // 自分の封印を見る能力を持つカード（覇王の頭蓋）は、封印があっても働く（無視すると封印が減らない）
+  if (inst.seals?.length && reg[inst.cardId]?.type !== 'field' && !reg[inst.cardId]?.statics?.some((x) => x.condition?.type === 'selfSealed')) return true;
   return !!reg[inst.cardId]?.forbidden && !inst.flipped;
 }
 
@@ -300,10 +301,12 @@ const ALL_CIVS: Civilization[] = ['light', 'water', 'darkness', 'fire', 'nature'
 /** manaIid：そのマナのカードだけに効くもの（which つき）も見る */
 export function manaHasAllCivs(state: GameState, reg: CardRegistry, player: PlayerId, forIid?: string, manaIid?: string): boolean {
   // filter つき：そのカードを支払う時だけ（「自分の生徒会組カードを実行する時」）
+  // 「マナゾーンにあるこのカードをすべての文明を持つかのようにタップしてもよい」：そのカード自身の能力
+  if (manaIid && forIid && def(state, reg, manaIid).statics?.some((x) => x.type === 'manaAllCivs' && x.inMana && (!x.filter || matchFilter(state, reg, forIid, x.filter, manaIid, true)))) return true;
   return state.players[player].zones.battle.some(
     (b) =>
       !!reg[state.cards[b].cardId]?.statics?.some(
-        (x) => x.type === 'manaAllCivs' && (!x.zone || (!!forIid && state.cards[forIid]?.zone === x.zone)) && (!x.filter || (!!forIid && matchFilter(state, reg, forIid, x.filter, b, true))) && (!x.which || (!!manaIid && matchFilter(state, reg, manaIid, x.which, b, true))),
+        (x) => x.type === 'manaAllCivs' && !x.inMana && (!x.zone || (!!forIid && state.cards[forIid]?.zone === x.zone)) && (!x.filter || (!!forIid && matchFilter(state, reg, forIid, x.filter, b, true))) && (!x.which || (!!manaIid && matchFilter(state, reg, manaIid, x.which, b, true))),
       ),
   );
 }
@@ -345,6 +348,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.not && matchFilter(state, reg, iid, f.not, source, noPower)) return false;
   if (f.anyOf && !f.anyOf.some((x) => matchFilter(state, reg, iid, x, source, noPower))) return false;
   if (f.selfOnly && iid !== source) return false;
+  if (f.noFaceUpShield && [iid, ...inst.under].some((x) => state.cards[x]?.faceUp)) return false;
   if (f.faceDown && inst.faceUp !== false) return false;
   if (f.nameIsChosen && d.name !== (source ? state.cards[source]?.chosenName : undefined)) return false;
   if (f.copyShield && (!source || state.cards[source]?.copyShield !== iid)) return false;
@@ -763,6 +767,11 @@ export function effectiveCost(state: GameState, reg: CardRegistry, player: Playe
 function effectiveCostImpl(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, side: 'main' | 'twin' = 'main', sacrifice: string[] = [], neo = false): number {
   const d = def(state, reg, iid);
   const face = playFace(d, side);
+  // 「自分の山札の上からコストを支払わずに召喚してもよい」
+  if (state.cards[iid]?.zone !== 'hand') {
+    const src = zoneSummonSource(state, reg, player, iid);
+    if (src && activeStatics(state, reg).some((a) => a.source === src && a.static.type === 'summonFromZone' && a.static.free && a.static.zone === state.cards[iid].zone)) return 0;
+  }
   let cost = face.cost;
   let floor = Math.min(face.cost, 1);
   for (const a of activeStatics(state, reg)) {
@@ -775,6 +784,7 @@ function effectiveCostImpl(state: GameState, reg: CardRegistry, player: PlayerId
     if (s.oncePerTurn && (state.usedThisTurn ?? []).includes(`cmod:${a.source}`)) continue;
     if (s.handOnly && state.cards[iid]?.zone !== 'hand') continue;
     if (s.fromZone && state.cards[iid]?.zone !== s.fromZone) continue;
+    if (s.condition && !evalCondition(state, reg, a.controller, s.condition, true, a.source)) continue;
     // 「〜1体につき2少なくなる」（与えた W・シンパシー）
     cost += s.perCount ? s.amount * countQuantity(state, reg, a.controller, s.perCount, true, a.source) : s.amount;
     if (s.minCost !== undefined) floor = Math.min(face.cost, Math.max(floor, s.minCost));
@@ -1059,7 +1069,7 @@ function attackTargetsImpl(state: GameState, reg: CardRegistry, player: PlayerId
   const machOnly = isSummoningSick(state, reg, iid);
   const out: AttackTarget[] = [];
   // 「自分は、このクリーチャーよりパワーが小さいクリーチャーに攻撃されない」
-  const shielded = activeStatics(state, reg).some((a) => a.static.type === 'protectFromWeaker' && a.controller === other(player) && state.cards[a.source]?.zone === 'battle' && power(state, reg, iid) < power(state, reg, a.source));
+  const shielded = activeStatics(state, reg).some((a) => a.static.type === 'protectFromWeaker' && a.controller === other(player) && (a.static.below !== undefined ? power(state, reg, iid) < a.static.below : state.cards[a.source]?.zone === 'battle' && power(state, reg, iid) < power(state, reg, a.source)));
   if (!kw.cannotAttackPlayers && (!machOnly || kw.attackPlayersOnEnterTurn) && !shielded) out.push({ kind: 'player' });
   if (kw.cannotAttackCreatures) return out;
   // 「出たターン、相手プレイヤーを攻撃できる」だけなら、出たターンはクリーチャーを攻撃できない
@@ -1085,6 +1095,8 @@ function attackTargetsImpl(state: GameState, reg: CardRegistry, player: PlayerId
   const firstAttack = (state.players[player].attacksThisTurn ?? 0) === 0;
   const lures = out.filter((t) => t.kind === 'creature' && (keywords(state, reg, t.iid).attackLure || (firstAttack && keywords(state, reg, t.iid).attackLureFirst)));
   if (lures.length) return lures;
+  // 「各ターン、相手のクリーチャーがはじめて攻撃する時、可能ならクリーチャーを攻撃する」
+  if (firstAttack && out.some((t) => t.kind === 'creature') && activeStatics(state, reg).some((a) => a.static.type === 'firstAttackCreature' && a.controller === other(player))) return out.filter((t) => t.kind === 'creature');
   // 「可能ならクリーチャーを攻撃する」：攻撃できるクリーチャーがいれば、プレイヤーは攻撃できない
   if (kw.attackCreaturesIfAble && out.some((t) => t.kind === 'creature')) return out.filter((t) => t.kind === 'creature');
   return out;
@@ -1092,6 +1104,8 @@ function attackTargetsImpl(state: GameState, reg: CardRegistry, player: PlayerId
 
 export function blockersFor(state: GameState, reg: CardRegistry, defender: PlayerId, attacker: string, forced?: string): string[] {
   const akw = keywords(state, reg, attacker);
+  // 「攻撃先は変更されない」
+  if (akw.fixedTarget) return [];
   const unblockable = !!akw.unblockable;
   const target = state.combat?.target;
   // 「各ターン1度しか、クリーチャーでブロックできない」：ガードマンはブロックではないので使える
@@ -1158,6 +1172,7 @@ export function countQuantity(state: GameState, reg: CardRegistry, controller: P
     q.filter?.cardType === 'field' ? state.players[p].zones.battle.filter((iid) => !state.cards[iid].flipped && !!reg[state.cards[iid].cardId]?.forbidden?.final) : [];
   // 「このクリーチャーの下にあるカード」
   // includeSource：「このクリーチャーに含まれるカード」＝下のカードとこのクリーチャー自身（バトルゾーンにある時）
+  if (q.drawnThisTurn) return players.reduce<number>((a, p) => a + (state.players[p].drawnThisTurn ?? 0), 0);
   if (q.zone === 'under') {
     const inst = source ? state.cards[source] : undefined;
     if (!inst) return 0;
@@ -1167,6 +1182,8 @@ export function countQuantity(state: GameState, reg: CardRegistry, controller: P
   const hits = players.flatMap((p) => zones.flatMap((zone) => (zone === 'battle' ? [...inBattle(p), ...finalFields(p)] : zoneList(state, p, zone)).filter((iid) => matchFilter(state, reg, iid, q.filter, source, noPower))));
   // 「コストが異なる〜1体につき」：コストの種類の数
   if (q.distinctCivs) return new Set(hits.flatMap((iid) => def(state, reg, iid).civilizations).filter((c) => c !== 'zero')).size;
+  if (q.distinctTypes)
+    return new Set(hits.map((iid) => { const d = def(state, reg, iid); return isCastleDef(d) ? 'castle' : d.type === 'evolution' ? 'creature' : d.type; })).size;
   if (q.distinctCost) return new Set(hits.map((iid) => def(state, reg, iid).cost)).size;
   return hits.length;
 }
@@ -1256,8 +1273,6 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       return battleCards(state, reg, controller).some((b) => (state.cards[b].godLinks?.length ?? 0) + 1 >= c.min);
     case 'selfMatches':
       return !!source && matchFilter(state, reg, source, c.filter, source, noPower);
-    case 'enteredByAlt':
-      return !!source && state.cards[source]?.enteredByAlt === c.name;
     case 'attackingPlayer':
       return state.combat?.target.kind === 'player';
     case 'shieldAddedThisTurn':
@@ -1318,6 +1333,14 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       const chosen = (state.lastChosen ?? []).filter((x) => state.cards[x]);
       return chosen.length > 0 && chosen.every((x) => (!c.owner || state.cards[x].owner === controller) && matchFilter(state, reg, x, c.filter, source, noPower));
     }
+    case 'selfEnteredByAlt':
+      return !!source && state.cards[source]?.zone === 'battle' && state.cards[source].enteredByAlt === c.name;
+    case 'selfHyper':
+      return !!source && !!state.cards[source]?.hyper;
+    case 'selfSealed':
+      return !!source && !!state.cards[source]?.seals?.length;
+    case 'manaPutThisTurn':
+      return (state.players[controller].manaPutThisTurn ?? 0) >= c.min;
     case 'selfUntappedAtStart':
       return !!source && !!state.untappedAtStart?.includes(source);
     case 'firstTapThisTurn': {
@@ -1443,6 +1466,11 @@ export function untappedPaySources(state: GameState, reg: CardRegistry, player: 
   return untapped.map((iid) => ({ iid, civs: payCivs(state, reg, iid, allCivs) }));
 }
 
+/** 「自分のマナゾーンにあるカードのマナの数字を2にする」：マナゾーンのカード1枚が出すマナ */
+export function manaNumber(state: GameState, reg: CardRegistry, player: PlayerId): number {
+  return activeStatics(state, reg).reduce((n, a) => (a.static.type === 'manaNumber' && a.controller === player ? Math.max(n, a.static.amount) : n), 1);
+}
+
 /** コストと必要な文明から、支払うマナを決める（払えなければ null） */
 export function payMana(state: GameState, reg: CardRegistry, player: PlayerId, cost: number, needCivs: Civilization[], preferred?: string[], forIid?: string): string[] | null {
   // コスト0（G・ゼロなど）はマナを支払わない
@@ -1453,18 +1481,20 @@ export function payMana(state: GameState, reg: CardRegistry, player: PlayerId, c
   // マナゾーンから使うカード自身は、支払いに使えない
   const untapped = [...state.players[player].zones.mana.filter((m) => !state.cards[m].tapped && m !== forIid), ...birds];
   const allCivs = manaHasAllCivs(state, reg, player, forIid);
-  const mciv = (m: string) => payCivs(state, reg, m, allCivs);
+  const mciv = (m: string) => payCivs(state, reg, m, allCivs || manaHasAllCivs(state, reg, player, forIid, m));
   if (preferred) {
     // 水晶ソウル：裏向きのマナがあると、枚数はコストより少なくてよい
     const n = forIid ? def(state, reg, forIid).keywords?.crystalSoul : undefined;
-    const total = preferred.reduce((a, m) => a + (n && state.cards[m]?.faceUp === false ? n : 1), 0);
-    if ((n ? total < cost : preferred.length !== cost) || preferred.some((m) => !untapped.includes(m)) || new Set(preferred).size !== preferred.length) return null;
+    const num = manaNumber(state, reg, player);
+    const total = preferred.reduce((a, m) => a + Math.max(n && state.cards[m]?.faceUp === false ? n : 1, state.cards[m]?.zone === 'mana' ? num : 1), 0);
+    if ((n || num > 1 ? total < cost : preferred.length !== cost) || preferred.some((m) => !untapped.includes(m)) || new Set(preferred).size !== preferred.length) return null;
     return assignCivs(civs, preferred, mciv) ? preferred : null;
   }
-  // 水晶ソウル：裏向きのマナは N として数える
+  // 水晶ソウル：裏向きのマナは N として数える。「マナの数字を2にする」なら、マナゾーンのカードはすべて2
   const soul = forIid ? def(state, reg, forIid).keywords?.crystalSoul : undefined;
-  if (soul) {
-    const weight = (m: string) => (state.cards[m].zone === 'mana' && state.cards[m].faceUp === false ? soul : 1);
+  const num = manaNumber(state, reg, player);
+  if (soul || num > 1) {
+    const weight = (m: string) => (state.cards[m].zone !== 'mana' ? 1 : Math.max(num, soul && state.cards[m].faceUp === false ? soul : 1));
     const heavy = [...untapped].sort((a, b) => weight(b) - weight(a));
     const picked = assignCivs(civs, [...untapped].sort((a, b) => weight(a) - weight(b)), mciv);
     if (!picked) return null;

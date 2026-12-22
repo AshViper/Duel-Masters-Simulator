@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { agentAction, agentView } from '../core/ai/agentView';
 import { chooseAction, type Difficulty } from '../core/ai/cpu';
 import { expandDeck, type Deck } from '../core/deck/rules';
 import { applyAction } from '../core/engine/engine';
@@ -9,6 +10,8 @@ import { db } from '../db/db';
 import { uid, useApp } from './appStore';
 
 export type BattleMode = 'cpu' | 'solo' | 'online';
+/** CPU の強さ。agent は外部のAI（Muse・Claude など）がローカルの /ai を通して操作する */
+export type Opponent = Difficulty | 'agent';
 
 /**
  * オンライン対戦の通信口。onlineStore が差し込む（循環 import を避けるため）。
@@ -28,7 +31,7 @@ export const setNetBridge = (b: NetBridge | null) => {
 interface BattleState {
   game: GameState | null;
   mode: BattleMode;
-  difficulty: Difficulty;
+  difficulty: Opponent;
   deckNames: [string, string];
   /** 各プレイヤーのデッキのスリーブ（未指定なら全体の標準で表示） */
   sleeves: [string | undefined, string | undefined];
@@ -37,7 +40,7 @@ interface BattleState {
   recorded: boolean;
   /** この画面で操作する席。CPU戦・オンラインのホストは0、オンラインのゲストは1。1人回しは両方を操作する */
   seat: PlayerId;
-  start: (opts: { mode: BattleMode; decks: [Deck, Deck]; difficulty: Difficulty; firstPlayer?: PlayerId }) => void;
+  start: (opts: { mode: BattleMode; decks: [Deck, Deck]; difficulty: Opponent; firstPlayer?: PlayerId }) => void;
   dispatch: (a: Action) => boolean;
   /** オンライン：対戦を始める（ゲストは受け取った状態で始める） */
   startOnline: (game: GameState, deckNames: [string, string], seat: PlayerId, sleeves?: [string | undefined, string | undefined]) => void;
@@ -56,6 +59,16 @@ interface BattleState {
 
 let cpuTimer: ReturnType<typeof setTimeout> | null = null;
 
+/** 外部のAIの窓口（src/server/agentApi.ts）に盤面を送る。AIの番なら選んだ番号が返るまで待つ */
+let agentRequest: AbortController | null = null;
+async function publishToAgent(view: ReturnType<typeof agentView> | null): Promise<number[] | null> {
+  agentRequest?.abort();
+  const request = (agentRequest = new AbortController());
+  const res = await fetch('/ai/publish', { method: 'POST', body: JSON.stringify(view), signal: request.signal });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return ((await res.json()) as { pick?: number[] }).pick ?? null;
+}
+
 /** CPU が操作するプレイヤーか */
 export function isCpuTurnPlayer(game: GameState, mode: BattleMode): PlayerId | null {
   if (mode !== 'cpu' || game.gameOverReason !== null) return null;
@@ -64,10 +77,27 @@ export function isCpuTurnPlayer(game: GameState, mode: BattleMode): PlayerId | n
 }
 
 export const useBattle = create<BattleState>((set, get) => {
+  const askAgent = async (g: GameState, error?: string) => {
+    const registry = useApp.getState().registry;
+    try {
+      const pick = await publishToAgent({ ...agentView(g, registry, 1), ...(error ? { error } : {}) });
+      if (!pick || get().game !== g) return;
+      const a = agentAction(g, registry, 1, pick);
+      // 受け付けられなければ、理由を付けてもう一度聞く
+      if (!a || !get().dispatch(a)) void askAgent(g, get().error ?? 'その選択はできません');
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError' && get().game === g) set({ error: '外部AIの窓口につながりません。ローカル版（npm run dev）で開き、対戦を中断保存から再開してください' });
+    }
+  };
+
   const scheduleCpu = () => {
     if (cpuTimer) clearTimeout(cpuTimer);
     const { game, mode, difficulty } = get();
     if (!game) return;
+    if (difficulty === 'agent') {
+      if (mode === 'cpu') void askAgent(game);
+      return;
+    }
     const who = isCpuTurnPlayer(game, mode);
     if (who === null) return;
     cpuTimer = setTimeout(() => {
@@ -106,7 +136,7 @@ export const useBattle = create<BattleState>((set, get) => {
         {
           players: [
             { name: mode === 'cpu' ? 'あなた' : 'プレイヤー1', deck: expandDeck(decks[0]), stepTriggers },
-            { name: mode === 'cpu' ? 'CPU' : 'プレイヤー2', deck: expandDeck(decks[1]), isCpu: mode === 'cpu', stepTriggers },
+            { name: mode === 'cpu' ? (difficulty === 'agent' ? 'AI' : 'CPU') : 'プレイヤー2', deck: expandDeck(decks[1]), isCpu: mode === 'cpu', stepTriggers },
           ],
           firstPlayer,
         },
@@ -181,7 +211,7 @@ export const useBattle = create<BattleState>((set, get) => {
       const registry = useApp.getState().registry;
       const missing = [...new Set(Object.values(row.state.cards).map((c) => c.cardId).filter((id) => !registry[id]))];
       if (missing.length) return `この対戦で使っていたカードが ${missing.length}種 手元にないため再開できません（${missing.slice(0, 3).join('、')}${missing.length > 3 ? ' など' : ''}）`;
-      set({ game: row.state, mode: row.mode, seat: 0, difficulty: row.difficulty as Difficulty, saveId: row.id, error: null, recorded: row.state.gameOverReason !== null, deckNames: row.title.split(' vs ') as [string, string], sleeves: row.sleeves ?? [undefined, undefined] });
+      set({ game: row.state, mode: row.mode, seat: 0, difficulty: row.difficulty as Opponent, saveId: row.id, error: null, recorded: row.state.gameOverReason !== null, deckNames: row.title.split(' vs ') as [string, string], sleeves: row.sleeves ?? [undefined, undefined] });
       useApp.getState().go('battle');
       scheduleCpu();
       return null;
@@ -190,6 +220,7 @@ export const useBattle = create<BattleState>((set, get) => {
     quit: () => {
       if (cpuTimer) clearTimeout(cpuTimer);
       const online = get().mode === 'online';
+      if (get().difficulty === 'agent') void publishToAgent(null).catch(() => {});
       // 先に盤面を消す（オンラインの退室で相手のカードが辞書から消えるため、盤面が残っていると描画できない）
       set({ game: null });
       if (online) bridge?.leave();

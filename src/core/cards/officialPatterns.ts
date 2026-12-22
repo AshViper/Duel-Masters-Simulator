@@ -403,7 +403,7 @@ const LINES: LineRule[] = [
     /^このクリーチャーが「([^」]+)」によって出た時、(.+)$/,
     (m, kind) => {
       const b = kind === 'creature' && body(m[2]);
-      return b ? { abilities: [{ when: 'onSummon', condition: { type: 'enteredByAlt', name: m[1] }, ...b }] } : null;
+      return b ? { abilities: [{ when: 'onSummon', condition: { type: 'selfEnteredByAlt', name: m[1] }, ...b }] } : null;
     },
   ],
   // 「自分の他の〜すべてに「〜」を与え、（それらの）パワーを+Nする」：2つに分けて読む
