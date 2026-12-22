@@ -35,7 +35,7 @@ generated: 2026-12-22
 | `src/core/cards/cards.deck13.test.ts` | 101 | ウラギリダムスの読み取り / ウラギリダムスの処理 / 追加の言い回し |  |
 | `src/core/cards/cards.decks.test.ts` | 565 | deckCards / デッキのカードがすべて自動処理になる / savedCards / 読み取り | [[codemap/src-core-cards-cards.decks.test\|地図]] |
 | `src/core/cards/cards.diagnose.test.ts` | 23 | 手動の能力の診断（diagnoseManualLine） |  |
-| `src/core/cards/cards.engine.test.ts` | 3537 | engineMore / 読み取り / エンジンで動く / 別のコストでの使い方 | [[codemap/src-core-cards-cards.engine.test\|地図]] |
+| `src/core/cards/cards.engine.test.ts` | 3567 | engineMore / 読み取り / エンジンで動く / 別のコストでの使い方 | [[codemap/src-core-cards-cards.engine.test\|地図]] |
 | `src/core/cards/cards.newParser.test.ts` | 1009 | lexer / 語に分ける / 動詞の活用 / カッコ・カード名・能力語 | [[codemap/src-core-cards-cards.newParser.test\|地図]] |
 | `src/core/cards/cards.sample10.test.ts` | 308 | 例文10の読み取り / 例文10の動作 | [[codemap/src-core-cards-cards.sample10.test\|地図]] |
 | `src/core/cards/cards.sample11.test.ts` | 303 | 例文11の読み取り / 例文11の動作 | [[codemap/src-core-cards-cards.sample11.test\|地図]] |
@@ -89,7 +89,7 @@ generated: 2026-12-22
 | `src/core/engine/engine.ts` | 6241 | ゲームエンジン本体。applyAction(state, action) で新しい状態を返す純粋な入口を持ち、 | [[codemap/src-core-engine-engine\|地図]] |
 | `src/core/engine/legal.ts` | 62 | 入力待ちでない時にターンプレイヤーが取れる合法アクションの一覧。 |  |
 | `src/core/engine/order.test.ts` | 148 | 効果の処理順 / 置換効果が2つ以上ある時 |  |
-| `src/core/engine/queries.ts` | 1593 | ゲーム状態を読むだけの関数群（状態を変更しない）。UI・AI・エンジンで共用する。 | [[codemap/src-core-engine-queries\|地図]] |
+| `src/core/engine/queries.ts` | 1598 | ゲーム状態を読むだけの関数群（状態を変更しない）。UI・AI・エンジンで共用する。 | [[codemap/src-core-engine-queries\|地図]] |
 | `src/core/engine/rng.ts` | 10 | 決定的な乱数（mulberry32）。状態を GameState に保存するので保存・復元・リプレイで再現できる。 |  |
 | `src/core/engine/setup.ts` | 116 | PlayerSetup, NewGameOptions, createGame |  |
 | `src/core/engine/timing.test.ts` | 191 | 総合ルールの処理順 / 手動操作 |  |

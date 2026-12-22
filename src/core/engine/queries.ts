@@ -291,6 +291,11 @@ function payCivs(state: GameState, reg: CardRegistry, m: string, allCivs: boolea
   return state.cards[m].faceUp === false ? [] : manaCivilizations(def(state, reg, m));
 }
 
+/** 種族の条件。「マジック＋アビス・メクレイド」の「+」はどれか1つを含めばよい（保存済みカードの解析結果もこの形） */
+function hasRace(d: CardDefinition, race: string): boolean {
+  return race.split('+').some((x) => d.races.some((r) => r.includes(x)));
+}
+
 export function matchFilter(state: GameState, reg: CardRegistry, iid: string, f: CardFilter | undefined, source?: string, noPower = false): boolean {
   if (!f) return true;
   const d = def(state, reg, iid);
@@ -369,7 +374,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   const civs = (f.civilization || f.civilizations || f.multicolor) && inst.zone === 'mana' && manaHasAllCivs(state, reg, inst.owner, undefined, iid) ? ALL_CIVS : d.civilizations;
   if (f.civilization && !civs.includes(f.civilization)) return false;
   if (f.civilizations && !f.civilizations.some((c) => civs.includes(c))) return false;
-  if (f.race && !d.races.some((r) => r.includes(f.race!))) return false;
+  if (f.race && !hasRace(d, f.race)) return false;
   if (f.races && !f.races.some((x) => d.races.some((r) => r.includes(x)))) return false;
   if (f.nonEvolution && (d.type === 'evolution' || (inst.zone === 'battle' && inst.under.length > 0))) return false;
   if (f.twinpact && !d.twin) return false;
@@ -438,7 +443,7 @@ export function matchFace(face: PlayFace, d: CardDefinition, f: CardFilter | und
   if (f.cardType && (f.cardType === 'creature' ? !isCreatureType(face.type) : face.type !== f.cardType || (f.cardType === 'spell' && isCastleDef(d)))) return false;
   if (f.civilization && !face.civilizations.includes(f.civilization)) return false;
   if (f.civilizations && !f.civilizations.some((c) => face.civilizations.includes(c))) return false;
-  if (f.race && (face.side === 'twin' || !d.races.some((r) => r.includes(f.race!)))) return false;
+  if (f.race && (face.side === 'twin' || !hasRace(d, f.race))) return false;
   if (f.races && (face.side === 'twin' || !f.races.some((x) => d.races.some((r) => r.includes(x))))) return false;
   if (f.nonEvolution && face.type === 'evolution') return false;
   if (f.twinpact && !d.twin) return false;

@@ -982,6 +982,36 @@ describe('能力語を補足説明から読む・メクレイド', () => {
     expect(s.cards[target].zone).toBe('battle');
   });
 
+  it('「マジック＋アビス・メクレイド」は、どちらかの種族のカードを選んで唱える・出せる', () => {
+    const mek = mk('m-98', ['このクリーチャーが出た時、マジック＋アビス・メクレイド５する。']);
+    const magic = mk('m-99', ['カードを1枚引く。'], { type: '呪文', power: '', race: 'マジック' });
+    const abyss = mk('m-100', [], { race: 'アビス・ロイヤル' });
+    const r = buildRegistry([...SAMPLE_CARDS, ...Object.values(C), mek, magic, abyss]);
+    for (const [card, zone] of [[magic, 'graveyard'], [abyss, 'battle']] as const) {
+      let s = createGame({ players: [{ name: 'A', deck: filler }, { name: 'B', deck: filler }], seed: 11, firstPlayer: 0 }, r);
+      const add = (cardId: string, to: ZoneName) => {
+        const iid = `t${s.nextIid++}`;
+        s.cards[iid] = { iid, cardId, owner: 0, zone: 'deck', tapped: false, enteredTurn: 0, powerModTurn: 0, under: [], faceUp: false };
+        s.players[0].zones.deck.unshift(iid);
+        new Ctx(s, r).moveCard(iid, to);
+        return iid;
+      };
+      const other = add(C.vanilla.id, 'deck');
+      const target = add(card.id, 'deck');
+      const c = add(mek.id, 'hand');
+      add(C.vanilla.id, 'mana');
+      let res = applyAction(s, { type: 'PLAY_CARD', player: 0, iid: c }, r);
+      const candidates = res.state.pending?.kind === 'selectCards' ? res.state.pending.candidates : [];
+      expect(candidates).toContain(target);
+      expect(candidates).not.toContain(other);
+      res = applyAction(res.state, { type: 'RESPOND', player: 0, selected: [target] }, r);
+      res = applyAction(res.state, { type: 'RESPOND', player: 0, selected: (res.state.pending as { candidates: string[] }).candidates }, r);
+      expect(res.error).toBeFalsy();
+      s = res.state;
+      expect(s.cards[target].zone).toBe(zone);
+    }
+  });
+
   it('「火・メクレイド」「クリーチャー・メクレイド」は文明・カードの種類で選ぶ', () => {
     const pick = (t: string) => (parseAbilityText(t, 'creature').abilities[0].effects[0] as { pickFilter?: unknown }).pickFilter;
     expect(pick('このクリーチャーが出た時、火・メクレイド8する。')).toEqual({ civilization: 'fire', maxCost: 8 });
