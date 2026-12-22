@@ -296,6 +296,7 @@ describe('読み取り（textParser で手動だった文）', () => {
       when: 'onCast',
       effects: [{ type: 'turnStatic', static: { type: 'grantKeyword', keywords: { cannotAttack: true, cannotBlock: true }, appliesTo: { owner: 'opponent' } }, untilNextTurnEnd: true }],
       condition: { type: 'and', conditions: [{ type: 'opponentTurn' }, { type: 'compare', left: { who: 'self', zone: 'shield' }, op: '<=', right: 0 }] },
+      superBack: true,
     });
   });
 

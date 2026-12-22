@@ -34,7 +34,7 @@ export function getLegalActions(state: GameState, reg: CardRegistry, player: Pla
       } else out.push({ type: 'PLAY_CARD', player, iid, ...extra });
     }
     // 別のコストでの使い方（リサイクル・ギャラクシールド・フシギバースなど）
-    for (const iid of [...P.zones.hand, ...P.zones.graveyard, ...P.zones.mana, ...P.zones.hyperspatial]) {
+    for (const iid of [...P.zones.hand, ...P.zones.graveyard, ...P.zones.mana, ...P.zones.hyperspatial, ...P.zones.deck.slice(-1)]) {
       altPlaysOf(state, reg, iid).forEach((alt, idx) => {
         if (alt.fushigi) {
           const c = fushigiCandidates(state, reg, player, iid, idx);

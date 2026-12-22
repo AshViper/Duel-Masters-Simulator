@@ -26,6 +26,10 @@ export interface CardInstance {
   faceUp: boolean;
   /** 山札に横向きに刺したカード（《Q.Q.QX.》。山札を離れたら消える） */
   sideways?: boolean;
+  /** このカードが「EXライフ」で置かれたシールド */
+  exShield?: boolean;
+  /** 次に使う時、{xB}能力を使ってもよい */
+  superBack?: boolean;
   /** EXライフで置いたシールド */
   exLifeShield?: string;
   /** エクストラEXライフで置いたシールド（2つ目以降） */
