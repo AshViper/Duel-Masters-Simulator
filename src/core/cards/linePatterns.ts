@@ -741,6 +741,26 @@ PATTERNS.push(
   })],
 );
 
+PATTERNS.push(
+  [/^Dスイッチ:クリーチャーが自分を攻撃する時、このD2フィールドをゲーム中で1度上下逆さまにしてもよい。そうしたら、コスト(\d+)以下でその文明がすべて自分のマナゾーンにある、クリーチャーではないカードを1枚、自分の手札からコストを支払わずに実行してもよい$/, (m) => ({
+    abilities: [{ when: 'onOtherAttackPlayer', who: 'opponent', optional: true, dSwitch: true, effects: [{ type: 'dSwitchFlip' }, { type: 'playFromHandFree', filter: { maxCost: Number(m[1]), civsInOwnerMana: true, not: { cardType: 'creature' } } }] }],
+  })],
+  [/^自分の、?(ジョーカーズとマナゾーンにあるジョーカーズ・カードが合計\d+つ以上なければ、このクリーチャーは攻撃できない)$/, (m, kind) => {
+    const r = sub(m[1] + '。', kind);
+    return r ? { keywords: r.keywords, statics: r.statics, abilities: r.abilities, replacements: r.replacements } : undefined;
+  }],
+  [/^このクリーチャーが破壊された時、相手とパワー・ガチンコ・ジャッジしてもよい。自分が勝ったら、このクリーチャーを自分の墓地からタップして出す$/, () => ({
+    abilities: [{ when: 'onDestroyed', optional: true, effects: [{ type: 'gachinko', power: true, then: [{ type: 'move', target: { owner: 'self', zone: 'graveyard', count: 1, filter: { selfOnly: true } }, to: 'battle', tapped: true }] }] }],
+  })],
+  [/^このクリーチャーが召喚によって出た時、自分の山札の上から(\d+)枚を墓地に置く。その後、コストの合計が(\d+)以下になるように、進化ではないクリーチャーを(\d+)体まで、封印を1つずつ付けて自分の墓地から出す$/, (m) => ({
+    abilities: [{ when: 'onSummon', condition: { type: 'entry', self: true, summoned: true }, effects: [
+      { type: 'deckTopTo', count: Number(m[1]), to: 'graveyard' },
+      { type: 'move', target: { owner: 'self', zone: 'graveyard', count: Number(m[3]), upTo: true, maxTotalCost: Number(m[2]), filter: { cardType: 'creature', nonEvolution: true } }, to: 'battle' },
+      { type: 'seal', target: { owner: 'self', zone: 'battle', count: 'all', ref: 'chosen' } },
+    ] }],
+  })],
+);
+
 export function patternLineDef(key: string, kind: Kind): LineDef | undefined {
   for (const [re, build] of PATTERNS) {
     const m = key.match(re);
