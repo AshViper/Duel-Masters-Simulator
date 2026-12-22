@@ -29,7 +29,7 @@
   /* カードの大きさ（画面の高さに合わせて伸び縮みする。比率は 63:88） */
   /* バトルゾーンは上限。実際の大きさはゾーンの高さと枚数から決める（.field-cards） */
   --c-field: clamp(76px, 17vh, 180px);
-  --c-hand: clamp(72px, 12vh, 130px);
+  --c-hand: clamp(86px, 15vh, 160px);
   --c-zone: clamp(46px, 7vh, 76px);
   --c-opp-hand: clamp(32px, 4.4vh, 48px);
   --panel-w: 380px;
@@ -1057,3 +1057,15 @@
 .center-hint { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .center-lastlog { all: unset; cursor: pointer; font-size: 11px; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .center-lastlog:hover { opacity: 1; text-decoration: underline; }
+
+/* 手札の名前は切らずに折り返して読めるようにする */
+.side.bottom .hand-fan .card-name { white-space: normal; line-height: 1.15; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+/* 手札のパワーは、中央のマナの丸に隠れないようにする */
+.side.bottom .hand-fan .card-power { position: relative; z-index: 1; font-size: 0.95em; }
+/* 手札をクリックした時の操作ボタン（カードのすぐ上） */
+.card-menu { position: fixed; z-index: 60; display: flex; gap: 4px; padding: 5px; transform: translate(-50%, calc(-100% - 22px)); background: rgba(10, 16, 28, 0.95); border: 1px solid rgba(233, 196, 106, 0.6); border-radius: 10px; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.6); white-space: nowrap; }
+.card-menu button { min-height: 40px; padding: 4px 14px; }
+/* パネルを閉じている時の拡大表示（操作はふさがない） */
+.peek { pointer-events: none; }
+.peek .preview { position: fixed; z-index: 55; top: 8px; right: 8px; width: min(300px, 46vw); max-height: calc(100dvh - 16px); overflow: hidden; background: rgba(10, 16, 28, 0.96); }
+.peek .preview.left { right: auto; left: 8px; }

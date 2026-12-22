@@ -39,6 +39,12 @@ const setHover = (iid: string | null) => {
 /** ドラッグ中の指先の位置と傾き（ドラッグの影と矢印だけが読む） */
 const useDragPos = create<{ x: number; y: number; tilt: number }>(() => ({ x: 0, y: 0, tilt: 0 }));
 const DRAG_THRESHOLD = 6;
+const LONG_PRESS = 450;
+/** 直前の指し方がタッチか（タップで出る擬似 mouseenter で拡大表示が残らないようにする） */
+let touching = false;
+const playLabel = (t: CardDefinition['type'], short = false) =>
+  t === 'spell' ? '唱える' : t === 'field' ? (short ? '出す' : 'バトルゾーンに出す') : t === 'tamaseed' ? '使う' : short ? '召喚' : '召喚する';
+const canCharge = (g: GameState, p: PlayerId) => g.activePlayer === p && g.phase === 'charge' && !g.players[p].chargedThisTurn && isIdle(g);
 
 const MOVE_TARGETS: ZoneName[] = ['hand', 'battle', 'mana', 'shield', 'graveyard', 'deck'];
 
@@ -54,6 +60,16 @@ export function BattleScreen() {
   const [attacker, setAttacker] = useState<string | null>(null);
   const [selection, setSelection] = useState<string[]>([]);
   const [inspect, setInspect] = useState<string | null>(null);
+  /** 手札をクリックした時に、カードのすぐ上に出す操作ボタン */
+  const [menu, setMenu] = useState<{ iid: string; x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: Event) => { if (!(e.target instanceof Element && e.target.closest('.card-menu'))) setMenu(null); };
+    window.addEventListener('pointerdown', close, true);
+    window.addEventListener('resize', close);
+    return () => { window.removeEventListener('pointerdown', close, true); window.removeEventListener('resize', close); };
+  }, [menu]);
+  useEffect(() => setMenu(null), [game]);
   const [drag, setDrag] = useState<DragState | null>(null);
   /** ドラッグの直後に発生するクリックを無視する */
   const suppressClick = useRef(false);
@@ -142,6 +158,7 @@ export function BattleScreen() {
       setAttacker(null);
       setManaPick(null);
       setInspect(null);
+      setMenu(null);
       setZoneView(null);
       setDetail(null);
     };
@@ -242,13 +259,44 @@ export function BattleScreen() {
       return;
     }
     if (inst.zone === 'shield' || (inst.zone === 'hand' && !canControl(inst.owner))) return;
+    if (inst.zone === 'hand') {
+      const r = e.currentTarget.getBoundingClientRect();
+      setHover(null);
+      // 端のカードでもボタンが画面からはみ出さないように寄せる（100 はボタン列の幅の半分＋余白）
+      setMenu({ iid, x: Math.min(Math.max(r.left + r.width / 2, 100), window.innerWidth - 100), y: r.top });
+      return;
+    }
     setInspect(iid);
+  }
+
+  /** 指で長押し：離すまで拡大表示する */
+  function peek(iid: string, e: ReactPointerEvent) {
+    const { clientX: sx, clientY: sy } = e;
+    let shown = false;
+    const timer = setTimeout(() => { shown = true; suppressClick.current = true; setHover(iid); }, LONG_PRESS);
+    const end = (ev: PointerEvent) => {
+      if (ev.type === 'pointermove' && Math.hypot(ev.clientX - sx, ev.clientY - sy) < DRAG_THRESHOLD) return;
+      clearTimeout(timer);
+      window.removeEventListener('pointermove', end);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      if (shown) {
+        setHover(null);
+        setTimeout(() => { suppressClick.current = false; });
+      }
+    };
+    window.addEventListener('pointermove', end);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
   }
 
   /** 右クリック：カードの詳細（手動操作もここから） */
   function onContext(iid: string, e: MouseEvent) {
     e.preventDefault();
     e.stopPropagation();
+    // タッチの長押しは拡大表示にする（Android は長押しで右クリック扱いになる）
+    if (touching) return;
+    setMenu(null);
     setInspect(iid);
   }
 
@@ -422,8 +470,12 @@ export function BattleScreen() {
         onClick={(e) => onCardClick(iid, e)}
         onDoubleClick={(e) => onCardDoubleClick(iid, e)}
         onContextMenu={(e) => onContext(iid, e)}
-        onHover={opts.hidden ? undefined : (on) => setHover(on ? iid : null)}
-        onPointerDown={canControl(inst.owner) ? (e) => onCardPointerDown(iid, e) : undefined}
+        onHover={opts.hidden ? undefined : (on) => { if (!touching) setHover(on ? iid : null); }}
+        onPointerDown={(e) => {
+          touching = e.pointerType === 'touch';
+          if (touching && !opts.hidden) peek(iid, e);
+          if (canControl(inst.owner)) onCardPointerDown(iid, e);
+        }}
         dropId={dropKey({ kind: 'card', iid })}
         chips={fx.chips}
         className={[fx.cls, sideways && 'sideways', sideways && inst.dSwitched && 'flipped', forbiddenFront && 'forbidden-sealed', forbiddenFront && !!fb?.final && 'forbidden-star', inst.zone === 'battle' && inst.flipped && fb && 'forbidden-unleashed', drag?.iid === iid && 'drag-source', drag && drag.iid !== iid && dropState({ kind: 'card', iid }).trim()].filter(Boolean).join(' ') || undefined}
@@ -723,6 +775,23 @@ export function BattleScreen() {
         <p className="muted tiny-help">ドラッグ：チャージ・召喚・攻撃・移動　ダブルクリック：手札を使う／チャージ、クリーチャーでプレイヤー攻撃　右クリック：詳細と手動操作　Enter/Esc/数字：判断　Esc：取り消し</p>
       </aside>
       )}
+      {!panelOpen && !drag && !inspect && !detail && (
+        <div className="peek">
+          <HoverPreview g={g} canControl={canControl} floating />
+        </div>
+      )}
+      {menu && g.cards[menu.iid]?.zone === 'hand' && (() => {
+        const { iid } = menu;
+        const owner = g.cards[iid].owner;
+        const run = (fn: () => void) => () => { setMenu(null); fn(); };
+        return (
+          <div className="card-menu" style={{ left: menu.x, top: menu.y }} data-testid="card-menu">
+            <button className="primary" disabled={!canPlay(g, registry, owner, iid)} onClick={run(() => play(iid))}>{playLabel(def(iid).type, true)}</button>
+            <button disabled={!canCharge(g, owner)} onClick={run(() => act({ type: 'CHARGE_MANA', player: owner, iid }))}>マナ</button>
+            <button onClick={run(() => setInspect(iid))}>詳細</button>
+          </div>
+        );
+      })()}
       <ActionFx g={g} me={me} solo={mode === 'solo'} />
       <CardFlights g={g} canSee={canControl} />
       {pending && (
@@ -950,12 +1019,11 @@ function Inspector({ g, iid, onClose, act, play, canControl }: {
   /** 能力を誘発させずに置き直す（間違いの修正用） */
   const raw: Item[] = [];
   if (inst.zone === 'hand' && canControl(owner)) {
-    const chargeOk = g.activePlayer === owner && g.phase === 'charge' && !g.players[owner].chargedThisTurn && isIdle(g);
-    rule.push({ label: d.type === 'spell' ? '唱える' : d.type === 'field' ? 'バトルゾーンに出す' : d.type === 'tamaseed' ? '使う' : '召喚する', run: () => play(iid), disabled: !canPlay(g, registry, owner, iid), primary: true });
+    rule.push({ label: playLabel(d.type), run: () => play(iid), disabled: !canPlay(g, registry, owner, iid), primary: true });
     if (d.twin) {
       rule.push({ label: `「${d.twin.name}」を唱える`, run: () => act({ type: 'PLAY_CARD', player: owner, iid, side: 'twin' }), disabled: !canPlay(g, registry, owner, iid, 'twin') });
     }
-    rule.push({ label: 'マナチャージ', run: () => act({ type: 'CHARGE_MANA', player: owner, iid }), disabled: !chargeOk });
+    rule.push({ label: 'マナチャージ', run: () => act({ type: 'CHARGE_MANA', player: owner, iid }), disabled: !canCharge(g, owner) });
   }
   // 墓地・マナゾーンから召喚できるクリーチャー（「このクリーチャーを自分の墓地から召喚してもよい」）
   if (inst.zone !== 'hand' && canSummonFromZone(g, registry, owner, iid) && canControl(owner)) {
@@ -1084,13 +1152,14 @@ function Inspector({ g, iid, onClose, act, play, canControl }: {
 
 /** ドラッグ中に指についてくるカード・攻撃の矢印・何が起きるかのラベル */
 /** 右のプレビュー：カーソルを合わせたカードを大きく見せる（ホバーで盤面全体を描き直さないよう、ここだけがホバーを読む） */
-function HoverPreview({ g, canControl }: { g: GameState; canControl: (p: PlayerId) => boolean }) {
+function HoverPreview({ g, canControl, floating }: { g: GameState; canControl: (p: PlayerId) => boolean; floating?: boolean }) {
   const registry = useApp((s) => s.registry);
   const hover = useHoverCard((s) => s.iid);
   const inst = hover ? g.cards[hover] : undefined;
   // 隠れたカード（相手の手札・裏向きのシールド・山札）は見せない
   const visible = !!inst && !(inst.zone === 'shield' && !inst.faceUp) && !(inst.zone === 'mana' && inst.faceUp === false) && !(inst.zone === 'hand' && !canControl(inst.owner)) && inst.zone !== 'deck';
   if (!visible) {
+    if (floating) return null;
     return (
       <div className="preview" data-testid="preview">
         <p className="muted small preview-empty">カードにカーソルを合わせると拡大表示します</p>
@@ -1099,8 +1168,10 @@ function HoverPreview({ g, canControl }: { g: GameState; canControl: (p: PlayerI
   }
   const d = cardDef(g, registry, hover!);
   const p = inst!.zone === 'battle' && !isIgnored(g, registry, hover!) ? power(g, registry, hover!) : undefined;
+  // 浮かせる時は、指しているカードと反対側に出す
+  const at = floating ? document.querySelector(`[data-drop="${dropKey({ kind: 'card', iid: hover! })}"]`)?.getBoundingClientRect() : undefined;
   return (
-    <div className="preview" data-testid="preview">
+    <div className={'preview' + (at && at.left + at.width / 2 > window.innerWidth / 2 ? ' left' : '')} data-testid="preview">
       <LookOwnerContext.Provider value={inst!.owner}>
         <CardView card={d} size="md" power={p} />
       </LookOwnerContext.Provider>

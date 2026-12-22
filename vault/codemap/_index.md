@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-22
 ---
-# コード地図（121ファイル）
+# コード地図（139ファイル）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -11,6 +11,24 @@ generated: 2026-12-22
 | ファイル | 行 | 中身（先頭コメント / export / describe） | 地図 |
 |---|---|---|---|
 | `e2e/smoke.spec.ts` | 18 |  |  |
+| `src/__scratch__/b4probe.test.ts` | 14 |  |  |
+| `src/__scratch__/b5.test.ts` | 15 |  |  |
+| `src/__scratch__/b5probe.test.ts` | 9 |  |  |
+| `src/__scratch__/b6parse.test.ts` | 14 |  |  |
+| `src/__scratch__/b6probe.test.ts` | 13 |  |  |
+| `src/__scratch__/b7parse.test.ts` | 16 |  |  |
+| `src/__scratch__/b7probe.test.ts` | 15 |  |  |
+| `src/__scratch__/cover.test.ts` | 49 |  |  |
+| `src/__scratch__/fetch.test.ts` | 34 |  |  |
+| `src/__scratch__/jenny.test.ts` | 28 |  |  |
+| `src/__scratch__/jprobe.test.ts` | 24 |  |  |
+| `src/__scratch__/madogu.test.ts` | 19 |  |  |
+| `src/__scratch__/measure.test.ts` | 33 |  |  |
+| `src/__scratch__/measureSd1.test.ts` | 32 |  |  |
+| `src/__scratch__/nown.test.ts` | 11 |  |  |
+| `src/__scratch__/probe.test.ts` | 20 |  |  |
+| `src/__scratch__/sd1fetch.test.ts` | 26 |  |  |
+| `src/__scratch__/snapshot.test.ts` | 22 |  |  |
 | `src/core/ai/cpu.ts` | 251 | CPU AI。ゲーム状態を見て合法なアクションを1つ返す（1回の呼び出しで1手）。 | [[codemap/src-core-ai-cpu\|地図]] |
 | `src/core/cards/abilityWordList.ts` | 35 | 能力語の一覧（design/ability-coverage.md の「特殊能力」352種から作った、並びは文字コード順）。 |  |
 | `src/core/cards/cards.basic.test.ts` | 1324 | textParser / 能力テキストの読み取り / 読み取った効果がエンジンで動く / 能力テキストの読み取り（公式の書式・キーワード・フィルター） | [[codemap/src-core-cards-cards.basic.test\|地図]] |
@@ -117,7 +135,7 @@ generated: 2026-12-22
 | `src/ui/officialApi.ts` | 45 | 公式カード検索の中継（/dm-api/*）を呼ぶ小さなヘルパー |  |
 | `src/ui/officialBridge.ts` | 259 | 中継サーバーのない環境（GitHub Pages 版）で公式カード検索を使うための「ブリッジ」。 | [[codemap/src-ui-officialBridge\|地図]] |
 | `src/ui/proxyPrint.ts` | 204 | デッキからプロキシ印刷用の A4 PDF を作る。 |  |
-| `src/ui/screens/Battle.tsx` | 1442 | BattleScreen | [[codemap/src-ui-screens-Battle\|地図]] |
+| `src/ui/screens/Battle.tsx` | 1513 | BattleScreen | [[codemap/src-ui-screens-Battle\|地図]] |
 | `src/ui/screens/BattleSetup.tsx` | 103 | BattleSetupScreen |  |
 | `src/ui/screens/Coverage.tsx` | 123 | CoverageScreen |  |
 | `src/ui/screens/DeckBuilder.tsx` | 439 | DeckBuilderScreen | [[codemap/src-ui-screens-DeckBuilder\|地図]] |
