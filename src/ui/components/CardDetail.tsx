@@ -8,7 +8,7 @@ import { CardView } from './CardView';
 import { faceKind, OFFICIAL_PREFIX } from '../../core/cards/officialConvert';
 import { CUSTOM_PREFIX } from '../../core/cards/customCard';
 import { registerRaces } from '../../core/cards/lexer';
-import { diagnoseManualLine, parseAbilityText } from '../../core/cards/textParser';
+import { diagnoseManualLine, parseAbilityText, type ManualDiagnosis } from '../../core/cards/textParser';
 import { ManualDiag, ManualLegend } from './ManualDiag';
 import { forbiddenDef, psychicBackDef } from '../../core/engine/queries';
 
@@ -40,6 +40,13 @@ function manualEntries(card: CardDefinition): ManualEntry[] {
   return [...of(card.text, faceKind(card)), ...(card.twin ? of(card.twin.text, 'spell') : [])];
 }
 
+/** 手動の行ごとの、読み取りが止まった所（manualLines と同じ順） */
+export function manualDiags(card: CardDefinition): ManualDiagnosis[] {
+  registerRaces(card.races);
+  return manualEntries(card).map((e) =>
+    e.part ? { line: e.part, readText: '', partText: '', stuckText: e.part, restText: '', stage: null, unknown: [] } : diagnoseManualLine(e.line, e.kind),
+  );
+}
 export function manualLines(card: CardDefinition): string[] {
   return manualEntries(card).map((e) => e.part ?? e.line);
 }

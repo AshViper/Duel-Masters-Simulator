@@ -88,7 +88,7 @@ export function CoverageScreen() {
           <button className="primary" onClick={() => void navigator.clipboard?.writeText(listText).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })}>
             {copied ? 'コピーしました' : '一覧をコピー'}
           </button>{' '}
-          <ManualCopyButton groups={shown.map((r) => ({ line: r.diag.line.replace(/\n/g, ''), cards: r.cards }))} />
+          <ManualCopyButton groups={shown.map((r) => ({ line: r.diag.line.replace(/\n/g, ''), cards: r.cards, diag: r.diag }))} />
           <textarea readOnly aria-label="コピペ用の一覧" rows={12} value={listText} onFocus={(e) => e.target.select()} />
         </details>
       )}
