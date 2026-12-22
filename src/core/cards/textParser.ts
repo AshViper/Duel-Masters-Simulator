@@ -3196,6 +3196,8 @@ function parseGrantFrame(line: string): { condition: Condition; label: string } 
 export function splitAbilityLines(text: string): { line: string; options: string[] }[] {
   // 「（補足説明）**Dスイッチ：〜」「（補足説明）Dスイッチ：〜」：改行がなくても、補足説明の後の能力語は別の行
   const paras = text
+    // 「その後、こうして山札の下に置かれたカードの枚数…」は前の行の続き（分けると枚数が分からない）
+    .replace(/。\s*\n+(?=その後、こうして山札の下に)/g, "。")
     .split(/\n+|\*{2,}|(?<=[)）])\s*(?=[^\s、。()（）:：]{1,12}[:：])/)
     .map((x) => x.trim())
     .filter(Boolean);

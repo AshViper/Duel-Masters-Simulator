@@ -81,12 +81,16 @@ export interface CardInstance {
   formerUnder?: string[];
   /** 破壊されたターン */
   destroyedTurn?: number;
+  /** このターンに破壊された時、持ち主が引く枚数 */
+  drawWhenDestroyed?: { turn: number; player: PlayerId; draw: number };
   /** G・リンクしているゴッド（このカードが1体のクリーチャーの代表。ここに入ったカードはバトルゾーンの一覧に入らない） */
   godLinks?: string[];
   /** バトルゾーンに出る前にあったゾーン（「手札以外から出た時」「墓地から出した時」） */
   enteredFrom?: ZoneName;
   /** 「革命チェンジ」で出た */
   enteredByRevolution?: boolean;
+  /** 使った時の別の使い方の名前（D・D・D など） */
+  enteredAlt?: string;
   /** このターン（turn）の終わりにバトルゾーンを離れる（B・A・D・J・O・E・アビスラッシュ） */
   leaveAtTurnEnd?: { turn: number; how: EndOfTurnLeave };
   /** 覚醒リンクでこのクリーチャーとリンクしているサイキック・セル（バトルゾーンの一覧には入らない） */
@@ -109,6 +113,8 @@ export interface PlayerState {
   usedOnceNames?: string[];
   /** このターンに引いたカードの枚数 */
   drawnThisTurn?: number;
+  /** このターンにマナゾーンに置いた枚数 */
+  manaPutThisTurn?: number;
   /** このターンに捨てた手札の枚数 */
   discardedThisTurn?: number;
   /** このターンに唱えた呪文の数 */
@@ -206,7 +212,7 @@ export type GameEvent =
   /** 手札を捨てた（効果で手札から墓地へ） */
   /** by: 捨てさせた効果を使ったプレイヤーとそのカード（効果で捨てた時） */
   | { type: 'CARD_DISCARDED'; player: PlayerId; iid: string; by?: { player: PlayerId; source: string } }
-  | { type: 'CARD_MOVED'; iid: string; from: ZoneName; to: ZoneName }
+  | { type: 'CARD_MOVED'; iid: string; from: ZoneName; to: ZoneName; /** 表向きのままシールドゾーンを離れた */ wasFaceUp?: boolean }
   /** カードがシールドゾーンを離れた（player: そのシールドゾーンの持ち主） */
   | { type: 'SHIELD_LEFT'; player: PlayerId; iid: string }
   /** クリーチャー（iid）の下にあったカード（card）が、その下を離れた */
@@ -237,7 +243,7 @@ export type Task =
   | { kind: 'blockStep'; attacker: string; defender: PlayerId }
   | { kind: 'attackResolve'; attacker: string }
   /** byAttack: 攻撃によるブレイク（効果のブレイクではない） */
-  | { kind: 'breakShields'; breaker: PlayerId; source: string; defender: PlayerId; count: number; byAttack?: boolean; split?: boolean; chosen?: string[]; saverAsked?: boolean; castleAsked?: boolean }
+  | { kind: 'breakShields'; breaker: PlayerId; source: string; defender: PlayerId; count: number; byAttack?: boolean; split?: boolean; chosen?: string[]; saverAsked?: boolean; castleAsked?: boolean; /** このシールド以外 */ exclude?: string; /** どのシールドかは持ち主が選ぶ */ ownerPicks?: boolean }
   /** 「各ブレイクの前に」の能力を誘発させる */
   | { kind: 'beforeBreak'; source: string; defender: PlayerId }
   | { kind: 'shieldTrigger'; player: PlayerId; iid: string }
