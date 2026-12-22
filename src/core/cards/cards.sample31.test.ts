@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, Ctx } from '../engine/engine';
+import { effectiveCost, keywords, power } from '../engine/queries';
 import { createGame } from '../engine/setup';
 import type { Action, GameState, PlayerId } from '../engine/types';
 import { SAMPLE_CARDS } from '../testing/fixtureCards';
@@ -56,7 +57,35 @@ const D = {
   minus: spell('相手のクリーチャーを１体選ぶ。このターン、そのクリーチャーのパワーをー3000する。（パワー０以下のクリーチャーは破壊される）'),
 };
 const distas = mk({ race: 'ディスタス' });
-const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(T), ...Object.values(C), ...Object.values(D), distas]);
+const dragon = mk({ race: 'アーマード・ドラゴン', cost: '6', power: '5000' });
+const jack = mk({ race: 'アーマード・ドラゴン/Jack-Pot', cost: '6' });
+const jack2 = mk({ race: 'Jack-Pot', cost: '2' });
+const seito = mk({ race: '生徒会組', cost: '3' });
+const crusader = mk({ civ: '水', race: 'ロスト・クルセイダー', cost: '1' });
+const strong = mk({ power: '8000' });
+const E = {
+  drive: cr(['O・ドライブ (このカードを実行する時、次のコストを追加で支払ってもよい。支払ったコストに合う{o}能力を得る）', '{o} [ll01] このクリーチャーが出た時、コスト４以下の呪文を１枚、自分の手札からコストを支払わずに唱える。', '{o} [dd01] このクリーチャーが出た時、コスト４以下のクリーチャーを１体、自分の墓地から出す。']),
+  apollo: cr(['このクリーチャーが出た時、コスト７以下のゴッドを２つまで、自分の墓地から出す。その後、このクリーチャーが《龍神ヘヴィ》と《龍神メタル》とリンクしていれば、相手のクリーチャーをすべて破壊する。']),
+  suisho: cr(['龍マナ武装 5：このクリーチャーが攻撃する時、自分のマナゾーンにドラゴン・クリーチャーが５体以上あれば、Jack-Potカードまたはコスト８以下の呪文を１枚、自分の手札からコストを支払わずに実行してもよい。']),
+  kugo: cr(['このクリーチャーが攻撃する時、相手の墓地にある呪文を１枚、自分がコストを支払わずに唱えてもよい。そうしたら、唱えた後、相手はそれを墓地のかわりに山札の下に置く。']),
+  mouja: cr(['このクリーチャーが出た時、相手の、シールド１つとクリーチャー１体を選ぶ。その後、相手の手札を１枚見ないで選ぶ。相手はそれらをすべて墓地に置く。']),
+  kuebiko: cr(['このクリーチャーが出た時または自分のターンのはじめに、相手は自身の山札の上から３枚を表向きにする。自分はその中から呪文を１枚選んでもよい。相手は残りを好きな順序で山札の下に置き、自分は選んだ呪文をコストを支払わずに唱える。']),
+  encore: cr(['龍マナ武装 5：このクリーチャーが破壊された時、自分のマナゾーンにドラゴン・クリーチャーが５体以上あり、これが追加ターンでなければ、Jack-Potカードを合計５枚、自分のマナゾーンまたは墓地から好きな順序で山札の下に置いてもよい。そうしたら、このターンの後に自分のターンを追加する。']),
+  return_: cr(['このクリーチャーの攻撃の終わりに、このカードを手札に戻してもよい。そうしたら、それを自分の手札から、進化元になれるドラゴン１つの上に置いてもよい。']),
+  stars: cr(['このクリーチャーが攻撃する時、カードを１枚引いてもよい。そうしたら、自分の手札を１枚、超次元ゾーンに置く。こうして置いたカードがドラゴン・クリーチャーなら、次の自分のターンのはじめまで、このクリーチャーはそのクリーチャーになる。']),
+  land: cr(['このクリーチャーが攻撃する時、自分の山札の上から２枚を見る。その中からこのクリーチャー以下のコストのクリーチャーを１体出してもよい。このターン、そのクリーチャーに「スピードアタッカー」を与える。その後、残りを好きな順序で山札の下に置く。'], { cost: '5' }),
+  hottare: cr(['自分の、ジョーカーズとマナゾーンにあるジョーカーズ・カードが合計５つ以上なければ、このクリーチャーは攻撃できない。'], { race: 'ジョーカーズ' }),
+  mega: cr(['自分のターン中、自分の他の生徒会組１つにつき、このクリーチャーのパワーを+6000する。']),
+  teitetsu: cr(['自分のドラゴンがバトルする時、このターン、そのクリーチャーのパワーを２倍にする。']),
+  seizou: cr(['このクリーチャーが出た時、自分の山札の上から１枚をタップしてマナゾーンに置く。その後、自分のマナゾーンにJack-Potカードが３枚以上あれば、自分の山札の上からもう１枚、タップしてマナゾーンに置く。']),
+  cheese: spell('龍マナ武装７：自分のマナゾーンにドラゴン・クリーチャーが７体以上あれば、異なる名前のJack-Potを好きな数、自分の手札またはマナゾーンから出してもよい。'),
+  zana: cr(['このクリーチャーが出た時、カードを２枚まで引く。その後、自分の手札からJack-Potカードを１枚表向きにしてもよい。そうしたら、次の自分のターンのはじめまで、こうして表向きにしたカード以下のコストの相手のクリーチャーは攻撃できない。']),
+  zanaTrigger: cr(['龍マナ武装 5：自分のマナゾーンにドラゴン・クリーチャーが５体以上あれば、自分のシールドゾーンにあるこのクリーチャーに「S・トリガー」を与える。']),
+  ashu: cr(['自分の手札にある生徒会組カードすべてに「シンパシー：自分のドラゴン」を与える。（その実行コストを、自分のドラゴン１つにつき１少なくする。ただしコストは０以下にならない）']),
+  fukafuchi: cr(['相手のターンに１度、相手がカードを実行した時、自分の手札の枚数以下のコストを持つ水のロスト・クルセイダーを１つ、自分の手札から出してもよい。']),
+};
+const dragonMana = (s: GameState, n: number) => Array.from({ length: n }, () => put(s, 0, dragon.id, 'mana'));
+const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(T), ...Object.values(C), ...Object.values(D), ...Object.values(E), distas, dragon, jack, jack2, seito, crusader, strong]);
 const filler = Array.from({ length: 40 }, () => 'S01-043');
 
 function put(s: GameState, player: PlayerId, cardId: string, zone: ZoneName, faceUp = false): string {
@@ -129,7 +158,7 @@ const move = (s: GameState, iid: string, to: ZoneName) => {
 const full = (list: { name: string; support?: string }[]) => list.filter((c) => c.support !== 'full').map((c) => c.name);
 
 describe('例文31：読み取り', () => {
-  it('すべて全自動で読める', () => expect(full([...Object.values(C), ...Object.values(D)])).toEqual([]));
+  it('すべて全自動で読める', () => expect(full([...Object.values(C), ...Object.values(D), ...Object.values(E)])).toEqual([]));
 });
 
 describe('例文31：挙動（依頼1）', () => {
@@ -350,5 +379,156 @@ describe('例文31：挙動（依頼2）', () => {
     let s = xb(s0, D.dodonga.id);
     s = play(s, T.kill.id, {}, (p) => (p.candidates?.includes(a) ? [a] : undefined)).s;
     expect(size(s, 1, 'shield')).toBe(1);
+  });
+});
+
+describe('例文31：挙動（依頼3）', () => {
+  it('O・ドライブ：支払ったコストの能力だけ使う', () => {
+    const s0 = newGame();
+    const g = put(s0, 0, T.plain.id, 'graveyard');
+    const { s } = play(s0, E.drive.id, {}, (p) => (p.kind === 'selectCards' ? p.candidates?.slice(0, 1) : undefined));
+    expect(zone(s, g)).toBe('battle');
+  });
+  it('リンクしていなければ相手は破壊されない', () => {
+    const s0 = newGame();
+    const foe = put(s0, 1, T.plain.id, 'battle');
+    const { s } = play(s0, E.apollo.id);
+    expect(zone(s, foe)).toBe('battle');
+  });
+  it.each([5, 4])('龍マナ武装：ドラゴン%i体の時', (n) => {
+    const s0 = newGame();
+    const a = put(s0, 0, E.suisho.id, 'battle');
+    dragonMana(s0, n);
+    const j = put(s0, 0, jack2.id, 'hand');
+    const s = attack(s0, a);
+    expect(zone(s, j)).toBe(n >= 5 ? 'battle' : 'hand');
+  });
+  it('相手の墓地の呪文を唱えて、相手の山札の下へ', () => {
+    const s0 = newGame();
+    const a = put(s0, 0, E.kugo.id, 'battle');
+    const sp = put(s0, 1, T.draw.id, 'graveyard');
+    const s = attack(s0, a);
+    expect(s.players[1].zones.deck[0]).toBe(sp);
+  });
+  it('シールドとクリーチャーと手札を墓地へ', () => {
+    const s0 = newGame();
+    const foe = put(s0, 1, T.plain.id, 'battle');
+    const h = put(s0, 1, T.big.id, 'hand');
+    shields(s0, 1, 2);
+    const { s } = play(s0, E.mouja.id);
+    expect([zone(s, foe), zone(s, h), size(s, 1, 'shield')]).toEqual(['graveyard', 'graveyard', 1]);
+  });
+  it('相手の山札の上の呪文を唱える', () => {
+    const s0 = newGame();
+    const sp = top(s0, 1, T.draw.id);
+    const hand = size(s0, 0, 'hand');
+    const { s } = play(s0, E.kuebiko.id);
+    expect(zone(s, sp)).toBe('graveyard');
+    expect(size(s, 0, 'hand')).toBe(hand + 1);
+  });
+  it('破壊された時、Jack-Pot5枚を戻して追加ターン', () => {
+    const s0 = newGame();
+    const a = put(s0, 0, E.encore.id, 'battle');
+    Array.from({ length: 5 }, () => put(s0, 0, jack.id, 'mana'));
+    const { s } = play(s0, T.kill.id, {}, (p) => (p.candidates?.includes(a) ? [a] : p.candidates?.slice(0, p.max)));
+    expect(s.players[0].extraTurns).toBe(1);
+  });
+  it('攻撃の終わりに手札に戻してドラゴンの上に置く', () => {
+    const s0 = newGame();
+    const a = put(s0, 0, E.return_.id, 'battle');
+    const d = put(s0, 0, dragon.id, 'battle');
+    shields(s0, 1, 1);
+    const s = attack(s0, a, (p) => (p.candidates?.includes(d) ? [d] : undefined));
+    expect(zone(s, a)).toBe('battle');
+    expect(s.cards[a].under).toContain(d);
+  });
+  it('超次元に置いたドラゴンになる', () => {
+    const s0 = newGame();
+    const a = put(s0, 0, E.stars.id, 'battle');
+    const d = put(s0, 0, dragon.id, 'hand');
+    shields(s0, 1, 1);
+    const s = attack(s0, a, (p) => (p.candidates?.includes(d) ? [d] : undefined));
+    expect(s.cards[a].becomes?.cardId).toBe(dragon.id);
+    expect(power(structuredClone(s), reg, a)).toBe(5000);
+  });
+  it('見た残りは山札の下へ', () => {
+    const s0 = newGame();
+    const a = put(s0, 0, E.land.id, 'battle');
+    const x = top(s0, 0, T.big.id);
+    const y = top(s0, 0, T.big.id);
+    shields(s0, 1, 1);
+    const s = attack(s0, a);
+    expect(s.players[0].zones.deck.slice(0, 2).sort()).toEqual([x, y].sort());
+  });
+  it.each([3, 4])('ジョーカーズの合計が%i+1の時の攻撃可否', (n) => {
+    const s0 = newGame();
+    const a = put(s0, 0, E.hottare.id, 'battle');
+    Array.from({ length: n }, () => put(s0, 0, T.joker.id, 'mana'));
+    expect(keywords(structuredClone(s0), reg, a).cannotAttack ?? false).toBe(n + 1 < 5);
+  });
+  it('生徒会組の数だけパワーが上がる', () => {
+    const s0 = newGame();
+    const a = put(s0, 0, E.mega.id, 'battle');
+    put(s0, 0, seito.id, 'battle');
+    put(s0, 0, seito.id, 'battle');
+    expect(power(structuredClone(s0), reg, a)).toBe(13000);
+  });
+  it('ドラゴンがバトルする時パワー2倍', () => {
+    const s0 = newGame();
+    put(s0, 0, E.teitetsu.id, 'battle');
+    const d = put(s0, 0, dragon.id, 'battle');
+    const foe = put(s0, 1, strong.id, 'battle');
+    s0.cards[foe].tapped = true;
+    const s = settle(act(s0, { type: 'ATTACK', player: 0, attacker: d, target: { kind: 'creature', iid: foe } } as Action));
+    // 5000が2倍で、8000に勝つ
+    expect([zone(s, d), zone(s, foe)]).toEqual(['battle', 'graveyard']);
+  });
+  it('Jack-Potが3枚あればもう1枚', () => {
+    const s0 = newGame();
+    Array.from({ length: 3 }, () => put(s0, 0, jack.id, 'mana'));
+    const before = size(s0, 0, 'mana');
+    const { s } = play(s0, E.seizou.id);
+    expect(size(s, 0, 'mana')).toBe(before + 30 + 2);
+  });
+  it('ドラゴン7体なら異なる名前のJack-Potを出す', () => {
+    const s0 = newGame();
+    dragonMana(s0, 7);
+    const a = put(s0, 0, jack.id, 'hand');
+    const b = put(s0, 0, jack2.id, 'mana');
+    const { s } = play(s0, E.cheese.id);
+    expect([zone(s, a), zone(s, b)]).toEqual(['battle', 'battle']);
+  });
+  it('表向きにしたコスト以下は攻撃できない', () => {
+    const s0 = newGame();
+    const j = put(s0, 0, jack2.id, 'hand');
+    const small = put(s0, 1, T.cheap.id, 'battle');
+    const big = put(s0, 1, T.big.id, 'battle');
+    const { s } = play(s0, E.zana.id, {}, (p) => (p.candidates?.includes(j) ? [j] : undefined));
+    const c = structuredClone(s);
+    expect([!!keywords(c, reg, small).cannotAttack, !!keywords(c, reg, big).cannotAttack]).toEqual([true, false]);
+  });
+  it('龍マナ武装で自分のS・トリガー', () => {
+    const s0 = newGame();
+    const x = put(s0, 0, E.zanaTrigger.id, 'hand');
+    expect(new Ctx(s0, reg)['hasShieldTrigger'](0, x)).toBe(false);
+    dragonMana(s0, 5);
+    expect(new Ctx(s0, reg)['hasShieldTrigger'](0, x)).toBe(true);
+  });
+  it('生徒会組はドラゴンの数だけコストが下がる', () => {
+    const s0 = newGame();
+    put(s0, 0, E.ashu.id, 'battle');
+    put(s0, 0, dragon.id, 'battle');
+    const x = put(s0, 0, seito.id, 'hand');
+    expect(effectiveCost(structuredClone(s0), reg, 0, x)).toBe(2);
+  });
+  it('相手がカードを使った時、手札の枚数以下の水のロスト・クルセイダーを出す', () => {
+    const s0 = newGame();
+    s0.activePlayer = 1;
+    put(s0, 0, E.fukafuchi.id, 'battle');
+    const x = put(s0, 0, crusader.id, 'hand');
+    giveMana(s0, 30, 1);
+    const sp = put(s0, 1, T.draw.id, 'hand');
+    const s = settle(act(s0, { type: 'PLAY_CARD', player: 1, iid: sp } as Action));
+    expect(zone(s, x)).toBe('battle');
   });
 });

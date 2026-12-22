@@ -258,6 +258,10 @@ export type Condition =
   | { type: 'attackedThisTurn' }
   /** このカード自身が進化クリーチャー（「これが進化クリーチャーなら」） */
   | { type: 'selfIsEvolution' }
+  /** このクリーチャーが、この名前のすべてとゴッドリンクしている */
+  | { type: 'linkedWith'; names: string[] }
+  /** いまのターンが追加ターン */
+  | { type: 'extraTurnNow' }
   /** このターンにそのプレイヤーが呪文を唱えていた（「そのターン自分が呪文を唱えていれば」） */
   | { type: 'castThisTurn'; who: 'self' | 'opponent' }
   /**
@@ -497,7 +501,7 @@ export type EffectDef =
    * 手札から条件に合うカードを1枚、コストを支払わずに使ってもよい（maxCostHandSize: コストが手札の枚数以下）。
    * zones: 手札以外からも使える（「自分の手札または墓地から」）。spellAfter: 唱えた呪文を墓地のかわりに置く場所（山札の下・手札）
    */
-  | { type: 'playFromHandFree'; filter?: CardFilter; maxCostHandSize?: boolean; zones?: Array<'hand' | 'graveyard' | 'mana'>; spellAfter?: 'deckBottom' | 'hand'; /** 使うカードの{xB}能力を、自分のシールドがないものとして使ってもよい */ superBack?: boolean; /** 相手の墓地などからも選ぶ（「いずれかのプレイヤーの墓地から」） */ anyOwner?: boolean }
+  | { type: 'playFromHandFree'; filter?: CardFilter; maxCostHandSize?: boolean; zones?: Array<'hand' | 'graveyard' | 'mana'>; spellAfter?: 'deckBottom' | 'hand'; /** 使うカードの{xB}能力を、自分のシールドがないものとして使ってもよい */ superBack?: boolean; /** 相手の墓地などからも選ぶ（「いずれかのプレイヤーの墓地から」） */ anyOwner?: boolean; /** 相手の墓地などだけから選ぶ */ opponentOwner?: boolean }
   /** 同じ名前のカードが2枚以上あるものをすべて、バトルゾーンなら破壊し、マナゾーンなら持ち主の墓地に置く */
   | { type: 'destroyDuplicates'; zone: 'battle' | 'mana' }
   /** エンジン内部用：公開したカードを出す／唱える（てもよい）。しなければそのまま */
@@ -696,7 +700,13 @@ export type EffectDef =
   /** per 'hostAuras'：発生源のオーラを付けたクリーチャーに付いているオーラの数（「そのクリーチャーに付いているオーラ1つにつき」） */
   | { type: 'repeat'; per: Quantity | 'chosen' | 'hostAuras' | 'brokeThisAttack'; unit: number; effects: EffectDef[]; n?: number; /** per: 'chosen' で数えるカードの条件（「こうして捨てた、名前に《ボルシャック》とあるカード1枚につき」） */ chosenFilter?: CardFilter }
   /** マナを支払う（タップする）。払えなければ何もしない（「[dd02]支払って」） */
-  | { type: 'payMana'; amount: number; civs?: Civilization[] }
+  | { type: 'payMana'; amount: number; civs?: Civilization[]; /** 支払えた時だけ行う */ then?: EffectDef[] }
+  /** 「そのクリーチャーは進化元になれる〜の上に置く」：手札にあるこのカードを、条件に合う自分のクリーチャーの上に置いてもよい */
+  | { type: 'putSelfOnto'; filter: CardFilter }
+  /** 直前に置いたカードが filter に合えば、次の自分のターンのはじめまで、このクリーチャーはそのクリーチャーになる */
+  | { type: 'becomeChosen'; filter: CardFilter }
+  /** 直前に表向きにしたカード以下のコストの相手のクリーチャーは、次の自分のターンのはじめまで攻撃できない */
+  | { type: 'lockAttackUpToChosenCost' }
   | { type: 'crossToEvent'; target: TargetSpec }
   | { type: 'recross' }
   | { type: 'yobinionFor'; race: string; iid?: string }
@@ -975,6 +985,8 @@ export type StaticAbility = (
   /** 「自分のシールドゾーンから手札に加えるドラゴンすべてに「S・トリガー」を与える」：filter に合うカード（表の面）が S・トリガーを得る */
   /** このターンの間の誘発（「このターン、相手のクリーチャーが破壊された時、〜」） */
   | { type: 'onDestroyedThisTurn'; who: 'self' | 'opponent'; effects: EffectDef[] }
+  /** 条件に合う自分のクリーチャーがバトルする時、そのパワーをこのターン2倍にする */
+  | { type: 'doubleOnBattle'; filter: CardFilter }
   | { type: 'shieldTriggerGrant'; filter: CardFilter; /** 「EXライフ」で置いたシールドだけ */ exOnly?: boolean; /** ツインパクトの呪文側にも与える（「手札に加えるシールドカードすべてに」） */ allSides?: boolean; /** turnStatic で使い、直前に選んだ（シールド化した）カードだけ（iids はエンジン内部用） */ chosenOnly?: boolean; iids?: string[] }
   /** 自分のマナゾーンにあるカードは、すべての文明を持つ（《怪盗妖精カサブランカ》。裏向きのカードも） */
   /** filter: そのカードを実行する（支払う）時だけ（「自分の生徒会組カードを実行する時、〜すべての文明を持つかのようにタップしてもよい」） */

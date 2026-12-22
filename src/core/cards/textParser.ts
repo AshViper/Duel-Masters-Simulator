@@ -1241,6 +1241,8 @@ function parseSentenceByRegex(s: string): EffectDef[] | null {
   const official = useOfficial ? officialSentence(s) : null;
   if (official) return official;
   let m: RegExpMatchArray | null;
+  if ((m = s.match(/^このクリーチャーが《(.+?)》と《(.+?)》とリンクしていれば、相手のクリーチャーをすべて破壊する$/)))
+    return [{ type: 'conditional', condition: { type: 'linkedWith', names: [m[1], m[2]] }, then: [{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 'all', filter: { cardType: 'creature' } } }] }];
   if (/^コストの合計がその捨てたカードのコスト以下になるように、?相手のクリーチャーを(\d+)体まで選び、破壊する$/.test(s))
     return [{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: Number(RegExp.$1), upTo: true, filter: { cardType: 'creature' }, maxTotalCostOfChosen: true } }];
   if ((m = s.match(/^攻撃しているクリーチャーよりコストが小さいクリーチャーを1体、自分の(手札|墓地|マナゾーン)から出(?:してもよい|す)$/)))
@@ -3405,6 +3407,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
   let pendingFrame: { condition: Condition; line: string } | null = null;
   // バズレンダ：「バズレンダ [cc02]」の行と、[OL] で始まる能力の行を組にして読む
   let buzz: { cost: number; key: string } | null = null;
+  let drive = false;
   // 「（このクリーチャー／これをクロスしたクリーチャー）で攻撃するかわりに、タップして次の能力を使ってもよい」：次の行がその能力
   let pendingTap: { viaEquip: boolean; key: string } | null = null;
   // シールド・フォース：{l} で始まる行は、選んだシールドがある間だけ働く
@@ -3506,6 +3509,23 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
     const tapM = kind === 'creature' && !options.length ? modernWording(nfkc).replace(/\s+/g, '').match(/^(この|これをクロスした|これを装備した)クリーチャーで攻撃するかわりに、?タップして次の(?:[a-zA-Z]|\{[a-zA-Z]+\})?能力を使ってもよい。?$/) : null;
     if (tapM) {
       pendingTap = { viaEquip: tapM[1] !== 'この', key: rawLine };
+      continue;
+    }
+    // O・ドライブ：「{o} [ll01] このクリーチャーが出た時、〜」の能力は、そのコストを追加で支払った時に得る
+    // shortcut: 支払いは召喚時でなく誘発した時に行う（バズレンダと同じ）。支払いの画面を分けるなら召喚の操作に足す
+    if (kind === 'creature' && /^O・ドライブ/.test(nfkc)) {
+      drive = true;
+      result.parsedLines.push(rawLine);
+      continue;
+    }
+    const driveM = drive ? nfkc.match(/^\{o\}\s*\[([lwdfn]+)0*(\d+)\]\s*([\s\S]+)$/) : null;
+    if (driveM) {
+      const effects = parseOverloadBody(driveM[3].replace(/^このクリーチャーが出た時、/, ''), options);
+      if (effects) {
+        const civs = [...new Set(driveM[1])].map((c) => ({ l: 'light', w: 'water', d: 'darkness', f: 'fire', n: 'nature' } as const)[c as 'l']);
+        result.abilities.push({ when: 'onSummon', condition: { type: 'entry', self: true, summoned: true }, effects: [{ type: 'optional', effects: [{ type: 'payMana', amount: Number(driveM[2]), civs, then: effects }] }] });
+        result.parsedLines.push(rawLine);
+      } else result.manualLines.push(rawLine);
       continue;
     }
     const buzzM = kind === 'creature' && !options.length ? nfkc.match(/^バズレンダ\s*\[cc0*(\d+)\]/) : null;

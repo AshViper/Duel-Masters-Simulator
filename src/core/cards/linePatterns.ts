@@ -2,7 +2,7 @@
 // 照合するのは lineDefKey（空白・カッコの補足・文末の。を除いた形）。
 import { applyKeywordLine, parseAbilityText, parseMark } from './textParser';
 import { civilCount, type LineDef } from './lineDefs';
-import type { CardFilter, Civilization, EffectDef, Keywords, StaticAbility, TargetSpec, TriggeredAbility } from './types';
+import type { Condition, CardFilter, Civilization, EffectDef, Keywords, StaticAbility, TargetSpec, TriggeredAbility } from './types';
 
 type Kind = 'creature' | 'spell' | 'other';
 type M = RegExpMatchArray;
@@ -681,7 +681,9 @@ PATTERNS.push(
 );
 const bounceByHand: EffectDef = { type: 'move', target: { owner: 'opponent', zone: 'battle', count: 'all', filter: { cardType: 'creature', maxCostCount: { who: 'self', zone: 'hand' } } }, to: 'hand' };
 
-export function patternLineDef(key: string, kind: Kind): LineDef | undefined {
+export function patternLineDef(line: string, kind: Kind): LineDef | undefined {
+  // 「龍マナ武装5：」は名前だけで、条件は後ろの文に書いてある
+  const key = line.replace(/^龍?マナ武装\d+[:：]/, '');
   for (const [re, build] of PATTERNS) {
     const m = key.match(re);
     if (m) {
@@ -861,6 +863,7 @@ const TRIGGERS30: [RegExp, (m: M) => Trig][] = [
   [/^このクリーチャーがブロックされた時/, () => [{ when: 'onBlocked' }]],
   [/^このクリーチャーが破壊された時/, () => [{ when: 'onDestroyed' }]],
   [/^このクリーチャーが離れた時/, () => [{ when: 'onLeave' }]],
+  [/^このクリーチャーが攻撃の終わりに|^このクリーチャーの攻撃の終わりに/, () => [{ when: 'onAttackEnd' }]],
   [/^このクリーチャーが出た時または攻撃する時/, () => [{ when: 'onSummon' }, { when: 'onAttack' }]],
   [/^このクリーチャーが出た時、または自分のターンのはじめに/, () => [{ when: 'onSummon' }, { when: 'onTurnStart' }]],
   [/^このクリーチャーが攻撃する時または離れた時/, () => [{ when: 'onAttack' }, { when: 'onLeave' }]],
@@ -1113,7 +1116,7 @@ PATTERNS.unshift(
   [/^自分の「EXライフ」シールドすべてに「S・トリガー」を与える$/, () => st({ type: 'shieldTriggerGrant', filter: {}, exOnly: true })],
   [/^自分のエレメントを(\d+)つ破壊し、\[([lwdfn]+)(\d+)\]支払ってこの呪文を唱えてもよい$/, (m) => ({
     altPlays: [{
-      name: `エレメントを${m[1]}つ破壊して唱える`, cost: NUM(m[3]), civilizations: [...m[2]].map((c) => CIV_LETTER[c]),
+      name: `エレメントを${m[1]}つ破壊して唱える`, cost: NUM(m[3]), civilizations: [...new Set(m[2])].map((c) => CIV_LETTER[c]),
       condition: { type: 'compare', left: { who: 'self', zone: 'battle', withPermanents: true }, op: '>=', right: NUM(m[1]) },
       payFirst: [{ type: 'destroy', target: { owner: 'self', zone: 'battle', count: NUM(m[1]), element: true } }],
     }],
@@ -1174,8 +1177,87 @@ PATTERNS.unshift(
     abilities: [{ when: 'onManaPut', filter: { anyOf: [{ race: m[1] }, { race: m[2] }] }, effects: [{ type: 'untap', target: EV('mana') }] }],
   })],
   [/^ビビッドロー\[([lwdfn]+)(\d+)\]$/, (m) => ({
-    altPlays: [{ name: 'ビビッドロー', cost: NUM(m[2]), civilizations: [...m[1]].map((c) => CIV_LETTER[c]), vivid: true }],
+    altPlays: [{ name: 'ビビッドロー', cost: NUM(m[2]), civilizations: [...new Set(m[1])].map((c) => CIV_LETTER[c]), vivid: true }],
   })],
   [/^自分のクリーチャーがこのクリーチャーだけなら、このクリーチャーは離れない$/, () =>
     st({ ...self, keywords: { cannotLeave: true }, condition: { type: 'compare', left: { who: 'self', zone: 'battle', filter: { cardType: 'creature' } }, op: '<=', right: 1 } })],
+);
+
+const manaDragons = (min: number): Condition => ({ type: 'compare', left: { who: 'self', zone: 'mana', filter: { cardType: 'creature', race: 'ドラゴン' } }, op: '>=', right: min });
+
+BODIES30.push(
+  [/^このクリーチャーが《(.+?)》と《(.+?)》とリンクしていれば、相手のクリーチャーをすべて破壊する$/, (m) => eff(
+    { type: 'conditional', condition: { type: 'linkedWith', names: [m[1], m[2]] }, then: [{ type: 'destroy', target: opp('all', creature) }] },
+  )],
+  [/^自分のマナゾーンにドラゴン・クリーチャーが(\d+)体以上あれば、Jack-Potカードまたはコスト(\d+)以下の呪文を1枚、自分の手札からコストを支払わずに実行してもよい$/, (m) => eff(
+    { type: 'conditional', condition: manaDragons(NUM(m[1])), then: [{ type: 'playFromHandFree', filter: { anyOf: [{ race: 'Jack-Pot' }, { cardType: 'spell', maxCost: NUM(m[2]) }] } }] },
+  )],
+  [/^相手の墓地にある呪文を1枚、自分がコストを支払わずに唱えてもよい。そうしたら、唱えた後、相手はそれを墓地(?:に置く)?かわりに山札の下に置く$/, () => eff(
+    { type: 'playFromHandFree', zones: ['graveyard'], opponentOwner: true, filter: { cardType: 'spell' }, spellAfter: 'deckBottom' },
+  )],
+  [/^相手の、?シールド1つとクリーチャー1体を選ぶ。その後、相手の手札を1枚見ないで選ぶ。相手はそれらをすべて墓地に置く$/, () => eff(
+    { type: 'move', target: opp(1, creature), to: 'graveyard' },
+    { type: 'move', target: { owner: 'opponent', zone: 'shield', count: 1 }, to: 'graveyard' },
+    { type: 'discardRandom', count: 1 },
+  )],
+  [/^相手は(?:自身の)?山札の上から(\d+)枚を表向きにする。自分はその中から呪文を1枚選んでもよい。相手は残りを好きな順序で山札の下に置き、自分は選んだ呪文をコストを支払わずに唱える$/, (m) => eff(
+    { type: 'lookAtTop', count: NUM(m[1]), deckOf: 'opponent', pickCount: 1, pickFilter: { cardType: 'spell' }, pickTo: 'none', restTo: 'deckBottom' },
+    { type: 'playFree', target: { owner: 'opponent', zone: 'deck', count: 'all', ref: 'chosen' }, as: 'spell' },
+  )],
+  [/^自分のマナゾーンにドラゴン・クリーチャーが(\d+)体以上あり、これが追加ターンでなければ、(.+?)カードを合計(\d+)枚、自分のマナゾーンまたは墓地から好きな順序で山札の下に置いてもよい。そうしたら、このターンの後に自分のターンを追加する$/, (m) => {
+    const filter: CardFilter = { race: m[2] };
+    const need = NUM(m[3]);
+    return eff({ type: 'conditional', condition: { type: 'and', conditions: [manaDragons(NUM(m[1])), { type: 'not', condition: { type: 'extraTurnNow' } }, { type: 'compare', left: { who: 'self', zone: 'mana', extraZones: ['graveyard'], filter }, op: '>=', right: need }] }, then: [
+      { type: 'optional', effects: [{ type: 'move', target: { owner: 'self', zone: 'mana', extraZones: ['graveyard'], count: need, filter }, to: 'deckBottom' }, { type: 'extraTurn' }] },
+    ] });
+  }],
+  [/^このカードを手札に戻してもよい。そうしたら、それを自分の手札から、進化元になれる(.+?)1つの上に置いてもよい$/, (m) => may(
+    { type: 'selfAction', action: 'hand' },
+    { type: 'putSelfOnto', filter: { race: m[1] } },
+  )],
+  [/^カードを1枚引いてもよい。そうしたら、自分の手札を1枚、超次元ゾーンに置く。こうして置いたカードが(.+?)・クリーチャーなら、次の自分のターンのはじめまで、このクリーチャーはそのクリーチャーになる$/, (m) => may(
+    { type: 'draw', count: 1 },
+    { type: 'move', target: { owner: 'self', zone: 'hand', count: 1 }, to: 'hyperspatial' },
+    { type: 'becomeChosen', filter: { cardType: 'creature', race: m[1] } },
+  )],
+  [/^自分の山札の上から1枚をタップしてマナゾーンに置く。その後、自分のマナゾーンに(.+?)カードが(\d+)枚以上あれば、自分の山札の上からもう1枚、タップしてマナゾーンに置く$/, (m) => eff(
+    { type: 'deckTopTo', count: 1, to: 'mana', tapped: true },
+    { type: 'conditional', condition: { type: 'compare', left: { who: 'self', zone: 'mana', filter: { race: m[1] } }, op: '>=', right: NUM(m[2]) }, then: [{ type: 'deckTopTo', count: 1, to: 'mana', tapped: true }] },
+  )],
+  [/^自分のマナゾーンにドラゴン・クリーチャーが(\d+)体以上あれば、異なる名前の(.+?)を好きな数、自分の手札またはマナゾーンから出してもよい$/, (m) => eff(
+    { type: 'conditional', condition: manaDragons(NUM(m[1])), then: [{ type: 'move', target: { owner: 'self', zone: 'hand', extraZones: ['mana'], count: 99, upTo: true, filter: { cardType: 'creature', race: m[2], distinctNames: true } }, to: 'battle' }] },
+  )],
+  [/^カードを(\d+)枚まで引く。その後、自分の手札から(.+?)カードを1枚表向きにしてもよい。そうしたら、次の自分のターンのはじめまで、こうして表向きにしたカード以下のコストの相手のクリーチャーは攻撃できない$/, (m) => eff(
+    { type: 'draw', count: NUM(m[1]), upTo: true },
+    { type: 'choose', target: { owner: 'self', zone: 'hand', count: 1, upTo: true, filter: { race: m[2] } }, reveal: true },
+    { type: 'lockAttackUpToChosenCost' },
+  )],
+);
+
+PATTERNS.unshift(
+  [/^自分の、?(.+?)とマナゾーンにある(.+?)・カードが合計(\d+)つ以上なければ、このクリーチャーは攻撃できない$/, (m) => (m[1] !== m[2] ? undefined : st({ ...self, keywords: { cannotAttack: true }, condition: { type: 'compare', left: { who: 'self', zone: 'battle', extraZones: ['mana'], filter: { race: m[1] }, withPermanents: true }, op: '<', right: NUM(m[3]) } }))],
+  [/^自分のターン中、自分の他の(.+?)1つにつき、このクリーチャーのパワーを\+(\d+)する$/, (m) => st({
+    type: 'powerMod', amount: NUM(m[2]), appliesTo: { owner: 'self', onlySelf: true },
+    perCount: { who: 'self', zone: 'battle', filter: { race: m[1], excludeSelf: true }, withPermanents: true }, condition: { type: 'not', condition: { type: 'opponentTurn' } },
+  })],
+  [/^自分の(.+?)がバトルする時、このターン、そのクリーチャーのパワーを2倍にする$/, (m) => st({ type: 'doubleOnBattle', filter: { race: m[1] } })],
+  [/^自分の手札にある(.+?)カードすべてに「シンパシー[:：]自分の(.+?)」を与える$/, (m) => st({
+    type: 'costMod', amount: -1, appliesTo: { owner: 'self', filter: { race: m[1] } }, handOnly: true, perCount: { who: 'self', zone: 'battle', filter: { race: m[2] }, withPermanents: true },
+  })],
+  [/^相手のターンに1度、相手がカードを実行した時、自分の手札の枚数以下のコストを持つ(光|水|闇|火|自然)の(.+?)を1つ、自分の手札から出してもよい$/, (m) => ({
+    abilities: [{ when: 'onPlay', who: 'opponent', duringTurn: 'opponent', oncePerTurn: true, optional: true, effects: [
+      { type: 'move', target: { owner: 'self', zone: 'hand', count: 1, upTo: true, filter: { civilization: CIV[m[1]], race: m[2], maxCostCount: { who: 'self', zone: 'hand' } } }, to: 'battle' },
+    ] }],
+  })],
+  [/^(?:龍マナ武装\d+[:：])?自分のマナゾーンにドラゴン・クリーチャーが(\d+)体以上あれば、自分のシールドゾーンにあるこのクリーチャーに「S・トリガー」を与える$/, (m) => ({ shieldTriggerIf: manaDragons(NUM(m[1])) })],
+  // 「〜。その後、残りを好きな順序で山札の下に置く」：前の文の「残り」の行き先
+  [/^(.+?)。その後、残りを好きな順序で山札の下に置く$/, (m, kind) => {
+    const r = sub(`${m[1]}。`, kind);
+    let found = false;
+    for (const e of r?.abilities.flatMap((a) => a.effects) ?? []) if (e.type === 'lookAtTop' && e.restTo === 'top') {
+      e.restTo = 'deckBottom';
+      found = true;
+    }
+    return found ? { abilities: r!.abilities } : undefined;
+  }],
 );

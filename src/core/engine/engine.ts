@@ -515,6 +515,7 @@ export class Ctx {
         s.untappedAtStart = [];
         // 「次の自分のターンのはじめまで」の効果はここで終わる
         s.turnStatics = s.turnStatics.filter((t) => t.untilNextTurnOf !== pl);
+        for (const c of Object.values(s.cards)) if (c.becomes?.player === pl) delete c.becomes;
         for (const c of Object.values(s.cards)) {
           if (c.keywordsUntil?.player === pl) delete c.keywordsUntil;
           if (c.powerModUntil) delete c.powerModUntil[pl];
@@ -1944,6 +1945,15 @@ export class Ctx {
           task.subChecked = true;
         }
         const { attacker, defender } = task;
+        // 「自分のドラゴンがバトルする時、このターン、そのクリーチャーのパワーを2倍にする」
+        for (const a of activeStatics(s, this.reg)) {
+          if (a.static.type !== 'doubleOnBattle') continue;
+          for (const x of [attacker, defender]) {
+            if (s.cards[x].owner !== a.controller || !matchFilter(s, this.reg, x, a.static.filter, a.source)) continue;
+            s.cards[x].powerModTurn += power(s, this.reg, x);
+            this.log(`${this.name(a.source)}：${this.name(x)} のパワーを2倍にした`, a.controller);
+          }
+        }
         // 「相手のクリーチャーとバトルする時、かわりにそれを深淵送りにする」
         if (s.cards[attacker].owner !== s.cards[defender].owner) {
           const sent = [
@@ -4141,6 +4151,7 @@ export class Ctx {
         }
         for (const m of pay) s.cards[m].tapped = true;
         this.log(`${this.name(source)}：マナを${e.amount}枚タップして支払った`, controller);
+        if (e.then) this.insertFront(...this.effectTasks(controller, source, e.then));
         return false;
       }
       case 'grSummon': {
@@ -4351,6 +4362,35 @@ export class Ctx {
           s.combat.target = { kind: 'creature', iid: to };
           this.log(`攻撃先を ${this.name(to)} に変えた`, controller);
         }
+        return false;
+      }
+      case 'putSelfOnto': {
+        if (s.cards[source]?.zone !== 'hand') return false;
+        const cands = s.players[controller].zones.battle.filter((x) => isCreatureType(def(s, this.reg, x).type) && matchFilter(s, this.reg, x, e.filter, source));
+        if (!cands.length) return false;
+        const r = this.takeResponse();
+        if (!r) {
+          s.pending = { kind: 'selectCards', player: controller, source, prompt: `${this.name(source)}：上に置くクリーチャーを選んでください（置かないなら選ばずに決定）`, candidates: cands, min: 0, max: 1, harmful: false };
+          return true;
+        }
+        const on = r.selected?.[0];
+        if (on && cands.includes(on)) this.insertFront({ kind: 'enterBattle', player: controller, iid: source, evolveOn: on, paid: false });
+        return false;
+      }
+      case 'becomeChosen': {
+        const pick = (s.lastChosen ?? []).find((x) => s.cards[x] && matchFilter(s, this.reg, x, e.filter, source));
+        const inst = s.cards[source];
+        if (!pick || inst?.zone !== 'battle') return false;
+        const name = def(s, this.reg, pick).name;
+        inst.becomes = { cardId: s.cards[pick].cardId, player: controller };
+        this.log(`${this.reg[inst.cardId].name} は次の${s.players[controller].name}のターンのはじめまで《${name}》になった`, controller);
+        return false;
+      }
+      case 'lockAttackUpToChosenCost': {
+        const pick = (s.lastChosen ?? []).find((x) => s.cards[x]);
+        if (!pick) return false;
+        s.turnStatics.push({ controller, source, static: { type: 'grantKeyword', keywords: { cannotAttack: true }, appliesTo: { owner: 'opponent', filter: { cardType: 'creature', maxCost: def(s, this.reg, pick).cost } } }, untilNextTurnOf: controller });
+        this.log(`${this.name(pick)} 以下のコストの相手のクリーチャーは、次の${s.players[controller].name}のターンのはじめまで攻撃できない`, controller);
         return false;
       }
       case 'enterFromGrave':
@@ -4827,7 +4867,8 @@ export class Ctx {
       case 'playFromHandFree': {
         const hand = handCards(s, controller);
         const limit = e.maxCostHandSize ? hand.length : Infinity;
-        const pool = (e.zones ?? ['hand']).flatMap((z) => (e.anyOwner ? [...zoneList(s, controller, z), ...zoneList(s, other(controller), z)] : zoneList(s, controller, z)));
+        const owners: PlayerId[] = e.anyOwner ? [controller, other(controller)] : [e.opponentOwner ? other(controller) : controller];
+        const pool = (e.zones ?? ['hand']).flatMap((z) => owners.flatMap((p) => zoneList(s, p, z)));
         const candidates = pool.filter((iid) => iid !== source && matchFilter(s, this.reg, iid, e.filter, source) && def(s, this.reg, iid).cost <= limit);
         if (!candidates.length) return false;
         const r = this.takeResponse();
@@ -6316,6 +6357,7 @@ export class Ctx {
     // 「EXライフ」で置いたシールドの印は、手札に加わるまで残す（S・トリガーを与える時に使う）
     if (inst.zone !== 'shield') delete inst.exShield;
     delete inst.leaveAtTurnEnd;
+    delete inst.becomes;
     inst.faceUp = to !== 'shield' && to !== 'deck' && to !== 'seal';
     if (to === 'shield' && (opts.faceUp || this.placingFaceUp)) inst.faceUp = true;
     if (to === 'battle') inst.enteredTurn = s.turn;

@@ -51,6 +51,7 @@ export function def(state: GameState, reg: CardRegistry, iid: string): CardDefin
   if (!d) throw new Error(`unknown card ${iid}`);
   if (inst.flipped && d.forbidden) return forbiddenDef(d);
   if (inst.zone === 'battle' && d.keywords?.shieldCopy) return shieldCopyDef(d, inst.copyOf ? reg[inst.copyOf] : undefined);
+  if (inst.zone === 'battle' && inst.becomes && reg[inst.becomes.cardId]) return reg[inst.becomes.cardId];
   let base = inst.flipped && d.psychic ? psychicBackDef(d) : inst.hyper && d.hyperForm ? hyperDef(d) : d;
   // タマシード/クリーチャー：条件を満たさなければ、バトルゾーンではタマシードとして扱う
   if (inst.zone === 'battle' && base.creatureIf && !creatureIfMet(state, reg, inst.owner, base.creatureIf)) base = asTamaseed(base);
@@ -1213,6 +1214,14 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
     }
     case 'attackedThisTurn':
       return !!source && state.cards[source]?.attackedTurn === state.turn;
+    case 'linkedWith': {
+      const inst = source ? state.cards[source] : undefined;
+      if (!inst) return false;
+      const names = [source!, ...(inst.godLinks ?? [])].map((x) => reg[state.cards[x]?.cardId]?.name);
+      return c.names.every((n) => names.some((x) => x?.includes(n)));
+    }
+    case 'extraTurnNow':
+      return !!state.inExtraTurn;
     case 'selfIsEvolution': {
       const inst = source ? state.cards[source] : undefined;
       if (!inst) return false;

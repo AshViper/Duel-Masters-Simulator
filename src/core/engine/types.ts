@@ -32,6 +32,8 @@ export interface CardInstance {
   vividTurn?: number;
   /** 次に使う時、{xB}能力を使ってもよい */
   superBack?: boolean;
+  /** このクリーチャーになっている別のカード（player の次のターンのはじめまで） */
+  becomes?: { cardId: string; player: PlayerId };
   /** EXライフで置いたシールド */
   exLifeShield?: string;
   /** エクストラEXライフで置いたシールド（2つ目以降） */
