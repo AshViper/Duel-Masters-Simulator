@@ -16,6 +16,7 @@
     "lexer:report": "vitest run src/core/cards/cards.newParser.test.ts"
   },
   "dependencies": {
+    "@fontsource/m-plus-1p": "^5.3.1",
     "dexie": "^4.4.7",
     "peerjs": "^1.5.5",
     "react": "^19.3.1",

@@ -2938,14 +2938,29 @@ export class Ctx {
         // 「このクリーチャーに含まれるカードの枚数まで」：このクリーチャーと下のカードの合計を上限に、0枚から好きな数を選ぶ
         let count = e.count;
         if (e.countUnder) count = s.cards[source]?.zone === 'battle' ? s.cards[source].under.length + 1 : 0;
+        let shownTop = '';
+        if (e.topCost) {
+          const top = this.topOfDeck(who);
+          if (!top) return false;
+          const d = def(s, this.reg, top);
+          count = d.cost;
+          shownTop = `《${d.name}》（コスト${d.cost}）を表向き。`;
+          if (!s.cards[top].faceUp) this.log(`山札の上から ${d.name} を公開`, controller);
+          s.cards[top].faceUp = true;
+        }
         if (e.upTo && count > 0) {
           const r = this.takeResponse();
           if (!r) {
             // 多い順に並べる（CPU は先頭を選ぶので、置けるだけ置く）。返ってくるのは選択肢の番号
-            s.pending = { kind: 'chooseMode', player: controller, source, prompt: `${this.name(source)}：山札の上から置く枚数を選んでください（0〜${count}枚）`, options: Array.from({ length: count + 1 }, (_, i) => String(count - i)) };
+            s.pending = { kind: 'chooseMode', player: controller, source, prompt: `${this.name(source)}：${shownTop}山札の上から置く枚数を選んでください（0〜${count}枚）`, options: Array.from({ length: count + 1 }, (_, i) => String(count - i)) };
             return true;
           }
           count = Math.max(0, count - Number(r.selected?.[0] ?? 0));
+        }
+        // 1枚も置かない時は、表向きにしたカードを裏に戻す
+        if (e.topCost && count === 0) {
+          const top = this.topOfDeck(who);
+          if (top) s.cards[top].faceUp = false;
         }
         // 動かしたカードは、後の文の「そのカード」で指せる
         s.lastChosen = [];

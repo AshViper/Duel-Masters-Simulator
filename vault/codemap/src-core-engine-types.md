@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-22
 ---
-# src/core/engine/types.ts（419行）
+# src/core/engine/types.ts（421行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -27,7 +27,7 @@ generated: 2026-12-22
 - L282 **export** type `Pending`
 - L306 **export** interface `LogEntry`
 - L313 **export** interface `CombatState`
-- L332 **export** interface `TurnStatic`
-- L347 **export** interface `GameState`
-- L392 **export** type `Action`
+- L334 **export** interface `TurnStatic`
+- L349 **export** interface `GameState`
+- L394 **export** type `Action`
 

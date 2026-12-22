@@ -34,7 +34,7 @@ describe('オリジナルカード', () => {
 
   it('ツインパクトは呪文の面も読む（名前がカード名と同じでも面が消えない）', () => {
     const card = buildCustomCard({ ...draft, twin: { name: 'テスト', cost: 2, civilizations: ['water'], text: 'カードを2枚引く。' } }, 'custom:x');
-    expect(card.twin?.name).toBe('テスト（呪文）');
+    expect(card.twin?.name).toBe('テスト\u200b');
     expect(card.twin?.abilities).toHaveLength(1);
     expect(card.support).toBe('full');
   });
@@ -71,4 +71,9 @@ describe('呪文と呪文のツインパクト', () => {
       expect(before - r.state.players[0].zones.deck.length).toBe(drawn);
     }
   });
+});
+
+it('ツインパクトは呪文の面の絵も持てる', () => {
+  const card = buildCustomCard({ name: 'a', cost: 3, civilizations: [], type: 'creature', races: '', power: 1000, text: '', twin: { name: 'b', cost: 2, civilizations: [], text: '', imageUrl: 'data:x' } }, 'custom-twin-art');
+  expect(card.twin?.imageUrl).toBe('data:x');
 });

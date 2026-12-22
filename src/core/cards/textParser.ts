@@ -1858,6 +1858,15 @@ function parseBody(body: string, options: string[], allowPartial = false): Group
       s = so[1];
       chain = true;
     }
+    // 「山札の上から1枚を表向きにする。そのカードのコスト分まで、山札の上からマナゾーンに置いてもよい」
+    if (
+      /^(?:自分の)?山札(?:の上|の)?から[1一]枚目?を?表向きにする$/.test(s) &&
+      /^そのカードのコスト分まで、?(?:自分の)?山札の上から(?:カードを)?マナゾーンに(?:置い|おい)てもよい$/.test(sentences[i + 1] ?? '')
+    ) {
+      i += 1;
+      pushGroup(groups, false, [{ type: 'deckTopTo', count: 0, to: 'mana', upTo: true, topCost: true }], chain);
+      continue;
+    }
     // 山札を見て選ぶ（2〜3文で1つの効果）
     // 「自分の山札をシャッフルし、上から5枚を表向きにする」：シャッフルしてから見る
     const shuffled = s.match(/^自分の山札をシャッフルし、(上から(?!1枚)\d+枚を(?:見る|表向きにする))$/);

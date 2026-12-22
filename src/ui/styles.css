@@ -823,42 +823,54 @@ a.bookmarklet, .official a.bookmarklet { display: inline-block; padding: 2px 10p
 }
 
 /* ───── オリジナルカード作成 ───── */
-.card-editor { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
+.card-editor { display: flex; gap: 20px; align-items: flex-start; }
 .card-editor-form { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .card-editor-form h2 { margin: 0; font-size: 17px; }
+.card-editor-form section { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.card-editor-form h3 { margin: 0; padding-bottom: 6px; border-bottom: 1px solid var(--line); font-size: 15px; color: var(--accent); }
+.card-editor-form summary { cursor: pointer; }
+.card-editor-form details .card-editor-examples { margin-top: 6px; }
+.card-editor-frames { display: flex; flex-wrap: wrap; gap: 6px; }
+.card-editor-frames button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; font-size: 12px; }
+.card-editor-frames button.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.card-editor-frames .card { pointer-events: none; }
 .card-editor-form label { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .card-editor-form .row label { flex: 1; }
 .card-editor-form .row input { width: 100%; }
 .card-editor-examples { display: flex; flex-wrap: wrap; gap: 4px; }
 .card-editor-examples button { text-align: left; }
-.card-editor-preview { flex: 0 1 280px; margin: 0 auto; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.card-editor-preview { flex: 0 1 280px; position: sticky; top: 0; max-height: calc(90vh - 40px); overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.card-editor-status { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 
 /* ───── オリジナルカードの枠（378×528 を基準に % と cqw で置く） ───── */
 .card.orica { padding: 0; background: #141414; container-type: inline-size; }
-.orica-face { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; color: #111; line-height: 1.25; }
+.orica-face { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; color: #111; line-height: 1.25; font-family: 'M PLUS 1p', sans-serif; font-weight: 500; }
 .orica-face > * { position: absolute; }
 .orica-art { inset: 3.2% 5% 4.2%; background: #fff; }
 .orica-art img { width: 100%; height: 100%; object-fit: cover; }
-.orica-art:has(img) ~ .orica-text { background: rgba(255, 255, 255, .85); }
-.orica-name { top: 3.8%; left: 17.5%; right: 6.5%; padding: .5cqw 2cqw; border-radius: 1.5cqw; background: rgba(255, 255, 255, .85); font-size: 6cqw; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.orica-race { top: 11.4%; left: 17.5%; right: 6.5%; text-align: center; font-size: 3.8cqw; font-weight: 800; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 3px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* 通常の枠：上に文明の色の名前帯、絵は窓、下は白い能力欄 */
-.orica-face.frame-standard .orica-frame { left: 2.5%; right: 2.5%; top: 1.8%; height: 13.6%; border-radius: 2.5cqw 2.5cqw 0 0; background: linear-gradient(rgba(255,255,255,.75), rgba(255,255,255,.15)), var(--band); }
-.orica-face.frame-standard .orica-art { inset: 15.4% 4% 4.2%; }
-.orica-face.frame-standard .orica-name { background: none; text-align: center; top: 3.6%; }
-.orica-face.frame-standard .orica-race { top: 10.6%; color: #111; text-shadow: none; }
-.orica-face.frame-standard .orica-text { background: #fff; left: 4%; right: 4%; border-radius: 0; }
+.orica-art:not(:has(img)) { background: repeating-linear-gradient(45deg, #ffffff14 0 .7cqw, transparent .7cqw 5cqw), repeating-linear-gradient(-45deg, #ffffff14 0 .7cqw, transparent .7cqw 5cqw), radial-gradient(circle at 50% 40%, #0000 0, #000000b3 85%), var(--band); }
+.orica-art:not(:has(img))::after { content: ''; position: absolute; left: 50%; top: 40%; width: 26cqw; height: 26cqw; translate: -50% -50%; rotate: 45deg; border: 1.6cqw double #ffffff80; background: #ffffff1f; }
+.orica-name { top: 3.8%; left: 17.5%; right: 6.5%; padding: .5cqw 2cqw; font-size: 6cqw; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.orica-race { top: 11.4%; left: 17.5%; right: 6.5%; width: fit-content; max-width: 76%; margin: 0 auto; padding: 0 3cqw; text-align: center; font-size: 3.8cqw; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 通常の枠：上に文明の色の名前帯、絵は窓、下は能力欄 */
+.orica-face.frame-standard .orica-frame { left: 2.5%; right: 2.5%; top: 1.8%; height: 13.6%; border-radius: 2.5cqw 2.5cqw 0 0; background: var(--band); }
+.orica-face.frame-standard .orica-art { inset: 15.4% 4% 4.2%; border: 1.2cqw solid; border-image: var(--band) 1; }
+.orica-face.frame-standard .orica-name { text-align: center; top: 3.6%; }
+.orica-face.frame-standard .orica-race { top: 10.6%; }
+.orica-face.frame-standard .orica-text { left: 4%; right: 4%; }
 /* 豪華な枠：金の縁取りと名前の板、左右に文明の色の飾り */
-.orica-face.frame-gold .orica-frame { inset: 1.6% 2.2% 3.4%; z-index: 0; border: 3.4cqw solid; border-image: repeating-linear-gradient(45deg, #7a5410 0 1.2cqw, #f7df85 1.2cqw 2.4cqw, #b8862b 2.4cqw 3.6cqw) 12; box-shadow: inset 0 0 0 .5cqw #141414; pointer-events: none; }
-.orica-face.frame-gold .orica-frame::before, .orica-face.frame-gold .orica-frame::after { content: ''; position: absolute; top: 14%; bottom: 14%; width: 2.6cqw; background: repeating-linear-gradient(0deg, #141414 0 .6cqw, transparent .6cqw 3cqw), var(--pill); }
-.orica-face.frame-gold .orica-frame::before { left: -3cqw; }
-.orica-face.frame-gold .orica-frame::after { right: -3cqw; }
-.orica-face.frame-gold .orica-name { background: linear-gradient(#2a2112, #0d0a05); border: .7cqw solid #e6c45c; color: #fff; text-align: center; top: 3%; }
-.orica-face.frame-gold .orica-race { color: #ffe9a0; top: 11.8%; }
+.orica-face.frame-gold .orica-frame { inset: 1.6% 2.2% 3.4%; z-index: 0; border: 3.4cqw solid; border-image: linear-gradient(135deg, #7a5410, #f7df85 18%, #b8862b 34%, #fff3b0 50%, #a87720 66%, #f7df85 82%, #7a5410) 12; box-shadow: inset 0 0 0 .5cqw #141414, inset 0 0 0 1.1cqw #e6c45c; pointer-events: none; }
+.orica-face.frame-gold .orica-frame::before, .orica-face.frame-gold .orica-frame::after { content: ''; position: absolute; top: 34%; width: 5cqw; height: 5cqw; rotate: 45deg; border: .9cqw solid #f7df85; background: var(--pie); box-shadow: 0 0 0 .5cqw #141414; }
+.orica-face.frame-gold .orica-frame::before { left: -5.1cqw; }
+.orica-face.frame-gold .orica-frame::after { right: -5.1cqw; }
+.orica-face.frame-gold .orica-name { text-align: center; top: 3%; }
+.orica-face.frame-gold .orica-race { top: 11.8%; }
 .orica-face.frame-gold .orica-cost { border-color: #e6c45c; }
-.orica-face.frame-gold .orica-text { border: .6cqw solid #b8862b; background: #f6f0df; }
-.orica-face.frame-gold .orica-art:has(img) ~ .orica-text { background: rgba(246, 240, 223, .9); }
 .orica-face.frame-gold .orica-power { color: #ffe9a0; }
+.orica-deco { position: absolute; inset: 0; pointer-events: none; }
+.orica-deco.deco-thorn { background: url('./assets/frame-thorn.webp') center / 100% 100% no-repeat; }
+/* 装飾は枠の上、文字はさらに上 */
+.orica-face.decorated :is(.orica-name, .orica-cost, .orica-race, .orica-type, .orica-text) { z-index: 1; }
 .orica-face.frame-image .orica-frame { inset: 0; width: 100%; height: 100%; }
 .orica-face.frame-image .orica-art { inset: 0; }
 .orica-face.frame-image :is(.orica-base, .orica-line) { display: none; }
@@ -868,9 +880,9 @@ a.bookmarklet, .official a.bookmarklet { display: inline-block; padding: 2px 10p
 .orica-cost.down { color: var(--ok); }
 .orica-cost.up { color: var(--ng); }
 .orica-type { left: 5%; top: 62.2%; max-width: 70%; padding: 0 3cqw 0 2cqw; border: .4cqw solid #141414; border-left: 0; border-radius: 0 4cqw 4cqw 0; background: var(--pill); font-size: 4.2cqw; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.orica-text { left: 6.5%; right: 6.5%; top: 67.5%; bottom: 11%; padding: 1cqw 2cqw; border-radius: 1.5cqw; font-size: 4.6cqw; white-space: pre-wrap; overflow: hidden; }
+.orica-text { left: 6.5%; right: 6.5%; top: 67.5%; bottom: 11%; padding: 1.6cqw 2cqw 1cqw; font-size: 4.6cqw; white-space: pre-wrap; overflow: hidden; }
 .orica-base { inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.orica-line { inset: 0; background: var(--band); clip-path: polygon(0 90.2%, 24.6% 90.2%, 29.4% 95.9%, 100% 95.9%, 100% 96.8%, 28.8% 96.8%, 24% 91.1%, 0 91.1%); }
+.orica-line { inset: 0; background: var(--band); clip-path: polygon(0 90.4%, 28.6% 90.4%, 33.6% 96.2%, 100% 96.2%, 100% 97.1%, 33% 97.1%, 28% 91.3%, 0 91.3%); }
 .orica-mana { left: 45%; bottom: 1.6%; width: 10cqw; height: 10cqw; font-size: 6cqw; }
 .orica-power { left: 3%; bottom: 1.2%; color: #fff; font-size: 7cqw; font-weight: 900; }
 .orica-power.up { color: var(--ok); }
@@ -884,5 +896,63 @@ a.bookmarklet, .official a.bookmarklet { display: inline-block; padding: 2px 10p
 .orica-face.twin .twin-name { top: 65.5%; left: 6.5%; right: 18%; font-size: 5cqw; }
 .orica-face.twin .orica-type.twin-type { top: 72.4%; }
 .orica-face.twin .orica-text.twin-text { top: 77.5%; bottom: 11%; }
+.orica-face.twin .twin-cost { z-index: 1; }
+/* 公式の配置：呪文の名前は右上がりの斜めの帯に置き、右端に呪文のコスト。自分の画像の枠は位置を変えない */
+.orica-face.twin:not(.frame-image) .orica-type:not(.twin-type) { top: 36%; }
+.orica-face.twin:not(.frame-image) .orica-text:not(.twin-text) { top: 40%; bottom: 49%; }
+.orica-face.twin:not(.frame-image) .twin-name { top: 59.2%; left: 3cqw; right: auto; width: 86cqw; box-sizing: border-box; height: 8cqw; padding: 0 4cqw 0 3cqw; rotate: -14deg; text-align: center; font-size: 6cqw; line-height: 8cqw; }
+.orica-face.twin:not(.frame-image) .orica-type.twin-type { top: 73%; }
+.orica-face.twin:not(.frame-image) .orica-text.twin-text { top: 77.5%; bottom: 10.5%; padding-top: 1.2cqw; }
+/* 名前・種族・能力は背景を敷かず、白文字に黒い縁 */
+.orica-face :is(.orica-name, .orica-race, .orica-text) { color: #fff; font-weight: 800; -webkit-text-stroke: .8cqw #000; paint-order: stroke fill; }
+.orica-face .orica-name { font-weight: 900; -webkit-text-stroke-width: 1.3cqw; }
+/* 公式の画像と重ねて測った寸法（全面絵）。能力は小さめの文字、数字は立体、マナの数字は逆さ */
+.orica-face .orica-text { font-size: 3.1cqw; -webkit-text-stroke-width: .7cqw; }
+.orica-face .orica-type { min-width: 14cqw; text-align: center; font-size: 3.2cqw; line-height: 4.8cqw; font-weight: 900; }
+.orica-face .orica-power { left: 4.7%; font-size: 8.4cqw; line-height: 1; bottom: 1.8%; letter-spacing: -.3cqw; transform: scaleX(.83); transform-origin: left; }
+.orica-face .orica-mana { rotate: 180deg; }
+.orica-face:not(.frame-image, .frame-standard, .frame-gold) .orica-name:not(.twin-name) { text-align: center; }
+.orica-face:not(.frame-image, .frame-standard, .frame-gold) .orica-race { top: 10.8%; font-size: 3cqw; }
+.orica-face:not(.frame-image, .frame-standard, .frame-gold) .orica-cost:not(.twin-cost) { width: 11.8cqw; height: 11.8cqw; left: 3.3%; top: 2.4%; }
+.orica-face:not(.frame-image, .frame-standard, .frame-gold) .orica-text:not(.twin-text) { left: 7.8%; right: 7.6%; padding-left: 0; padding-right: 0; }
+/* 種類ごとの形（公式の実物に合わせる） */
+/* 上の紋章と名前が重ならないように下げる */
+.orica-face.decorated .orica-name:not(.twin-name) { top: 8.6%; left: 8%; right: 8%; }
+.orica-face.decorated .orica-race { top: 15.6%; }
+.orica-face.no-power .orica-line { clip-path: polygon(0 96.2%, 100% 96.2%, 100% 97.1%, 0 97.1%); }
+.orica-face.type-evolution:not(.frame-image)::after { content: '✳'; position: absolute; left: 0; top: 48%; width: 9cqw; height: 12cqw; display: flex; align-items: center; padding-left: .8cqw; box-sizing: border-box; background: #141414; clip-path: polygon(0 0, 100% 50%, 0 100%); color: #fff; font-size: 5cqw; }
+/* フィールド：中身を90度回して横向きにする。回した箱の左が上、下が右 */
+.orica-rot { left: 50%; top: 50%; width: 139.7cqw; height: 100cqw; translate: -50% -50%; rotate: 90deg; }
+.orica-rot > * { position: absolute; }
+/* 装飾はカードの向き（縦）のまま */
+.orica-rot > .orica-deco { inset: auto; left: 50%; top: 50%; width: 100cqw; height: 139.7cqw; translate: -50% -50%; rotate: -90deg; }
+.orica-face .orica-rot .orica-art { inset: 5% 4.8% 5% 2.3%; }
+.orica-face .orica-rot .orica-frame { inset: 2% 4% 2% 1.6%; height: auto; }
+.orica-face .orica-rot .orica-cost { left: 2%; top: 3%; }
+.orica-face .orica-rot .orica-name { left: 14%; right: 8%; top: 5%; text-align: center; }
+.orica-face .orica-rot .orica-race { left: 14%; right: 8%; top: 15%; }
+.orica-face .orica-rot .orica-type { left: 2.3%; top: 57%; }
+.orica-face .orica-rot .orica-text { left: 4%; right: 8%; top: 66%; bottom: 7%; }
 .card-xs.orica :is(.twin-name, .twin-type, .twin-cost) { display: none; }
+/* 呪文側の絵：斜めの区切りより下。上の絵は区切りの左端の高さまでに収める */
+.orica-art-spell { inset: 0; clip-path: polygon(0 65%, 100% 47%, 100% 100%, 0 100%); }
+.orica-art-spell img { position: absolute; left: 5%; top: 47%; width: 90%; height: 48.8%; object-fit: cover; }
+.orica-face.split:not(.frame-image) .orica-art { bottom: 35%; }
+.orica-face.frame-standard .orica-art-spell img { left: 4%; width: 92%; box-sizing: border-box; border: 1.2cqw solid; border-image: var(--band) 1; }
+.orica-face.frame-image .orica-art-spell img { left: 0; top: 47%; width: 100%; height: 53%; }
 .card-editor-form label.card-editor-check { flex-direction: row; align-items: center; gap: 6px; }
+/* 狭い画面では、小さなプレビューと保存ボタンを上に固定する */
+@media (max-width: 760px) {
+  .card-editor { flex-direction: column; align-items: stretch; gap: 10px; }
+  .card-editor-form { flex: none; }
+  .card-editor-preview { order: -1; flex: none; top: -14px; z-index: 1; flex-direction: row; justify-content: center; gap: 12px; max-height: 40dvh; padding: 8px 0; background: #172338; border-bottom: 1px solid var(--line); }
+  .modal .card-editor-preview .card-lg { --w: 120px; font-size: 7px; flex: none; align-self: flex-start; }
+  .card-editor-status { min-width: 0; align-self: center; }
+}
+
+/* ボタンが多い画面は、幅が足りなければ次の行へ折り返す（デッキ名と重ならないように） */
+@media (min-width: 761px) and (min-height: 501px) {
+  .screen-header { flex-wrap: wrap; height: auto; min-height: var(--topbar-height); padding-block: 6px; }
+  .screen-header-sub:has(input) { min-width: 260px; }
+  .screen-header-actions { flex: 0 1 auto; min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
+}

@@ -41,11 +41,16 @@ export function CardFilter({ q, onChange, cards, full }: { q: CardQuery; onChang
         <input type="number" min={0} className="num" value={q.costMin ?? ''} onChange={(e) => onChange({ ...q, costMin: num(e.target.value) })} />〜
         <input type="number" min={0} className="num" value={q.costMax ?? ''} onChange={(e) => onChange({ ...q, costMax: num(e.target.value) })} />
       </label>
-      <select value={q.types?.[0] ?? ''} onChange={(e) => onChange({ ...q, types: e.target.value ? [e.target.value as (typeof CARD_TYPES)[number]] : [] })}>
+      <select
+        value={q.customOnly ? 'custom' : q.types?.[0] ?? ''}
+        onChange={(e) => onChange({ ...q, customOnly: e.target.value === 'custom', types: e.target.value && e.target.value !== 'custom' ? [e.target.value as (typeof CARD_TYPES)[number]] : [] })}
+        data-testid="search-type"
+      >
         <option value="">全タイプ</option>
         {CARD_TYPES.map((t) => (
           <option key={t} value={t}>{CARD_TYPE_LABEL[t]}</option>
         ))}
+        <option value="custom">オリカ</option>
       </select>
       {full ? (
         <select value={q.rarity ?? ''} onChange={(e) => onChange({ ...q, rarity: e.target.value || undefined })}>

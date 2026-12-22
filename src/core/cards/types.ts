@@ -320,7 +320,7 @@ export type EffectDef =
   /** who: chosenOwner は直前に選んだカードの持ち主の山札（「そのプレイヤーは自身の山札の上から〜」）。shieldTop は表向きにして自分のシールド1つの上に置く */
   /** fromBottom: 山札の一番下から（「自分の山札の一番下のカードを墓地に置く」） */
   /** countUnder: 枚数の代わりに、この能力の発生源に含まれるカード（自身と下のカード）の枚数（「このクリーチャーに含まれるカードの枚数まで」）。upTo: 0 枚から、その枚数までを選ぶ */
-  | { type: 'deckTopTo'; count: number; to: 'graveyard' | 'mana' | 'shield' | 'hand' | 'under' | 'shieldTop'; who?: 'self' | 'opponent' | 'chosenOwner'; tapped?: boolean; fromBottom?: boolean; countUnder?: boolean; upTo?: boolean }
+  | { type: 'deckTopTo'; count: number; to: 'graveyard' | 'mana' | 'shield' | 'hand' | 'under' | 'shieldTop'; who?: 'self' | 'opponent' | 'chosenOwner'; tapped?: boolean; fromBottom?: boolean; countUnder?: boolean; upTo?: boolean; /** 山札の上1枚を表向きにし、そのコストを枚数の上限にする */ topCost?: boolean }
   /** カードを選ぶだけ（動かさない）。選んだカードは後の文の「それ」「その2体」で指す。reveal: 選んだカードを見る（シールドなど） */
   | { type: 'choose'; target: TargetSpec; reveal?: boolean }
   /** その名前の能力をこのターンに使ったことを記録する（usedThisTurn で調べる） */
@@ -1177,6 +1177,8 @@ export interface ForbiddenSide {
 
 /** ツインパクトの呪文側 */
 export interface TwinSide {
+  /** オリジナルカード：呪文の面の絵（data URL。あれば斜めの区切りの下に出す） */
+  imageUrl?: string;
   name: string;
   /** 公式サイトに呪文側のデータ（コスト・本文）がない（《レレディ・バ・グーバ / ツインパクト・マップ》の一部の版）。唱えられない */
   missing?: boolean;
@@ -1360,6 +1362,8 @@ export interface CardDefinition {
   twin?: TwinSide;
   /** オリジナルカードの枠（無ければ全面絵） */
   frame?: 'standard' | 'gold' | 'image' | 'whole';
+  /** 枠の上に重ねる装飾（枠とは別に選ぶ） */
+  ornament?: 'thorn';
   /** frame が 'image' の時の枠の画像（data URL。絵の窓は透明） */
   frameUrl?: string;
   /** 進化元の条件（種族名 or 文明） */

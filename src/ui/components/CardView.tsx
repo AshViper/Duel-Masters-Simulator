@@ -77,10 +77,15 @@ function civSplit(civs: Civilization[], kind: 'conic' | '90deg' | '115deg'): str
 function OricaText({ className, text }: { className: string; text: string }) {
   const fit = (el: HTMLDivElement | null) => {
     if (!el) return;
-    el.style.fontSize = '';
-    for (let s = 4.4; s >= 2.4 && el.scrollHeight > el.clientHeight; s -= 0.2) el.style.fontSize = `${s}cqw`;
+    const shrink = () => {
+      el.style.fontSize = '';
+      for (let s = 3.1; s >= 2.2 && el.scrollHeight > el.clientHeight; s -= 0.2) el.style.fontSize = `${s}cqw`;
+    };
+    shrink();
+    // フォントが後から読み込まれると行数が変わる
+    void document.fonts?.ready.then(shrink);
   };
-  return <div className={className} ref={fit}>{text}</div>;
+  return <div className={className} ref={fit}>{text.split('\n').map((l) => `■${l}`).join('\n')}</div>;
 }
 
 /** オリジナルカードの枠：太い黒縁、絵は全面、文明の色で分けた丸と帯 */
@@ -88,18 +93,28 @@ function OricaFace({ card, size, power, cost }: { card: CardDefinition; size: Ca
   const detail = size === 'md' || size === 'lg';
   const shownPower = power ?? card.power;
   const twin = card.twin;
-  // ツインパクトは両面の文明の色で塗る
+  // ツインパクトは、マナの丸だけ両面の文明の色にする（ほかは各面の色）
   const civs = [...new Set([...card.civilizations, ...(twin?.civilizations ?? [])])];
-  return (
-    <div className={'orica-face' + (twin ? ' twin' : '') + (card.frame ? ` frame-${card.frame}` : '')} style={{ '--pie': civSplit(civs, 'conic'), '--band': civSplit(civs, '90deg'), '--pill': civSplit(civs, '115deg') } as CSSProperties}>
+  const powered = shownPower !== undefined;
+  const rotated = card.type === 'field' && card.frame !== 'image';
+  const deco = card.ornament && <div className={`orica-deco deco-${card.ornament}`} />;
+  const body = (
+    <>
       <div className="orica-art">{card.imageUrl && <img src={card.imageUrl} alt="" draggable={false} />}</div>
+      {twin?.imageUrl && (
+        <div className="orica-art-spell">
+          <img src={twin.imageUrl} alt="" draggable={false} />
+        </div>
+      )}
       {card.frame === 'image' ? card.frameUrl && <img className="orica-frame" src={card.frameUrl} alt="" draggable={false} /> : card.frame && <div className="orica-frame" />}
+      {/* 横向きの面は回転で重なり順が閉じるので、装飾も中に入れて文字を上にする */}
+      {rotated && deco}
       <div className="orica-name">{card.name}</div>
       {detail && card.races.length > 0 && <div className="orica-race">{card.races.join(' / ')}</div>}
       {twin && (
         <>
           <svg className="orica-base" viewBox="0 0 378 528" aria-hidden>
-            <path d="M16 334 362 246V258L16 346ZM362 448V460L172 508H126Z" fill="#141414" />
+            <path d="M16 331 362 245V261L16 347ZM362 448V460L172 508H126Z" fill="#141414" />
           </svg>
           <span className="orica-cost twin-cost" style={{ background: civSplit(twin.civilizations, 'conic') }}>{twin.cost}</span>
           <div className="orica-name twin-name">{twin.name}</div>
@@ -112,18 +127,29 @@ function OricaFace({ card, size, power, cost }: { card: CardDefinition; size: Ca
         {card.typeLabel ?? CARD_TYPE_LABEL[card.type]}
       </div>
       {detail && card.text && <OricaText className="orica-text" text={card.text} />}
+    </>
+  );
+  return (
+    <div className={'orica-face' + (twin ? ' twin' : '') + (twin?.imageUrl ? ' split' : '') + ` type-${card.type}` + (powered ? '' : ' no-power') + (card.frame ? ` frame-${card.frame}` : '') + (card.ornament ? ' decorated' : '')} style={{ '--pie': civSplit(card.civilizations, 'conic'), '--band': civSplit(card.civilizations, '90deg'), '--pill': civSplit(card.civilizations, '115deg') } as CSSProperties}>
+      {/* フィールドは公式と同じ横向き（自分の画像の枠は文字の位置を変えないので縦のまま） */}
+      {rotated ? <div className="orica-rot">{body}</div> : body}
       <svg className="orica-base" viewBox="0 0 378 528" aria-hidden>
-        <path d="M0 476H94L112 506H378V528H0Z" fill="#141414" />
+        {/* パワーのないカード（呪文など）は、左下の段差がない */}
+        <path d={powered ? 'M0 477H106L125 508H378V528H0Z' : 'M0 508H378V528H0Z'} fill="#141414" />
         <circle cx="189" cy="497" r="29" fill="#141414" />
       </svg>
       <div className="orica-line" />
-      <span className="orica-mana">1</span>
-      <svg className="orica-base" viewBox="0 0 378 528" aria-hidden>
-        <path id="orica-arc" d="M166 497a23 23 0 0 1 46 0" fill="none" />
-        <text fill="#fff" fontSize="5.4" fontWeight="700">
-          <textPath href="#orica-arc" startOffset="50%" textAnchor="middle">タップしてマナゾーンに置く</textPath>
-        </text>
-      </svg>
+      {!rotated && deco}
+      <span className="orica-mana" style={{ background: civSplit(civs, 'conic') }}>1</span>
+      {/* 多色のカードだけ、マナゾーンにタップして置く */}
+      {civs.length > 1 && (
+        <svg className="orica-base" viewBox="0 0 378 528" aria-hidden>
+          <path id="orica-arc" d="M166 497a23 23 0 0 1 46 0" fill="none" />
+          <text fill="#fff" fontSize="5.4" fontWeight="700">
+            <textPath href="#orica-arc" startOffset="50%" textAnchor="middle">タップしてマナゾーンに置く</textPath>
+          </text>
+        </svg>
+      )}
       {shownPower !== undefined && (
         <span className={'orica-power' + (power !== undefined && card.power !== undefined && power !== card.power ? (power > card.power ? ' up' : ' down') : '')}>{shownPower}</span>
       )}

@@ -20,9 +20,10 @@ export interface CustomDraft {
   imageUrl?: string;
   /** 枠の作り（無ければ全面絵） */
   frame?: CardDefinition['frame'];
+  ornament?: CardDefinition['ornament'];
   frameUrl?: string;
   /** ツインパクトの呪文の面（クリーチャー・進化・呪文） */
-  twin?: { name: string; cost: number; civilizations: Civilization[]; text: string };
+  twin?: { name: string; cost: number; civilizations: Civilization[]; text: string; imageUrl?: string };
 }
 
 export const hasPower = (type: CardType) => type === 'creature' || type === 'evolution';
@@ -34,10 +35,10 @@ export const canTwin = (type: CardType) => hasPower(type) || type === 'spell';
 
 export function buildCustomCard(d: CustomDraft, id: string): CardDefinition {
   const name = d.name.trim();
-  // 呪文の面の名前がカード名と同じだと、公式の古い保存の直し（applyParsedEffects）がハイパー化と取り違える
+  // 呪文の面の名前がカード名と同じだと、公式の古い保存の直し（applyParsedEffects）がハイパー化と取り違える。見えない文字を足して区別する
   const spellName = d.twin?.name.trim() || '呪文';
   const twin = d.twin && canTwin(d.type)
-    ? { name: spellName === name ? `${spellName}（呪文）` : spellName, cost: d.twin.cost, civilizations: civsOf(d.twin.civilizations), text: tidy(d.twin.text) }
+    ? { name: spellName === name ? `${spellName}\u200b` : spellName, cost: d.twin.cost, civilizations: civsOf(d.twin.civilizations), text: tidy(d.twin.text), ...(d.twin.imageUrl ? { imageUrl: d.twin.imageUrl } : {}) }
     : undefined;
   return applyParsedEffects({
     id,
@@ -52,6 +53,7 @@ export function buildCustomCard(d: CustomDraft, id: string): CardDefinition {
     set: 'オリジナル',
     ...(d.imageUrl ? { imageUrl: d.imageUrl } : {}),
     ...(d.frame ? { frame: d.frame } : {}),
+    ...(d.ornament ? { ornament: d.ornament } : {}),
     ...(d.frame === 'image' && d.frameUrl ? { frameUrl: d.frameUrl } : {}),
     support: 'manual',
   });

@@ -79,8 +79,9 @@ function draftOf(card: CardDefinition | undefined): CustomDraft {
     text: card.text,
     imageUrl: card.imageUrl,
     frame: card.frame,
+    ornament: card.ornament,
     frameUrl: card.frameUrl,
-    ...(card.twin ? { twin: { name: card.twin.name, cost: card.twin.cost, civilizations: card.twin.civilizations.filter((c) => c !== 'zero'), text: card.twin.text } } : {}),
+    ...(card.twin ? { twin: { name: plainSpellName(card), cost: card.twin.cost, civilizations: card.twin.civilizations.filter((c) => c !== 'zero'), text: card.twin.text, imageUrl: card.twin.imageUrl } } : {}),
   };
 }
 
@@ -96,7 +97,40 @@ function CivToggles({ value, onChange }: { value: Civilization[]; onChange: (v: 
   );
 }
 
+/** 能力の文の末尾に例文を足すボタン（畳んでおく） */
+function Examples({ lines, text, onChange }: { lines: string[]; text: string; onChange: (v: string) => void }) {
+  return (
+    <details>
+      <summary>例文から追加</summary>
+      <div className="card-editor-examples">
+        {lines.map((line) => (
+          <button key={line} className="tiny" onClick={() => onChange(text.trim() ? `${text.replace(/\n+$/, '')}\n${line}` : line)}>
+            ＋{line}
+          </button>
+        ))}
+      </div>
+    </details>
+  );
+}
+
+const FRAMES = [
+  [undefined, '全面絵'],
+  ['standard', '通常'],
+  ['gold', '豪華'],
+  ['image', '自分の画像'],
+  ['whole', '完成画像'],
+] as const;
+
+/** 以前の版が呪文の名前に付けた「（呪文）」と、区別用の見えない文字を外す */
+const plainSpellName = (card: CardDefinition) => (card.twin!.name === `${card.name}（呪文）` ? card.name : card.twin!.name.replace('\u200b', ''));
+
 const toCost = (v: string) => Math.max(0, Math.floor(Number(v)) || 0);
+
+/** 入力中は空欄のままにできる数値の入力欄。欄から離れると今の値（空なら 0）を出す */
+function NumberInput({ value, onChange, ...props }: { value: number; onChange: (v: number) => void } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
+  const [typed, setTyped] = useState<string | null>(null);
+  return <input {...props} type="number" min={0} value={typed ?? value} onChange={(e) => (setTyped(e.target.value), onChange(toCost(e.target.value)))} onBlur={() => setTyped(null)} />;
+}
 
 /** オリジナルカードを作る・直す画面。card があればそのカードを直す */
 export function CardEditor({ card, onClose, onSaved }: { card?: CardDefinition; onClose: () => void; onSaved: (c: CardDefinition) => void }) {
@@ -130,15 +164,47 @@ export function CardEditor({ card, onClose, onSaved }: { card?: CardDefinition; 
       <div className="card-editor" data-testid="card-editor">
         <div className="card-editor-form">
           <h2>{card ? 'オリジナルカードを編集' : 'オリジナルカードを作る'}</h2>
-          <label>
-            カード名
-            <input value={d.name} onChange={(e) => patch({ name: e.target.value })} data-testid="ce-name" />
-          </label>
-          <div>
-            文明（複数選ぶと多色、選ばないと無色）
-            <CivToggles value={d.civilizations} onChange={(civilizations) => patch({ civilizations })} />
-          </div>
-          <div className="row">
+          <section>
+            <h3>① カードの枠</h3>
+            <div className="card-editor-frames" role="group" aria-label="カードの枠" data-testid="ce-frame">
+              {FRAMES.map(([frame, label]) => (
+                <button key={label} className={d.frame === frame ? 'on' : ''} aria-pressed={d.frame === frame} onClick={() => patch({ frame })} data-testid={`ce-frame-${frame ?? 'full'}`}>
+                  <CardView card={{ ...preview, frame, frameUrl: d.frameUrl }} size="sm" />
+                  {label}
+                </button>
+              ))}
+            </div>
+            {d.frame !== 'whole' && (
+              <>
+                <h3>装飾（枠の上に重ねる）</h3>
+                <div className="card-editor-frames" role="group" aria-label="カードの装飾" data-testid="ce-ornament">
+                  {([[undefined, 'なし'], ['thorn', '闇の棘']] as const).map(([ornament, label]) => (
+                    <button key={label} className={d.ornament === ornament ? 'on' : ''} aria-pressed={d.ornament === ornament} onClick={() => patch({ ornament })} data-testid={`ce-ornament-${ornament ?? 'none'}`}>
+                      <CardView card={{ ...preview, ornament, frameUrl: d.frameUrl }} size="sm" />
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            {d.frame === 'image' && (
+              <label>
+                枠の画像（縦長 63:88。透明な所が無い画像は、絵の窓を自動でくり抜きます）
+                <input
+                  type="file"
+                  accept="image/*"
+                  data-testid="ce-frame-file"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    if (f) void frameImage(f).then((frameUrl) => (patch({ frameUrl }), setErr('')), () => setErr('画像を読み込めませんでした'));
+                  }}
+                />
+              </label>
+            )}
+          </section>
+          <section>
+            <h3>② {CARD_TYPE_LABEL[d.type]}の面</h3>
             <label>
               種類
               <select value={d.type} onChange={(e) => patch({ type: e.target.value as CardType })} data-testid="ce-type">
@@ -148,119 +214,115 @@ export function CardEditor({ card, onClose, onSaved }: { card?: CardDefinition; 
               </select>
             </label>
             <label>
-              コスト
-              <input className="num" type="number" min={0} max={99} value={d.cost} onChange={(e) => patch({ cost: toCost(e.target.value) })} data-testid="ce-cost" />
+              カード名
+              <input value={d.name} onChange={(e) => patch({ name: e.target.value })} data-testid="ce-name" />
             </label>
-            {hasPower(d.type) && (
+            <div>
+              文明（複数選ぶと多色、選ばないと無色）
+              <CivToggles value={d.civilizations} onChange={(civilizations) => patch({ civilizations })} />
+            </div>
+            <div className="row">
               <label>
-                パワー
-                <input type="number" min={0} step={500} value={d.power} onChange={(e) => patch({ power: Math.max(0, Math.floor(Number(e.target.value)) || 0) })} data-testid="ce-power" />
+                コスト
+                <NumberInput className="num" max={99} value={d.cost} onChange={(cost) => patch({ cost })} data-testid="ce-cost" />
               </label>
-            )}
-          </div>
-          <label>
-            種族（「/」で区切る）
-            <input value={d.races} onChange={(e) => patch({ races: e.target.value })} />
-          </label>
-          <label>
-            能力（1行に1つ。公式カードと同じ書き方なら自動で処理します）
-            <textarea rows={6} value={d.text} onChange={(e) => patch({ text: e.target.value })} data-testid="ce-text" />
-          </label>
-          <div className="card-editor-examples">
-            {examples.map((line) => (
-              <button key={line} className="tiny" onClick={() => patch({ text: d.text.trim() ? `${d.text.replace(/\n+$/, '')}\n${line}` : line })}>
-                ＋{line}
-              </button>
-            ))}
-          </div>
-          {canTwin(d.type) && (
-            <label className="card-editor-check">
-              <input type="checkbox" checked={!!d.twin} onChange={(e) => patch({ twin: e.target.checked ? { name: '', cost: 2, civilizations: d.civilizations, text: '' } : undefined })} data-testid="ce-twin" />
-              ツインパクト（呪文の面を付ける）
-            </label>
-          )}
-          {canTwin(d.type) && d.twin && (
-            <>
-              <div className="row">
+              {hasPower(d.type) && (
                 <label>
-                  呪文の名前
-                  <input value={d.twin.name} onChange={(e) => patch({ twin: { ...d.twin!, name: e.target.value } })} data-testid="ce-twin-name" />
+                  パワー
+                  <NumberInput step={500} value={d.power} onChange={(power) => patch({ power })} data-testid="ce-power" />
                 </label>
-                <label>
-                  呪文のコスト
-                  <input className="num" type="number" min={0} max={99} value={d.twin.cost} onChange={(e) => patch({ twin: { ...d.twin!, cost: toCost(e.target.value) } })} />
-                </label>
-              </div>
-              <div>
-                呪文の文明
-                <CivToggles value={d.twin.civilizations} onChange={(civilizations) => patch({ twin: { ...d.twin!, civilizations } })} />
-              </div>
-              <label>
-                呪文の能力
-                <textarea rows={4} value={d.twin.text} onChange={(e) => patch({ twin: { ...d.twin!, text: e.target.value } })} data-testid="ce-twin-text" />
-              </label>
-              <div className="card-editor-examples">
-                {ABILITY_EXAMPLES.spell.map((line) => (
-                  <button key={line} className="tiny" onClick={() => patch({ twin: { ...d.twin!, text: d.twin!.text.trim() ? `${d.twin!.text.replace(/\n+$/, '')}\n${line}` : line } })}>
-                    ＋{line}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-          <label>
-            カードの枠
-            <select value={d.frame ?? ''} onChange={(e) => patch({ frame: (e.target.value || undefined) as CustomDraft['frame'] })} data-testid="ce-frame">
-              <option value="">全面絵</option>
-              <option value="standard">通常</option>
-              <option value="gold">豪華（金枠）</option>
-              <option value="image">自分の画像</option>
-              <option value="whole">完成したカード画像をそのまま使う</option>
-            </select>
-          </label>
-          {d.frame === 'image' && (
+              )}
+            </div>
             <label>
-              枠の画像（縦長 63:88。透明な所が無い画像は、絵の窓を自動でくり抜きます）
+              種族（「/」で区切る）
+              <input value={d.races} onChange={(e) => patch({ races: e.target.value })} />
+            </label>
+            <label>
+              能力（1行に1つ。公式カードと同じ書き方なら自動で処理します）
+              <textarea rows={6} value={d.text} onChange={(e) => patch({ text: e.target.value })} data-testid="ce-text" />
+            </label>
+            <Examples lines={examples} text={d.text} onChange={(text) => patch({ text })} />
+            <label>
+              {d.frame === 'whole' ? 'カード画像（まわりの白い余白は自動で切り抜きます。上の名前・能力は対戦の処理に使います）' : '絵（省略できます）'}
               <input
                 type="file"
                 accept="image/*"
-                data-testid="ce-frame-file"
+                data-testid="ce-image"
                 onChange={(e) => {
                   const f = e.target.files?.[0];
                   e.target.value = '';
-                  if (f) void frameImage(f).then((frameUrl) => (patch({ frameUrl }), setErr('')), () => setErr('画像を読み込めませんでした'));
+                  if (f) void (d.frame === 'whole' ? cardImage : shrinkImage)(f).then((imageUrl) => (patch({ imageUrl }), setErr('')), () => setErr('画像を読み込めませんでした'));
                 }}
               />
             </label>
+            {d.imageUrl && <button className="tiny" onClick={() => patch({ imageUrl: undefined })}>絵を外す</button>}
+          </section>
+          {canTwin(d.type) && (
+            <section>
+              <h3>③ 呪文の面（ツインパクト）</h3>
+              <label className="card-editor-check">
+                <input type="checkbox" checked={!!d.twin} onChange={(e) => patch({ twin: e.target.checked ? { name: '', cost: 2, civilizations: d.civilizations, text: '' } : undefined })} data-testid="ce-twin" />
+                ツインパクト（呪文の面を付ける）
+              </label>
+              {d.twin && (
+                <>
+                  <div className="row">
+                    <label>
+                      呪文の名前
+                      <input value={d.twin.name} onChange={(e) => patch({ twin: { ...d.twin!, name: e.target.value } })} data-testid="ce-twin-name" />
+                    </label>
+                    <label>
+                      呪文のコスト
+                      <NumberInput className="num" max={99} value={d.twin.cost} onChange={(cost) => patch({ twin: { ...d.twin!, cost } })} />
+                    </label>
+                  </div>
+                  <div>
+                    呪文の文明
+                    <CivToggles value={d.twin.civilizations} onChange={(civilizations) => patch({ twin: { ...d.twin!, civilizations } })} />
+                  </div>
+                  <label>
+                    呪文の能力
+                    <textarea rows={4} value={d.twin.text} onChange={(e) => patch({ twin: { ...d.twin!, text: e.target.value } })} data-testid="ce-twin-text" />
+                  </label>
+                  <Examples lines={ABILITY_EXAMPLES.spell} text={d.twin.text} onChange={(text) => patch({ twin: { ...d.twin!, text } })} />
+                  {d.frame !== 'whole' && (
+                    <>
+                      <label>
+                        呪文側の絵（省略できます。区切りの下に出ます）
+                        <input
+                          type="file"
+                          accept="image/*"
+                          data-testid="ce-twin-image"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            e.target.value = '';
+                            if (f) void shrinkImage(f).then((imageUrl) => (setD((cur) => (cur.twin ? { ...cur, twin: { ...cur.twin, imageUrl } } : cur)), setErr('')), () => setErr('画像を読み込めませんでした'));
+                          }}
+                        />
+                      </label>
+                      {d.twin.imageUrl && <button className="tiny" onClick={() => patch({ twin: { ...d.twin!, imageUrl: undefined } })}>呪文側の絵を外す</button>}
+                    </>
+                  )}
+                </>
+              )}
+            </section>
           )}
-          <label>
-            {d.frame === 'whole' ? 'カード画像（まわりの白い余白は自動で切り抜きます。上の名前・能力は対戦の処理に使います）' : '絵（省略できます）'}
-            <input
-              type="file"
-              accept="image/*"
-              data-testid="ce-image"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                e.target.value = '';
-                if (f) void (d.frame === 'whole' ? cardImage : shrinkImage)(f).then((imageUrl) => (patch({ imageUrl }), setErr('')), () => setErr('画像を読み込めませんでした'));
-              }}
-            />
-          </label>
-          {d.imageUrl && <button className="tiny" onClick={() => patch({ imageUrl: undefined })}>絵を外す</button>}
         </div>
         <div className="card-editor-preview">
           <CardView card={preview} size="lg" />
-          {(d.text.trim() || d.twin?.text.trim()) && <div className={`support-${preview.support}`} data-testid="ce-support">{SUPPORT_LABEL[preview.support]}</div>}
-          {manual.length > 0 && (
-            <div className="detail-manual">
-              <p className="small">次の行は読み取れないので、対戦中に手動で処理します。</p>
-              <ul>{manual.map((l, i) => <li key={i}>{l}</li>)}</ul>
+          <div className="card-editor-status">
+            {(d.text.trim() || d.twin?.text.trim()) && <div className={`support-${preview.support}`} data-testid="ce-support">{SUPPORT_LABEL[preview.support]}</div>}
+            {manual.length > 0 && (
+              <div className="detail-manual">
+                <p className="small">次の行は読み取れないので、対戦中に手動で処理します。</p>
+                <ul>{manual.map((l, i) => <li key={i}>{l}</li>)}</ul>
+              </div>
+            )}
+            {err && <p className="ng small">{err}</p>}
+            <div className="row">
+              <button onClick={close}>やめる</button>
+              <button className="primary" onClick={() => void save()} data-testid="ce-save">保存</button>
             </div>
-          )}
-          {err && <p className="ng small">{err}</p>}
-          <div className="row">
-            <button onClick={close}>やめる</button>
-            <button className="primary" onClick={() => void save()} data-testid="ce-save">保存</button>
           </div>
         </div>
       </div>

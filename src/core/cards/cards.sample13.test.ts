@@ -460,3 +460,30 @@ describe('例文13の動作', () => {
     expect(canPlay(s, reg, 0, l)).toBe(true);
   });
 });
+
+describe('山札の上を表向きにし、そのコスト分までマナへ', () => {
+  const abyss = mk('s13-21', 'ぐりもわーる', ['山札の上から一枚表向きにする。そのカードのコスト分まで、山札の上からマナゾーンにおいてもよい。'], { type: '呪文', power: '', race: '', cost: '5' });
+  const reg2 = buildRegistry([...SAMPLE_CARDS, ...Object.values(C), abyss]);
+  const cast = () => {
+    const s = newGame();
+    const [, , top] = stack(s, 0, [C.light.id, C.water.id, C.gindan.id]);
+    s.queue.push({ kind: 'effect', controller: 0, source: top, effect: abyss.abilities![0].effects[0] });
+    new Ctx(s, reg2).run();
+    return { s, top, mana: s.players[0].zones.mana.length };
+  };
+  const respond = (s: GameState, n: string) => applyAction(s, { type: 'RESPOND', player: 0, selected: [n] }, reg2).state;
+  it('読み取り', () => {
+    expect([abyss.support, abyss.abilities?.[0]]).toEqual(['full', { when: 'onCast', effects: [{ type: 'deckTopTo', count: 0, to: 'mana', upTo: true, topCost: true }] }]);
+  });
+  it('表向きにしたカードのコスト（3）まで置け、そのカードも含まれる', () => {
+    const { s, top, mana } = cast();
+    expect([s.cards[top].faceUp, s.pending?.kind === 'chooseMode' && s.pending.options]).toEqual([true, ['3', '2', '1', '0']]);
+    const r = respond(s, '1');
+    expect([r.players[0].zones.mana.length, r.cards[top].zone]).toEqual([mana + 2, 'mana']);
+  });
+  it('0枚を選べば、表向きのカードは裏に戻る', () => {
+    const { s, top, mana } = cast();
+    const r = respond(s, '3');
+    expect([r.players[0].zones.mana.length, r.cards[top].zone, r.cards[top].faceUp]).toEqual([mana, 'deck', false]);
+  });
+});

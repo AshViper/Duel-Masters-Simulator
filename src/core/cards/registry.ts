@@ -1,3 +1,4 @@
+import { CUSTOM_PREFIX } from './customCard';
 import { CARD_TYPES, CIVILIZATIONS, type CardDefinition, type Civilization, type CardType } from './types';
 
 /** カードIDからカード定義を引く辞書。エンジン・UI 共通で使う。 */
@@ -26,6 +27,8 @@ export interface CardQuery {
   costMax?: number;
   race?: string;
   types?: CardType[];
+  /** オリジナルカードだけ */
+  customOnly?: boolean;
   set?: string;
   rarity?: string;
   keyword?: string;
@@ -53,6 +56,7 @@ export function searchCards(cards: CardDefinition[], q: CardQuery): CardDefiniti
       if (q.costMin !== undefined && card.cost < q.costMin) return false;
       if (q.costMax !== undefined && card.cost > q.costMax) return false;
       if (q.types && q.types.length > 0 && !q.types.includes(card.type)) return false;
+      if (q.customOnly && !card.id.startsWith(CUSTOM_PREFIX)) return false;
       if (q.set && card.set !== q.set) return false;
       if (q.rarity && card.rarity !== q.rarity) return false;
       return true;
