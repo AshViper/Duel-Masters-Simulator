@@ -1,4 +1,5 @@
 import type { CardRegistry } from '../cards/registry';
+import { HALL_LIMITS, HALL_PAIRS, hallKey } from './hallOfFame';
 
 /** デッキ構成ルール。フォーマットごとに差し替えられる。 */
 export interface DeckFormat {
@@ -85,9 +86,10 @@ export function anyCopiesAllowed(card: { text?: string } | undefined): boolean {
   return /デッキに何枚入れてもよい|4枚より多くデッキに入れることができる/.test(t);
 }
 
-/** そのカードを何枚まで入れられるか（殿堂などの指定が先） */
+/** そのカードを何枚まで入れられるか（設定の指定 → 公式の殿堂（名前で判定） → 通常の上限） */
 export function copyLimit(id: string, format: DeckFormat, registry: CardRegistry): number {
-  return format.restricted[id] ?? (anyCopiesAllowed(registry[id]) ? Infinity : format.maxCopies);
+  const name = registry[id]?.name;
+  return format.restricted[id] ?? (name ? HALL_LIMITS.get(hallKey(name)) : undefined) ?? (anyCopiesAllowed(registry[id]) ? Infinity : format.maxCopies);
 }
 
 /** デッキに入っている同名カード（別イラスト版を含む）の合計枚数。枚数制限は名前で数える */
@@ -132,6 +134,10 @@ export function validateDeck(deck: Pick<Deck, 'cards'>, format: DeckFormat, regi
   for (const pair of format.restrictedPairs) {
     const used = pair.filter((id) => (deck.cards[id] ?? 0) > 0);
     if (used.length > 1) issues.push({ level: 'error', message: `殿堂ペア: ${used.map((id) => registry[id]?.name ?? id).join(' / ')} は同時に入れられません` });
+  }
+  const names = new Set(Object.keys(deck.cards).filter((id) => deck.cards[id] > 0).map((id) => hallKey(registry[id]?.name ?? id)));
+  for (const pair of HALL_PAIRS) {
+    if (pair.every((n) => names.has(hallKey(n)))) issues.push({ level: 'error', message: `プレミアム殿堂コンビ: ${pair.join(' / ')} は同時に入れられません` });
   }
   return issues;
 }

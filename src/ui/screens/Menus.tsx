@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { validateLineDefs } from '../../core/cards/lineDefs';
 import { faceKind, OFFICIAL_PREFIX } from '../../core/cards/officialConvert';
 import { parseAbilityText } from '../../core/cards/textParser';
+import { HALL_NAMES, HALL_OF_FAME_DATE, HALL_PAIRS, PREMIUM_NAMES } from '../../core/deck/hallOfFame';
 import { DEFAULT_FORMAT } from '../../core/deck/rules';
 import { db, type MatchRecord } from '../../db/db';
 import { useApp } from '../../store/appStore';
@@ -130,9 +131,11 @@ export function SettingsScreen() {
         <section className="panel settings-group restricted" hidden={tab !== 'rules'}>
           <div className="panel-title">
             殿堂レギュレーション
-            <span>{entries.length}件（殿堂 {entries.filter(([, n]) => n === 1).length}・プレミアム殿堂 {entries.filter(([, n]) => n === 0).length}）</span>
+            <span>追加・上書き {entries.length}件（殿堂 {entries.filter(([, n]) => n === 1).length}・プレミアム殿堂 {entries.filter(([, n]) => n === 0).length}）</span>
           </div>
-          <p className="muted small">カードID と上限枚数の JSON。殿堂 = 1、プレミアム殿堂 = 0。</p>
+          <p className="muted small">
+            公式の殿堂レギュレーション（{HALL_OF_FAME_DATE} 適用：殿堂{HALL_NAMES.length}枚・プレミアム殿堂{PREMIUM_NAMES.length}枚・コンビ{HALL_PAIRS.length}組）は自動で適用されます。下は追加・上書き用：カードID と上限枚数の JSON。殿堂 = 1、プレミアム殿堂 = 0。
+          </p>
           <div className="restricted-split">
             <textarea spellCheck={false} value={restricted} onChange={(e) => setRestricted(e.target.value)} />
             <ul className="restricted-list">
