@@ -1072,3 +1072,7 @@
 .peek { pointer-events: none; }
 .peek .preview { position: fixed; z-index: 55; top: 8px; right: 8px; width: min(300px, 46vw); max-height: calc(100dvh - 16px); overflow: hidden; background: rgba(10, 16, 28, 0.96); }
 .peek .preview.left { right: auto; left: 8px; }
+
+.loop-bar { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 10px; max-width: min(720px, 94vw); padding: 8px 14px; border-radius: 12px; border: 1px solid #6fd3ff; background: rgba(12, 18, 30, 0.95); color: #fff; }
+.loop-bar span { display: flex; flex-direction: column; }
+.loop-bar button { flex: none; }

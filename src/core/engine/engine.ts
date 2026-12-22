@@ -3,6 +3,7 @@
 // state.pending を立てて中断する。RESPOND アクションで再開する。
 // 自動フェイズ（開始・ドロー・終了）もキューのタスクとして進めるので、
 // 「ターンのはじめに」などの誘発能力が次のフェイズより先に解決される。
+import { applyLoop } from './loop';
 import type { CardRegistry } from '../cards/registry';
 import { asMove, MOVE_DEST, type MoveEffect } from '../cards/effects';
 import {
@@ -113,6 +114,10 @@ export interface ApplyResult {
 }
 
 export function applyAction(state: GameState, action: Action, reg: CardRegistry): ApplyResult {
+  return applyLoop(state, action, (s, a) => applyOne(s, a, reg));
+}
+
+function applyOne(state: GameState, action: Action, reg: CardRegistry): ApplyResult {
   const ctx = new Ctx(structuredClone(state), reg);
   try {
     ctx.handle(action);

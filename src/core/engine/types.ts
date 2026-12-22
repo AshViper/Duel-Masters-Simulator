@@ -347,6 +347,8 @@ export interface TurnStatic {
 }
 
 export interface GameState {
+  /** ループ証明の記録中・承認待ち */
+  loop?: LoopState;
   /** 手動処理の能力の途中で手動移動をした時、再び入力待ちに戻る（ログの「要手動処理」を重ねて出さない） */
   /** 攻撃の後に出す手札のカード（「攻撃の後、このクリーチャーをバトルゾーンに出してもよい」） */
   /** 進化クリーチャーを使う時に選んだ進化元の数（「進化元1体につきコストを少なくする」の計算に使う。使う処理の間だけ入る） */
@@ -417,4 +419,22 @@ export type Action =
   /** クロスギアを、コストを支払って自分のクリーチャーにクロスする（付け替える） */
   | { type: 'CROSS'; player: PlayerId; iid: string; target: string; manaIids?: string[] }
   /** 「攻撃するかわりに、タップして次の能力を使ってもよい」：このクリーチャー（またはクロスしたクロスギア）の能力を使う */
-  | { type: 'TAP_ABILITY'; player: PlayerId; iid: string };
+  | { type: 'TAP_ABILITY'; player: PlayerId; iid: string }
+  /** ループ証明（loop.ts）：記録開始 → 1周分を操作 → 回数を指定して証明 → 相手の承認 */
+  | { type: 'LOOP_START'; player: PlayerId }
+  | { type: 'LOOP_PROVE'; player: PlayerId; count: number }
+  | { type: 'LOOP_ANSWER'; player: PlayerId; accept: boolean }
+  | { type: 'LOOP_CANCEL'; player: PlayerId };
+
+export interface LoopStep {
+  action: Action;
+  refs: Record<string, { cardId: string; owner: PlayerId; zone: ZoneName; tapped: boolean }>;
+}
+
+export interface LoopState {
+  player: PlayerId;
+  /** 記録を始めた時の枚数 */
+  base: Record<string, number>;
+  steps: LoopStep[];
+  proposal?: { count: number; delta: string[] };
+}

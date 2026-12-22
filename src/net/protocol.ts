@@ -7,7 +7,7 @@ import type { Action, GameState } from '../core/engine/types';
 // ホスト（部屋を作った側）がエンジンを動かし、ゲストは Action を送って GameState を受け取る。
 // ホストは常にプレイヤー0、ゲストは常にプレイヤー1。
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 export type NetMessage =
   /** ゲスト → ホスト：参加。自分のデッキとそのカード定義を送る */

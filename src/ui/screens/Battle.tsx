@@ -8,6 +8,7 @@ import { other, PHASE_LABEL, type Action, type GameState, type PlayerId } from '
 import { useApp } from '../../store/appStore';
 import { isCpuTurnPlayer, useBattle } from '../../store/battleStore';
 import { useOnline } from '../../store/onlineStore';
+import { LoopBar } from '../components/LoopBar';
 import { CardDetail, Modal } from '../components/CardDetail';
 import { OnlineDeckChange } from '../components/OnlineDeckChange';
 import { CardView, CIV_COLOR, type CardSize } from '../components/CardView';
@@ -180,7 +181,7 @@ export function BattleScreen() {
   // 相手のターン中は、自分への判断（RESPOND など）・投了・メモ以外は操作させない
   const opponentTurn = mode !== 'solo' && g.activePlayer !== me;
   const act = (a: Action) => {
-    if (opponentTurn && !['RESPOND', 'CANCEL_EFFECT', 'CONCEDE', 'MANUAL_LOG'].includes(a.type)) {
+    if (opponentTurn && !['RESPOND', 'CANCEL_EFFECT', 'CONCEDE', 'MANUAL_LOG', 'LOOP_ANSWER', 'LOOP_CANCEL'].includes(a.type)) {
       setToast('相手のターン中は操作できません');
       return false;
     }
@@ -765,6 +766,7 @@ export function BattleScreen() {
           >
             メモ
           </button>
+          <button onClick={() => act({ type: 'LOOP_START', player: canControl(active) ? active : me })} disabled={!!g.loop || !canControl(active)} title="ループの1周分を記録して、指定回数くり返す">ループ証明</button>
           <button onClick={() => bgInput.current?.click()} title="対戦画面の背景を好きな画像に変える（設定画面でも変えられます）">背景を変更</button>
           {bg.url && <button onClick={() => void bg.clear().then(() => setToast('背景を元に戻しました'))}>背景を戻す</button>}
           <input
@@ -803,6 +805,7 @@ export function BattleScreen() {
           </div>
         );
       })()}
+      <LoopBar g={g} canControl={canControl} act={act} />
       <ActionFx g={g} me={me} solo={mode === 'solo'} />
       <CardFlights g={g} canSee={canControl} />
       {pending && (
