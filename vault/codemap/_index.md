@@ -163,7 +163,7 @@ generated: 2026-12-23
 | `src/core/engine/setup.ts` | 130 | PlayerSetup, NewGameOptions, createGame |  |
 | `src/core/engine/simRegression.test.ts` | 75 | 大量対戦で見つかった不具合 / 身代わり |  |
 | `src/core/engine/timing.test.ts` | 191 | 総合ルールの処理順 / 手動操作 |  |
-| `src/core/engine/types.ts` | 584 | 対戦中のカード個体。同名カードでも iid で個別に識別する。 | [[codemap/src-core-engine-types\|地図]] |
+| `src/core/engine/types.ts` | 580 | 対戦中のカード個体。同名カードでも iid で個別に識別する。 | [[codemap/src-core-engine-types\|地図]] |
 | `src/core/print/proxyPdf.test.ts` | 59 | proxyLayout / buildPdf |  |
 | `src/core/print/proxyPdf.ts` | 184 | プロキシカード印刷用の A4 レイアウトと、最小限の PDF 書き出し（外部ライブラリなし）。 |  |
 | `src/core/testing/abilitySamples.ts` | 86 | 能力テキストの例文集（ユーザーが挙げた実際のカードの文）。 |  |
