@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { applyAction } from '../engine/engine';
 import { def, entryBlocked, isUntargetable, keywords, power } from '../engine/queries';
 import { c, harness, lineFinder, spell } from '../testing/cardHarness';
-import { REST_X } from './officialRestX';
+import { REST_Y } from './officialRestY';
 
 /** DMX-21・DMR-18 の文を実際に動かして確かめる */
-const L = lineFinder(REST_X);
+const L = lineFinder(REST_Y);
 const EVO = { type: '進化クリーチャー', power: '6000', cost: '1' };
 
 const { T, reg, put, act, settle, newGame, cast, attack, setup, some, zone, endTurn, bodies, foeCast } = harness({
