@@ -285,6 +285,8 @@ export interface TargetSpec {
   maxPowerSumOfChosen?: boolean;
   /** マナゾーンでタップして召喚したこの種族のいずれかより、パワーが小さい */
   maxPowerBelowPaid?: string;
+  /** パワーが、発生源より小さい */
+  maxPowerBelowSource?: boolean;
   /** パワーの合計が、効果の発生源（このクリーチャー）のパワー以下になるように選ぶ */
   maxTotalPowerOfSource?: boolean;
   /** 合計パワーが、直前に選んだクリーチャーのパワー以下 */
@@ -366,6 +368,8 @@ export interface Quantity {
   zone: 'battle' | 'mana' | 'shield' | 'graveyard' | 'hand' | 'deck' | 'under' | 'seal' | 'hyperspatial' | 'abyss' | 'grZone';
   /** zone の代わりに、このターンに引いた枚数を数える */
   drawnThisTurn?: boolean;
+  /** このターンに唱えた、ほかの呪文の数（解決中の呪文は数えない） */
+  otherSpellsThisTurn?: boolean;
   /** このターン捨てた手札の枚数 */
   discardedThisTurn?: boolean;
   /** このターンにブレイクされたシールドの数 */
@@ -886,7 +890,7 @@ export type EffectDef =
   | { type: 'playRevealed'; invasionZero?: boolean; iid: string; as: 'creature' | 'spell'; /** 呪文と呪文のツインパクトで、唱える面を決めた */ face?: 'main' | 'twin'; confirmed?: boolean; after?: 'deckBottom' | 'hand' | 'hyperspatial' | 'mana' | 'shield'; /** 進化クリーチャーを効果で出す：進化元を選んで重ねる */ evolve?: boolean; /** evolve：出る時に付ける条件 */ enter?: { endOfTurn?: EndOfTurnLeave; grant?: { keywords: Keywords; untilNextTurn?: boolean; by: 0 | 1 }; summoned?: boolean; paid?: boolean } }
   /** 相手のシールドをブレイクする（S・トリガー可） */
   /** self: 自分のシールドをブレイクする（G・ブレイカーの「その攻撃の後、自分のシールドをすべてブレイクする」） */
-  | { type: 'breakShields'; count: number; /** 誘発の原因のクリーチャーがブレイクする（breakerIid はエンジン内部用） */ eventBreaker?: boolean; breakerIid?: string; /** 好きな数（0〜count） */ upTo?: boolean; self?: boolean; /** 発生源のシールド以外 */ excludeSource?: boolean; /** どのシールドかは持ち主が選ぶ */ ownerPicks?: boolean; /** 直前に選んだシールドだけ */ onlyChosen?: boolean }
+  | { type: 'breakShields'; count: number; /** 誘発の原因のクリーチャーがブレイクする（breakerIid はエンジン内部用） */ eventBreaker?: boolean; breakerIid?: string; /** 好きな数（0〜count） */ upTo?: boolean; self?: boolean; /** 発生源のシールド以外 */ excludeSource?: boolean; /** どのシールドかは持ち主が選ぶ */ ownerPicks?: boolean; /** 直前に選んだシールドだけ */ onlyChosen?: boolean; /** 直前に選んだシールド以外すべて */ exceptChosen?: boolean }
   | { type: 'extraTurn'; who?: 'opponent' }
   /** 直前に選んだ山札のカードを、好きな順序で山札の上に置く */
   | { type: 'chosenOnTop' }
@@ -1067,7 +1071,7 @@ export type EffectDef =
   /** target: 「自分のツインパクトクリーチャー1体の呪文側を」：選んだクリーチャーの呪文側（なければこのクリーチャー） */
   | { type: 'castOwnTwin'; target?: TargetSpec }
   /** 対象のカードを、コストを支払わずに使う（唱える・出す）。「その呪文を」「選んだ呪文を」は target.ref で指す。as: 'spell' は「唱える」（クリーチャー側では使わない） */
-  | { type: 'playFree'; target: TargetSpec; as?: 'spell'; after?: 'deckBottom' | 'shield'; /** カードの持ち主が使う */ asOwner?: boolean }
+  | { type: 'playFree'; target: TargetSpec; as?: 'spell'; after?: 'deckBottom' | 'shield' | 'hand'; /** カードの持ち主が使う */ asOwner?: boolean }
   /** 相手の手札を見る */
   | { type: 'lookAtHand' }
   /** エレメントを1つ選び、持ち主の山札に混ぜて上1枚を表向きにする。エレメントなら出し、違えば山札の下へ */
@@ -1077,7 +1081,9 @@ export type EffectDef =
   /** 自分のシールドゾーンの表向きのカード（束の下も）を count 枚選んで裏向きにする */
   | { type: 'faceDownShieldCards'; count: number }
   /** 自分の山札の上から1枚目を見て、コストを支払って召喚する・唱えることができる（《ハタモチ・チュリス》） */
-  | { type: 'payTopCard' }
+  | { type: 'payTopCard'; /** コストを支払わずに使う */ free?: boolean; /** この条件のカードだけ使える */ filter?: CardFilter }
+  /** 直前に手札に加えたシールドの「S・トリガー」を使ってもよい */
+  | { type: 'offerTrigger' }
   /** 自分の山札の上から2枚を見て、1枚を裏向きの新しいシールドにし、もう1枚を表向きでその上に置く（《フッキード・リカバリー》） */
   | { type: 'topTwoAsShield' }
   /** 自分のクリーチャー1体につき相手のクリーチャーを1体選び、その2体をバトルさせる */
@@ -1266,6 +1272,12 @@ export type EffectDef =
   | { type: 'untapFormerUnder' }
   /** 山札の上から3枚を表向きにして、指定の種族1体につき1回 then を行ってもよい（残りは下へ） */
   | { type: 'thrillingThree'; races: string[]; then: EffectDef[] }
+  /** 山札から、直前に選んだクリーチャーの下に最大 count 体置いて、山札をシャッフルする */
+  | { type: 'deckUnderChosen'; count: number }
+  /** 自分のシールドをすべて裏向きにしてシャッフルする */
+  | { type: 'shuffleShields' }
+  /** 直前に選んだ進化クリーチャーの下のカードをすべて、持ち主の手札に戻す */
+  | { type: 'returnUnderOfChosen' }
   | { type: 'launcherE'; race: string; tapped?: number; step?: number; /** タップしたクリーチャーを「選んだ」ものにして続ける */ then?: EffectDef[] }
   | { type: 'lockAllBut'; mine?: string; step?: number }
   /** 自分（または対象）のクリーチャーのハイパーモードを解放する */
@@ -1599,7 +1611,7 @@ export type StaticAbility = (
   /** perCount: amount を「〜1枚につき」の数だけ掛ける */
   | { type: 'drawSecondToMana' } // 相手が引く、そのターン2枚目以降はかわりにマナゾーンへ
   | { type: 'creatureUntapLimit'; who: 'self' | 'opponent' | 'both'; max: number }
-  | { type: 'powerMod'; addFoeMaxPrinted?: boolean; /** amount を、そのクリーチャーが持つ文明の数だけ掛ける */ perOwnCiv?: boolean; amount: number; appliesTo: Applies; attackingOnly?: boolean; perCount?: Quantity; battleOnly?: boolean; /** この条件を満たす間だけ */ condition?: Condition; /** パワーを2倍にする（amount は使わない） */ double?: boolean }
+  | { type: 'powerMod'; /** 自分の他のタップしているクリーチャーのパワーを足す */ addOtherTapped?: boolean; addFoeMaxPrinted?: boolean; /** amount を、そのクリーチャーが持つ文明の数だけ掛ける */ perOwnCiv?: boolean; amount: number; appliesTo: Applies; attackingOnly?: boolean; perCount?: Quantity; battleOnly?: boolean; /** この条件を満たす間だけ */ condition?: Condition; /** パワーを2倍にする（amount は使わない） */ double?: boolean }
   | { type: 'grantKeyword'; keywords: Keywords; appliesTo: Applies }
   /**
    * 手札のカードのコストを増減する。コストは minCost（既定1）未満にならない。
@@ -2158,6 +2170,8 @@ export interface Keywords {
   suicideOnWin?: boolean;
   /** バトルした後、このクリーチャーを破壊する */
   destroyAfterBattle?: boolean;
+  /** このクリーチャーがタップした相手は、このクリーチャーがタップしている間アンタップしない */
+  holdTapChosen?: boolean;
   /** パワーがこの値以上になったら破壊される */
   destroyAtPower?: number;
   /** 自分のマナゾーンか墓地に同じ名前のカードが2枚以上あれば、このクリーチャーを破壊する */

@@ -27,7 +27,7 @@ updated: 2026-12-23
 - 2026-12-23 rp10 は手動0（`officialRestK.ts`、テスト `cards.restK.test.ts` は1枚ずつエンジンで動かして確認）。実アプリは未確認
 - 2026-12-23 rp09 は手動0（`officialRestL.ts`、テスト `cards.restL.test.ts`）。実アプリは未確認
 - 2026-12-23 rp08 は手動0（`officialRestM.ts`、テスト `cards.restM.test.ts`）。実アプリは未確認
-- 2026-12-23 rp07 は手動0（`officialRestN.ts`、テスト `cards.restN.test.ts`）。実アプリは未確認。rp06 も手動0（2026-12-24、`officialRestO.ts`）。次は rp05（110枚中手動32枚・32文）
+- 2026-12-23 rp07 は手動0（`officialRestN.ts`、テスト `cards.restN.test.ts`）。実アプリは未確認。rp06 も手動0（2026-12-24、`officialRestO.ts`）。rp05 も手動0（2026-12-24、`officialRestP.ts`）。次は rp04
 - 2026-12-23 rp11 は手動0（`officialRestJ.ts`、テスト `cards.restJ.test.ts`）。テストは代表の文だけで、実アプリは未確認。超GR3枚召喚の残りの並べ替えは選べない（元の順で下に置く）。`src/__scratch__` の古い調査テストと型エラーは残ったまま
 - **公式カードを新しい商品から順に全自動にしていく（長期）**。手順は [[howto/official-cards]] の「新しい順の確認」、商品ごとの進み具合は [[handoff]]。実アプリは未確認
 - 2026-12-23 依頼の読めない50文を自動化（decisions、テスト `cards.sample31.test.ts`）。実アプリは未確認（山札の上から実行するボタンも）。O・ドライブの支払い時期などは簡略化

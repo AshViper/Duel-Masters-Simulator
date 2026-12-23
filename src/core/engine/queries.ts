@@ -879,7 +879,7 @@ function keywordsImpl(state: GameState, reg: CardRegistry, iid: string): Keyword
   // 「相手のカードによる攻撃できない効果を無視して攻撃できる」：相手が与えた攻撃の制限を外す
   const free = inst.zone === 'battle' && ignoresAttackLocks(state, reg, iid);
   const until = inst.keywordsUntil;
-  const held = inst.zone === 'battle' && !!inst.heldBy && state.cards[inst.heldBy]?.zone === 'battle';
+  const held = inst.zone === 'battle' && !!inst.heldBy && state.cards[inst.heldBy]?.zone === 'battle' && (!inst.heldWhileTapped || state.cards[inst.heldBy].tapped);
   const paired = inst.zone === 'battle' && !!inst.lockPartners?.some((x) => state.cards[x]?.zone === 'battle');
   const printed = { ...(abilitiesIgnored(state, reg, iid) ? {} : def(state, reg, iid).keywords), ...(held ? { noUntap: true } : {}), ...(paired ? { cannotAttack: true, cannotBlock: true } : {}) };
   let kw = mergeKeywords(mergeKeywords(mergeKeywords({ ...printed }, inst.keywordsLasting), inst.keywordsTurn), until && free && until.player !== inst.owner ? withoutAttackLocks(until.keywords) : until?.keywords);
@@ -941,6 +941,7 @@ function powerImpl(state: GameState, reg: CardRegistry, iid: string, noAttacker 
   const battling = !!cb && (cb.attacker === iid || cb.blocker === iid || (cb.target.kind === 'creature' && cb.target.iid === iid));
   for (const a of activeStatics(state, reg)) {
     const s = a.static;
+    if (s.type === 'powerMod' && s.addOtherTapped && a.source === iid && (!s.attackingOnly || attacking)) p += battleCards(state, reg, inst.owner).filter((x) => x !== iid && state.cards[x].tapped).reduce((sum, x) => sum + staticPower(state, reg, x), 0);
     if (s.type === 'powerMod' && s.addFoeMaxPrinted && a.source === iid) p += Math.max(0, ...battleCards(state, reg, inst.owner === 0 ? 1 : 0).map((x) => def(state, reg, x).power ?? 0));
     if (s.type === 'powerMod' && (!s.attackingOnly || attacking) && (!s.battleOnly || battling) && appliesToCreature(state, reg, a, s.appliesTo, iid)) {
       if (s.double) times *= 2;
@@ -1616,6 +1617,7 @@ export function countQuantity(state: GameState, reg: CardRegistry, controller: P
   // 「このターンに使った自分の呪文またはタマシード1枚につき」
   if (q.playedThisTurn) return players.reduce<number>((a, p) => a + (state.players[p].playedThisTurn ?? []).filter((x) => state.cards[x] && matchFilter(state, reg, x, q.filter)).length, 0);
   if (q.shieldsBrokenThisTurn) return players.reduce<number>((a, p) => a + (state.players[p].shieldsBrokenThisTurn ?? 0), 0);
+  if (q.otherSpellsThisTurn) return Math.max(0, players.reduce<number>((a, p) => a + (state.players[p].spellsThisTurn ?? 0), 0) - 1);
   if (q.drawnThisTurn) return players.reduce<number>((a, p) => a + (state.players[p].drawnThisTurn ?? 0), 0);
   if (q.zone === 'under') {
     const inst = source ? state.cards[source] : undefined;

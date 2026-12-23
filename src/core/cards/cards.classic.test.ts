@@ -472,6 +472,11 @@ const T = {
   dreamBig: c('ドリーム大', [], { race: 'ドリーム', power: '8000' }),
   blockKill: c('ビー長', '自分のビーがブロックされた時、バトルの後、ブロックしたクリーチャーを破壊する。'),
   bee: c('ビー', [], { race: 'ビー', power: '1000' }),
+  reverse22: spell('リバース', '進化クリーチャーを1体選び、その下にあるカードをすべて、持ち主の手札に戻す。'),
+  casket22: spell('冥界', '自分のシールドをすべて裏向きにし、シャッフルして並べる。'),
+  geograb22: c('ジオ', '攻撃中、タップしている自分の他のクリーチャーすべてのパワーを、このクリーチャーのパワーに加える。', { power: '2000' }),
+  evo22: c('しんか', '進化-自分のテスト1体の上に置く。', { type: '進化クリーチャー', power: '5000' }),
+  timech22: c('タイム', 'このクリーチャーが出た時、自分の進化クリーチャーを1体選ぶ。そうしたら、自分の山札を見てその中からクリーチャーを2体まで選び、相手に見せてから、選んだ進化クリーチャーの下に置いてもよい。その後、山札をシャッフルする。'),
 };
 const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(T)]);
 const filler = Array.from({ length: 40 }, () => 'S01-043');
@@ -2982,5 +2987,32 @@ describe('DM-21 の古い言い回し', () => {
     const [s2, [, bee, blk]] = setup([T.blockKill.id, 0], [T.bee.id, 0], [T.lightBlk.id, 1]);
     put(s2, 1, T.body.id, 'shield');
     expect(zone(attack(s2, bee, undefined, block(blk)), bee, blk)).toEqual(['graveyard', 'graveyard']);
+  });
+});
+
+describe('DM-22 の古い言い回し', () => {
+  it('下のカードを手札に戻す／山札から下に置く', () => {
+    const s = newGame();
+    const e = put(s, 0, T.evo22.id, 'battle');
+    mana(s, 6);
+    const r = cast(s, T.timech22.id, (p) => (p.candidates?.includes(e) ? [e] : p.candidates ? p.candidates.slice(0, 2) : undefined));
+    expect(r.cards[e].under).toHaveLength(2);
+    const r2 = cast(r, T.reverse22.id, (p) => (p.candidates?.includes(e) ? [e] : undefined));
+    expect([r2.cards[e].under.length, r2.players[0].zones.hand.length]).toEqual([0, 2]);
+  });
+
+  it('シールドを裏向きにする・タップ中の味方のパワーを攻撃中に足す', () => {
+    const s = newGame();
+    const g = put(s, 0, T.geograb22.id, 'battle');
+    const b = put(s, 0, T.body.id, 'battle');
+    s.cards[b].tapped = true;
+    expect(power(s, reg, g)).toBe(2000);
+    s.combat = { attacker: g, attackingPlayer: 0, target: { kind: 'player' } } as GameState['combat'];
+    expect(power(structuredClone(s), reg, g)).toBe(5000);
+    s.combat = null;
+    const sh = put(s, 0, T.body.id, 'shield');
+    s.cards[sh].faceUp = true;
+    mana(s, 4);
+    expect(cast(s, T.casket22.id).cards[sh].faceUp).toBe(false);
   });
 });

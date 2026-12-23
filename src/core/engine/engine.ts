@@ -4653,12 +4653,16 @@ export class Ctx {
         );
         return false;
       }
+      case 'offerTrigger':
+        this.insertFront(...(s.lastChosen ?? []).filter((x) => s.cards[x]?.zone === 'hand' && this.hasShieldTrigger(s.cards[x].owner, x)).map((iid): Task => ({ kind: 'shieldTrigger', player: s.cards[iid].owner, iid })));
+        return false;
       case 'payTopCard': {
         if (this.deckLookReplaced(controller)) return false;
         const top = this.topOfDeck(controller);
         if (!top) return false;
         const d = def(s, this.reg, top);
-        const can = (side: 'main' | 'twin') => !playRestriction(s, this.reg, controller, top, side) && !!choosePayment(s, this.reg, controller, top, undefined, side);
+        if (e.filter && !matchFilter(s, this.reg, top, e.filter, source)) return false;
+        const can = (side: 'main' | 'twin') => !playRestriction(s, this.reg, controller, top, side) && (!!e.free || !!choosePayment(s, this.reg, controller, top, undefined, side));
         const options: { label: string; side?: 'main' | 'twin' }[] = [{ label: `${d.name} を使わない（山札の上に戻す）` }];
         if (d.type === 'spell' ? can('main') : isCreatureType(d.type) && (d.type !== 'evolution' || evolutionBases(s, this.reg, controller, top).length > 0) && can('main'))
           options.push({ label: d.type === 'spell' ? `${d.name} を唱える` : `${d.name} を召喚する`, side: 'main' });
@@ -4670,8 +4674,8 @@ export class Ctx {
         }
         const side = options[Number(r.selected?.[0])]?.side;
         if (!side) return false;
-        const cost = effectiveCost(s, this.reg, controller, top, side);
-        for (const m of choosePayment(s, this.reg, controller, top, undefined, side)!) s.cards[m].tapped = true;
+        const cost = e.free ? 0 : effectiveCost(s, this.reg, controller, top, side);
+        if (!e.free) for (const m of choosePayment(s, this.reg, controller, top, undefined, side)!) s.cards[m].tapped = true;
         this.noteUse(controller, top);
         if (d.type === 'spell' || side === 'twin') {
           this.log(`${side === 'twin' ? d.twin!.name : d.name} を唱える（${cost}マナ）`, controller);
@@ -6192,6 +6196,41 @@ export class Ctx {
         this.insertFront(...tasks);
         return false;
       }
+      case 'shuffleShields': {
+        const shields = s.players[controller].zones.shield;
+        for (const x of shields) s.cards[x].faceUp = false;
+        for (let i = shields.length - 1; i > 0; i--) {
+          const [v, next] = nextRandom(s.rngState);
+          s.rngState = next;
+          const j = Math.floor(v * (i + 1));
+          [shields[i], shields[j]] = [shields[j], shields[i]];
+        }
+        this.log('シールドを裏向きにしてシャッフルした', controller);
+        return false;
+      }
+      case 'returnUnderOfChosen': {
+        for (const h of s.lastChosen ?? []) {
+          const inst = s.cards[h];
+          if (inst?.zone !== 'battle') continue;
+          const under = inst.under;
+          inst.under = [];
+          for (const x of under) this.moveCard(x, 'hand');
+        }
+        return false;
+      }
+      case 'deckUnderChosen': {
+        const host = (s.lastChosen ?? []).find((x) => s.cards[x]?.zone === 'battle');
+        const cands = s.players[controller].zones.deck.filter((x) => isCreatureType(def(s, this.reg, x).type));
+        if (!host) return false;
+        const r = this.takeResponse();
+        if (!r) {
+          s.pending = { kind: 'selectCards', player: controller, source, prompt: '進化クリーチャーの下に置くカードを選んでください', candidates: cands, min: 0, max: Math.min(e.count, cands.length) };
+          return true;
+        }
+        for (const x of (r.selected ?? []).filter((v) => cands.includes(v)).slice(0, e.count)) this.putUnder(x, host, controller);
+        this.shuffle(controller);
+        return false;
+      }
       case 'thrillingThree': {
         const top = s.players[controller].zones.deck.slice(0, 3);
         const n = top.filter((c) => def(s, this.reg, c).races.some((r) => e.races.some((x) => r.includes(x)))).length;
@@ -6419,7 +6458,7 @@ export class Ctx {
         this.gameOver(controller, `${this.name(source)} の効果`);
         return false;
       case 'breakShields':
-        this.insertFront({ kind: 'breakShields', breaker: controller, source: e.breakerIid ?? source, defender: e.self ? controller : opp, count: e.count, ...(e.upTo ? { upTo: true } : {}), ...(e.excludeSource ? { exclude: source } : {}), ...(e.ownerPicks ? { ownerPicks: true } : {}), ...(e.onlyChosen ? { chosen: [...(s.lastChosen ?? [])] } : {}) });
+        this.insertFront({ kind: 'breakShields', breaker: controller, source: e.breakerIid ?? source, defender: e.self ? controller : opp, count: e.count, ...(e.upTo ? { upTo: true } : {}), ...(e.excludeSource ? { exclude: source } : {}), ...(e.ownerPicks ? { ownerPicks: true } : {}), ...(e.onlyChosen ? { chosen: [...(s.lastChosen ?? [])] } : {}), ...(e.exceptChosen ? { chosen: s.players[opp].zones.shield.filter((x) => !(s.lastChosen ?? []).includes(x)) } : {}) });
         return false;
       case 'selfAction': {
         const inst = s.cards[source];
@@ -8082,6 +8121,7 @@ export class Ctx {
       case 'tap':
         return this.withTargets(controller, source, e.target, 'タップする', true, (iid) => {
           this.setTapped(iid, controller);
+          if (s.cards[iid].zone === 'battle' && s.cards[iid].owner !== controller && keywords(s, this.reg, source).holdTapChosen) Object.assign(s.cards[iid], { heldBy: source, heldWhileTapped: true });
           // 「「ムゲンクライム」能力を使ってこのクリーチャーをタップした時」
           if (e.mugen) this.triggerFrom(iid, 'onMugenTap');
         });
@@ -9349,6 +9389,7 @@ export class Ctx {
       const x = (s.lastChosen ?? []).find((c) => s.cards[c]);
       spec = { ...spec, sameNameAsChosen: undefined, filter: { ...(spec.filter ?? {}), nameEquals: x ? def(s, this.reg, x).name : '' } };
     }
+    if (spec.maxPowerBelowSource) spec = { ...spec, maxPowerBelowSource: undefined, filter: { ...(spec.filter ?? {}), maxPower: power(s, this.reg, source) - 1 } };
     if (spec.maxPowerBelowPaid) {
       const race = spec.maxPowerBelowPaid;
       const paid = (s.cards[source]?.paidCards ?? []).map((c) => def(s, this.reg, c)).filter((d) => d.races.some((r) => r.includes(race)));
@@ -10339,6 +10380,7 @@ export class Ctx {
       if (inst.flipped && this.reg[inst.cardId]?.forbidden) inst.forbiddenLeft = true;
       delete inst.muteOwnEntry;
       delete inst.heldBy;
+      delete inst.heldWhileTapped;
       delete inst.lockPartners;
       delete inst.attackOpen;
       for (const c of Object.values(s.cards)) if (c.lockPartners) c.lockPartners = c.lockPartners.filter((x) => x !== iid);

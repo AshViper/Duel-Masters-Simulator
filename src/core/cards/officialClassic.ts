@@ -489,6 +489,57 @@ const LINES: [RegExp, (m: RegExpMatchArray) => LineDef][] = [
   [/^このクリーチャーが出た時、相手の山札の上から1枚(?:目)?を見る$/, () => on({ when: 'onSummon', effects: [{ type: 'lookAtTop', count: 1, pickCount: 0, pickTo: 'none', restTo: 'top', deckOf: 'opponent' }] })],
   [/^このクリーチャーがクリーチャーを攻撃する時、このターン、このクリーチャーのパワーを\+(\d+)する$/, (m) =>
     on({ when: 'onAttack', condition: { type: 'attackingCreature', filter: {} }, effects: [{ type: 'powerMod', target: 'self', amount: +m[1] }] })],
+  // ── DM-22 ──
+  [/^自分の(ドリームメイト)の召喚コストを(\d+)少なくしてもよい。ただし、コストは1より小さくならない$/, (m) => statics({ type: 'costMod', amount: -Number(m[2]), minCost: 1, appliesTo: { owner: 'self', filter: { race: m[1], cardType: 'creature' } } })],
+  [/^進化クリーチャーを1体選び、その下にあるカードをすべて、持ち主の手札に戻す$/, () => cast({ type: 'choose', target: { owner: 'any', zone: 'battle', count: 1, filter: { cardType: 'evolution' } } }, { type: 'returnUnderOfChosen' })],
+  [/^いずれかのマナゾーンからカードを1枚選び、持ち主の山札の一番上に置く$/, () => cast({ type: 'move', target: { owner: 'any', zone: 'mana', count: 1 }, to: 'deckTop' })],
+  [/^自分の他のクリーチャーが破壊される時、墓地に置くかわりにこのクリーチャーの下に置いてもよい$/, () => ({ replacements: [{ event: 'destroyed', subject: 'otherOwn', instead: 'underSource', optional: true }] })],
+  [/^(?:メガ)?(?:メテオバーン6[:：-])?このクリーチャーが攻撃する時、このクリーチャーの下にあるカードを6枚、墓地に置いてもよい。そうしたら、相手は自身のクリーチャーすべてとマナゾーンにあるカードすべてを手札に戻す$/, () =>
+    on({ when: 'onAttack', condition: { type: 'underCount', min: 6 }, optional: true, effects: [{ type: 'discardUnder', count: 6 }, { type: 'move', target: all('opponent', 'battle'), to: 'hand' }, { type: 'move', target: all('opponent', 'mana'), to: 'hand' }] })],
+  [/^このクリーチャーが攻撃する時、自分の山札の上から1枚を表向きにする。そのカードがコスト(\d+)以下の呪文であれば、コストを支払わずにすぐに唱えてもよい。それ以外のカードの場合は墓地に置く$/, (m) =>
+    on({ when: 'onAttack', effects: [{ type: 'revealTopUse', count: 1, filter: { cardType: 'spell', maxCost: +m[1] }, restTo: 'graveyard' }] })],
+  [/^このクリーチャーが出た時、プレイヤーをひとり選ぶ。そのプレイヤーのクリーチャーを1体破壊してもよい。そうしたら、そのプレイヤーの墓地から、《(.+?)》以外の進化ではないクリーチャーを1体選び、バトルゾーンに出す$/, (m) =>
+    on({ when: 'onSummon', effects: [{ type: 'chooseOne', options: (['self', 'opponent'] as const).map((owner) => ({ label: owner === 'self' ? '自分' : '相手', effects: [{ type: 'destroy', target: { owner, zone: 'battle', count: 1, upTo: true } }, { type: 'ifChosen', then: [{ type: 'move', target: { owner, zone: 'graveyard', count: 1, filter: { cardType: 'creature', nonEvolution: true, not: { nameIncludes: m[1] } } }, to: 'battle' }] }] })) }] })],
+  [/^このクリーチャーが出た時、(ティラノ・ドレイク)の上に置いた場合、相手のパワー(\d+)以下のクリーチャーを1体破壊する$/, (m) =>
+    on({ when: 'onSummon', condition: { type: 'underHas', filter: { race: m[1] } }, effects: [{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { maxPower: +m[2] } } }] })],
+  [/^このクリーチャーが攻撃する時、このクリーチャーの下にあるカードをすべて見せてもよい。その中にドラゴンがあれば、(.+?)か(.+?)以外の、このクリーチャーよりパワーが小さい相手のクリーチャーを1体破壊する$/, (m) =>
+    on({ when: 'onAttack', optional: true, condition: { type: 'underHas', filter: { race: 'ドラゴン' } }, effects: [{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, maxPowerBelowSource: true, filter: { not: { anyOf: [{ race: m[1] }, { race: m[2] }] } } } }] })],
+  [/^このクリーチャーが攻撃またはブロックする時、カードを1枚、自分のマナゾーンから手札に戻してもよい$/, () =>
+    ({ abilities: (['onAttack', 'onBlock'] as const).map((when) => ({ when, effects: [{ type: 'move' as const, target: { owner: 'self' as const, zone: 'mana' as const, count: 1, upTo: true }, to: 'hand' as const }] })) })],
+  [/^このクリーチャーが出た時、自分の進化クリーチャーを1体選ぶ。そうしたら、自分の山札を見てその中からクリーチャーを(\d+)体まで選び、相手に見せてから、選んだ進化クリーチャーの下に置いてもよい。その後、山札をシャッフルする$/, (m) =>
+    on({ when: 'onSummon', effects: [{ type: 'choose', target: { owner: 'self', zone: 'battle', count: 1, filter: { cardType: 'evolution' } } }, { type: 'deckUnderChosen', count: +m[1] }] })],
+  [/^このクリーチャーが攻撃する時、相手の手札を見てその中から1枚選んでもよい。相手はそれを捨てる$/, () =>
+    on({ when: 'onAttack', effects: [{ type: 'lookAtHand' }, { type: 'move', target: { owner: 'opponent', zone: 'hand', count: 1, upTo: true, chooser: 'controller' }, to: 'graveyard' }] })],
+  [/^各プレイヤーは、墓地のクリーチャーをすべて、持ち主の手札に戻す$/, () => cast(...(['self', 'opponent'] as const).map((owner): EffectDef => ({ type: 'move', target: { owner, zone: 'graveyard', count: 'all', filter: { cardType: 'creature' } }, to: 'hand' })))],
+  [/^相手のクリーチャーを1体破壊する。その後、自分の(ドラゴン)または(フェニックス)1体につき、相手のクリーチャーを1体、追加で破壊する$/, (m) =>
+    cast({ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1 } }, { type: 'repeat', per: { who: 'self', zone: 'battle', filter: { anyOf: [{ race: m[1] }, { race: m[2] }] } }, unit: 1, effects: [{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1 } }] })],
+  [/^自分の(ドラゴン)がバトルゾーンを離れる時、自分の山札の一枚目を墓地に置く。そのカードが\1または(ファイアー・バード)であれば、自分の\1はバトルゾーンを離れずにとどまる$/, (m) =>
+    ({ replacements: [{ event: 'leaveBattle', subject: 'anyOwn', filter: { race: m[1] }, instead: 'millCheck', millFilter: { anyOf: [{ race: m[1] }, { race: m[2] }] } }] })],
+  [/^攻撃中、タップしている自分の他のクリーチャーすべてのパワーを、このクリーチャーのパワーに加える$/, () =>
+    statics({ type: 'powerMod', amount: 0, addOtherTapped: true, attackingOnly: true, appliesTo: { owner: 'self', onlySelf: true } })],
+  [/^相手が(?:バトルゾーンの)?クリーチャーを選ぶ時、このクリーチャーは選べない$/, () => ({ keywords: { untargetable: true } })],
+  [/^このターン、自分のクリーチャーが破壊される時、墓地に置かれるかわりにバトルゾーンにとどまる$/, () =>
+    cast({ type: 'turnStatic', static: { type: 'grantKeyword', keywords: { indestructible: true }, appliesTo: { owner: 'self', filter: { cardType: 'creature' } } } })],
+  [/^呪文を唱えるコストは(\d+)多くなる$/, (m) => statics({ type: 'costMod', amount: +m[1], appliesTo: { owner: 'any', filter: { cardType: 'spell' } } })],
+  [/^自分の山札の上から3枚を表向きにする。その中にドラゴンがあれば1体手札に加え、残りを好きな順序で自分の山札の一番下に戻す。3枚ともドラゴンでない場合、この呪文を唱えた後、墓地に置くかわりに自分の手札に戻す$/, () =>
+    cast({ type: 'lookAtTop', count: 3, pickCount: 1, pickFilter: { race: 'ドラゴン' }, mustPick: true, pickTo: 'hand', restTo: 'deckBottom', ordered: true }, { type: 'ifChosen', then: [], else: [{ type: 'selfAction', action: 'toHand' }] })],
+  [/^自分のシールドをすべて裏向きにし、シャッフルして並べる$/, () => cast({ type: 'shuffleShields' })],
+  [/^相手のパワー(\d+)以下のクリーチャーを1体、または、相手のタップしているパワー(\d+)以下のクリーチャーを1体、破壊する$/, (m) =>
+    cast({ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { anyOf: [{ maxPower: +m[1] }, { tapped: true, maxPower: +m[2] }] } } })],
+  [/^このクリーチャーがブロックされた時、このクリーチャーは相手のシールドを1枚ブレイクする$/, () => on({ when: 'onBlocked', effects: [{ type: 'breakShields', count: 1 }] })],
+  [/^自分の光の呪文を唱える時、カードを1枚引いてもよい$/, () => on({ when: 'onSpellCast', who: 'self', filter: { civilization: 'light' }, optional: true, effects: [{ type: 'draw', count: 1 }] })],
+  [/^このクリーチャーが破壊された時、自分のクリーチャー1体をアンタップする$/, () => on({ when: 'onDestroyed', effects: [{ type: 'untap', target: { owner: 'self', zone: 'battle', count: 1, filter: { cardType: 'creature', tapped: true } } }] })],
+  [/^(ドラゴン)をバトルゾーンに出した時、カードを1枚引いてもよい$/, (m) => on({ when: 'onOtherSummon', who: 'self', filter: { race: m[1] }, optional: true, effects: [{ type: 'draw', count: 1 }] })],
+  [/^このクリーチャーは、進化クリーチャーまたは(ドラゴン)をブロックできない$/, (m) => ({ keywords: { cannotBlockFilter: { anyOf: [{ cardType: 'evolution' }, { race: m[1] }] } } })],
+  [/^自分の山札の上から(\d+)枚を見る。その中から好きな数を好きな順序で山札の上に戻し、残りを好きな順序で山札の下に戻す$/, (m) =>
+    cast({ type: 'lookAtTop', count: +m[1], pickCount: +m[1], pickTo: 'deckTop', restTo: 'deckBottom', ordered: true })],
+  [/^このクリーチャーが出た時、自分の山札の上から2枚を表向きにする。その中から1枚を山札の一番上に裏向きにして置き、残りを墓地に置く$/, () =>
+    on({ when: 'onSummon', effects: [{ type: 'lookAtTop', count: 2, pickCount: 1, mustPick: true, pickTo: 'deckTop', restTo: 'graveyard' }] })],
+  [/^クリーチャーを1体、自分の墓地から手札に戻す。そのクリーチャーが(ドラゴン)であれば、クリーチャーをもう1体、自分の墓地から手札に戻してもよい$/, (m) => {
+    const back = (upTo: boolean): EffectDef => ({ type: 'move', target: { owner: 'self', zone: 'graveyard', count: 1, upTo, filter: { cardType: 'creature' } }, to: 'hand' });
+    return cast(back(false), { type: 'ifChosen', then: [], else: [] }, { type: 'conditional', condition: { type: 'chosenMatches', filter: { race: m[1] } }, then: [back(true)] });
+  }],
+  [/^このクリーチャーは出た時|^このターン、このクリーチャーはシールドをもう1枚ブレイクする$/, () => cast({ type: 'grantKeyword', target: 'self', keywords: { extraBreak: 1 } })],
   // ── DM-21 ──
   [/^(.+?)と(.+?)以外のクリーチャーは、ブロックできない$/, (m) => statics({ type: 'grantKeyword', keywords: { cannotBlock: true }, appliesTo: { owner: 'any', filter: { not: { anyOf: [{ race: m[1] }, { race: m[2] }] } } } })],
   [/^すべての(.+?)と(.+?)はすべて「ブロッカー」を得る$/, (m) => statics({ type: 'grantKeyword', keywords: { blocker: true }, appliesTo: { owner: 'any', filter: { anyOf: [{ race: m[1] }, { race: m[2] }] } } })],

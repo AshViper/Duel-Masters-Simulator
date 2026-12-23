@@ -622,6 +622,7 @@ const SENTENCES: [RegExp, (m: M) => EffectDef[] | null][] = [
   { label: '破壊する', effects: [{ type: 'destroy', target: CHOSEN }] } ] }]],
   [/^このクリーチャーから進化できるコスト(\d+)以下のクリーチャーを1体、自分の墓地からこのクリーチャーの上に(?:置いてもよい|置く)$/, (m) => [{ type: 'evolveOntoSelf', count: 1, nameIncludes: '', fromHandMaxCost: n(m[1]), fromZone: 'graveyard' }]],
   [/^それがこのクリーチャーの下にあった最後の1枚でフェニックス・カードなら、自分はゲームに勝つ$/, () => [{ type: 'winIfLastUnder', race: 'フェニックス' }]],
+  [/^そのカードが最後の1枚でフェニックスなら、自分はゲームに勝利する$/, () => [{ type: 'winIfLastUnder', race: 'フェニックス' }]],
   [/^次の自分のターンのはじめまで、その捨てたカードと同じコストの相手のクリーチャーはすべて、攻撃もブロックもできない$/, () => [{ type: 'lockCostOfChosen', attackBlock: true }]],
   [/^自分のマナゾーンにある.{0,4}ドラゴン.{0,8}の枚数以下のコストを持つエレメントを1つ、自分の超次元ゾーンから(?:出してもよい|出す)$/, () => [{ type: 'move', target: { owner: 'self', zone: 'hyperspatial', count: 1, upTo: true, element: true, filter: { maxCostCount: { who: 'self', zone: 'mana', filter: { race: 'ドラゴン' } } } }, to: 'battle' }]],
   // ウエポンの装備はエンジンが自動で行う
