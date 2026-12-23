@@ -491,7 +491,7 @@ export type Condition =
   /** このターン、自分のクリーチャーがバトルに勝った回数がちょうどこの数 */
   | { type: 'battleWinsThisTurn'; count: number }
   /** 自分のバトルゾーンに、同じ名前のクリーチャーが min 体以上ある */
-  | { type: 'sameNameCount'; min: number }
+  | { type: 'sameNameCount'; min: number; who?: 'opponent' }
   /** 下のカードの異なる【○・ソウル】の種類数 */
   | { type: 'soulKinds'; min: number }
   /** バトルゾーンを離れた時、タップしていた */
@@ -527,7 +527,7 @@ export type Condition =
   | { type: 'selfHyper' }
   /** このタマシード・クリーチャーに封印が付いている */
   | { type: 'selfHasWeapon' } // このクリーチャーにウエポンが装備されている
-  | { type: 'selfFirstTap'; host?: boolean } // このクリーチャー（host: 装備先）がこのターンにタップしたのが1回目
+  | { type: 'selfFirstTap'; /** max 回目まで（省略時は1回目だけ） */ max?: number; host?: boolean } // このクリーチャー（host: 装備先）がこのターンにタップしたのが1回目
   | { type: 'selfAttackCount'; min: number; host?: boolean } // このクリーチャー（host: 装備先）がこのターンに min 回以上攻撃した
   | { type: 'selfSealed' }
   /** このターン、そのプレイヤーがマナゾーンにカードを min 枚以上置いた */
@@ -703,7 +703,8 @@ export type EffectDef =
   /** 山札の上から1枚を表向きにし、選んだ名前（chooseName）のカードならコストを支払わずに使ってもよい */
   | { type: 'useTopIfNamed' }
   /** 相手の超GRの上から4枚目を横向きにする（G.R.D.） */
-  | { type: 'grSideways' }
+  /** deck: 超GR ではなく相手の山札の上から4枚目 */
+  | { type: 'grSideways'; deck?: boolean }
   /** 相手の超GRの上から1枚目を持ち主のマナゾーンに置く */
   | { type: 'grTopToMana' }
   /** 「このターン、次に召喚する自分のクリーチャーのコストをN少なくする」。grant はそのクリーチャーがこのターン得る能力 */
@@ -783,6 +784,8 @@ export type EffectDef =
       pickAll?: boolean;
       /** 選んだカードのコストの合計の上限（「コストの合計が6以下になるように好きな数選び」） */
       pickMaxTotalCost?: number;
+      /** 見たカードのコストの合計がこれを超える時は、1枚も選べない */
+      onlyIfTotalCost?: number;
       /** 選べるなら必ず pickCount 枚選ぶ（「〜てもよい」でない） */
       mustPick?: boolean;
       /** opponent：相手に選ばせる */
@@ -1067,6 +1070,8 @@ export type EffectDef =
   | { type: 'gatherAuras' }
   /** このターン、「クリーチャーがバトルゾーンを離れない」効果を無視する */
   | { type: 'ignoreStayThisTurn' }
+  /** 直前に選んだクリーチャーを、zones から max 枚まで選んだカードの上に重ねて出す */
+  | { type: 'enterOnCards'; max: number; filter: CardFilter; zones: Array<'deck' | 'hand' | 'graveyard'>; iid?: string }
   /** このオーラを、自分の他のGRクリーチャー1体に付けてもよい */
   | { type: 'moveAuraToOtherGr' }
   /** このオーラが付いているクリーチャーを、このブロックの後で破壊する */
@@ -1191,7 +1196,7 @@ export type EffectDef =
   | { type: 'ownerChoose'; options: { label: string; effects: EffectDef[] }[]; iid?: string }
   // ── officialRestH の効果 ──
   /** 山札の上から count 枚を表向きにし、filter に合う1枚につき effects を1回行う。その後、表向きにしたカードを好きな順序で山札の下へ */
-  | { type: 'revealPerHit'; count: number; filter: CardFilter; effects: EffectDef[] }
+  | { type: 'revealPerHit'; count: number; filter: CardFilter; effects: EffectDef[]; /** 好きな順序で山札の上か下へ（省略時は下） */ restTo?: 'topOrBottom' }
   /** 直前に選んだクリーチャーは、この能力の発生源がバトルゾーンにある間アンタップしない */
   | { type: 'holdTappedBySource' }
   /** このターン「ダイナモ」を使った回数だけ、このクリーチャーは追加でブレイクする */
@@ -1611,6 +1616,8 @@ export type StaticAbility = (
   | { type: 'addCiv'; civ: Civilization; from: Civilization[] }
   /** このゲームで使うカードはすべて文明を失う */
   | { type: 'allColorless' }
+  /** 自分の「鬼タイム」（自分と相手のシールドが合計6つ以下）を満たしているものとして扱う */
+  | { type: 'oniTimeNow' }
   | { type: 'enterInstead'; who: 'self' | 'opponent' | 'both'; filter?: CardFilter; to: 'graveyard' | 'mana' | 'hand' | 'deck' | 'hyperspatial'; exceptFromHand?: boolean; anyCard?: boolean; thenSelfTo?: 'mana' | 'deckBottom'; nonSummonOnly?: boolean; nonCreatureOnly?: boolean; optional?: boolean; oncePerTurn?: boolean; /** コストを支払わずに出る時だけ */ freeOnly?: boolean }
   /** そのプレイヤーが手札以外から（exceptFromHand）マナゾーンにカードを置く時、かわりに to に置く（《星空に浮かぶニンギョ》。置くプレイヤーはカードの持ち主で見る） */
   | { type: 'manaInstead'; who: 'self' | 'opponent' | 'both'; to: 'graveyard'; exceptFromHand?: boolean }
@@ -1699,7 +1706,7 @@ export type StaticAbility = (
   | { type: 'ignoreBreakers'; all?: boolean; }
   /** 相手のクリーチャーが攻撃する時に起きる効果（期限つきで turnStatic に積む） */
   /** anyPlayer: 自分のクリーチャーが攻撃する時にも */
-  | { type: 'onOpponentAttack'; effects: EffectDef[]; anyPlayer?: boolean; /** 自分のクリーチャーが攻撃する時だけ */ ownOnly?: boolean; /** 自分（プレイヤー）が攻撃される時だけ */ atPlayer?: boolean; /** turnStatic で使い、直前に選んだクリーチャーが攻撃する時だけ */ chosenOnly?: boolean; iids?: string[] }
+  | { type: 'onOpponentAttack'; effects: EffectDef[]; /** 攻撃するクリーチャーの条件 */ filter?: CardFilter; anyPlayer?: boolean; /** 自分のクリーチャーが攻撃する時だけ */ ownOnly?: boolean; /** 自分（プレイヤー）が攻撃される時だけ */ atPlayer?: boolean; /** turnStatic で使い、直前に選んだクリーチャーが攻撃する時だけ */ chosenOnly?: boolean; iids?: string[] }
   /** 「各ターン、はじめて自分の[OL]能力を使った時、それをもう一度使ってもよい」 */
   | { type: 'repeatFirstOl' }
   /** 「相手の呪文によって、自分の（filter に合う）クリーチャーは離れない」 */
@@ -1785,6 +1792,8 @@ export type StaticAbility = (
 export interface ReplacementAbility {
   /** instead が toShield の時、表向きのまま置く */
   faceUp?: boolean;
+  /** instead が toShield の時、新しいシールドにせず、自分のシールド1つの上に表向きで置く */
+  ontoShield?: boolean;
   /** destroyOther：身代わりにできるカードの条件 */
   byFilter?: CardFilter;
   /** destroyed: 破壊される時 / leaveBattle: バトルゾーンを離れる時（破壊・バウンス・マナ送りなど） */

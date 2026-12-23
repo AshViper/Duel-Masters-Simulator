@@ -344,6 +344,7 @@ function bindEvent(effects: EffectDef[], subject: string | undefined): EffectDef
     if (out.type === 'optional') out = { ...out, effects: bindEvent(out.effects, subject), ...(out.otherwise ? { otherwise: bindEvent(out.otherwise, subject) } : {}) };
     if (out.type === 'chooseOne') out = { ...out, options: out.options.map((o) => ({ ...o, effects: bindEvent(o.effects, subject) })) };
     if (out.type === 'gachinko') out = { ...out, then: bindEvent(out.then, subject) };
+    if (out.type === 'ifChosen') out = { ...out, then: bindEvent(out.then, subject), ...(out.else ? { else: bindEvent(out.else, subject) } : {}) };
     if (out.type === 'afterAttack') out = { ...out, effects: bindEvent(out.effects, subject) };
     return out;
   });
@@ -3755,6 +3756,11 @@ export class Ctx {
           return false;
         }
         default: {
+          if (ability.ontoShield) {
+            this.placeOnShield(task.iid);
+            this.emit({ type: 'CREATURE_LEFT', player: inst.owner, iid: task.iid, to: 'shield' });
+            return false;
+          }
           const to: ZoneName = ability.instead === 'toHand' ? 'hand' : ability.instead === 'toMana' ? 'mana' : ability.instead === 'toShield' ? 'shield' : 'deck';
           this.moveCard(task.iid, to, { toTop: ability.instead !== 'toDeckBottom' });
           if (ability.instead === 'toDeckShuffle') this.shuffle(inst.owner);
@@ -3796,6 +3802,7 @@ export class Ctx {
     this.moveCard(task.iid, task.to, { toTop: task.toTop ?? true, ...(task.deckPos !== undefined ? { deckPos: task.deckPos, sideways: task.sideways } : {}) });
     if (task.tapped && task.to === 'mana') inst.tapped = true;
     if (task.faceDown && task.to === 'mana') inst.faceUp = false;
+    if (task.faceUp && task.to === 'shield') inst.faceUp = true;
     if (task.inBattle && (s.cards[task.iid].zone as string) === 'graveyard') for (const x of battleAndFields(s, this.reg, inst.owner)) this.triggerFrom(x, 'onBattleDestroyed', undefined, task.iid);
     if (task.cause === 'destroy') this.emit({ type: 'CREATURE_DESTROYED', player: inst.owner, iid: task.iid, ...(task.by ? { by: task.by } : {}), ...(task.effectSource ? { effectSource: task.effectSource } : {}) });
     this.emit({ type: 'CREATURE_LEFT', player: inst.owner, iid: task.iid, to: task.to });
@@ -3954,11 +3961,26 @@ export class Ctx {
         if (r.accept) this.useFree(controller, top);
         return false;
       }
+      case 'enterOnCards': {
+        const iid = e.iid ?? s.lastChosen?.[0];
+        if (!iid || !s.cards[iid] || s.cards[iid].zone === 'battle') return false;
+        const cands = e.zones.flatMap((z) => s.players[controller].zones[z]).filter((x) => x !== iid && x !== source && matchFilter(s, this.reg, x, e.filter, source));
+        const r = cands.length ? this.takeResponse() : { selected: [] };
+        if (!r) {
+          // 選んでいる間に「直前に選んだカード」が変わっても、出すクリーチャーを見失わないように覚える
+          e.iid = iid;
+          s.pending = { kind: 'selectCards', player: controller, source, reveal: true, prompt: `${this.name(iid)} の下に重ねるカードを${e.max}枚まで選んでください`, candidates: cands, min: 0, max: Math.min(e.max, cands.length) };
+          return true;
+        }
+        const picks = (r.selected ?? []).filter((x) => cands.includes(x)).slice(0, e.max);
+        this.insertFront({ kind: 'enterBattle', player: controller, iid, ...(picks.length ? { evolveFrom: picks } : {}) });
+        return false;
+      }
       case 'grSideways': {
-        const x = s.players[opp].zones.grZone.at(-4);
+        const x = s.players[opp].zones[e.deck ? 'deck' : 'grZone'].at(-4);
         if (!x) return false;
         s.cards[x].sideways = true;
-        this.log(`${s.players[opp].name} の超GRの上から4枚目を横向きにした`, controller);
+        this.log(`${s.players[opp].name} の${e.deck ? '山札' : '超GR'}の上から4枚目を横向きにした`, controller);
         return false;
       }
       case 'grTopToMana': {
@@ -6988,7 +7010,7 @@ export class Ctx {
         const top = s.players[controller].zones.deck.slice(-e.count).reverse();
         const hits = top.filter((x) => matchFilter(s, this.reg, x, e.filter, source)).length;
         this.log(`${top.map((x) => this.name(x)).join('・')} を表向きにした`, controller);
-        this.insertFront(...this.effectTasks(controller, source, [...Array.from({ length: hits }, () => e.effects).flat(), { type: 'buryOrdered', iids: top, deckToo: true, deckOnly: true }]));
+        this.insertFront(...this.effectTasks(controller, source, [...Array.from({ length: hits }, () => e.effects).flat(), e.restTo ? { type: 'lookAtTop', count: top.length, pickCount: 0, pickTo: 'none', restTo: e.restTo } : { type: 'buryOrdered', iids: top, deckToo: true, deckOnly: true }]));
         return false;
       }
       case 'holdTappedBySource':
@@ -8139,7 +8161,10 @@ export class Ctx {
           const owner = s.cards[iid].owner;
           if (e.shieldTrigger && fromShield && s.cards[iid].zone === 'hand' && this.hasShieldTrigger(owner, iid)) return { kind: 'shieldTrigger', player: owner, iid };
           if (fromHand && e.to === 'graveyard') this.emit({ type: 'CARD_DISCARDED', player: s.cards[iid].owner, iid, by: { player: controller, source } });
-          if (e.faceUp && e.to === 'shield' && s.cards[iid].zone === 'shield') s.cards[iid].faceUp = true;
+          if (e.faceUp && e.to === 'shield') {
+            if (t && t.kind === 'leave') return { ...t, faceUp: true };
+            if (s.cards[iid].zone === 'shield') s.cards[iid].faceUp = true;
+          }
           if (e.faceDown && e.to === 'mana') {
             if (t && t.kind === 'leave') return { ...t, faceDown: true };
             if (s.cards[iid].zone === 'mana') s.cards[iid].faceUp = false;
@@ -8405,7 +8430,8 @@ export class Ctx {
     const count = e.mekuraid && e.count === 3 ? Math.max(3, ...activeStatics(s, this.reg).flatMap((a) => (a.static.type === 'mekuraidLook' && a.controller === controller ? [a.static.count] : []))) : e.count;
     const top = e.from ? e.from.filter((iid) => s.cards[iid]?.zone === 'deck' && s.cards[iid].owner === deckOwner) : e.fromBottom ? deck.slice(0, count) : deck.slice(-count).reverse();
     if (top.length === 0) return false;
-    const candidates = top.filter((iid) => matchFilter(s, this.reg, iid, e.pickFilter, source));
+    const tooDear = e.onlyIfTotalCost !== undefined && top.reduce((a, x) => a + def(s, this.reg, x).cost, 0) > e.onlyIfTotalCost;
+    const candidates = tooDear ? [] : top.filter((iid) => matchFilter(s, this.reg, iid, e.pickFilter, source));
     let picked: string[] = [];
     const max = Math.min(e.pickCount, candidates.length);
     if (e.pickAll) {
@@ -9269,7 +9295,7 @@ export class Ctx {
       case 'ATTACK_DECLARED':
         // 「このターン、相手のクリーチャーが攻撃する時、〜」
         for (const a of activeStatics(s, this.reg)) {
-          if (a.static.type === 'onOpponentAttack' && (a.static.iids ? a.static.iids.includes(e.attacker) : a.static.ownOnly ? a.controller === s.cards[e.attacker]?.owner : a.static.anyPlayer || a.controller !== s.cards[e.attacker]?.owner) && (!a.static.atPlayer || (s.combat?.target.kind === 'player'))) this.addTrigger(a.controller, a.source, this.effectTasks(a.controller, a.source, bindEvent(a.static.effects, e.attacker)));
+          if (a.static.type === 'onOpponentAttack' && (a.static.iids ? a.static.iids.includes(e.attacker) : a.static.ownOnly ? a.controller === s.cards[e.attacker]?.owner : a.static.anyPlayer || a.controller !== s.cards[e.attacker]?.owner) && (!a.static.filter || matchFilter(s, this.reg, e.attacker, a.static.filter, a.source)) && (!a.static.atPlayer || (s.combat?.target.kind === 'player'))) this.addTrigger(a.controller, a.source, this.effectTasks(a.controller, a.source, bindEvent(a.static.effects, e.attacker)));
         }
         // 「自分のドラゴンが攻撃する時」は、条件に合えばこのクリーチャー自身の攻撃でも誘発する
         if (!activeStatics(s, this.reg).some((a) => a.static.type === 'suppressAttackTriggers' && a.controller !== e.player)) {

@@ -15,6 +15,7 @@ import { REST_M } from './officialRestM';
 import { REST_EX18 } from './officialRestEx18';
 import { REST_N } from './officialRestN';
 import { REST_EX17 } from './officialRestEx17';
+import { REST_EX10 } from './officialRestEx10';
 import { REST_EX12 } from './officialRestEx12';
 import { REST_EX14 } from './officialRestEx14';
 import { REST_EX15 } from './officialRestEx15';
@@ -105,6 +106,7 @@ export const BUILT_IN_LINE_DEFS: LineDefs = {
   ...REST_EX15,
   ...REST_EX14,
   ...REST_EX12,
+  ...REST_EX10,
   'このクリーチャーの攻撃の終わりに、自分のマナゾーンにあるカードの枚数よりコストが小さい、進化ではないクリーチャーを1体、自分のマナゾーンから出してもよい。': {
     note: '轟腕のR ダグラジャパニカン',
     abilities: [

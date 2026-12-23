@@ -3327,7 +3327,7 @@ export function splitAbilityLines(text: string): { line: string; options: string
     const parts = raw.split(/\s*(?:[▼▽]|__)\s*/).map((x) => x.trim()).filter(Boolean);
     const p = parts[0] ?? raw;
     // 「→」：古い書式の選択肢（「次の中から2回選ぶ。」の後の行）
-    const arrow = /^→/.test(raw.normalize('NFKC').trim()) && !!last && (last.options.length > 0 || /選ぶ。?(?:[(（][^()（）]*[)）])?$/.test(last.line.normalize('NFKC').trim()));
+    const arrow = /^→/.test(raw.normalize('NFKC').trim()) && !!last && (last.options.length > 0 || /選(?:ぶ|んでもよい)。?(?:[(（][^()（）]*[)）])?$/.test(last.line.normalize('NFKC').trim()));
     if ((/^[▶►■・▼▽]/.test(raw.normalize('NFKC').replace(/[︎️]/g, '').trim()) || arrow) && last) {
       last.options.push(...(parts.length > 1 ? parts : [raw.replace(/^[\s▶►■・▼▽→︎️]+/, '')]));
       continue;

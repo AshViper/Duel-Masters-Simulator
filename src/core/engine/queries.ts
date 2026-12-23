@@ -1568,6 +1568,8 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
     case 'or':
       return c.conditions.some((x) => evalCondition(state, reg, controller, x, noPower, source));
     case 'compare': {
+      // shortcut: 「合計6つ以下」を見る条件はすべて鬼タイムとみなす。別の能力が同じ条件を使うようになったら印を付けて分ける
+      if (c.op === '<=' && c.right === 6 && c.left.who === 'any' && c.left.zone === 'shield' && state.turnStatics.some((t) => t.static.type === 'oniTimeNow' && t.controller === controller)) return true;
       const l = countQuantity(state, reg, controller, c.left, noPower, source);
       const r = (typeof c.right === 'number' ? c.right : countQuantity(state, reg, controller, c.right, noPower, source)) + (c.rightPlus ?? 0);
       return c.op === '>' ? l > r : c.op === '>=' ? l >= r : c.op === '<' ? l < r : c.op === '<=' ? l <= r : l === r;
@@ -1733,7 +1735,7 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
     case 'ownFirstTurn':
       return state.activePlayer === controller && state.turn <= 2;
     case 'sameNameCount': {
-      const names = battleCards(state, reg, controller).map((x) => def(state, reg, x).name);
+      const names = battleCards(state, reg, c.who ? other(controller) : controller).map((x) => def(state, reg, x).name);
       return names.some((x) => names.filter((y) => y === x).length >= c.min);
     }
     case 'battleWinsThisTurn':
@@ -1802,7 +1804,7 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
     case 'selfAttackCount': {
       const who = c.host ? state.cards[source ?? '']?.equippedTo : source;
       const times = (state.usedThisTurn ?? []).filter((k) => k === `${c.type === 'selfFirstTap' ? 'tap' : 'atk'}:${who}`).length;
-      return !!who && (c.type === 'selfFirstTap' ? times === 1 : times >= c.min);
+      return !!who && (c.type === 'selfFirstTap' ? times >= 1 && times <= (c.max ?? 1) : times >= c.min);
     }
     case 'selfSealed':
       return !!source && !!state.cards[source]?.seals?.length;
