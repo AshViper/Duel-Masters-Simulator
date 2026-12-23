@@ -16,7 +16,7 @@ export function getLegalActions(state: GameState, reg: CardRegistry, player: Pla
   }
   if (state.phase === 'charge' || state.phase === 'main') {
     // 手札と、墓地などから召喚できるカード（「このクリーチャーを自分の墓地から召喚してもよい」）
-    for (const iid of [...P.zones.hand, ...P.zones.graveyard, ...P.zones.mana]) {
+    for (const iid of [...P.zones.hand, ...P.zones.graveyard, ...P.zones.mana, ...P.zones.hyperspatial, ...P.zones.deck.slice(-1)]) {
       if (!canPlay(state, reg, player, iid, 'main')) continue;
       // ササゲール：使わないと払えない時だけ、少ない数で破壊する
       const sac = minimalSacrifice(state, reg, player, iid) ?? [];

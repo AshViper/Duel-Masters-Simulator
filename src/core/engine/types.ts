@@ -262,7 +262,7 @@ export type GameEvent =
   | { type: 'CREATURE_SUMMONED'; player: PlayerId; iid: string; summoned?: boolean }
   /** from: 唱えた時にカードがあったゾーン（手札・墓地・シールドなど。わからなければ省略） */
   | { type: 'SPELL_CAST'; player: PlayerId; iid: string; from?: ZoneName; side?: 'main' | 'twin'; /** マナゾーンのカードをタップせずに唱えた */ free?: boolean }
-  | { type: 'CREATURE_DESTROYED'; player: PlayerId; iid: string; by?: string }
+  | { type: 'CREATURE_DESTROYED'; player: PlayerId; iid: string; by?: string; /** 効果で破壊した時、その効果の発生源 */ effectSource?: string }
   | { type: 'CREATURE_LEFT'; player: PlayerId; iid: string; to: ZoneName }
   | { type: 'ATTACK_DECLARED'; player: PlayerId; attacker: string; target: AttackTarget }
   | { type: 'BLOCKED'; blocker: string; attacker: string }
@@ -355,7 +355,7 @@ export type Task =
   /** shieldTop: 表向きにして持ち主のシールド1つの上に置く（to は 'shield'） */
   /** by: 破壊したクリーチャー（バトルの相手・破壊する能力の持ち主） */
   /** deckPos・sideways: 山札の上から何枚目の位置に置くか・横向きに刺すか（to は 'deck'） */
-  | { kind: 'leave'; spareAsked?: boolean; /** 「かわりにマナに置くか」を聞いた */ foeManaAsked?: boolean; by?: string; /** 効果で離れる時、その効果を使ったプレイヤー */ byPlayer?: PlayerId; tapped?: boolean; faceDown?: boolean; shieldTop?: boolean; iid: string; to: ZoneName; cause: LeaveCause; toTop?: boolean; replaced?: string[]; confirmed?: string; chosen?: string; deckPos?: number; sideways?: boolean; /** バトルの結果で破壊される */ inBattle?: boolean; /** 身代わり能力で破壊される */ substitute?: boolean }
+  | { kind: 'leave'; effectSource?: string; spareAsked?: boolean; /** 「かわりにマナに置くか」を聞いた */ foeManaAsked?: boolean; by?: string; /** 効果で離れる時、その効果を使ったプレイヤー */ byPlayer?: PlayerId; tapped?: boolean; faceDown?: boolean; shieldTop?: boolean; iid: string; to: ZoneName; cause: LeaveCause; toTop?: boolean; replaced?: string[]; confirmed?: string; chosen?: string; deckPos?: number; sideways?: boolean; /** バトルの結果で破壊される */ inBattle?: boolean; /** 身代わり能力で破壊される */ substitute?: boolean }
   /** 自動フェイズを進める（開始時誘発などを解決してから次へ） */
   | { kind: 'phase'; phase: Phase }
   /** ターン終了時の後片付けと手番の交代（追加ターンを含む） */
@@ -472,6 +472,8 @@ export interface GameState {
   delayed?: { player: PlayerId; source: string; turn: number; effects: EffectDef[]; nextStart?: boolean; /** nextStart：このプレイヤーのターンのはじめに（既定は player） */ turnOf?: PlayerId }[];
   /** このターンに使った「各ターンに1度」の能力（カードID:能力の番号） */
   usedThisTurn?: string[];
+  /** 捨てるかわりに出せるので手札に残しているカード（効果の処理が終わると聞く） */
+  discardHold?: { player: PlayerId; iids: string[]; maxCost: number; by?: { player: PlayerId; source: string } };
   /** ゲーム中に1度だけ選べる選択肢の記録 */
   usedThisGame?: string[];
   /** マナの数字が0になっているプレイヤー（until のプレイヤーのターンのはじめまで） */

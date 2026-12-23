@@ -100,6 +100,8 @@ export interface CardFilter {
   hyperMode?: boolean;
   /** 指定のキーワード能力を持つ（「「ブロッカー」を持つ」） */
   hasKeyword?: keyof Keywords;
+  /** ビクトリー・アイコンを持つ（公式データのレアリティが VIC・WVC） */
+  victoryIcon?: boolean;
   /** 多色 */
   multicolor?: boolean;
   tapped?: boolean;
@@ -582,6 +584,16 @@ export type EffectDef =
   | { type: 'markUsed'; key: string }
   /** キング・セルの合体：名前の違うキング・セルを手札・マナから下に重ねる */
   | { type: 'kingCombine' }
+  /** キング・セルの合体呪文を唱え終わった：使ったセルのうち手札にあるものを墓地へ */
+  | { type: 'kingSpellDone'; cells: string[] }
+  /** クリーチャーを1体、自分の手札からコストを支払って召喚してもよい */
+  | { type: 'paidSummon'; oncePerTurn?: boolean }
+  /** 捨てるかわりに出すかを聞く（エンジン内部用） */
+  | { type: 'discardSwap'; iids: string[]; maxCost: number; by?: { player: 0 | 1; source: string } }
+  /** 山札を見て条件に合うクリーチャーを1体選び、発生源から進化できるなら上に置く。そうでなければ手札へ */
+  | { type: 'searchEvolveOntoSource'; filter: CardFilter }
+  /** ロスト・プリズム：山札の上を表向きにし、多色なら手札に加える */
+  | { type: 'revealTopMulticolor' }
   /** 「G・ストライク」を使った（onGStrike を誘発する） */
   | { type: 'gStrikeUsed' }
   /** 山札の上から1枚を見て、条件に合えば出してもよい（出さなければ上に残る） */
@@ -1089,6 +1101,10 @@ export type EffectDef =
 
 export const TRIGGER_EVENTS = [
   'onSummon',
+  /** 自分のクリーチャーの攻撃の終わりに、その攻撃中にシールドをブレイクしていた */
+  'onAllyAttackBrokeEnd',
+  /** 自分のカード（filter）の効果で相手のクリーチャーが破壊された時 */
+  'onFoeDestroyedByMyCard',
   /** 相手が自分のクリーチャーまたはタマシードを選んだ時 */
   'onOwnTargeted',
   /** 各ターン、自分のN体目のクリーチャー（このクリーチャー自身を含む）が出た時 */
@@ -1392,7 +1408,9 @@ export type StaticAbility = (
   /** zone: deck は山札の上から1枚目（「自分の山札の上から1枚目をいつでも見てもよい。それがクリーチャーなら、召喚してもよい」） */
   /** then: この能力で召喚したら、続けて行う効果（「そうしたら、自分の山札の上から1枚目をマナゾーンに置く」。《チアスカーレット アカネ》） */
   /** chosenOnly: turnStatic で使い、直前に選んだカードだけ召喚できる（「〜を1体選ぶ。このターン、そのクリーチャーをマナゾーンから召喚してもよい」）。iids はエンジン内部用 */
-  | { type: 'summonFromZone'; zone: 'graveyard' | 'mana' | 'deck'; free?: boolean; /** これに合うカードはコストを支払わない */ freeFilter?: CardFilter; filter?: CardFilter; oncePerTurn?: boolean; then?: EffectDef[]; chosenOnly?: boolean; iids?: string[] }
+  /** 各ターンに一度、コスト maxCost 以下のクリーチャーを手札から捨てる時、かわりにすべて出してもよい */
+  | { type: 'discardToBattle'; maxCost: number }
+  | { type: 'summonFromZone'; zone: 'graveyard' | 'mana' | 'deck' | 'hyperspatial'; /** 召喚に限らず「カードを使う」 */ anyCard?: boolean; /** こうして出したウエポンは発生源に装備する */ equipSource?: boolean; /** 山札の上からの革命チェンジも許す */ revolution?: boolean; free?: boolean; /** これに合うカードはコストを支払わない */ freeFilter?: CardFilter; filter?: CardFilter; oncePerTurn?: boolean; then?: EffectDef[]; chosenOnly?: boolean; iids?: string[] }
   /** 自分がカードを引く時、山札が0枚なら、かわりに effects を行う（引く1枚ごと。《不死鳥縫合 ブラック・ビッグバン》） */
   | { type: 'emptyDrawInstead'; effects: EffectDef[] }
   /** そのプレイヤーは、自身の山札の横向きのカードを手札に加えた時、ゲームに負ける（《Q.Q.QX.》） */
@@ -1848,6 +1866,10 @@ export interface Keywords {
   untargetableByCreatureCost?: number;
   /** 相手のクリーチャーの能力によって選ばれない */
   untargetableByCreatureAbility?: boolean;
+  /** 各ターン、相手がはじめて使ったカードの効果で選ばれない（《偽りの名 リベルラ》） */
+  untargetableByFirstUsed?: boolean;
+  /** 龍解：これを装備したクリーチャーがバトルする時に裏返り、装備していたクリーチャーから進化する */
+  battleAwaken?: boolean;
   /** 唱えた後、墓地に置くかわりに、この名前の自分のカードの下に置く */
   castUnderName?: string;
   noSameNameWeapon?: boolean;
@@ -2039,6 +2061,8 @@ export interface AttackSwap {
 export interface AltPlay {
   /** キング・セルの合体召喚（カードがキング・クリーチャーになって出る） */
   king?: boolean;
+  /** キング・セルの合体呪文（呪文側を唱え、手札にあったセルだけ墓地へ置く）。値は必要なセルの名前 */
+  kingSpell?: string[];
   /** 画面に出す名前（「リサイクル」など） */
   name: string;
   /** ワンダブル：両方の面のコストを支払って、両方唱える */

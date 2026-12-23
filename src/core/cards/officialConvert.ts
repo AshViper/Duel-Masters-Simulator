@@ -2,7 +2,7 @@
 // 能力テキストは textParser で読み取り、定型文の能力は自動処理にする。
 // 読み取れない能力は「手動処理」として残す（誤って自動処理しないため）。
 import type { OfficialCardDetail, OfficialCardFace } from '../../server/dmOfficial';
-import { isCreatureType, type CardDefinition, type CardType, type Civilization, type EffectDef, type ForbiddenSide, type PsychicSide, type SupportLevel, type TwinSide } from './types';
+import { isCreatureType, type CardDefinition, type CardType, type Civilization, type Condition, type EffectDef, type ForbiddenSide, type PsychicSide, type SupportLevel, type TwinSide } from './types';
 import { parseAbilityText, type ParsedAbilities } from './textParser';
 
 export const OFFICIAL_PREFIX = 'dm:';
@@ -328,7 +328,9 @@ export function applyParsedEffects(card: CardDefinition): CardDefinition {
     : undefined;
   // キング・セル：2面目は3枚が合体して出るキング・クリーチャー
   let kingParsed: ParsedAbilities | undefined;
-  if (card.typeLabel === 'キング・セル' && (card.twin || card.kingForm)) {
+  // 合体呪文のキング・セル（《新世界秩序》）は、呪文側をそのまま残して唱え方を足す
+  const spellCells = card.typeLabel === 'キング・セル' ? [...(card.twin?.text.matchAll(/手札またはマナゾーンに[2２]種のキング・セル《([^》]+)》《([^》]+)》が揃っていれば、コストを支払ってこの呪文/g) ?? [])][0] : undefined;
+  if (card.typeLabel === 'キング・セル' && !spellCells && (card.twin || card.kingForm)) {
     const t = card.kingForm ?? card.twin!;
     kingParsed = parseAbilityText(t.text, 'creature');
     card = {
@@ -348,6 +350,11 @@ export function applyParsedEffects(card: CardDefinition): CardDefinition {
           { type: 'compare', left: { who: 'self', zone: 'mana' }, op: '>=', right: card.cost },
         ] },
       }];
+  if (spellCells) {
+    const names = [spellCells[1], spellCells[2]];
+    const condition: Condition = { type: 'and', conditions: names.map((name): Condition => ({ type: 'or', conditions: (['hand', 'mana'] as const).map((zone): Condition => ({ type: 'compare', left: { who: 'self', zone, filter: { nameIncludes: name } }, op: '>=', right: 1 })) })) };
+    for (const from of [undefined, 'mana' as const]) main.altPlays = [...(main.altPlays ?? []), { name: 'キング・セル合体呪文', kingSpell: names, cost: card.twin!.cost, condition, ...(from ? { from } : {}) }];
+  }
   if (kingParsed) main.altPlays = [...(main.altPlays ?? []), ...(kingParsed.altPlays ?? [])];
   let twin = card.twin;
   let twinParsed: ParsedAbilities | undefined;

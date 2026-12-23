@@ -1046,10 +1046,10 @@ function Inspector({ g, iid, onClose, act, play, canControl }: {
   }
   // 墓地・マナゾーンから召喚できるクリーチャー（「このクリーチャーを自分の墓地から召喚してもよい」）
   if (inst.zone !== 'hand' && canSummonFromZone(g, registry, owner, iid) && canControl(owner)) {
-    rule.push({ label: `${inst.zone === 'graveyard' ? '墓地' : inst.zone === 'deck' ? '山札の上' : 'マナゾーン'}から召喚する`, run: () => play(iid), disabled: !canPlay(g, registry, owner, iid), primary: true });
+    rule.push({ label: `${inst.zone === 'graveyard' ? '墓地' : inst.zone === 'deck' ? '山札の上' : inst.zone === 'hyperspatial' ? '超次元ゾーン' : 'マナゾーン'}から${inst.zone === 'hyperspatial' ? '使う' : '召喚する'}`, run: () => play(iid), disabled: !canPlay(g, registry, owner, iid), primary: true });
   }
   // 別のコストでの使い方（リサイクル・ギャラクシールド・フシギバース・B・A・D など）。キリフダッシュのように決まった時に聞かれるものは出さない
-  if ((inst.zone === 'hand' || inst.zone === 'graveyard' || inst.zone === 'battle' || inst.zone === 'hyperspatial' || inst.zone === 'deck') && canControl(owner)) {
+  if ((inst.zone === 'hand' || inst.zone === 'graveyard' || inst.zone === 'battle' || inst.zone === 'hyperspatial' || inst.zone === 'deck' || inst.zone === 'mana') && canControl(owner)) {
     altPlaysOf(g, registry, iid).forEach((alt, idx) => {
       if (alt.timing || inst.zone !== (alt.from ?? 'hand')) return;
       if (alt.fushigi) {

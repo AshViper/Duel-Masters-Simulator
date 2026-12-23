@@ -294,7 +294,7 @@ export function zoneSummonSource(state: GameState, reg: CardRegistry, player: Pl
   const inst = state.cards[iid];
   if (!inst || inst.owner !== player || graveManaLocked(state, reg, iid)) return null;
   // 《大罪十二宮》：クリーチャーでないオーラも、選ばれたものは墓地から使える
-  if (!isCreatureType(def(state, reg, iid).type) && !isAura(def(state, reg, iid))) return null;
+  const usable = isCreatureType(def(state, reg, iid).type) || isAura(def(state, reg, iid));
   for (const a of activeStatics(state, reg)) {
     const st = a.static;
     if (st.type !== 'summonFromZone' || a.controller !== player || st.zone !== inst.zone) continue;
@@ -302,7 +302,7 @@ export function zoneSummonSource(state: GameState, reg: CardRegistry, player: Pl
     if (st.zone === 'deck' && state.players[player].zones.deck.at(-1) !== iid) continue;
     // 選んだカードだけ（《冒険妖精ポレキチ》）
     if (st.chosenOnly && !st.iids?.includes(iid)) continue;
-    if (!isCreatureType(def(state, reg, iid).type) && !st.chosenOnly) continue;
+    if (!st.anyCard && (!usable || (!isCreatureType(def(state, reg, iid).type) && !st.chosenOnly))) continue;
     if (st.oncePerTurn && (state.activePlayer !== player || state.usedThisTurn?.includes(`sfz:${a.source}`))) continue;
     if (matchFilter(state, reg, iid, st.filter)) return a.source;
   }
@@ -504,6 +504,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   }
   // 常在効果の中からは元の能力で判定する（循環防止）
   if (f.hasKeyword && !(inst.zone === 'battle' && !noPower ? keywords(state, reg, iid) : (d.keywords ?? {}))[f.hasKeyword]) return false;
+  if (f.victoryIcon && d.rarity !== 'VIC' && d.rarity !== 'WVC') return false;
   if (f.multicolor && civs.length < 2) return false;
   // NEO進化・G-NEO進化で重ねたクリーチャーも進化クリーチャー
   if (f.evolution && d.type !== 'evolution' && !(inst.zone === 'battle' && inst.under.length > 0)) return false;
@@ -849,7 +850,7 @@ function justDiving(state: GameState, inst: CardInstance): boolean {
 }
 
 /** 相手に選ばれないか */
-export function isUntargetable(state: GameState, reg: CardRegistry, iid: string, spellCost?: number, creatureCost?: number): boolean {
+export function isUntargetable(state: GameState, reg: CardRegistry, iid: string, spellCost?: number, creatureCost?: number, bySource?: string): boolean {
   const inst = state.cards[iid];
   if (!inst || inst.zone !== 'battle') return false;
   const kw = keywords(state, reg, iid);
@@ -858,6 +859,8 @@ export function isUntargetable(state: GameState, reg: CardRegistry, iid: string,
   if (spellCost !== undefined && kw.untargetableBySpellCost !== undefined && spellCost <= kw.untargetableBySpellCost) return true;
   if (creatureCost !== undefined && kw.untargetableByCreatureAbility) return true;
   if (creatureCost !== undefined && kw.untargetableByCreatureCost !== undefined && creatureCost <= kw.untargetableByCreatureCost) return true;
+  // 「各ターン、はじめて相手が使ったカードの効果で選べない」。shortcut: 同じカードが離れて使わずに出直しても同じカード扱い
+  if (kw.untargetableByFirstUsed && bySource && state.usedThisTurn?.includes(`first:${other(inst.owner)}:${bySource}`)) return true;
   return !!kw.untargetable || (!!kw.justDiver && justDiving(state, inst));
 }
 
@@ -1182,10 +1185,11 @@ export function crossPayment(state: GameState, reg: CardRegistry, player: Player
   return payMana(state, reg, player, crossCost(state, reg, player, gear, target), def(state, reg, gear).civilizations, preferred, gear);
 }
 
-export function playRestriction(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, side: 'main' | 'twin' = 'main'): string | null {
+export function playRestriction(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, side: 'main' | 'twin' = 'main', /** キング・セルを合体して使う */ combined = false): string | null {
   if (state.usedThisTurn?.includes(`silence:${player}`) && playFace(def(state, reg, iid), side).type === 'spell') return '攻撃中の能力で、呪文を唱えられません';
   const d = def(state, reg, iid);
   const face = playFace(d, side);
+  if (!combined && d.typeLabel === 'キング・セル') return 'キング・セルは単独では使えません';
   if (d.typeLabel?.startsWith('零龍')) return '零龍カードは使えません（ゲーム開始時にバトルゾーンに置きます）';
   if (side === 'twin' && d.twin?.missing) return '呪文側のデータが公式サイトにありません';
   // オーラは付ける自分のクリーチャーがいないと使えない
@@ -1915,12 +1919,12 @@ export function altUsable(state: GameState, reg: CardRegistry, player: PlayerId,
   if (!inst || inst.owner !== player || graveManaLocked(state, reg, iid)) return false;
   const d = def(state, reg, iid);
   const alt = altPlaysOf(state, reg, iid)[idx];
-  if (!alt || inst.zone !== (alt.from ?? 'hand') || (d.type === 'evolution' && !alt.twin && !(alt.evolve && evolutionBases(state, reg, player, iid).length)) || (alt.twin && !d.twin)) return false;
+  if (!alt || inst.zone !== (alt.from ?? 'hand') || (d.type === 'evolution' && !alt.twin && !(alt.evolve && evolutionBases(state, reg, player, iid).length)) || ((alt.twin || alt.kingSpell) && !d.twin)) return false;
   if (alt.condition && !evalCondition(state, reg, player, alt.condition, true, iid)) return false;
   if (alt.onceKey && state.usedThisTurn?.includes(alt.onceKey)) return false;
   if (alt.vivid && inst.vividTurn !== state.turn) return false;
   // ギャラクシールドは出す（唱える）わけではないので、召喚・呪文の制限を受けない
-  if (!alt.toShield && !alt.toHyperspatial && playRestriction(state, reg, player, iid, alt.twin ? 'twin' : 'main')) return false;
+  if (!alt.toShield && !alt.toHyperspatial && playRestriction(state, reg, player, iid, alt.twin || alt.kingSpell ? 'twin' : 'main', !!(alt.king || alt.kingSpell))) return false;
   if (alt.fushigi && !(sacrifice[0] && battleCards(state, reg, player).includes(sacrifice[0]))) return false;
   return altPayment(state, reg, player, iid, alt, undefined, sacrifice) !== null;
 }
@@ -2026,6 +2030,11 @@ export function attackSwapCandidates(state: GameState, reg: CardRegistry, player
       if (zone === 'battle' && state.cards[iid].seals?.length) continue;
       if (ok(iid)) out.push(iid);
     }
+  }
+  // 「山札の上から1枚目の〜を革命チェンジしてもよい」
+  const top = z.deck.at(-1);
+  if (top && activeStatics(state, reg).some((a) => a.controller === player && a.static.type === 'summonFromZone' && a.static.zone === 'deck' && a.static.revolution && matchFilter(state, reg, top, a.static.filter))) {
+    if (swapOf(state, reg, top, attacker)?.kind === 'revolution' && ok(top)) out.push(top);
   }
   return out.filter((iid) => !state.combat?.swapTried?.includes(iid));
 }

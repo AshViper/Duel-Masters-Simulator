@@ -6,6 +6,7 @@ import { REST_C } from './officialRestC';
 import { REST_F } from './officialRestF';
 import { REST_G } from './officialRestG';
 import { REST_H } from './officialRestH';
+import { REST_I } from './officialRestI';
 import { TRIGGER_EVENTS, type HandTrigger, type AltPlay, type CardDefinition, type CardFilter, type Condition, type EffectDef, type Keywords, type ReplacementAbility, type StaticAbility, type TriggeredAbility } from './types';
 
 export interface LineDef {
@@ -77,6 +78,7 @@ export const BUILT_IN_LINE_DEFS: LineDefs = {
   ...REST_F,
   ...REST_G,
   ...REST_H,
+  ...REST_I,
   'このクリーチャーの攻撃の終わりに、自分のマナゾーンにあるカードの枚数よりコストが小さい、進化ではないクリーチャーを1体、自分のマナゾーンから出してもよい。': {
     note: '轟腕のR ダグラジャパニカン',
     abilities: [
