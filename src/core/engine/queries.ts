@@ -1666,7 +1666,7 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
     }
     case 'ownPowerLargest': {
       const max = (p: PlayerId) => Math.max(-1, ...state.players[p].zones.battle.filter((x) => isCreatureType(def(state, reg, x).type)).map((x) => power(state, reg, x)));
-      return max(controller) >= 0 && max(controller) >= max(other(controller));
+      return max(controller) >= 0 && max(controller) >= max(other(controller)) + (c.strict ? 1 : 0);
     }
     case 'underHas':
       return !!source && !!state.cards[source]?.under.some((u) => matchFilter(state, reg, u, c.filter, source));

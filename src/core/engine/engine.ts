@@ -280,7 +280,7 @@ function bindSubjectFilters<T>(x: T, subjectDef: CardDefinition | undefined, sub
   if (Array.isArray(x)) return x.map((y) => bindSubjectFilters(y, subjectDef, subjectPower)) as unknown as T;
   if (!x || typeof x !== 'object') return x;
   const o = x as Record<string, unknown>;
-  if ('subjectRel' in o || 'sameRaceAsSubject' in o) {
+  if ('subjectRel' in o || 'sameRaceAsSubject' in o || 'sameNameAsSubject' in o) {
     const { subjectRel, sameRaceAsSubject, ...rest } = o as CardFilter & Record<string, unknown>;
     const out: CardFilter = { ...(rest as CardFilter) };
     if (!subjectDef) return { ...out, maxCost: -1 } as unknown as T;
@@ -294,7 +294,7 @@ function bindSubjectFilters<T>(x: T, subjectDef: CardDefinition | undefined, sub
     }
     if (out.sameNameAsSubject) {
       delete out.sameNameAsSubject;
-      out.nameIncludes = subjectDef.name;
+      out.nameEquals = subjectDef.name;
     }
     if (sameRaceAsSubject) {
       if (subjectDef.races.length) out.races = subjectDef.races;
@@ -898,7 +898,7 @@ export class Ctx {
   }
 
   private picksOwnShields(player: PlayerId): boolean {
-    return activeStatics(this.s, this.reg).some((a) => a.static.type === 'chooseOwnShields' && a.controller === player);
+    return activeStatics(this.s, this.reg).some((a) => a.static.type === 'chooseOwnShields' && (a.controller === player) === !a.static.foe);
   }
 
   /** バトル中だけ加わるパワー（「バトル中、パワーを+N」・ハンティング） */
@@ -2331,7 +2331,7 @@ export class Ctx {
         // 「このクリーチャーが相手プレイヤーを攻撃してブロックされなかった時」：ブレイクの前に解決する
         this.triggerFrom(task.attacker, 'onUnblocked');
         for (const iid of battleCards(s, this.reg, defender)) this.triggerFrom(iid, 'onFoeUnblockedAtMe', undefined, task.attacker);
-        for (const iid of battleCards(s, this.reg, c.attackingPlayer)) this.triggerFrom(iid, 'onOwnUnblocked', undefined, task.attacker);
+        for (const iid of battleCards(s, this.reg, c.attackingPlayer)) this.triggerFrom(iid, 'onOwnUnblocked', (ab) => !ab.filter || matchFilter(s, this.reg, task.attacker, ab.filter, iid), task.attacker);
         if (s.cards[task.attacker]) this.offerHandTriggers(s.cards[task.attacker].owner, (ht) => ht.when === 'ownUnblocked' && matchFilter(s, this.reg, task.attacker, ht.filter));
         return false;
       }
@@ -8594,7 +8594,7 @@ export class Ctx {
     if (spec.maxTotalCostOfChosen) spec = { ...spec, maxTotalCostOfChosen: undefined, maxTotalCost: (s.lastChosen ?? []).filter((x) => s.cards[x]).reduce((a, x) => a + def(s, this.reg, x).cost, 0) + (spec.chosenCostPlus ?? 0) };
     if (spec.totalPowerBelowSource) spec = { ...spec, totalPowerBelowSource: undefined, maxTotalPower: s.cards[source]?.zone === 'battle' ? power(s, this.reg, source) - 1 : 0 };
     if (spec.maxTotalPowerOfSource) spec = { ...spec, maxTotalPowerOfSource: undefined, maxTotalPower: s.cards[source]?.zone === 'battle' ? power(s, this.reg, source) : 0 };
-    if (spec.countOfChosen) spec = { ...spec, countOfChosen: undefined, count: (s.lastChosen ?? []).length, upTo: !spec.countExact };
+    if (spec.countOfChosen) spec = { ...spec, countOfChosen: undefined, count: (s.lastChosen ?? []).length + (spec.countPlus ?? 0), upTo: !spec.countExact };
     if (spec.maxTotalPowerBelowEvent) {
       const x = spec.powerBelowIid ?? source;
       spec = { ...spec, maxTotalPowerBelowEvent: undefined, maxTotalPower: s.cards[x] ? power(s, this.reg, x) - 1 : 0 };
@@ -8696,7 +8696,7 @@ export class Ctx {
             source,
             prompt: `${this.name(source)}：${spec.distinctCost ? 'コストがすべて異なるように' : ''}${spec.maxTotalPower !== undefined ? `パワーの合計が${spec.maxTotalPower}以下になるように` : ''}${spec.maxTotalCost !== undefined ? `コストの合計が${spec.maxTotalCost}以下になるように` : ''}${spec.upTo ? `${n}枚まで` : `${n}枚`}選んで${verb}`,
             candidates,
-            min: spec.upTo ? 0 : n,
+            min: spec.upTo ? Math.min(spec.countPlus ?? 0, n) : n,
             max: n,
             harmful,
             // 手札から選ぶ時は中身を見て選ぶ（「相手の手札を見て1枚選び」）
@@ -9151,7 +9151,7 @@ export class Ctx {
         if (e.target.kind === 'creature') {
           const hit = e.target.iid;
           (s.usedThisTurn ??= []).push(`attacked:${hit}`);
-          this.triggerFrom(hit, 'onAttacked');
+          this.triggerFrom(hit, 'onAttacked', undefined, e.attacker);
           for (const x of battleAll()) this.triggerFrom(x, 'onAnyAttacked', (ab) => this.whoMatches(ab.who, s.cards[x].owner, s.cards[hit].owner), hit);
         }
         // 手札にある間の誘発：ニンジャ・ストライク（相手の攻撃）、鬼エンド（クリーチャーの攻撃）、アタック・チャンスR（自分の攻撃）

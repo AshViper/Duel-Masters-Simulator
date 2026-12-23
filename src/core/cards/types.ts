@@ -269,6 +269,8 @@ export interface TargetSpec {
   maxCostOfChosen?: boolean;
   /** 直前に選んだ枚数まで選ぶ */
   countOfChosen?: boolean;
+  /** countOfChosen の数に足す（足した分は必ず選ぶ：「1体選ぶ。その後、〜1枚につき他の1体を選んでもよい」） */
+  countPlus?: number;
   /** countOfChosen の数を「ちょうど」選ぶ（省略時は最大） */
   countExact?: boolean;
   /** パワーの合計が、誘発の原因のクリーチャーのパワー未満になるように */
@@ -487,7 +489,7 @@ export type Condition =
   /** 自分のマナゾーンのカードが相手より多い */
   | { type: 'manaMoreThanFoe' }
   /** 自分のクリーチャーのパワーが一番大きい（同じ値でもよい） */
-  | { type: 'ownPowerLargest' }
+  | { type: 'ownPowerLargest'; /** 同じパワーは含まない */ strict?: boolean }
   /** このクリーチャーの下に条件に合うカードがある */
   | { type: 'underHas'; filter: CardFilter }
   /** このターンに、そのプレイヤーのクリーチャーがバトルに勝っていた */
@@ -1426,7 +1428,7 @@ export interface Applies {
 /** 常在効果（バトルゾーンにある間、または turnStatic でターン終了まで有効） */
 export type StaticAbility = (
   /** 相手が自分のシールドを選ぶ時、かわりに自分が選ぶ */
-  | { type: 'chooseOwnShields' }
+  | { type: 'chooseOwnShields'; /** 相手のシールドを、かわりに相手自身が選ぶ */ foe?: boolean }
   /** turnStatic で使う：このターン、合うクリーチャーは能力・置換効果・種族を得る。chosenOnly: 直前に選んだカードだけ（iids はエンジン内部用） */
   | { type: 'turnGrant'; appliesTo: Applies; abilities?: TriggeredAbility[]; replacements?: ReplacementAbility[]; addRace?: string; chosenOnly?: boolean; iids?: string[] }
   /** 自分が「S・トリガー」を使って唱えた呪文は、墓地のかわりに手札に戻る */
