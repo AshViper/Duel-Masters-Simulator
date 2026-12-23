@@ -280,6 +280,8 @@ function bindSubjectFilters<T>(x: T, subjectDef: CardDefinition | undefined, sub
   if (Array.isArray(x)) return x.map((y) => bindSubjectFilters(y, subjectDef, subjectPower)) as unknown as T;
   if (!x || typeof x !== 'object') return x;
   const o = x as Record<string, unknown>;
+  // 「このターン、召喚した時」の中身は、置いた時ではなく召喚した時に入れる
+  if (o.type === 'onPlayThisTurn') return x;
   if ('subjectRel' in o || 'sameRaceAsSubject' in o || 'sameNameAsSubject' in o) {
     const { subjectRel, sameRaceAsSubject, ...rest } = o as CardFilter & Record<string, unknown>;
     const out: CardFilter = { ...(rest as CardFilter) };

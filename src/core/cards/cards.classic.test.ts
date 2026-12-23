@@ -1357,10 +1357,15 @@ describe('DM-11 の古い言い回し', () => {
     expect(zone(kill(structuredClone(endTurn(s)), x), m, sh)).toEqual(['mana', 'shield']);
     const t0 = setup(8);
     const copies = [1, 2].map(() => put(t0, 0, T.sigmaX.id, 'deck'));
-    let cand: string[] = [];
-    const t = cast(cast(t0, T.sekihi.id), T.sigmaX.id, (p) => (p.candidates?.includes(copies[0]) ? ((cand = p.candidates), [copies[0]]) : undefined));
-    expect(cand.sort()).toEqual([...copies].sort());
-    expect(zone(t, ...copies)).toEqual(['battle', 'deck']);
+    const other = put(t0, 0, T.big.id, 'deck');
+    const asked: string[][] = [];
+    const t = cast(cast(t0, T.sekihi.id), T.sigmaX.id, (p) => (asked.push(p.candidates ?? []), undefined));
+    expect(asked.flat()).not.toContain(other);
+    expect([zone(t, ...copies).sort(), t.cards[other].zone]).toEqual([['battle', 'deck'], 'deck']);
+    // 山札に同じ名前がなければ、ほかのクリーチャーは出せない
+    const u0 = setup(8);
+    const alone = put(u0, 0, T.big.id, 'deck');
+    expect(cast(cast(u0, T.sekihi.id), T.sigmaX.id, (p) => (p.candidates?.includes(alone) ? [alone] : undefined)).cards[alone].zone).toBe('deck');
   });
 });
 
