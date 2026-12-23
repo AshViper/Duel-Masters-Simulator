@@ -2331,3 +2331,20 @@ describe('22ex1 その2', () => {
     for (const x of [lock, up, hyper, next, gear]) expect(x.support).toBe('full');
   });
 });
+
+describe('ウェーブストライカー', () => {
+  const ws = 'ウェーブストライカー（「ウェーブストライカー」を持つクリーチャーが他に２体以上あれば、このクリーチャーに次のw能力を与える）';
+  const a = c('なみ1', [ws, 'wこのクリーチャーのパワーを+4000し', '、「ブロッカー」を与える。']);
+  const b = c('なみ2', [ws, 'wこのクリーチャーを出した時、自分の山札の上から１枚目をマナゾーンに置く。その後、クリーチャーを１体、自分のマナゾーンから手札に戻す。']);
+  it('他に2体いる時だけ働く（相手のも数える）', () => {
+    expect([a.support, b.support]).toEqual(['full', 'full']);
+    Object.assign(reg, buildRegistry([a, b]));
+    const s = newGame();
+    const x = put(s, 0, a.id, 'battle');
+    put(s, 0, b.id, 'battle');
+    expect(power(s, reg, x)).toBe(1000);
+    put(s, 1, b.id, 'battle');
+    expect(power(s, reg, x)).toBe(5000);
+    expect(keywords(s, reg, x).blocker).toBe(true);
+  });
+});

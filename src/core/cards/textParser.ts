@@ -3420,6 +3420,15 @@ export function parseAbilityText(text: string, kind: 'creature' | 'spell' | 'oth
   }
 }
 
+/** 能力語の次の行（w など）にある言い回しを、読める形の文に分ける */
+function waveBodies(body: string): string[] {
+  const t = body.replace('このクリーチャーを出した時', 'このクリーチャーが出た時');
+  const both = t.match(/^このクリーチャーに、「(ブロッカー)」と「(スレイヤー)」を与える/);
+  if (both) return [both[1], both[2]];
+  const plus = t.match(/^このクリーチャーのパワーは\+(\d+)され、(.+)$/);
+  return plus ? [`このクリーチャーのパワーを+${plus[1]}する。`, `このクリーチャーは${plus[2]}`] : [t];
+}
+
 function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): ParsedAbilities {
   const result: ParsedAbilities = { keywords: {}, abilities: [], statics: [], replacements: [], manualLines: [], parsedLines: [] };
   // 超魂X：この行より後の能力は、このカードが下にあるクリーチャーにも与える
@@ -3580,8 +3589,13 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       pendingFrame = null;
       const tmp = empty();
       const bodyLine = rawLine.normalize('NFKC').trim().replace(/^(?:\{[a-zA-Z]\}|[a-zA-Z](?![a-zA-Z]))\s*/, '');
-      const ok = kind !== 'other' && (applyKeywordLine(bodyLine, tmp.keywords) || parseLine(bodyLine, options, kind, tmp)) && !tmp.replacements.length && !tmp.abilities.some((a) => a.effects.some((e) => e.type === 'manual'));
-      const key = [rawLine, ...options.map((o) => `▶${o}`)].join('\n');
+      // 公式の文字データが「、」の前で改行している行（堅防の使徒アースラ）
+      let body = bodyLine;
+      const rest: string[] = [];
+      while (lines[li + 1]?.line.startsWith('、')) rest.push(lines[++li].line);
+      body += rest.join('');
+      const ok = kind !== 'other' && waveBodies(body).every((b) => applyKeywordLine(b, tmp.keywords) || parseLine(b, options, kind, tmp)) && !tmp.replacements.length && !tmp.abilities.some((a) => a.effects.some((e) => e.type === 'manual'));
+      const key = [rawLine, ...rest, ...options.map((o) => `▶${o}`)].join('\n');
       if (ok) {
         const and = (c?: Condition): Condition => (c ? { type: 'and', conditions: [frame.condition, c] } : frame.condition);
         if (Object.keys(tmp.keywords).length) result.statics.push({ type: 'grantKeyword', keywords: tmp.keywords, appliesTo: { owner: 'self', onlySelf: true }, condition: frame.condition });
