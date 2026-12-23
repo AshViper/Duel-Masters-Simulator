@@ -5,6 +5,8 @@ export const other = (p: PlayerId): PlayerId => (p === 0 ? 1 : 0);
 
 /** 対戦中のカード個体。同名カードでも iid で個別に識別する。 */
 export interface CardInstance {
+  /** このゲームで持ち主が最初に出した、この名前のカード */
+  firstOfName?: boolean;
   /** foeCostCut の呪文を唱える時に選んだ、相手のクリーチャー */
   costFoe?: string;
   olUses?: { turn: number; before: number; after: number };
@@ -126,6 +128,8 @@ export interface CardInstance {
 }
 
 export interface PlayerState {
+  /** このゲーム中にバトルゾーンに出したカードの名前 */
+  enteredNames?: string[];
   ownDestroyedThisTurn?: number;
   id: PlayerId;
   name: string;

@@ -1476,6 +1476,12 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       for (const p of [0, 1] as PlayerId[]) for (const b of battleAndFields(state, reg, p)) for (const cv of def(state, reg, b).civilizations) if (cv !== 'zero') civs.add(cv);
       return civs.size >= c.min;
     }
+    case 'hostAlsoGear': {
+      const host = source ? state.cards[source]?.equippedTo : undefined;
+      return !!host && Object.values(state.cards).some((x) => x.iid !== source && x.zone === 'battle' && x.equippedTo === host && def(state, reg, x.iid).name.includes(c.nameIncludes));
+    }
+    case 'firstOfName':
+      return !!(source && state.cards[source]?.firstOfName);
     case 'gearAttached': {
       const host = source ? state.cards[source]?.equippedTo : undefined;
       return !!host && state.cards[host]?.zone === 'battle' && (!c.hostFilter || matchFilter(state, reg, host, c.hostFilter, source, true));

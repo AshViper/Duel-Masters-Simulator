@@ -3496,7 +3496,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       continue;
     }
     // シールド・フォース：「このクリーチャーを出す時、自分のシールドを1つ選んでもよい。そのシールドがシールドゾーンにある間、このクリーチャーに次の{l}能力を与える」
-    const sfM = kind === 'creature' ? nfkc.replace(/\s+/g, '').match(/^シールド・フォース[（(].*次の(?:\{([a-zA-Z]+)\}|([a-zA-Z]))能力を与える[）)]$/) : null;
+    const sfM = kind === 'creature' ? nfkc.replace(/\s+/g, '').match(/^シールド・フォース[（(].*次の(?:\{([a-zA-Z]+)\}|([a-zA-Z]))能力を(?:与える|得る)[）)]$/) : null;
     if (sfM) {
       labelConds[sfM[1] ?? sfM[2]] = { type: 'shieldForce' };
       result.abilities.push({ when: 'onSummon', effects: [{ type: 'shieldForce' }] });
@@ -3631,6 +3631,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       if (lineDef.handTriggers?.length) (result.handTriggers ??= []).push(...lineDef.handTriggers);
       if (lineDef.selfCost) result.selfCost = lineDef.selfCost;
       if (lineDef.condCost) result.condCost = lineDef.condCost;
+      if (lineDef.gZero) result.gZero = lineDef.gZero;
       if (lineDef.evolveSpec) result.evolveSpec = lineDef.evolveSpec;
       if (lineDef.summonFrom) result.summonFrom = lineDef.summonFrom;
       if (lineDef.shieldTriggerIf) result.shieldTriggerIf = lineDef.shieldTriggerIf;

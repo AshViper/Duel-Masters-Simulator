@@ -23,6 +23,7 @@ export interface LineDef {
   summonFrom?: CardDefinition['summonFrom'];
   /** メモ（どのカードの文か、など。処理には使わない） */
   note?: string;
+  gZero?: Condition;
 }
 
 export type LineDefs = Record<string, LineDef>;
