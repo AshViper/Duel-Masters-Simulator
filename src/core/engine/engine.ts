@@ -6532,6 +6532,8 @@ export class Ctx {
     const s = this.s;
     const d = def(s, this.reg, iid);
     s.cards[iid].faceUp = true;
+    // 「次に使うカード」の軽減は、コストを支払わずに使った時も使い切る
+    this.spendNextUse(controller, playFace(d, as === 'spell' && d.twin && d.type !== 'spell' ? 'twin' : face ?? 'main').civilizations);
     if (as === 'creature') {
       // 進化クリーチャー：進化元を選んで重ねて出す（超無限進化など）
       if (d.type === 'evolution') {
