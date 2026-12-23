@@ -1,6 +1,6 @@
 ---
 tags: [codemap, generated]
-generated: 2026-12-22
+generated: 2026-12-23
 ---
 # src/core/engine/engine.test.ts（451行）
 

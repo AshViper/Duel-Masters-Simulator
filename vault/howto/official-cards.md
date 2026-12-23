@@ -18,4 +18,11 @@ updated: 2026-11-27
 - 保存先：IndexedDB（`src/db`）、画像は `imageCache.ts`、まとめての書き出し／読み込みは `backup.ts`
 - デッキ文字列の読み取り：`src/core/deck/deckText.ts`（名前の照合は `normalizeCardName` / `nameMatchScore`）
 
+## 新しい順の確認（全自動化の作業）
+1. `node scripts/official-check.mjs 26rp3 26ex3`（商品コードは発売の新しい順：26rp4 26bd1 26ex5 26ex4 26rp3 26ex3 26ex2 26rp2 26ex1 26rp1 26sd1 25ex4 …）。手動の文とカード名だけ出る。取得した詳細は `design/official-cache/`（gitignore）に残る
+2. 文の読み取りを確かめる：`node scripts/official-check.mjs --spell --text '文' '文'`（複数まとめて1回で）
+3. 直す → 商品を再実行して0 → `cards.official.test.ts` にエンジンで動くテストを足す
+- 落とし穴：officialPatterns の LINES の照合先は normalizeText と言い換えの後の文（「ドラゴン・クリーチャー」が「・クリーチャー」二重になる等）。合わない時は `lineDefKey(文)` を出して比べる
+- 落とし穴：「タップして使う能力」の本文は「このクリーチャーが出た時、本文」の形で照合される
+
 詳しい使い方は README.md の「公式カード検索と保存」「GitHub Pages で公式カード検索を使う」。

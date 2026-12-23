@@ -1,6 +1,6 @@
 ---
 tags: [codemap, generated]
-generated: 2026-12-22
+generated: 2026-12-23
 ---
 # src/core/cards/grammar.ts（2626行）
 

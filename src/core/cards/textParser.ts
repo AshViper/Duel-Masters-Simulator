@@ -1859,6 +1859,11 @@ function hasRealEffect(e: EffectDef): boolean {
 /** 「〜があれば、両方選んでもよい」の条件 */
 function parseBothCondition(text: string): Condition | null {
   // 「バトルゾーンに自分の闇のクリーチャーと火のクリーチャーがそれぞれ1体以上あれば」
+  const one = text.match(/^(?:バトルゾーンに)?自分の([^と、]+?)があれば$/);
+  if (one) {
+    const filter: CardFilter = {};
+    return parseSubject(one[1], filter) ? { type: 'compare', left: { who: 'self', zone: 'battle', filter }, op: '>=', right: 1 } : null;
+  }
   const pair = text.match(/^(?:バトルゾーンに)?自分の(.+?)と(.+?)がそれぞれ(\d+)体以上あれば$/);
   if (pair) {
     const conds: Condition[] = [];
@@ -2681,6 +2686,18 @@ function parseRevealIf(next: string[]): { effect: EffectDef; used: number } | nu
 /** 「水のカード」「進化クリーチャー以外のクリーチャー」など、選ぶカードの条件を読む（空なら条件なし） */
 function parsePickWhat(w: string, filter: CardFilter): boolean {
   if (!w) return true;
+  // 「アンノウン、ゼニス、無色のカード」：どれか1つに当たるもの
+  const list = w.match(/^([^、の]+(?:、[^、の]+){2,})の?カード$/);
+  if (list) {
+    const fs = list[1].split('、').map((x) => {
+      const f: CardFilter = {};
+      return parsePickWhat(/^(光|水|闇|火|自然|無色)$/.test(x) ? `${x}のカード` : x, f) ? f : null;
+    });
+    if (fs.every(Boolean)) {
+      filter.anyOf = fs as CardFilter[];
+      return true;
+    }
+  }
   const wm = w.match(/^(.*?)(クリーチャー|呪文|カード|エレメント)$/);
   const tmp: CardFilter = {};
   if (wm && parseMods(wm[1], tmp)) {
@@ -3510,7 +3527,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       } else result.manualLines.push(rawLine);
       continue;
     }
-    const tapM = kind === 'creature' && !options.length ? modernWording(nfkc).replace(/\s+/g, '').match(/^(この|これをクロスした|これを装備した)クリーチャーで攻撃するかわりに、?タップして次の(?:[a-zA-Z]|\{[a-zA-Z]+\})?能力を使ってもよい。?$/) : null;
+    const tapM = kind === 'creature' && !options.length ? modernWording(nfkc).replace(/\s+/g, '').match(/^(この|これをクロスした|これを装備した)クリーチャーで攻撃するかわりに、?タップして(?:次の|その)(?:[a-zA-Z]|\{[a-zA-Z]+\})?能力を使ってもよい。?$/) : null;
     if (tapM) {
       pendingTap = { viaEquip: tapM[1] !== 'この', key: rawLine };
       continue;
@@ -4667,7 +4684,7 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
     return true;
   }
   // 鬼タイム：「自分と相手のシールドの数が合計6つ以下なら、真上の能力を無視する」＝直前の能力は、合計が7つ以上の時だけ働く
-  const oniIgnore = t.match(/^鬼タイム[:：]自分と相手のシールドの数が合計(\d+)つ以下なら、真上の能力を無視する。?$/);
+  const oniIgnore = t.match(/^鬼タイム[:：]自分と相手のシールド(?:の数)?が合計(\d+)つ以下なら、真上の(?:▪️)?能力を無視する。?$/);
   if (oniIgnore && out.abilities.length) {
     const last = out.abilities[out.abilities.length - 1];
     const active: Condition = { type: 'not', condition: { type: 'compare', left: { who: 'any', zone: 'shield' }, op: '<=', right: n(oniIgnore[1]) } };
@@ -4811,7 +4828,7 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
   const anyLabel = condInReminder
     ? null
     : (t.match(/^[^、。:：「」]{2,14}?\d*(?:\((?:光|水|闇|火|自然)\))?[:：](.{8,})$/) ?? t.match(/^[^、。:：「」-]{0,10}覚醒-(.{8,})$/) ?? t.match(/^[^、。:：「」-]{2,14}-((?:この|自分|相手|各ターン|バトルゾーン).{8,})$/));
-  if (anyLabel && !/^(?:進化|NEO進化|G-NEO進化|侵略|革命チェンジ|シンパシー|G・ゼロ|アタック・チャンス|Dスイッチ|ハイパー化|ウルトラ・セイバー)[:：-]/.test(t)) {
+  if (anyLabel && !/^(?:進化|NEO進化|G-NEO進化|侵略|革命チェンジ|シンパシー|G・ゼロ|アタック・チャンス|Dスイッチ|(?:OVER)?ハイパー化|ウルトラ・セイバー)[:：-]/.test(t)) {
     const tmp: ParsedAbilities = { keywords: {}, abilities: [], statics: [], replacements: [], manualLines: [], parsedLines: [] };
     if (parseLine(anyLabel[1], options, kind, tmp) && !tmp.abilities.some((a) => a.effects.some((e) => e.type === 'manual'))) {
       mergeParsed(out, tmp);
@@ -4875,7 +4892,7 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
   }
   // 進化元（「進化：自分の火のクリーチャー1体の上に置く」など）は語の組み立て（grammar.ts の parseEvolveHead）で読む
   // ハイパー化：「ハイパー化：自分の他のクリーチャーを1体タップする」
-  const hy = t.match(/^ハイパー化[:：]自分の(他の)?(.*?)クリーチャーを(\d+)体タップする。?$/);
+  const hy = t.match(/^(?:OVER)?ハイパー化[:：]自分の(他の)?(.*?)クリーチャーを(\d+)体タップする。?$/);
   if (hy && kind === 'creature') {
     const filter: CardFilter = {};
     if (!parseMods(hy[2], filter)) return false;
@@ -4904,7 +4921,7 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
     out.evolveSpec = { zones: [], count: 0, optional: true };
     out.keywords.sMax = true;
     // 「自分がゲームに負ける時、またはこのクリーチャーが離れる時、かわりに自分の表向きのカードを3枚破壊してもよい」
-    const sm = t.match(/^[^:：]{0,6}S-MAX進化[:：]自分がゲームに負ける時、またはこのクリーチャーが(?:バトルゾーンを)?離れる時、かわりに自分の表向きのカードを(\d+)(?:枚|つ)破壊してもよい。?$/);
+    const sm = t.match(/^[^:：]{0,6}S-MAX進化[:：]自分がゲームに負ける時、?またはこのクリーチャーが(?:バトルゾーンを)?離れる時、かわりに自分の表向きのカードを(\d+)(?:枚|つ)破壊してもよい。?$/);
     if (sm) {
       out.keywords.avertLoss = n(sm[1]);
       out.replacements.push({ event: 'leaveBattle', subject: 'self', instead: 'destroyOther', count: n(sm[1]), anyCard: true, optional: true });
@@ -5343,6 +5360,7 @@ const S_CLASS_ZONES: Record<string, { zones: NonNullable<AttackSwap['zones']>; c
   不死: { zones: ['graveyard'] },
   原始: { zones: ['mana'] },
   轟速: { zones: ['graveyard', 'battle'] },
+  天災: { zones: ['battle', 'graveyard', 'mana'], cardOnly: true },
 };
 
 /**

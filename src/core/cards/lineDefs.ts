@@ -15,6 +15,7 @@ export interface LineDef {
   handTriggers?: HandTrigger[];
   shieldTriggerIf?: Condition;
   selfCost?: CardDefinition['selfCost'];
+  gZero?: CardDefinition['gZero'];
   condCost?: CardDefinition['condCost'];
   evolveSpec?: CardDefinition['evolveSpec'];
   summonFrom?: CardDefinition['summonFrom'];

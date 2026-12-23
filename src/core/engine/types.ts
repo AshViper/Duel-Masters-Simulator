@@ -5,6 +5,10 @@ export const other = (p: PlayerId): PlayerId => (p === 0 ? 1 : 0);
 
 /** 対戦中のカード個体。同名カードでも iid で個別に識別する。 */
 export interface CardInstance {
+  /** 唱えた呪文が、墓地のかわりに手札に戻る */
+  returnSpell?: boolean;
+  /** バトルゾーンを離れた時にタップしていたか・下にあったカード */
+  leftTapped?: boolean;
   iid: string;
   cardId: string;
   owner: PlayerId;
@@ -28,6 +32,10 @@ export interface CardInstance {
   sideways?: boolean;
   /** このカードが「EXライフ」で置かれたシールド */
   exShield?: boolean;
+  /** キング・セルが合体してキング・クリーチャーになっている */
+  king?: boolean;
+  /** 超次元ゾーンに置き換えられた。次の持ち主のターンのはじめに出す */
+  returnFromHyper?: boolean;
   /** このターン、攻撃の前にドローしたターン番号（ビビッドロー） */
   vividTurn?: number;
   /** 次に使う時、{xB}能力を使ってもよい */
@@ -155,6 +163,10 @@ export interface PlayerState {
   shieldsLeftThisTurn?: number;
   /** このターンにシールドゾーンに置かれたカードの枚数 */
   shieldsAddedThisTurn?: number;
+  /** このターンに墓地に置かれたカードの数 */
+  gravePutThisTurn?: number;
+  /** このターンに超次元ゾーンから出たカードの数 */
+  fromHyperThisTurn?: number;
 }
 
 export type Phase = 'start' | 'draw' | 'charge' | 'main' | 'attack' | 'end';
@@ -265,12 +277,12 @@ export type Task =
   /** after: 唱えた後、墓地のかわりに置く場所 */
   /** paid: マナゾーンのカードをタップして唱えた */
   /** from: 唱える前にカードがあったゾーン（「自分の手札から呪文を唱えた時」「自分の墓地から呪文を唱えた時」） */
-  | { kind: 'castSpell'; player: PlayerId; iid: string; side: 'main' | 'twin'; after?: 'deckBottom' | 'hand'; paid?: boolean; from?: ZoneName; counterAsked?: boolean }
+  | { kind: 'castSpell'; player: PlayerId; iid: string; side: 'main' | 'twin'; after?: 'deckBottom' | 'hand' | 'hyperspatial' | 'mana'; paid?: boolean; from?: ZoneName; counterAsked?: boolean; eaterAsked?: boolean; guardAsked?: boolean }
   /** summoned: 召喚で出る（効果で「出す」のではない） */
   /** godLinkTo: G・リンクするゴッド（'' はリンクしない。未定なら出る前に選ぶ） */
   | { kind: 'enterBattle'; godLinkTo?: string; player: PlayerId; iid: string; evolveFrom?: string[]; evolveDeck?: { count: number; creatureOnly?: boolean; pickCreature?: boolean }; evolveOn?: string; tapped?: boolean; replaceAttacker?: boolean; summoned?: boolean; paid?: boolean; byAlt?: string; byRevolution?: boolean; byInvasionZero?: boolean; equipTo?: string; auraGrAsked?: boolean; endOfTurn?: EndOfTurnLeave; grant?: { keywords: Keywords; untilNextTurn?: boolean; by: PlayerId } }
   /** 呪文を解決し終えたら墓地へ */
-  | { kind: 'spellToGrave'; iid: string; side?: 'main' | 'twin'; after?: 'deckBottom' | 'hand'; from?: ZoneName }
+  | { kind: 'spellToGrave'; iid: string; side?: 'main' | 'twin'; after?: 'deckBottom' | 'hand' | 'hyperspatial' | 'mana'; from?: ZoneName }
   | { kind: 'hyperize'; player: PlayerId; iid: string }
   /** リンク解除：表に戻ったセルのうち1枚を選んで超次元ゾーンに戻す */
   | { kind: 'linkRelease'; player: PlayerId; name: string; cells: string[]; destroyed: boolean }

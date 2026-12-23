@@ -1,8 +1,8 @@
 ---
 tags: [codemap, generated]
-generated: 2026-12-22
+generated: 2026-12-23
 ---
-# src/core/cards/officialConvert.ts（424行）
+# src/core/cards/officialConvert.ts（440行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -18,20 +18,20 @@ generated: 2026-12-22
 - L27 fn `parseCivs`
 - L35 fn `mapType`
 - L52 fn `faceText`
-- L57 fn `manualEffectCount`
-- L73 **export** const `MISSING_TWIN_SPELLS`
-- L81 **export** fn `convertOfficialCard`
-- L164 **export** fn `splitTwinName`
-- L169 fn `isForbiddenLabel`
-- L174 fn `forbiddenSealCount`
-- L197 fn `finalForbidden`
-- L220 **export** fn `mainFaceText`
-- L229 **export** fn `isCastle`
-- L233 **export** fn `faceKind`
-- L247 **export** fn `applyParsedEffects`
-- L380 **export** fn `unifySameName`
-- L399 type `AbilitySet`
-- L400 fn `hasAny`
-- L404 fn `compact`
-- L414 fn `twinKeywords`
+- L59 fn `manualEffectCount`
+- L75 **export** const `MISSING_TWIN_SPELLS`
+- L83 **export** fn `convertOfficialCard`
+- L166 **export** fn `splitTwinName`
+- L171 fn `isForbiddenLabel`
+- L176 fn `forbiddenSealCount`
+- L199 fn `finalForbidden`
+- L222 **export** fn `mainFaceText`
+- L231 **export** fn `isCastle`
+- L235 **export** fn `faceKind`
+- L249 **export** fn `applyParsedEffects`
+- L396 **export** fn `unifySameName`
+- L415 type `AbilitySet`
+- L416 fn `hasAny`
+- L420 fn `compact`
+- L430 fn `twinKeywords`
 

@@ -37,7 +37,7 @@ function manualEntries(card: CardDefinition): ManualEntry[] {
       .map((part) => ({ line: text.split('\n').find((l) => l.includes(part)) ?? part, kind, part }));
     return [...whole, ...parts];
   };
-  return [...of(card.text, faceKind(card)), ...(card.twin ? of(card.twin.text, 'spell') : [])];
+  return [...of(card.text, faceKind(card)), ...(card.kingForm ? of(card.kingForm.text ?? '', 'creature') : []), ...(card.twin ? of(card.twin.text, 'spell') : [])];
 }
 
 /** 手動の行ごとの、読み取りが止まった所（manualLines と同じ順） */

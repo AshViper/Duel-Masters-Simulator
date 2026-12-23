@@ -655,3 +655,512 @@ describe('公式の言い回し：クロスギアとゴッドリンク', () => {
     expect(crossCost(s, reg, 0, g, h)).toBe(2);
   });
 });
+
+describe('公式の言い回し：26bd1・26ex5 の能力', () => {
+  const N = {
+    kareil: c('かれいる', '相手が手札以外から自身のマナゾーンにカードを置いた時、相手は自身の手札を１枚選び、捨てる。'),
+    boost: spell('ぶーすと', '自分の山札の上から１枚を裏向きでマナゾーンに置く。'),
+    halkas: c('はるかす', '自分のクリーチャーが出た時、それと同じコストを持つ自分の他のクリーチャーがなければ、相手のクリーチャーを１体選ぶ。次の自分のターンのはじめまで、その選んだクリーチャーは攻撃もブロックもできない。その後、カードを１枚引く。', { cost: '3' }),
+    mars: c('まーず', 'メテオバーン：このクリーチャーが攻撃する時、これの下にあるカードを１枚相手に見ないで選ばせ、墓地に置いてもよい。それが火のクリーチャーなら、墓地から出す。', { power: '5000' }),
+    fire: c('ひ', [], { civ: '火' }),
+    giga: c('ぎが', 'メテオバーン：プレイヤーが呪文を実行する時、かわりにこのクリーチャーの下にあるカードを１枚墓地に置き、その実行するカードを持ち主の墓地に置いてもよい。'),
+    party: c('ぱーてぃ', 'このクリーチャーが出た時、相手のクリーチャーを３体まで選ぶ。相手はその中から１体をシールド化し、１体をマナゾーンに置き、１体を手札に戻す。'),
+    dorado: c('どらど', '相手のターンに、相手は可能なら１度は攻撃する。'),
+    festa: spell('ひのこ', '自分の山札の上から２枚を見る。その中から１枚をタップしてマナゾーンに置き、もう１枚を山札の下に置く。こうして火のカードをマナゾーンに置いたら、この呪文を唱えた後、墓地に置くかわりに手札に戻す。'),
+  };
+  Object.assign(reg, buildRegistry([...SAMPLE_CARDS, ...Object.values(C), ...Object.values(T), ...Object.values(N)]));
+  const under = (s: GameState, host: string, cardId: string) => {
+    const u = put(s, s.cards[host].owner, cardId, 'battle');
+    s.players[s.cards[host].owner].zones.battle = s.players[s.cards[host].owner].zones.battle.filter((x) => x !== u);
+    s.cards[host].under.push(u);
+    return u;
+  };
+
+  it('全部自動で読める', () => expect(Object.values(N).filter((x) => x.support !== 'full').map((x) => x.name)).toEqual([]));
+
+  it('相手が手札以外からマナに置くと、手札を捨てる', () => {
+    const s = newGame();
+    put(s, 1, N.kareil.id, 'battle');
+    expect(hand(play(s, N.boost.id).s)).toBe(0);
+  });
+
+  it('同じコストがなければ相手を止めて1枚引く', () => {
+    const s = newGame();
+    const foe = put(s, 1, T.dark.id, 'battle');
+    const after = play(s, N.halkas.id).s;
+    expect(hand(after)).toBe(1);
+    expect(keywords(after, reg, foe).cannotAttack).toBe(true);
+  });
+
+  it('下の火のクリーチャーを出す', () => {
+    const s = newGame();
+    const m = put(s, 0, N.mars.id, 'battle');
+    const u = under(s, m, N.fire.id);
+    expect(zone(attack(s, m), u)).toBe('battle');
+  });
+
+  it('下のカードを使って呪文を墓地に置く', () => {
+    const s = newGame();
+    const g = put(s, 1, N.giga.id, 'battle');
+    under(s, g, T.dark.id);
+    const { s: after, iid } = play(s, T.retrieve.id, {}, (p) => (p.kind === 'chooseMode' ? ['1'] : undefined));
+    expect(zone(after, iid)).toBe('graveyard');
+    expect(after.cards[g].under).toEqual([]);
+  });
+
+  it('選んだ3体を相手がシールド・マナ・手札に分ける', () => {
+    const s = newGame();
+    const foes = [1, 2, 3].map(() => put(s, 1, T.dark.id, 'battle'));
+    const after = play(s, N.party.id).s;
+    expect(foes.map((f) => zone(after, f)).sort()).toEqual(['hand', 'mana', 'shield']);
+  });
+
+  it('相手は1度は攻撃するまでターンを終われない', () => {
+    const s = newGame();
+    put(s, 1, N.dorado.id, 'battle');
+    put(s, 0, T.dark.id, 'battle');
+    expect(() => endTurn(s)).toThrow();
+  });
+
+  it('火のカードをマナに置いたら呪文が手札に戻る', () => {
+    const s = newGame();
+    top(s, 0, N.fire.id);
+    top(s, 0, N.fire.id);
+    const { s: after, iid } = play(s, N.festa.id);
+    expect(zone(after, iid)).toBe('hand');
+  });
+});
+
+describe('公式の言い回し：26rp3 の能力', () => {
+  const N = {
+    shako: c('しゃこ', '自分の山札の最後の１枚を引いたことによって自分がゲームに負ける時、かわりに勝つ。'),
+    crash: c('くらっしゅ', 'このクリーチャーが破壊された時、これがタップされていれば、このターンの後に自分のターンを追加する。'),
+    gaia: c('がいあ', '相手のクリーチャーが出る時、自分のマナゾーンのカードが相手のより多ければ、相手はかわりにそのクリーチャーをマナゾーンに置く。'),
+    jolly: c('じょりー', ['自分の、ジョーカーズとマナゾーンにあるジョーカーズ・カード１つにつき、このクリーチャーの召喚コストを１少なくする。ただしコストは０以下にならない。', 'このクリーチャーが出た時、自分の、ジョーカーズとマナゾーンにあるジョーカーズ・カードが合計５つ以上なら、文明を１つ選ぶ。このターン、相手はその文明を持つ呪文を唱えられない。'], { cost: '8', race: 'ジョーカーズ' }),
+    seigi: c('せいぎ', ['このカードを表向きでシールドゾーンに置いた時、カードを３枚引いてもよい。', '自分のターンのはじめに、このクリーチャーが表向きでシールドゾーンにあれば、コストを支払ったものとして召喚する。']),
+    nikujiru: c('にくじーる', 'コストを支払うかわりに、自分のクリーチャーとシールドと手札を１つずつ山札の下に置いて、このクリーチャーを召喚してもよい。', { cost: '9' }),
+    brand: c('ぶらんど', ['このクリーチャーが攻撃する時、相手のパワー6000以下のクリーチャーを１体選び、破壊する。その後、自分のマナゾーンに火のドラゴン・クリーチャーが５体以上あれば、カードを１枚引いてもよい。そうしたら、自分の手札からドラゴン・クリーチャーを１体出してもよい。', 'このクリーチャーが離れた時、その下にあったクリーチャーをアンタップする。']),
+    baby: c('べいびー', '相手のターンに相手のマナゾーンにあるカードの枚数よりコストが大きい相手のクリーチャーが出る時、自分の、ジョーカーズとマナゾーンにあるジョーカーズ・カードが合計３つ以上なら、相手はかわりにそのクリーチャーを山札の下に置き、その後、このクリーチャーを山札の下に置く。', { race: 'ジョーカーズ' }),
+    gate: spell('げーと', 'コストの合計が７以下になるように、ディスタスを好きな数、自分の手札、墓地、またはマナゾーンから出す。'),
+    rx: c('あーるえっくす', 'このクリーチャーが出た時、自分の手札を１枚捨て、カードを２枚引く。その後、このクリーチャーから進化できるコスト７以下のクリーチャーを１体、自分の手札からこのクリーチャーの上に置いてもよい。'),
+    king: c('きんぐ', ['バズレンダ [cc03]（このクリーチャーのコストを支払う時、追加で [cc03]を好きな回数支払ってもよい。このクリーチャーが出た時、その{O} 能力を１回と、追加で [cc03]支払った回数、使う）', '{O} 自分の山札をシャッフルし、上から１枚を表向きにする。それがクリーチャーまたは呪文なら、コストを支払わずに実行してもよい。']),
+    dokin: c('どきん', ['このクリーチャーが出た時、次の自分のターンのはじめまで、相手のクリーチャーすべての能力を無視する。', '相手のターンに相手がコスト９以下の、クリーチャーまたは呪文を実行した時、自分はカードを１枚引いてもよい。その後、コスト９以下の呪文を１枚、自分の手札からコストを支払わずに唱えてもよい。']),
+    dg: c('でぃーじー', ['このクリーチャーが出た時、自分の山札の上から３枚を表向きにする。その中からメタリカ・カードとドラゴン・カードと呪文をすべて手札に加え、残りを好きな順序で山札の下に置く。', '自分のターンの終わりに、裁きの紋章呪文を１枚、自分の手札からコストを支払わずに唱えてもよい。', '自分のターンの終わりに、すべてのシールドゾーンにある表向きのカードの合計が３枚以上なら、このクリーチャーを破壊してもよい。そうしたら、光のドラゴン・クリーチャーを１体、自分の手札から出す。']),
+    gyaia: c('ぎゃいあ', '相手の「このクリーチャーが出た時」で始まる能力を持つクリーチャーが出る時、相手はかわりにそれをマナゾーンに置く。'),
+  };
+  Object.assign(reg, buildRegistry([...SAMPLE_CARDS, ...Object.values(C), ...Object.values(T), ...Object.values(N)]));
+
+  it('全部自動で読める', () => expect(Object.values(N).filter((x) => x.support !== 'full').map((x) => x.name)).toEqual([]));
+
+  it('山札がなくなると勝つ', () => {
+    const s = newGame();
+    put(s, 0, N.shako.id, 'battle');
+    for (const x of [...s.players[0].zones.deck]) new Ctx(s, reg).moveCard(x, 'graveyard');
+    const ctx = new Ctx(s, reg);
+    ctx.checkStateBased();
+    expect(ctx.s.winner).toBe(0);
+  });
+
+  it('タップ状態で破壊されると追加ターン', () => {
+    const s = newGame();
+    const x = put(s, 0, N.crash.id, 'battle');
+    s.cards[x].tapped = true;
+    const ctx = new Ctx(s, reg);
+    ctx.moveCard(x, 'graveyard');
+    expect(ctx.s.cards[x].leftTapped).toBe(true);
+  });
+
+  it('マナが多ければ相手はマナに置かれる', () => {
+    const s = newGame();
+    put(s, 1, N.gaia.id, 'battle');
+    giveMana(s, 40, 1);
+    const { s: after, iid } = play(s, T.dark.id);
+    expect(zone(after, iid)).toBe('mana');
+  });
+
+  it('ジョーカーズの数だけ軽くなり、文明を選んで呪文を止める', () => {
+    const s = newGame();
+    const hand1 = put(s, 0, N.jolly.id, 'hand');
+    expect(effectiveCost(s, reg, 0, hand1)).toBe(8);
+    for (let i = 0; i < 5; i++) put(s, 0, N.baby.id, 'battle');
+    expect(effectiveCost(s, reg, 0, hand1)).toBe(3);
+    const after = play(s, N.jolly.id, {}, (p) => (p.kind === 'chooseMode' ? ['1'] : undefined)).s;
+    expect(after.turnStatics.length).toBe(1);
+  });
+
+  it('表向きシールドから召喚される', () => {
+    let s = newGame();
+    const x = put(s, 0, N.seigi.id, 'shield');
+    s.cards[x].faceUp = true;
+    s = endTurn(endTurn(s));
+    expect(zone(s, x)).toBe('battle');
+  });
+
+  it('山札の下に置いて召喚する', () => {
+    const s = newGame();
+    const own = put(s, 0, T.dark.id, 'battle');
+    put(s, 0, T.dark.id, 'shield');
+    put(s, 0, T.dark.id, 'hand');
+    const iid = put(s, 0, N.nikujiru.id, 'hand');
+    expect(canPlay(s, reg, 0, iid)).toBeDefined();
+    const after = settle(act(s, { type: 'PLAY_CARD', player: 0, iid, alt: 0 } as Action));
+    expect(zone(after, iid)).toBe('battle');
+    expect(zone(after, own)).toBe('deck');
+  });
+
+  it('好きな数のディスタスを出す・能力無視・相手の実行に反応', () => {
+    const d1 = c('でぃす', [], { race: 'ディスタス', cost: '3' });
+    Object.assign(reg, buildRegistry([...SAMPLE_CARDS, ...Object.values(C), ...Object.values(T), ...Object.values(N), d1]));
+    const s = newGame();
+    const g = put(s, 0, d1.id, 'graveyard');
+    expect(zone(play(s, N.gate.id).s, g)).toBe('battle');
+    const s2 = newGame();
+    expect(play(s2, N.dokin.id).s.turnStatics.length).toBe(1);
+  });
+
+  it('手札から進化先を上に置く', () => {
+    const evo = c('しんか', '進化：自分のクリーチャー１体の上に置く。', { type: '進化クリーチャー', cost: '5' });
+    Object.assign(reg, buildRegistry([...SAMPLE_CARDS, ...Object.values(C), ...Object.values(T), ...Object.values(N), evo]));
+    const s = newGame();
+    const e = put(s, 0, evo.id, 'hand');
+    put(s, 0, T.dark.id, 'hand');
+    const after = play(s, N.rx.id, {}, (p) => (p.min === 0 ? [e] : [p.candidates!.find((x) => x !== e)!])).s;
+    expect(zone(after, e)).toBe('battle');
+  });
+
+  it('バズレンダで山札の上を使い、サッヴァークは条件の札を手札に加える', () => {
+    const s = newGame();
+    top(s, 0, T.dark.id);
+    expect(play(s, N.king.id).s.players[0].zones.battle.length).toBeGreaterThan(0);
+    const s2 = newGame();
+    top(s2, 0, T.kill2.id);
+    top(s2, 0, T.dark.id);
+    top(s2, 0, T.dark.id);
+    expect(hand(play(s2, N.dg.id).s)).toBe(1);
+  });
+});
+
+describe('公式の言い回し：26ex3 の能力', () => {
+  const N = {
+    gai: c('がいあっしゅ', '相手のクリーチャーは、出たターンに自分を攻撃できない。'),
+    mitsu: c('どみてぃうす', 'このクリーチャーが出た時、自分の山札の上から５枚を見る。その中から、コスト７以下の各文明のクリーチャーを１体ずつ選び、出してもよい。その後、残りを好きな順序で山札の下に置く。'),
+    musou: spell('むそう', '追加ターンにこの呪文を唱えられない。'),
+    ben: c('べん', '各ターンに１度、クリーチャーを自分のマナゾーンから召喚してもよい。それがディスタス・クリーチャーならコストを支払わずに召喚する。'),
+    seiju: c('せいじゅ', 'バトルゾーンから自分のマナゾーンにカードが置かれた時、カードを１枚引く。'),
+    toMana: spell('まなおくり', '自分のクリーチャーを１体、マナゾーンに置く。'),
+    outou: spell('おうとう', '自分の山札をシャッフルし、その後、上から５枚を表向きにする。その中からドラゴン・クリーチャーまたはNEOクリーチャーを１体出し、残りを好きな順序で山札の下に置く。このターン、そのクリーチャーに「ブロッカー」と「スピードアタッカー」を与え、このターンの終わりにマナゾーンに置く。'),
+    pal: c('ぱるてのん', 'プレイヤーは、各ターン、クリーチャーを３体までしか出せない。'),
+    rude: c('るーど', 'このクリーチャーが出た時、カードを１枚引く。その後、自分の手札の枚数以下のコストを持つ相手のクリーチャーをすべて、持ち主の手札に戻す。'),
+    afo: c('おーるふぉー', ['自分のターンの終わりに、自分のクリーチャーを１体破壊してもよい。そうしたら、そのクリーチャーよりコストが最大２大きい、水の、進化ではないクリーチャーを１体、自分の手札から出す。', 'Dスイッチ：自分のクリーチャーが出て、その能力がトリガーする時、この D２フィールドをゲーム中で１度上下逆さまにしてもよい。そうしたら、その能力は１度のかわりに２度トリガーする。'], { type: 'D2フィールド', power: '' }),
+    hana: c('はなみち', 'Dスイッチ：自分のターンのはじめに、この D２フィールドをゲーム中で１度上下逆さまにしてもよい。そうしたら、自分のマナゾーンにあるカードの枚数以下のコストを持つクリーチャーを１体、自分のマナゾーンから出す。', { type: 'D2フィールド', power: '' }),
+    mega: c('めが', 'このクリーチャーが出た時、自分の、ドラゴンではないクリーチャーをすべて破壊する。その後、自分の山札の上から、こうして破壊したクリーチャーと同じ数の、進化ではないドラゴンが出るまで表向きにする。こうして表向きにした進化ではないドラゴンをすべて出し、残りを墓地に置く。'),
+    seiiki: spell('せいいき', '自分の、進化ではないクリーチャーを１体、マナゾーンに置く。そうしたら、自分のマナゾーンにあるカードの枚数以下のコストを持つ進化クリーチャーを１体、自分のマナゾーンから出す。'),
+    triple: spell('てぃーてぃー', '次の中から１回選ぶ。\n▶相手のクリーチャーを３体まで選び、タップする。\n▶カードを３枚引く。\n▶このターン、次に召喚する自分のクリーチャーのコストを３少なくする。ただしコストは０以下にならない。そのクリーチャーが出た時、このターン、そのクリーチャーに「スピードアタッカー」を与える。'),
+    dragon: c('どら', [], { race: 'アーマード・ドラゴン', cost: '3' }),
+    evo: c('しんか2', '進化：自分のクリーチャー１体の上に置く。', { type: '進化クリーチャー', cost: '3' }),
+  };
+  const all = () => Object.assign(reg, buildRegistry([...SAMPLE_CARDS, ...Object.values(C), ...Object.values(T), ...Object.values(N)]));
+  all();
+
+  it('全部自動で読める', () => expect(Object.values(N).filter((x) => x.support !== 'full').map((x) => x.name)).toEqual([]));
+
+  it('出たターンの相手は自分を攻撃できない', () => {
+    const s = newGame();
+    put(s, 1, N.gai.id, 'battle');
+    const a = put(s, 0, T.dark.id, 'battle');
+    s.cards[a].enteredTurn = s.turn;
+    expect(keywords(s, reg, a).cannotAttackPlayers).toBe(true);
+  });
+
+  it('各文明1体ずつ出す', () => {
+    const s = newGame();
+    top(s, 0, T.water.id);
+    top(s, 0, T.dark.id);
+    expect(play(s, N.mitsu.id).s.players[0].zones.battle.length).toBeGreaterThan(1);
+  });
+
+  it('追加ターンには唱えられない', () => {
+    const s = newGame();
+    giveMana(s);
+    const iid = put(s, 0, N.musou.id, 'hand');
+    s.inExtraTurn = true;
+    expect(canPlay(s, reg, 0, iid)).toBe(false);
+  });
+
+  it('マナから召喚でき、バトルゾーンからマナに置かれたら引く', () => {
+    const s = newGame();
+    put(s, 0, N.seiju.id, 'battle');
+    put(s, 0, T.dark.id, 'battle');
+    const d = s.players[0].zones.battle[1];
+    expect(hand(play(s, N.toMana.id, {}, (q) => (q.candidates?.includes(d) ? [d] : undefined)).s)).toBe(1);
+  });
+
+  it('出したクリーチャーはターンの終わりにマナへ', () => {
+    const s = newGame();
+    for (const x of [...s.players[0].zones.deck]) new Ctx(s, reg).moveCard(x, 'graveyard');
+    const d = top(s, 0, N.dragon.id);
+    top(s, 0, T.dark.id);
+    const after = play(s, N.outou.id).s;
+    expect(zone(after, d)).toBe('battle');
+    expect(zone(endTurn(after), d)).toBe('mana');
+  });
+
+  it('手札の枚数以下の相手を戻す', () => {
+    const s = newGame();
+    const foe = put(s, 1, T.dark.id, 'battle');
+    expect(zone(play(s, N.rude.id).s, foe)).toBe('hand');
+  });
+
+  it('Dの花道は逆さまにしてマナから出す', () => {
+    let s = newGame();
+    put(s, 0, N.hana.id, 'battle');
+    giveMana(s, 3);
+    const d = put(s, 0, N.dragon.id, 'mana');
+    const pick = (q: P) => (q.candidates?.includes(d) ? [d] : undefined);
+    for (let k = 0; k < 2; k++) s = settle(act(s, { type: 'END_TURN', player: s.activePlayer }), pick);
+    expect(zone(s, d)).toBe('battle');
+  });
+
+  it('オール・フォー・ワンは出た時の能力を2度使う', () => {
+    const s = newGame();
+    put(s, 0, N.afo.id, 'battle');
+    expect(hand(play(s, N.rude.id).s)).toBe(2);
+  });
+
+  it('メガは破壊した数だけドラゴンを出す', () => {
+    const s = newGame();
+    put(s, 0, T.dark.id, 'battle');
+    const d = top(s, 0, N.dragon.id);
+    expect(zone(play(s, N.mega.id).s, d)).toBe('battle');
+  });
+
+  it('母なる星域はマナに置いて進化を出す', () => {
+    const s = newGame();
+    const a = put(s, 0, T.dark.id, 'battle');
+    const e = put(s, 0, N.evo.id, 'mana');
+    put(s, 0, T.water.id, 'battle');
+    const after = play(s, N.seiiki.id, {}, (p) => (p.candidates?.includes(a) ? [a] : undefined)).s;
+    expect(zone(after, a)).toBe('mana');
+    expect(zone(after, e)).toBe('battle');
+  });
+});
+
+describe('公式の言い回し：26ex2 の能力（一部）', () => {
+  const N = {
+    emra: c('えむら', 'このクリーチャーが攻撃する時、相手はバトルゾーン、シールドゾーン、マナゾーンから自身の表向きのカードを合計６枚選び、墓地に置く。'),
+    gedo: c('げどう', '相手のターンに、相手のクリーチャーが召喚以外の方法で出た時、そのクリーチャーを破壊する。'),
+    wada: c('わだゆめ', 'このクリーチャーが出た時または攻撃する時、奇数または偶数を選ぶ。次の自分のターンのはじめまで、選んだ側のコストの相手のクリーチャーは攻撃もブロックもできない。'),
+    hand: c('わだかに', '相手のターン中、自分の手札１枚につき、このクリーチャーのパワーを+1000する。'),
+    gs: c('じーえす', '自分のシールドゾーンにあるディスペクター・カードすべてに「G・ストライク」を与える。'),
+    gyu: c('ぎゅうじん', 'このクリーチャーが召喚によって出た時、相手は自身のクリーチャーをすべて山札に加えてシャッフルする。こうして相手が６体以上山札に加えたら、自分はゲームに勝つ。'),
+  };
+  Object.assign(reg, buildRegistry([...SAMPLE_CARDS, ...Object.values(C), ...Object.values(T), ...Object.values(N)]));
+
+  it('全部自動で読める', () => expect(Object.values(N).filter((x) => x.support !== 'full').map((x) => x.name)).toEqual([]));
+
+  it('表向きのカードを墓地に置かせる', () => {
+    const s = newGame();
+    const a = put(s, 0, N.emra.id, 'battle');
+    const foes = [put(s, 1, T.dark.id, 'battle'), put(s, 1, T.dark.id, 'mana')];
+    const after = attack(s, a);
+    expect(foes.map((f) => zone(after, f))).toEqual(['graveyard', 'graveyard']);
+  });
+
+  it('選んだ偶奇の相手は攻撃できない', () => {
+    const s = newGame();
+    const foe = put(s, 1, T.water.id, 'battle');
+    const after = play(s, N.wada.id, {}, (p) => (p.kind === 'chooseMode' ? ['1'] : undefined)).s;
+    expect(keywords(after, reg, foe).cannotAttack).toBe(true);
+  });
+
+  it('6体以上戻せば勝つ', () => {
+    const s = newGame();
+    for (let i = 0; i < 6; i++) put(s, 1, T.dark.id, 'battle');
+    expect(play(s, N.gyu.id).s.winner).toBe(0);
+  });
+});
+
+describe('公式の言い回し：26ex2 の残りの能力', () => {
+  const N = {
+    dg: c('でぃーじー', 'いずれかのプレイヤーの山札から、バトルゾーンまたはマナゾーンにカードが置かれる時、かわりにそのプレイヤーはそのカードを山札の下に置く。'),
+    boost: spell('まなぶーすと', '自分の山札の上から１枚目をマナゾーンに置く。'),
+    kakugo: spell('かくごのけっとう', '自分の山札の上から３枚を見る。その中から１枚を表向きでシールド化し、残りを１枚ずつ、手札と墓地に置く。こうして墓地に置いたカード以下のコストの相手のクリーチャーを１体選び、破壊する。'),
+    endless: c('えんどれす', 'このクリーチャーが出た時、各プレイヤー１人につき、そのプレイヤーのクリーチャーを２体選び、そのうち１体をもう１体の下に置いてもよい。'),
+    project: spell('ぷろじぇくと', '自分の山札の上から５枚を墓地に置く。その中から、バトルゾーンにある自分のゴッドとリンクできるゴッドを、好きな数リンクして出してもよい。'),
+    godL: c('ごっどひだり', '左G・リンク', { race: 'ゴッド' }),
+    godR: c('ごっどみぎ', '右G・リンク', { race: 'ゴッド' }),
+    imp: c('どうぞうあげ', '自分がゲームに負ける時、これが進化クリーチャーなら、かわりにこのクリーチャーの下にあるカードをすべて墓地に置いてもよい。'),
+  };
+  Object.assign(reg, buildRegistry([...SAMPLE_CARDS, ...Object.values(C), ...Object.values(T), ...Object.values(N)]));
+
+  it('全部自動で読める', () => expect(Object.values(N).filter((x) => x.support !== 'full').map((x) => x.name)).toEqual([]));
+
+  it('山札からマナに置くかわりに山札の下へ', () => {
+    const s = newGame();
+    giveMana(s);
+    put(s, 1, N.dg.id, 'battle');
+    const t = top(s, 0, T.dark.id);
+    const iid = put(s, 0, N.boost.id, 'hand');
+    const after = settle(act(s, { type: 'PLAY_CARD', player: 0, iid } as Action));
+    expect(zone(after, t)).toBe('deck');
+    expect(after.players[0].zones.deck[0]).toBe(t);
+  });
+
+  it('覚悟の決闘：シールドと手札と墓地に1枚ずつ置き、破壊する', () => {
+    const s = newGame();
+    const foe = put(s, 1, T.dark.id, 'battle');
+    for (let i = 0; i < 3; i++) top(s, 0, T.water.id);
+    const before = s.players[0].zones.shield.length;
+    const after = play(s, N.kakugo.id).s;
+    expect(after.players[0].zones.shield.length).toBe(before + 1);
+    expect(zone(after, foe)).toBe('graveyard');
+  });
+
+  it('2体を重ねる', () => {
+    const s = newGame();
+    const a = put(s, 1, T.dark.id, 'battle');
+    const b = put(s, 1, T.water.id, 'battle');
+    const after = play(s, N.endless.id, {}, (p) => (p.kind === 'selectCards' && p.candidates!.includes(a) ? [a, b] : [])).s;
+    expect(after.cards[b].under).toEqual([a]);
+  });
+
+  it('墓地に置いたゴッドをリンクして出す', () => {
+    const s = newGame();
+    const head = put(s, 0, N.godL.id, 'battle');
+    const g = top(s, 0, N.godR.id);
+    const after = play(s, N.project.id, {}, (p) => (p.kind === 'selectCards' ? p.candidates!.slice(0, 1) : undefined)).s;
+    expect(after.cards[head].godLinks).toContain(g);
+  });
+});
+
+describe('公式の言い回し：26rp2 の能力', () => {
+  const N = {
+    mill: c('うちゅう', 'このクリーチャーがシールドをブレイクする時、かわりに相手の山札の上から２枚を墓地に置く。'),
+    zoro: c('ぞろすた', '相手のターンに相手のクリーチャーが超次元ゾーン以外から出る時、かわりにそれを相手の超次元ゾーンに置く。次の相手のターンのはじめに、相手はそのクリーチャーを超次元ゾーンから出す。'),
+    qed: c('きゅーいー', 'このクリーチャーが出た時、自分の山札の上から５枚を表向きにする。その中から、異なるカードタイプを持つカードを好きな数選び、手札に加える。残りを好きな順序で山札の下に置く。'),
+    inf: c('むげん', 'バトル中、またはこれを山札で表向きにしている間、これのパワーを∞にする。'),
+    sunrise: c('さんらいず', ['このフィールドが出た時、これに封印を４つ付ける。', '禁断爆発：このフィールドから封印がすべて外れた時、これを山札に加えてシャッフルする。その後、カードを１枚、自分の墓地から手札に戻す。'], { type: '禁断フィールド', power: '' }),
+    vol: c('ぼるばる', '自分のターンの終わりに、このターン、クリーチャーが４体以上破壊されていれば、このターンの後に自分のターンを追加する。'),
+    gacha: c('じゃっじ', 'このクリーチャーが攻撃する時、自分が負けるか中止するまで、相手とガチンコ・ジャッジする。その後、こうして自分が勝った回数、このクリーチャーは相手のシールドを１つブレイクする。'),
+  };
+  Object.assign(reg, buildRegistry([...SAMPLE_CARDS, ...Object.values(C), ...Object.values(T), ...Object.values(N)]));
+
+  it('全部自動で読める', () => expect(Object.values(N).filter((x) => x.support !== 'full').map((x) => x.name)).toEqual([]));
+
+  it('ブレイクのかわりに山札を墓地へ', () => {
+    const s = newGame();
+    put(s, 1, T.dark.id, 'shield');
+    const a = put(s, 0, N.mill.id, 'battle');
+    const before = s.players[1].zones.deck.length;
+    const after = attack(s, a);
+    expect(after.players[1].zones.shield.length).toBe(1);
+    expect(after.players[1].zones.deck.length).toBe(before - 2);
+  });
+
+  it('相手のターンの召喚は超次元へ', () => {
+    const s = newGame();
+    put(s, 1, N.zoro.id, 'battle');
+    const { s: after, iid } = play(s, T.dark.id);
+    expect(zone(after, iid)).toBe('hyperspatial');
+  });
+
+  it('タイプの違うカードを1枚ずつ', () => {
+    const s = newGame();
+    for (let i = 0; i < 5; i++) top(s, 0, T.dark.id);
+    const after = play(s, N.qed.id).s;
+    expect(after.players[0].zones.hand.length).toBe(1);
+  });
+
+  it('禁断フィールドは封印が付く', () => {
+    const { s, iid } = play(newGame(), N.sunrise.id);
+    expect(s.cards[iid].seals?.length).toBe(4);
+  });
+});
+
+describe('公式の言い回し：26ex1 の能力', () => {
+  const cellText = '自分の手札またはマナゾーンに３種のキング・セル《新世界王の権威》《新世界王の思想》《新世界王の闘気》が揃っていれば、合体させ、コストを支払ってこのキング・クリーチャーを召喚してもよい。';
+  const cell = (name: string) => convertOfficialCard({ id: name, faces: [
+    { name, type: 'キング・セル', cost: '', civilization: '光/闇/火', power: '', race: '', packName: '(T)', abilities: ['このカードを自分の手札からマナゾーンに置いた時、アンタップする。'] },
+    { name: 'きんぐ', type: 'キング・クリーチャー', cost: '9', civilization: '光/闇/火', power: '555555', race: '', packName: '(T)', abilities: [cellText] },
+  ] } as never);
+  const cells = ['新世界王の権威', '新世界王の思想', '新世界王の闘気'].map(cell);
+  const N = {
+    garubi: c('がるび', 'このクリーチャーが出た時、相手の、クリーチャー１体またはシールドを１つ選び、持ち主のマナゾーンに置く。', { cost: '5' }),
+    swap: c('いれかえ', 'このクリーチャーが攻撃する時、バトルゾーンにあるエレメントを１つと、その持ち主のマナゾーンにある、それよりコストが小さいエレメント・クリーチャーを１つ選んでもよい。選ばれたエレメントの持ち主は、それらを入れ替える。'),
+    heart: c('かいほう', 'この鼓動が出た時、これに封印を６つ付け、その後、カードを１枚引く。', { type: '禁断の鼓動', power: '' }),
+  };
+  Object.assign(reg, buildRegistry([...SAMPLE_CARDS, ...Object.values(C), ...Object.values(T), ...Object.values(N), ...cells]));
+
+  it('全部自動で読める', () => expect([...Object.values(N), ...cells].filter((x) => x.support !== 'full').map((x) => x.name)).toEqual([]));
+
+  it('3種のキング・セルを合体して召喚する', () => {
+    const s = newGame();
+    giveMana(s);
+    const a = put(s, 0, cells[0].id, 'hand');
+    const b = put(s, 0, cells[1].id, 'hand');
+    const m = put(s, 0, cells[2].id, 'mana');
+    const after = settle(act(s, { type: 'PLAY_CARD', player: 0, iid: a, alt: 0 } as Action));
+    expect(zone(after, a)).toBe('battle');
+    expect(after.cards[a].under.sort()).toEqual([b, m].sort());
+  });
+
+  it('マナと入れ替える', () => {
+    const s = newGame();
+    const attacker = put(s, 0, N.swap.id, 'battle');
+    const big = put(s, 1, N.garubi.id, 'battle');
+    const small = put(s, 1, T.dark.id, 'mana');
+    const after = attack(s, attacker, (p) => (p.kind === 'selectCards' ? [p.candidates!.includes(big) ? big : small] : undefined));
+    expect([zone(after, big), zone(after, small)]).toEqual(['mana', 'battle']);
+  });
+});
+
+describe('公式の言い回し：26rp1 の能力', () => {
+  const N = {
+    dbl: c('えれくとろん', '自分がカードを引く時、かわりにカードを２枚引いてもよい。'),
+    draw: spell('いちまい', 'カードを１枚引く。'),
+    mis: c('みすきゅー', 'このクリーチャーが出た時、クリーチャーを１体選び、持ち主のマナゾーンに置く。その後、そのプレイヤーは自身の山札をシャッフルし、上から１枚を表向きにする。それがクリーチャーなら、そのプレイヤーはそれを出してもよい。'),
+    oboro: c('おぼろ', 'このクリーチャーが出た時、自分のマナゾーンにある文明１つにつき、カードを１枚引いてもよい。その後、引いたのと同じ枚数のカードを、自分の手札から好きな順序で山札の下に置く。'),
+  };
+  Object.assign(reg, buildRegistry([...SAMPLE_CARDS, ...Object.values(C), ...Object.values(T), ...Object.values(N)]));
+
+  it('全部自動で読める', () => expect(Object.values(N).filter((x) => x.support !== 'full').map((x) => x.name)).toEqual([]));
+
+  it('引く枚数が倍になる', () => {
+    const s = newGame();
+    put(s, 0, N.dbl.id, 'battle');
+    expect(play(s, N.draw.id).s.players[0].zones.hand.length).toBe(2);
+  });
+
+  it('マナに置いて、持ち主がシャッフルする', () => {
+    const s = newGame();
+    const foe = put(s, 1, T.dark.id, 'battle');
+    const after = play(s, N.mis.id, {}, (p) => (p.kind === 'selectCards' ? [foe] : undefined)).s;
+    expect(zone(after, foe)).toBe('mana');
+  });
+
+  it('引いた枚数だけ山札の下に置く', () => {
+    const after = play(newGame(), N.oboro.id).s;
+    expect(after.players[0].zones.hand.length).toBe(0);
+  });
+});
+
+describe('公式の言い回し：26sd1 の能力', () => {
+  const N = {
+    zen: c('ぜのん', 'このクリーチャーが出た時、自分の山札の上から６枚を見る。その中から２枚を手札に加え、残りを好きな順序で山札の下に置く。その後、自分の手札を１枚表向きにしてもよい。そうしたら、その表向きにしたカードと同じコストの相手のクリーチャーを１体選び、持ち主の手札に戻す。'),
+    silent: spell('きんぐだむ', '各プレイヤーは、クリーチャーをすべて、自身のマナゾーンから出す。これらのクリーチャーが出ることによって起こる効果やルールはすべて無視する。'),
+  };
+  Object.assign(reg, buildRegistry([...SAMPLE_CARDS, ...Object.values(C), ...Object.values(T), ...Object.values(N)]));
+
+  it('全部自動で読める', () => expect(Object.values(N).filter((x) => x.support !== 'full').map((x) => x.name)).toEqual([]));
+
+  it('見て2枚を手札に加える', () => {
+    const after = play(newGame(), N.zen.id).s;
+    expect(after.players[0].zones.hand.length).toBe(2);
+  });
+
+  it('マナのクリーチャーをすべて出す', () => {
+    const s = newGame();
+    const foe = put(s, 1, T.dark.id, 'mana');
+    expect(zone(play(s, N.silent.id).s, foe)).toBe('battle');
+  });
+});

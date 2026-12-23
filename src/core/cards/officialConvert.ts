@@ -50,7 +50,9 @@ function mapType(label: string, hasPower: boolean): CardType {
 }
 
 function faceText(f: OfficialCardFace): string {
-  return f.abilities.join('\n');
+  const text = f.abilities.join('\n');
+  const boost = text.match(/\n?爆進ダブル（([^（）]+?)[。]?）/);
+  return boost ? text.replace(boost[0], '').replace(/(選ぶ。)/, `$1${boost[1]}。`) : text;
 }
 
 /** 自動処理できない効果（manual）の数。入れ子の効果も数える */
@@ -106,7 +108,7 @@ export function convertOfficialCard(d: OfficialCardDetail): CardDefinition {
       }
     : undefined;
   // サイキック・クリーチャー：2面目は覚醒・覚醒リンクした後のクリーチャー
-  const psychicFace = !hyperFace && !forbiddenFace && /サイキック|ドラグハート/.test(typeLabel) && d.faces[1] && /クリーチャー/.test(d.faces[1].type) ? d.faces[1] : undefined;
+  const psychicFace = !hyperFace && !forbiddenFace && /サイキック|ドラグハート/.test(typeLabel) && d.faces[1] && /クリーチャー|ウエポン/.test(d.faces[1].type) ? d.faces[1] : undefined;
   const psychic: PsychicSide | undefined = psychicFace
     ? {
         back: {
@@ -304,6 +306,19 @@ export function applyParsedEffects(card: CardDefinition): CardDefinition {
         ...(main.awakenLink ? { link: main.awakenLink } : {}),
       }
     : undefined;
+  // キング・セル：2面目は3枚が合体して出るキング・クリーチャー
+  let kingParsed: ParsedAbilities | undefined;
+  if (card.typeLabel === 'キング・セル' && (card.twin || card.kingForm)) {
+    const t = card.kingForm ?? card.twin!;
+    kingParsed = parseAbilityText(t.text, 'creature');
+    card = {
+      ...card,
+      twin: undefined,
+      type: 'creature',
+      kingForm: { name: t.name, cost: t.cost, civilizations: t.civilizations, races: [], power: 555555, text: t.text, typeLabel: 'キング・クリーチャー', keywords: kingParsed.keywords, abilities: kingParsed.abilities, statics: kingParsed.statics, replacements: kingParsed.replacements },
+    };
+  }
+  if (kingParsed) main.altPlays = [...(main.altPlays ?? []), ...(kingParsed.altPlays ?? [])];
   let twin = card.twin;
   let twinParsed: ParsedAbilities | undefined;
   if (twin) {
@@ -323,6 +338,7 @@ export function applyParsedEffects(card: CardDefinition): CardDefinition {
     (hyperParsed ? hyperParsed.manualLines.length + manualEffectCount(hyperParsed.abilities) : 0) +
     (fParsed ? fParsed.manualLines.length + manualEffectCount(fParsed.abilities) : 0) +
     (finalSide ? manualEffectCount(finalSide.corners.map((effects) => ({ when: 'onSummon' as const, effects }))) : 0) +
+    (kingParsed ? kingParsed.manualLines.length + manualEffectCount(kingParsed.abilities) : 0) +
     (pParsed ? pParsed.manualLines.length + manualEffectCount(pParsed.abilities) : 0);
   const auto =
     (isForbidden ? 1 : 0) +

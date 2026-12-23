@@ -522,7 +522,7 @@ export function BattleScreen() {
   const side = (p: PlayerId) => {
     const P = g.players[p];
     const top = p !== me;
-    const handHidden = !canControl(p);
+    const handHidden = !canControl(p) && !g.players[p === 0 ? 1 : 0].zones.battle.some((x) => cardKeywords(g, registry, x).foeHandOpen);
     const targetable = canAttackPlayer && !!attacker && g.cards[attacker].owner !== p;
     const untapped = untappedManaCount(g, p);
     // 《カサブランカ》（マナはすべての文明）や《極楽鳥》（マナとしてタップできる）も含めて、支払いに使える文明を数える

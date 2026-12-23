@@ -50,6 +50,7 @@ export function def(state: GameState, reg: CardRegistry, iid: string): CardDefin
   const d = inst && reg[inst.cardId];
   if (!d) throw new Error(`unknown card ${iid}`);
   if (inst.flipped && d.forbidden) return forbiddenDef(d);
+  if (inst.king && d.kingForm) return { id: d.id, imageUrl: d.imageUrl, set: d.set, rarity: d.rarity, support: d.support, ...d.kingForm, type: 'creature' };
   if (inst.zone === 'battle' && d.keywords?.shieldCopy) return shieldCopyDef(d, inst.copyOf ? reg[inst.copyOf] : undefined);
   if (inst.zone === 'battle' && inst.becomes && reg[inst.becomes.cardId]) return reg[inst.becomes.cardId];
   let base = inst.flipped && d.psychic ? psychicBackDef(d) : inst.hyper && d.hyperForm ? hyperDef(d) : d;
@@ -346,6 +347,13 @@ export function matchTwinSpellSide(state: GameState, reg: CardRegistry, iid: str
 function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: CardFilter, source: string | undefined, noPower: boolean, d: CardDefinition): boolean {
   const inst = state.cards[iid];
   if (f.excludeSelf && iid === source) return false;
+  if (f.raceOfSource && !(source && d.races.some((r) => def(state, reg, source).races.includes(r)))) return false;
+  if (f.exShieldOnly && !inst.exShield) return false;
+  if (f.lowestCost && d.cost > Math.min(...battleCards(state, reg, inst.owner).map((x) => def(state, reg, x).cost))) return false;
+  if (f.costInChosen && !(state.lastChosen ?? []).some((x) => def(state, reg, x).cost === d.cost)) return false;
+  if (f.openCard && !(inst.zone === 'battle' || (inst.zone === 'shield' && inst.faceUp) || (inst.zone === 'mana' && inst.faceUp !== false))) return false;
+  if (f.costParity !== undefined && d.cost % 2 !== f.costParity) return false;
+  if (f.uniqueCostInBattle && state.players[inst.owner].zones.battle.some((x) => x !== iid && isCreatureType(def(state, reg, x).type) && def(state, reg, x).cost === d.cost)) return false;
   if (f.not && matchFilter(state, reg, iid, f.not, source, noPower)) return false;
   if (f.anyOf && !f.anyOf.some((x) => matchFilter(state, reg, iid, x, source, noPower))) return false;
   if (f.selfOnly && iid !== source) return false;
@@ -391,6 +399,11 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
     const sum = (state.lastChosen ?? []).filter((x) => state.cards[x]).reduce((a, x) => a + def(state, reg, x).cost, 0);
     if (d.cost > sum) return false;
   }
+  if (f.geCostOfChosen) {
+    const c = (state.lastChosen ?? []).filter((x) => state.cards[x]).map((x) => def(state, reg, x).cost);
+    if (!c.length || d.cost < Math.min(...c)) return false;
+  }
+  if (f.minUnder !== undefined && (inst.under?.length ?? 0) < f.minUnder) return false;
   if (f.ltCostOfChosen) {
     const c = (state.lastChosen ?? []).filter((x) => state.cards[x]).map((x) => def(state, reg, x).cost);
     if (!c.length || d.cost >= Math.min(...c)) return false;
@@ -627,7 +640,7 @@ function ownerMatches(owner: Applies['owner'], controller: PlayerId, target: Pla
 function appliesToCreature(state: GameState, reg: CardRegistry, a: ActiveStatic, applies: Applies, iid: string): boolean {
   const inst = state.cards[iid];
   // 「これを装備したクリーチャー」：発生源のウエポンを装備しているクリーチャーだけ
-  if (applies.equipped) return state.cards[a.source]?.equippedTo === iid && (!applies.filter || matchFilter(state, reg, iid, applies.filter, a.source, true));
+  if (applies.equipped) return state.cards[a.source]?.equippedTo === iid && (!applies.attacking || state.combat?.attacker === iid) && (!applies.filter || matchFilter(state, reg, iid, applies.filter, a.source, true));
   if (!ownerMatches(applies.owner, a.controller, inst.owner)) return false;
   if (applies.excludeSelf && iid === a.source) return false;
   if (applies.onlySelf && iid !== a.source) return false;
@@ -735,7 +748,9 @@ export function isUntargetable(state: GameState, reg: CardRegistry, iid: string,
   const inst = state.cards[iid];
   if (!inst || inst.zone !== 'battle') return false;
   const kw = keywords(state, reg, iid);
+  if (kw.untargetableByLowerCost && (spellCost ?? creatureCost) !== undefined && (spellCost ?? creatureCost)! < def(state, reg, iid).cost) return true;
   if (spellCost !== undefined && kw.untargetableBySpellCost !== undefined && spellCost <= kw.untargetableBySpellCost) return true;
+  if (creatureCost !== undefined && kw.untargetableByCreatureAbility) return true;
   if (creatureCost !== undefined && kw.untargetableByCreatureCost !== undefined && creatureCost <= kw.untargetableByCreatureCost) return true;
   return !!kw.untargetable || (!!kw.justDiver && justDiving(state, inst));
 }
@@ -760,7 +775,7 @@ export function oncePerTurnCostMods(state: GameState, reg: CardRegistry, player:
         ownerMatches(s.appliesTo.owner, a.controller, player) &&
         matchFace(face, d, s.appliesTo.filter) &&
         face.cost > (s.minCost ?? 1) &&
-        !(state.usedThisTurn ?? []).includes(`cmod:${a.source}`)
+        !(state.usedThisTurn ?? []).includes(`cmod:${a.source}${s.onceKey ?? ''}`)
       );
     })
     .map((a) => a.source);
@@ -778,7 +793,7 @@ function effectiveCostImpl(state: GameState, reg: CardRegistry, player: PlayerId
   // 「自分の山札の上からコストを支払わずに召喚してもよい」
   if (state.cards[iid]?.zone !== 'hand') {
     const src = zoneSummonSource(state, reg, player, iid);
-    if (src && activeStatics(state, reg).some((a) => a.source === src && a.static.type === 'summonFromZone' && a.static.free && a.static.zone === state.cards[iid].zone)) return 0;
+    if (src && activeStatics(state, reg).some((a) => a.source === src && a.static.type === 'summonFromZone' && (a.static.free || (!!a.static.freeFilter && matchFilter(state, reg, iid, a.static.freeFilter))) && a.static.zone === state.cards[iid].zone)) return 0;
   }
   let cost = face.cost;
   let floor = Math.min(face.cost, 1);
@@ -789,7 +804,7 @@ function effectiveCostImpl(state: GameState, reg: CardRegistry, player: PlayerId
     // 「各ターン、1体目の」：このターン、条件に合うカードをまだ使っていない時だけ
     if (s.firstPerTurn && (state.players[player].playedThisTurn ?? []).some((x) => state.cards[x] && matchFace(playFace(def(state, reg, x)), def(state, reg, x), s.appliesTo.filter))) continue;
     // 「各ターンに一度」：この能力をこのターンにまだ使っていない時だけ
-    if (s.oncePerTurn && (state.usedThisTurn ?? []).includes(`cmod:${a.source}`)) continue;
+    if (s.oncePerTurn && (state.usedThisTurn ?? []).includes(`cmod:${a.source}${s.onceKey ?? ''}`)) continue;
     if (s.handOnly && state.cards[iid]?.zone !== 'hand') continue;
     if (s.fromZone && state.cards[iid]?.zone !== s.fromZone) continue;
     if (s.condition && !evalCondition(state, reg, a.controller, s.condition, true, a.source)) continue;
@@ -959,7 +974,8 @@ export function handProtected(state: GameState, reg: CardRegistry, player: Playe
 
 /** 「可能なら毎ターン攻撃する」：まだ攻撃できるのに攻撃していないクリーチャー */
 export function forcedAttackers(state: GameState, reg: CardRegistry, player: PlayerId): string[] {
-  return battleCards(state, reg, player).filter((iid) => keywords(state, reg, iid).mustAttack && attackTargets(state, reg, player, iid).length > 0);
+  const once = !state.players[player].attacksThisTurn && battleCards(state, reg, player === 0 ? 1 : 0).some((x) => keywords(state, reg, x).foeMustAttackOnce);
+  return battleCards(state, reg, player).filter((iid) => (once || keywords(state, reg, iid).mustAttack) && attackTargets(state, reg, player, iid).length > 0);
 }
 
 /** 「〜を出せない」：このクリーチャーをバトルゾーンに出せない理由（出せるなら null） */
@@ -993,7 +1009,7 @@ export function useBlocked(state: GameState, reg: CardRegistry, player: PlayerId
 
 /** クロスギア gear を target にコストを支払わずにクロスできるか（「このクロスギアをコストを支払わずにサムライ・クリーチャーにクロスしてもよい」） */
 export function freeCross(state: GameState, reg: CardRegistry, gear: string, target: string): boolean {
-  return activeStatics(state, reg).some((a) => a.source === gear && a.static.type === 'freeCross' && matchFilter(state, reg, target, a.static.filter, gear));
+  return activeStatics(state, reg).some((a) => a.static.type === 'freeCross' && (a.static.onlySelf ? a.source === target : a.source === gear && matchFilter(state, reg, target, a.static.filter, gear)));
 }
 
 /** クロスするのに支払うコスト */
@@ -1003,7 +1019,7 @@ export function crossCost(state: GameState, reg: CardRegistry, player: PlayerId,
   let less = 0;
   for (const a of activeStatics(state, reg)) {
     const s = a.static;
-    if (s.type === 'crossDiscount' && a.source === (s.on === 'gear' ? gear : target) && matchFilter(state, reg, target, s.filter, a.source)) less += s.amount;
+    if (s.type === 'crossDiscount' && (s.allOwn ? a.controller === player : a.source === (s.on === 'gear' ? gear : target)) && matchFilter(state, reg, target, s.filter, a.source)) less += s.amount;
   }
   return less ? Math.max(Math.min(cost, 1), cost - less) : cost;
 }
@@ -1195,6 +1211,7 @@ export function countQuantity(state: GameState, reg: CardRegistry, controller: P
     q.filter?.cardType === 'field' ? state.players[p].zones.battle.filter((iid) => !state.cards[iid].flipped && !!reg[state.cards[iid].cardId]?.forbidden?.final) : [];
   // 「このクリーチャーの下にあるカード」
   // includeSource：「このクリーチャーに含まれるカード」＝下のカードとこのクリーチャー自身（バトルゾーンにある時）
+  if (q.attacksThisTurn) return players.reduce<number>((a, p) => a + (state.players[p].attacksThisTurn ?? 0), 0);
   if (q.discardedThisTurn) return players.reduce<number>((a, p) => a + (state.players[p].discardedThisTurn ?? 0), 0);
   if (q.drawnThisTurn) return players.reduce<number>((a, p) => a + (state.players[p].drawnThisTurn ?? 0), 0);
   if (q.zone === 'under') {
@@ -1206,6 +1223,7 @@ export function countQuantity(state: GameState, reg: CardRegistry, controller: P
   const hits = players.flatMap((p) => zones.flatMap((zone) => (zone === 'battle' ? [...inBattle(p), ...finalFields(p)] : zoneList(state, p, zone)).filter((iid) => matchFilter(state, reg, iid, q.filter, source, noPower))));
   // 「コストが異なる〜1体につき」：コストの種類の数
   if (q.distinctCivs) return new Set(hits.flatMap((iid) => def(state, reg, iid).civilizations).filter((c) => c !== 'zero')).size;
+  if (q.sumCost) return players.flatMap((p) => (q.zone === 'battle' ? inBattle(p) : state.players[p].zones[q.zone as 'mana'])).filter((x) => matchFilter(state, reg, x, q.filter, source)).reduce((a, x) => a + def(state, reg, x).cost, 0);
   if (q.distinctTypes)
     return new Set(hits.map((iid) => { const d = def(state, reg, iid); return isCastleDef(d) ? 'castle' : d.type === 'evolution' ? 'creature' : d.type; })).size;
   if (q.distinctCost) return new Set(hits.map((iid) => def(state, reg, iid).cost)).size;
@@ -1250,7 +1268,9 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       const n =
         c.what === 'attacks'
           ? (p.attacksThisTurn ?? 0)
-          : c.what === 'draws'
+          : c.what === 'fromHyper'
+            ? (p.fromHyperThisTurn ?? 0)
+            : c.what === 'draws'
             ? (p.drawnThisTurn ?? 0)
             : (p.playedThisTurn ?? []).filter((x) => state.cards[x] && matchFace(playFace(def(state, reg, x)), def(state, reg, x), c.filter)).length;
       return n >= c.min;
@@ -1264,7 +1284,9 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
     case 'leftBattleThisTurn':
       return (state.players[c.who === 'self' ? controller : other(controller)].leftBattleThisTurn ?? 0) >= c.min;
     case 'shieldLeftThisTurn':
-      return (c.who ? [state.players[c.who === 'self' ? controller : other(controller)]] : state.players).some((p) => (p.shieldsLeftThisTurn ?? 0) > 0);
+      return (c.who ? [state.players[c.who === 'self' ? controller : other(controller)]] : state.players).some((p) => (p.shieldsLeftThisTurn ?? 0) >= (c.min ?? 1));
+    case 'gravePutThisTurn':
+      return (c.who === 'any' ? state.players : [state.players[c.who === 'self' ? controller : other(controller)]]).some((p) => (p.gravePutThisTurn ?? 0) > 0);
     case 'enteredFreeThisTurn':
       return (state.players[c.who === 'self' ? controller : other(controller)].freeEntriesThisTurn ?? 0) > 0;
     case 'nthAttackThisTurn':
@@ -1308,7 +1330,9 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
     case 'attackingPlayer':
       return state.combat?.target.kind === 'player';
     case 'shieldAddedThisTurn':
-      return (state.players[c.who === 'self' ? controller : other(controller)].shieldsAddedThisTurn ?? 0) > 0;
+      return (state.players[c.who === 'self' ? controller : other(controller)].shieldsAddedThisTurn ?? 0) >= (c.min ?? 1);
+    case 'discardedThisTurn':
+      return (state.players[c.who === 'self' ? controller : other(controller)].discardedThisTurn ?? 0) >= c.min;
     case 'destroyedThisTurn':
       return (state.destroyedCount ?? 0) >= c.min;
     case 'selfAttacking':
@@ -1329,6 +1353,16 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       const host = source ? state.cards[source]?.equippedTo : undefined;
       return !!host && state.cards[host]?.zone === 'battle' && (!c.hostFilter || matchFilter(state, reg, host, c.hostFilter, source, true));
     }
+    case 'ownPowerLargest': {
+      const max = (p: PlayerId) => Math.max(-1, ...state.players[p].zones.battle.filter((x) => isCreatureType(def(state, reg, x).type)).map((x) => power(state, reg, x)));
+      return max(controller) >= 0 && max(controller) >= max(other(controller));
+    }
+    case 'underHas':
+      return !!source && !!state.cards[source]?.under.some((u) => matchFilter(state, reg, u, c.filter, source));
+    case 'leftTapped':
+      return !!source && !!state.cards[source]?.leftTapped;
+    case 'manaMoreThanFoe':
+      return state.players[controller].zones.mana.length > state.players[other(controller)].zones.mana.length;
     case 'selfTapped':
       return !!source && state.cards[source]?.zone === 'battle' && state.cards[source].tapped;
     case 'wonBattleThisTurn':
@@ -1589,7 +1623,8 @@ export function altCost(state: GameState, reg: CardRegistry, player: PlayerId, i
   // 「そのコストを攻撃中のクリーチャーのコストの数少なくする」
   const attacker = alt.reduceByAttacker ? state.combat?.attacker : undefined;
   if (attacker && state.cards[attacker]) return Math.max(alt.min ?? 1, civFloor(alt.civilizations ?? def(state, reg, iid).civilizations), alt.cost - def(state, reg, attacker).cost);
-  return alt.cost;
+  const less = activeStatics(state, reg).reduce((a, x) => a + (x.static.type === 'altCostMod' && x.controller === player && x.static.name === alt.name ? x.static.amount : 0), 0);
+  return less ? Math.max(alt.min ?? 1, civFloor(alt.civilizations ?? def(state, reg, iid).civilizations), alt.cost - less) : alt.cost;
 }
 
 export function altPayment(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, alt: AltPlay, preferred?: string[], sacrifice: string[] = []): string[] | null {
@@ -1651,6 +1686,7 @@ function canPlayImpl(state: GameState, reg: CardRegistry, player: PlayerId, iid:
   if (state.phase !== 'charge' && state.phase !== 'main') return false;
   const inst = state.cards[iid];
   if (!inst || inst.owner !== player) return false;
+  if (state.inExtraTurn && def(state, reg, iid).keywords?.noCastInExtraTurn) return false;
   if (inst.zone !== 'hand' && !(side === 'main' && canSummonFromZone(state, reg, player, iid))) return false;
   const d = def(state, reg, iid);
   if (side === 'twin' && !d.twin) return false;

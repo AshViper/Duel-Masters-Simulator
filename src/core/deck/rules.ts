@@ -106,7 +106,8 @@ export function validateDeck(deck: Pick<Deck, 'cards'>, format: DeckFormat, regi
   const star = finalForbiddenCount(deck, registry);
   const gr = grCount(deck, registry);
   const total = deckCount(deck) - hyper - star - gr;
-  if (total !== format.deckSize) issues.push({ level: 'error', message: `デッキは${format.deckSize}枚にしてください（現在${total}枚${hyper ? `・超次元ゾーン${hyper}枚は別` : ''}${gr ? `・超GRゾーン${gr}枚は別` : ''}）` });
+  const size = format.deckSize + Math.max(0, ...Object.keys(deck.cards).map((id) => (deck.cards[id] ? (registry[id]?.keywords?.deckPlus ?? 0) : 0)));
+  if (total !== size) issues.push({ level: 'error', message: `デッキは${size}枚にしてください（現在${total}枚${hyper ? `・超次元ゾーン${hyper}枚は別` : ''}${gr ? `・超GRゾーン${gr}枚は別` : ''}）` });
   // 超GRゾーン：入れるならちょうど12枚、同名は2枚まで
   if (gr && gr !== GR_ZONE_SIZE) issues.push({ level: 'error', message: `超GRゾーンは${GR_ZONE_SIZE}枚ちょうどにしてください（現在${gr}枚）` });
   if (star > 1) issues.push({ level: 'error', message: `最終禁断フィールドは1枚までです（現在${star}枚）` });
