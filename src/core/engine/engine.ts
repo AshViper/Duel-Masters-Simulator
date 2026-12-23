@@ -704,8 +704,8 @@ export class Ctx {
           const l = s.cards[b].leaveAtTurnEnd;
           if (!l || l.turn !== s.turn) continue;
           // 「そのターン中に攻撃したら、ターンの終わりに山札の下に置く」：攻撃していなければそのまま
-          if (l.how === 'deckBottomIfAttacked' && !(s.usedThisTurn ?? []).includes(`atk:${b}`)) continue;
-          if (l.how === 'destroy' || l.how === 'destroyDraw') s.queue.push({ kind: 'leave', iid: b, to: 'graveyard', cause: 'destroy' });
+          if ((l.how === 'deckBottomIfAttacked' || l.how === 'destroyIfAttacked') && !(s.usedThisTurn ?? []).includes(`atk:${b}`)) continue;
+          if (l.how === 'destroy' || l.how === 'destroyDraw' || l.how === 'destroyIfAttacked') s.queue.push({ kind: 'leave', iid: b, to: 'graveyard', cause: 'destroy' });
           else if (l.how === 'mana') s.queue.push({ kind: 'leave', iid: b, to: 'mana', cause: 'effect' });
           else if (l.how === 'hand') s.queue.push({ kind: 'leave', iid: b, to: 'hand', cause: 'effect' });
           else if (l.how === 'hyperspatial') s.queue.push({ kind: 'leave', iid: b, to: 'hyperspatial', cause: 'effect' });
@@ -2215,8 +2215,13 @@ export class Ctx {
         return false;
       }
 
-      case 'leave':
-        return this.execLeave(task);
+      case 'leave': {
+        // 誰の効果で離れるかを、移動先の誘発（山札の下に置かれた時）に伝える
+        this.acting = task.byPlayer;
+        const waiting = this.execLeave(task);
+        this.acting = undefined;
+        return waiting;
+      }
 
       case 'commandUnseal':
         return this.execCommandUnseal(task);
@@ -2632,6 +2637,7 @@ export class Ctx {
           // ゴッドスレイヤー：ゴッドとバトルした後、そのゴッドを破壊する
           if (!losers.includes(opp) && kw(me).godSlayer && def(s, this.reg, opp).races.some((r) => r.includes('ゴッド'))) losers.push(opp);
           if (!losers.includes(me) && losers.includes(opp) && kw(me).suicideOnWin) losers.push(me);
+          if (!losers.includes(me) && kw(me).destroyAfterBattle) losers.push(me);
         }
         // 「パワー5500以下のクリーチャーとのバトル中、破壊されない」
         for (const [me, opp] of [[attacker, defender], [defender, attacker]] as const) {
@@ -3508,7 +3514,7 @@ export class Ctx {
     const bySpell = !!task.by && !!s.cards[task.by] && (def(s, this.reg, task.by).type === 'spell' || s.queue.some((t) => t.kind === 'spellToGrave' && t.iid === task.by));
     const spellGuard = bySpell && task.byPlayer !== undefined && task.byPlayer !== inst.owner && inst.zone === 'battle' && activeStatics(s, this.reg).some((a) => a.static.type === 'cannotLeaveByFoeSpell' && a.controller === inst.owner && matchFilter(s, this.reg, task.iid, a.static.filter, a.source));
     const guarded = s.ignoreStayTurn !== s.turn || !isCreatureType(def(s, this.reg, task.iid).type);
-    if (guarded && (spellGuard || cannotLeaveNow(s, this.reg, task.iid, task.cause === 'destroy', task.to) || (task.cause === 'destroy' && keywords(s, this.reg, task.iid).stayOnDestroy) || (task.byPlayer !== undefined && task.byPlayer !== inst.owner && keywords(s, this.reg, task.iid).cannotLeaveByOpponent) || (task.by === undefined && keywords(s, this.reg, task.iid).leaveOnlyByBattle))) {
+    if (guarded && (spellGuard || cannotLeaveNow(s, this.reg, task.iid, task.cause === 'destroy', task.to) || (task.cause === 'destroy' && keywords(s, this.reg, task.iid).stayOnDestroy) || (task.byPlayer !== undefined && task.byPlayer !== inst.owner && keywords(s, this.reg, task.iid).cannotLeaveByOpponent) || (!task.inBattle && keywords(s, this.reg, task.iid).leaveOnlyByBattle))) {
       this.log(`${this.name(task.iid)} はバトルゾーンを離れない`, inst.owner);
       return false;
     }
@@ -3628,6 +3634,9 @@ export class Ctx {
           else this.insertFront({ ...task, replaced: [...(task.replaced ?? []), key] });
           return false;
         }
+        case 'discardSelf':
+          this.moveCard(source, 'graveyard');
+          return false;
         case 'effects':
           this.insertFront(...this.effectTasks(owner, source, ability.effects ?? []));
           return false;
@@ -3927,6 +3936,7 @@ export class Ctx {
           }
           const to: ZoneName = ability.instead === 'toHand' ? 'hand' : ability.instead === 'toMana' ? 'mana' : ability.instead === 'toShield' ? 'shield' : 'deck';
           this.moveCard(task.iid, to, { toTop: ability.instead !== 'toDeckBottom' });
+          if (ability.after) this.insertFront(...this.effectTasks(owner, source, ability.after));
           if (ability.instead === 'toDeckShuffle') this.shuffle(inst.owner);
           if (ability.faceDown && to === 'mana') s.cards[task.iid].faceUp = false;
           if (ability.faceUp && to === 'shield') s.cards[task.iid].faceUp = true;
@@ -3989,7 +3999,8 @@ export class Ctx {
     const owner = s.cards[iid].owner;
     // 自分自身の置換効果を優先し、次に自分の他のクリーチャーのもの
     const foes = battleAndFields(s, this.reg, other(owner));
-    const sources = [iid, ...battleAndFields(s, this.reg, owner).filter((x) => x !== iid), ...foes];
+    const inHand = s.players[owner].zones.hand.filter((x) => def(s, this.reg, x).replacements?.some((r) => r.fromHand));
+    const sources = [iid, ...battleAndFields(s, this.reg, owner).filter((x) => x !== iid), ...foes, ...inHand];
     for (const src of sources) {
       if (abilitiesIgnored(s, this.reg, src)) continue;
       const reps = def(s, this.reg, src).replacements ?? [];
@@ -3997,6 +4008,7 @@ export class Ctx {
         const ab = reps[i];
         const key = `${src}:${i}`;
         if (used.includes(key) || (ab.subject !== 'anyOther' && foes.includes(src))) continue;
+        if (!!ab.fromHand !== (s.cards[src].zone === 'hand')) continue;
         if (ab.event === 'destroyed' && cause !== 'destroy') continue;
         if (ab.event === 'loseFromHand' || ab.event === 'lose' || ab.event === 'toGrave') continue;
         const subjectOk = ab.subject === 'self' ? src === iid : ab.subject === 'otherOwn' || ab.subject === 'anyOther' ? src !== iid : ab.subject === 'equipped' ? s.cards[src].equippedTo === iid : true;
@@ -7386,7 +7398,17 @@ export class Ctx {
         return false;
       }
       case 'markLeaveIfAttacked':
-        for (const x of s.lastChosen ?? []) if (s.cards[x]?.zone === 'battle') s.cards[x].leaveAtTurnEnd = { turn: s.turn, how: 'deckBottomIfAttacked' };
+        for (const x of s.lastChosen ?? []) if (s.cards[x]?.zone === 'battle') s.cards[x].leaveAtTurnEnd = { turn: s.turn, how: e.destroy ? 'destroyIfAttacked' : 'deckBottomIfAttacked' };
+        return false;
+      case 'openToAttack':
+        for (const x of s.lastChosen ?? []) if (s.cards[x]?.zone === 'battle') s.cards[x].attackOpen = { turn: s.turn, except: source };
+        return false;
+      case 'lockPair':
+        for (const x of s.lastChosen ?? []) {
+          if (s.cards[x]?.zone !== 'battle' || s.cards[source]?.zone !== 'battle') continue;
+          (s.cards[x].lockPartners ??= []).push(source);
+          (s.cards[source].lockPartners ??= []).push(x);
+        }
         return false;
       case 'bottomAndRevive': {
         const who = e.who === 'self' ? controller : other(controller);
@@ -10080,6 +10102,7 @@ export class Ctx {
       return;
     }
     if (to === 'shield' && from !== 'shield' && activeStatics(s, this.reg).some((a) => a.static.type === 'noShieldEntry')) return;
+    if (to === 'shield' && from === 'battle' && isCreatureType(def(s, this.reg, iid).type) && activeStatics(s, this.reg).some((a) => a.static.type === 'noCreatureToShield')) return;
     if (from === 'shield' && to !== 'shield' && this.shieldStays(iid)) return;
     if (from === 'shield' && (to === 'graveyard' || to === 'deck') && activeStatics(s, this.reg).some((a) => a.static.type === 'shieldLossToHand')) to = 'hand';
     if (from === 'shield' && to !== 'shield' && to !== 'hand' && activeStatics(s, this.reg).some((a) => a.static.type === 'shieldsOnlyToHand' && a.controller === inst.owner)) return;
@@ -10207,6 +10230,9 @@ export class Ctx {
       if (inst.flipped && this.reg[inst.cardId]?.forbidden) inst.forbiddenLeft = true;
       delete inst.muteOwnEntry;
       delete inst.heldBy;
+      delete inst.lockPartners;
+      delete inst.attackOpen;
+      for (const c of Object.values(s.cards)) if (c.lockPartners) c.lockPartners = c.lockPartners.filter((x) => x !== iid);
       for (const c of Object.values(s.cards)) if (c.heldBy === iid) delete c.heldBy;
       delete inst.seals;
       delete inst.flipped;
@@ -10304,6 +10330,8 @@ export class Ctx {
     else owner.zones[to].push(iid);
     inst.sTriggerLocked = wasFaceUp && to === 'hand' && activeStatics(s, this.reg).some((a) => a.static.type === 'foeFaceUpShieldNoTrigger' && a.controller !== inst.owner);
     this.emit({ type: 'CARD_MOVED', iid, from, to, ...(wasFaceUp ? { wasFaceUp: true } : {}) });
+    if (to === 'deck' && opts.toTop === false && this.acting !== undefined && this.acting !== inst.owner)
+      for (const b of [...s.players[inst.owner].zones.battle]) this.triggerFrom(b, 'onDeckBottomByFoe');
     if (from === 'mana' && to !== 'mana') {
       const P = s.players[inst.owner];
       if (to === 'graveyard' && this.acting !== undefined && this.acting !== inst.owner) for (const b of [...P.zones.battle]) this.triggerFrom(b, 'onManaBuriedByFoe', undefined, iid);
@@ -10421,7 +10449,7 @@ export class Ctx {
     // パワーが分からないカード（古い版で保存した禁断クリーチャーなど）は、0とみなして破壊しない
     const queued = new Set(s.queue.flatMap((t) => (t.kind === 'leave' ? [t.iid] : [])));
     const dead = [...battleCards(s, this.reg, 0), ...battleCards(s, this.reg, 1)].filter(
-      (iid) => !queued.has(iid) && def(s, this.reg, iid).power !== undefined && power(s, this.reg, iid) <= 0 && (s.ignoreStayTurn === s.turn || (!cannotLeaveNow(s, this.reg, iid, true) && !keywords(s, this.reg, iid).leaveOnlyByBattle)),
+      (iid) => !queued.has(iid) && def(s, this.reg, iid).power !== undefined && (power(s, this.reg, iid) <= 0 || (keywords(s, this.reg, iid).destroyAtPower ?? Infinity) <= power(s, this.reg, iid)) && (s.ignoreStayTurn === s.turn || (!cannotLeaveNow(s, this.reg, iid, true) && !keywords(s, this.reg, iid).leaveOnlyByBattle)),
     );
     if (dead.length) this.insertFront(...dead.map((iid): Task => ({ kind: 'leave', iid, to: 'graveyard', cause: 'destroy' })));
     // 「自分のマナゾーンまたは墓地に、同じ名前を持つカードが2枚以上あれば、このクリーチャーを破壊する」

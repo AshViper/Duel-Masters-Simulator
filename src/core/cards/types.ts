@@ -481,7 +481,7 @@ export type Condition =
   | { type: 'shieldAddedThisTurn'; who: 'self' | 'opponent'; min?: number }
   | { type: 'discardedThisTurn'; who: 'self' | 'opponent'; min: number }
   /** このターン、破壊されたエレメントの数が min 以上 */
-  | { type: 'destroyedThisTurn'; min: number }
+  | { type: 'destroyedThisTurn'; min: number; who?: 'opponent' }
   /** このクリーチャーが攻撃中 */
   | { type: 'attackingCreature'; /** どのクリーチャーの攻撃でも（手札にある間の誘発など） */ anyAttacker?: boolean; filter: CardFilter }
   /** アバレチェーンの攻撃（このターン最初の攻撃。《剛力羅王 ゴリオ・ブゴリ》がいれば2度目も） */
@@ -576,7 +576,7 @@ export type Condition =
   | { type: 'attackedWithPower'; who: 'self' | 'opponent'; min: number };
 
 /** バトルゾーンに出したカードを、このターンの終わりにどうするか（deckBottomIfAttacked: そのターン中に攻撃していれば山札の下へ） */
-export type EndOfTurnLeave = 'destroyDraw' | 'mana' | 'destroy' | 'deckBottom' | 'deckBottomDraw' | 'deckBottomIfAttacked' | 'hyperspatial' | 'hand';
+export type EndOfTurnLeave = 'destroyDraw' | 'mana' | 'destroy' | 'deckBottom' | 'deckBottomDraw' | 'deckBottomIfAttacked' | 'destroyIfAttacked' | 'hyperspatial' | 'hand';
 
 /** 効果でカードを動かす先（deckTop / deckBottom は山札の上 / 下） */
 /** under: 効果の発生源（このクリーチャー）の下に置く */
@@ -1103,7 +1103,11 @@ export type EffectDef =
   /** 選んだシールド以外の相手のシールドをすべてブレイクする */
   | { type: 'breakAllButChosen' }
   /** このターン中に攻撃したら、ターンの終わりに選んだクリーチャーを山札の下に置く */
-  | { type: 'markLeaveIfAttacked' }
+  | { type: 'markLeaveIfAttacked'; /** 山札の下に置くかわりに破壊する */ destroy?: boolean }
+  /** 直前に選んだクリーチャーと自分が両方いる間、どちらも攻撃もブロックもできない */
+  | { type: 'lockPair' }
+  /** 直前に選んだクリーチャーは、このターン、自分の他のクリーチャーがアンタップ状態でも攻撃できる */
+  | { type: 'openToAttack' }
   /** そのプレイヤーのクリーチャーを1体まで選んで山札の下に置き、選んだら持ち主はクリーチャーが出るまで表向きにして出す */
   | { type: 'bottomAndRevive'; who: 'self' | 'opponent'; chosen?: boolean }
   /** 山札の上から3枚を表向きにし、無色の数だけ自分のクリーチャーを選んで追加ブレイクを与える */
@@ -1385,6 +1389,8 @@ export const TRIGGER_EVENTS = [
   'onSelfMoved',
   /** 相手の呪文・クリーチャーの能力で、このカードが自分の手札から捨てられた時 */
   'onSelfDiscardedByFoe',
+  /** 相手の呪文・クリーチャーの能力で、自分のカードが山札の一番下に置かれた時 */
+  'onDeckBottomByFoe',
   /** 相手のクリーチャーが自分を攻撃してブロックされなかった時 */
   'onFoeUnblockedAtMe',
   /** 自分のクリーチャー（このクリーチャーも）が相手プレイヤーを攻撃してブロックされなかった時 */
@@ -1866,6 +1872,8 @@ export type StaticAbility = (
   | { type: 'raiseDestroyPower'; name: string; from: number; to: number }
   /** クリーチャーはシールドゾーンとマナゾーンに置けない */
   | { type: 'creaturesStayOutOfShieldMana' }
+  /** バトルゾーンのクリーチャーはシールドゾーンに置けない */
+  | { type: 'noCreatureToShield' }
   /** 各ターンはじめて自分のシールドがブレイクされる時、かわりに相手のシールドを1つブレイクする */
   | { type: 'reflectFirstBreak' }
   /** 相手のクリーチャーの「出た時」の能力は、かわりに自分が使う */
@@ -1900,6 +1908,10 @@ export type StaticAbility = (
 
 /** 置換効果（「〜する時、かわりに…」） */
 export interface ReplacementAbility {
+  /** 手札にある間に使う身代わり（instead: discardSelf） */
+  fromHand?: boolean;
+  /** 置き換えた後に行う効果 */
+  after?: EffectDef[];
   /** instead が toShield の時、表向きのまま置く */
   faceUp?: boolean;
   /** instead が toShield の時、新しいシールドにせず、自分のシールド1つの上に表向きで置く */
@@ -2122,6 +2134,10 @@ export interface Keywords {
   godSlayer?: boolean;
   /** バトルに勝ったら破壊される */
   suicideOnWin?: boolean;
+  /** バトルした後、このクリーチャーを破壊する */
+  destroyAfterBattle?: boolean;
+  /** パワーがこの値以上になったら破壊される */
+  destroyAtPower?: number;
   /** 自分のマナゾーンか墓地に同じ名前のカードが2枚以上あれば、このクリーチャーを破壊する */
   suicideOnTwins?: boolean;
   /** すべてのバトルに勝つ */
