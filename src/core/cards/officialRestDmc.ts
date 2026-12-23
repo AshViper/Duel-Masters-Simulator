@@ -323,4 +323,60 @@ export const REST_DMC: LineDefs = {
   },
   'バトルゾーンにある自分のクリーチャーを相手が選ぶ時、名前に《ルピア》とあるクリーチャーを選ぶことはできない。(ただし、その選ばれないクリーチャーを攻撃またはブロックしてもよい)': statics(grant({ untargetable: true }, { owner: 'self', filter: { ...creature, nameIncludes: 'ルピア' } })),
   '自分のドラゴンは、バトルゾーンにある自分の、名前に《ルピア》とあるクリーチャー１体につきさらに１枚シールドをブレイクする。': statics({ type: 'breakerBonus', amount: 1, unit: 1, perCount: { who: 'self', zone: 'battle', filter: { ...creature, nameIncludes: 'ルピア' } }, appliesTo: { owner: 'self', filter: { race: 'ドラゴン' } } }),
+  // ── dmc59 ──
+  'このクリーチャーをバトルゾーンに出した時、バトルゾーンにある自分のクロスギアを１枚、コストを支払わずにこのクリーチャーにクロスしてもよい。': mayEnter({ type: 'attachGear', target: mine('battle', 1, { typeLabelIncludes: 'クロスギア' }), to: 'self' }),
+  'このカードがどのクリーチャーにもクロスされていない時、自分のドラゴンとサムライ・クリーチャーの召喚コストを１少なくしてもよい。ただし、コストは１より少なくならない。': statics({ type: 'costMod', amount: -1, minCost: 1, appliesTo: { owner: 'self', filter: { ...creature, anyOf: [{ race: 'ドラゴン' }, { race: 'サムライ' }] } }, condition: { type: 'not', condition: { type: 'gearAttached' } } }),
+  'このクリーチャーは、このクリーチャーにクロスされたクロスギア１枚につき、シールドをさらに１枚ブレイクする。': statics({ type: 'breakerBonus', amount: 1, unit: 1, perCount: { who: 'self', zone: 'battle', withPermanents: true, filter: { crossedOnSource: true } } }),
+  '相手の呪文によってこのクリーチャーがバトルゾーンを離れる時、かわりに、このクリーチャーにクロスしてあるクロスギアを１枚墓地に置いてもよい。': instead({ event: 'leaveBattle', instead: 'payCards', byOpponentEffect: true, optional: true, pay: { from: 'battle', count: 1, filter: { crossedOnSource: true }, to: 'graveyard' } }),
+  '自分のジャイアントの召喚コストを最大２まで、少なくしてもよい。ただし、コストは１より少なくならない。': statics({ type: 'costMod', amount: -2, minCost: 1, appliesTo: { owner: 'self', filter: { ...creature, race: 'ジャイアント' } } }),
+  'G・ゼロ -バトルゾーンに自分のサムライが５枚以上あり、自分の《ボルメテウス・剣誠・ドラゴン》が１体もなければ、このクリーチャーをコストを支払わずに召喚してもよい。': { gZero: { type: 'and', conditions: [count({ filter: { race: 'サムライ' } }, '>=', 5), count({ filter: { nameEquals: 'ボルメテウス・剣誠・ドラゴン' } }, '<=', 0)] } },
+  // ── dmc58 ──
+  '相手のシールドが自分より多ければ、この呪文を唱えることができる。': { keywords: { castCondition: { type: 'compare', left: { who: 'opponent', zone: 'shield' }, op: '>', right: { who: 'self', zone: 'shield' } } } },
+  '自分のシールドと同じ数のシールドを、相手は自身のシールドゾーンから選ぶ。相手は残りのシールドを手札に加える。(その「S・トリガー」を使ってもよい)': cast({ type: 'repeat', per: { who: 'opponent', zone: 'shield' }, unit: 1, effects: [when({ type: 'compare', left: { who: 'opponent', zone: 'shield' }, op: '>', right: { who: 'self', zone: 'shield' } }, { type: 'move', target: { owner: 'opponent', zone: 'shield', count: 1, chooser: 'owner' }, to: 'hand', shieldTrigger: true })] }),
+  '自分の《邪眼皇ロマノフI世》の能力によって、墓地にあるこの呪文を唱えた場合、そのターン、バトルゾーンにある相手の他のクリーチャーすべてのパワーは-5000される。': cast(when({ type: 'castByName', name: '邪眼皇ロマノフ' }, { type: 'powerMod', target: { owner: 'opponent', zone: 'battle', count: 'all', exceptChosen: true }, amount: -5000 })),
+  '自分の墓地にあるカードの枚数と、コストが同じかそれ以下の相手のクリーチャーを１体破壊する。': cast({ type: 'destroy', target: foe(1, { maxCostCount: { who: 'self', zone: 'graveyard' } }) }),
+  'トライ・G・リンク《邪神M・ロマノフ》の右横または《邪神C・ロマノフ》の左横、またはその間。(バトルゾーンに自分の指定ゴッドがあれば、このカードをリンクしてもよい。リンクしたゴッドは、各ゴッドの特性〔パワーや能力〕を持つ１体のクリーチャーとなる。バトルゾーンを離れる時は、いずれか１枚を選ぶ)': { keywords: { gLink: 'center', gLinkNames: ['邪神M・ロマノフ', '邪神C・ロマノフ'] } },
+  '次のうちいずれかひとつを選ぶ。 相手のパワー5000以下のクリーチャーを１体破壊する。 コスト３以下のクリーチャーを１体、自分の墓地からバトルゾーンに出す。': cast({ type: 'chooseOne', bothIf: count({ filter: { ...creature, evolution: true } }, '>=', 1), options: [
+    { label: 'パワー5000以下を破壊', effects: [{ type: 'destroy', target: foe(1, { maxPower: 5000 }) }] },
+    { label: '墓地からコスト3以下を出す', effects: [{ type: 'move', target: mine('graveyard', 1, { ...creature, maxCost: 3 }), to: 'battle' }] },
+  ] }),
+  '爆進ダブル(バトルゾーンに自分の進化クリーチャーがあれば、この効果を両方とも選んでもよい)': {},
+  'このクリーチャーが攻撃する時、自分の墓地にある闇または火の呪文を、コストの合計が７以下になるように好きな枚数選び、コストを支払わずに唱えてもよい。その後、その呪文を好きな順序で自分の山札の一番下に置く。': on({ when: 'onAttack', effects: [{ type: 'playFree', after: 'deckBottom', target: { owner: 'self', zone: 'graveyard', count: 'all', upTo: true, maxTotalCost: 7, filter: { ...spell, civilizations: ['darkness', 'fire'] } } }] }),
+  // ── dmc57 ──
+  '自分のゴッドが破壊される時、そのゴッドを墓地に置くかわりに自分の手札に戻してもよい。': instead({ subject: 'anyOwn', filter: { race: 'ゴッド' }, instead: 'toHand', optional: true }),
+  'このクリーチャーがリンクしていて攻撃する時、相手のクリーチャーを１体破壊してもよい。': on({ when: 'onAttack', condition: { type: 'godLinked' }, optional: true, effects: [{ type: 'destroy', target: foe(1) }] }),
+  '自分のリンクしているゴッド１体につき、この呪文を唱えるコストを最大３少なくしてもよい。ただし、コストは１より少なくならない。': { selfCost: { amount: 3, per: { who: 'self', zone: 'battle', filter: { godLinked: true } }, unit: 1, min: 1 } },
+  'このクリーチャーは、リンクしている時「Q・ブレイカー」を得、自分のターンの終わりにアンタップされる。(「Q・ブレイカー」を得たクリーチャーはシールドを４枚ブレイクする)': {
+    statics: [grant({ breaker: 4 }, self, { type: 'godLinked' })],
+    abilities: [{ when: 'onTurnEnd', condition: { type: 'godLinked' }, effects: [untapSelf] }],
+  },
+  'このクリーチャーをバトルゾーンに出した時、次のうちいずれかひとつを選んでもよい。': mayEnter({ type: 'chooseOne', options: [
+    { label: '呪文を唱える', effects: [{ type: 'playFree', as: 'spell', target: upTo(mine('deck', 1, { ...spell, maxCost: 4 })) }, shuffle] },
+    { label: 'クロスギアを出す', effects: [{ type: 'move', target: upTo(mine('deck', 1, { typeLabelIncludes: 'クロスギア', maxCost: 4 })), to: 'battle' }, shuffle] },
+  ] }),
+  // 選択肢の行（▶ がなく1行ずつに分かれる文面）。中身は上の行が持つ
+  '自分の山札を見る。その中からコストが４以下の呪文を１枚選び、山札をシャッフルしてからその呪文をコストを支払わずに唱える。': {},
+  '自分の山札を見る。その中からコストが４以下のクロスギアを１枚選び、山札をシャッフルしてからそのクロスギアをコストを支払わずにジェネレートする。': {},
+  '自分の山札を見る。その中からコストが４以下のクロスギアを１枚選び、山札をシャッフルしてからそのクロスギアをバトルゾーンに出す。': {},
+  '文明をひとつ選ぶ。バトルゾーンにある自分の、選んだ文明のクリーチャーを１体、マナゾーンに置いてもよい。そうした場合、そのクリーチャーと文明が同じで、コストが自分のマナゾーンにあるカードの枚数と同じかそれ以下のクリーチャーを自分のマナゾーンから１体選び、バトルゾーンに出す。': cast({ type: 'move', target: upTo(mine('battle', 1, creature)), to: 'mana' }, then({ type: 'move', target: mine('mana', 1, { ...creature, civOfChosen: true, maxCostCount: { who: 'self', zone: 'mana' } }), to: 'battle' })),
+  'このクリーチャーをバトルゾーンに出した時、自分のマナゾーンにある文明を数える。その数と同じ枚数のカードを自分の山札の上から見てもよい。その中から１枚を自分の手札に加える。残りをすべて好きな順序で山札の一番下に戻す。': mayEnter({ type: 'lookAtTop', count: 0, countOf: { who: 'self', zone: 'mana', distinctCivs: true }, pickCount: 1, pickTo: 'hand', restTo: 'deckBottom', ordered: true }),
+  'バトルゾーンにある自分のゴッドを数える。自分の山札の上から、その数と同じ枚数のカードを、新しいシールドとしてシールドゾーンに加える。その後、自分のシールドをすべて見る。その中から好きな数のゴッドを選び、バトルゾーンに出してもよい。': cast({ type: 'repeat', per: { who: 'self', zone: 'battle', filter: { ...creature, race: 'ゴッド' } }, unit: 1, effects: [topToShield] }, { type: 'move', target: { owner: 'self', zone: 'shield', count: 'all', upTo: true, filter: { ...creature, race: 'ゴッド' } }, to: 'battle' }),
+  'このクリーチャーをバトルゾーンに出した時、バトルゾーンにある相手のクリーチャーを１体選ぶ。自分のマナゾーンにゴッドがあれば、そのターン、その選んだクリーチャーのパワーは-4000される。自分のマナゾーンにゴッドがない場合、そのターン、その選んだクリーチャーのパワーは-2000される。': enter(
+    when(count({ zone: 'mana', filter: { race: 'ゴッド' } }, '>=', 1), { type: 'powerMod', target: foe(1), amount: -4000 }),
+    when(count({ zone: 'mana', filter: { race: 'ゴッド' } }, '<=', 0), { type: 'powerMod', target: foe(1), amount: -2000 }),
+  ),
+  'このクリーチャーをバトルゾーンに出した時、バトルゾーンにある自分の、名前に《ゼン》と《アク》とあるゴッド１体のリンクを外してもよい。そうした場合、自分の山札を見る。その中から《バイオレンス・ヘヴン》または《ゴッド・ブリンガー》または《ゴッド・サーガ》のいずれか１枚を選んでもよい。山札をシャッフルする。その後、その呪文をコストを支払わずに唱えてもよい。': enter({ type: 'unlinkGod', names: ['ゼン', 'アク'] }, then({ type: 'playFree', as: 'spell', target: upTo(mine('deck', 1, { anyOf: ['バイオレンス・ヘヴン', 'ゴッド・ブリンガー', 'ゴッド・サーガ'].map((nameEquals) => ({ nameEquals })) })) }, shuffle)),
+  'このクリーチャーがバトルゾーンを離れる時、バトルゾーンに自分のゴッドがあれば、このクリーチャーはバトルゾーンを離れるかわりにとどまる。': instead({ event: 'leaveBattle', instead: 'stay', condition: count({ filter: { race: 'ゴッド' } }, '>=', 1) }),
+  // ── dmc56 ──
+  'S・バック- 火(火のカードを自分のシールドゾーンから手札に加える時、そのカードを捨ててもよい。そうした場合、コストを支払わずにこのクリーチャーを召喚する)': { keywords: { sBack: 'fire' } },
+  'このクリーチャーをバトルゾーンに出した時、ティラノ・ドレイクの上に置いた場合、相手のパワー4000以下のクリーチャーを１体破壊する。': enter(when({ type: 'underHas', filter: { race: 'ティラノ・ドレイク' } }, { type: 'destroy', target: foe(1, { maxPower: 4000 }) })),
+  'このクリーチャーが攻撃する時、このクリーチャーの下にあるカードをすべて見せてもよい。その中にドラゴンがあれば、アーマード・ドラゴンかティラノ・ドレイク以外の、このクリーチャーよりパワーが小さい相手のクリーチャーを１体破壊する。': attack(when({ type: 'underHas', filter: { race: 'ドラゴン' } }, { type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, totalPowerBelowSource: true, filter: { not: { anyOf: [{ race: 'アーマード・ドラゴン' }, { race: 'ティラノ・ドレイク' }] } } } })),
+  'バトルゾーンにある自分の、名前が《ボルバルザーク・紫電・ドラゴン》のクリーチャーはすべて「スピードアタッカー」を得る。': statics(grant({ speedAttacker: true }, { owner: 'self', filter: { ...creature, nameEquals: 'ボルバルザーク・紫電・ドラゴン' } })),
+  'このクリーチャーをバトルゾーンに出した時、自分の山札を見る。その中から、このクリーチャーと同じ種族をひとつでも持つ進化クリーチャーを１体選び、相手に見せてから手札に加える。その後、山札をシャッフルする。': enter({ type: 'move', target: upTo(mine('deck', 1, { ...creature, evolution: true, raceOfSource: true })), to: 'hand' }, shuffle),
+  'これをクロスしたクリーチャーが攻撃する時、そのクリーチャーは相手のシールドを１枚ブレイクする。': on({ when: 'onAttack', viaEquip: true, effects: [{ type: 'breakShields', count: 1 }] }),
+  'このクリーチャーが攻撃する時、自分の山札の上から１枚目を表向きにする。それが進化クリーチャーであれば、手札に加えてもよい。進化クリーチャー以外のカードであれば、山札の一番下に戻す。': attack(
+    revealTop,
+    when({ type: 'not', condition: anyChosen({ evolution: true }) }, chosenFromDeck('deckBottom')),
+    when(anyChosen({ evolution: true }), may(chosenFromDeck('hand'))),
+  ),
 };

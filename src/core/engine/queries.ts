@@ -458,6 +458,9 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.untappedThisTurn && !state.untappedThisTurn?.includes(iid)) return false;
   const inst = state.cards[iid];
   if (f.excludeSelf && iid === source) return false;
+  if (f.crossedOnSource && !(source && state.cards[iid].equippedTo === source)) return false;
+  if (f.godLinked && !state.cards[iid].godLinks?.length) return false;
+  if (f.civOfChosen && !d.civilizations.some((c) => state.lastChosen?.some((x) => def(state, reg, x).civilizations.includes(c)))) return false;
   if (f.raceOfSource && !(source && d.races.some((r) => def(state, reg, source).races.includes(r)))) return false;
   if (f.exShieldOnly && !inst.exShield) return false;
   if (f.highestCostInZone && d.cost < Math.max(...state.players[inst.owner].zones[inst.zone].map((x) => def(state, reg, x).cost))) return false;
@@ -1654,6 +1657,8 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       if (c.notFrom && inst.enteredFrom && c.notFrom.includes(inst.enteredFrom)) return false;
       return true;
     }
+    case 'castByName':
+      return !!source && !!state.usedThisTurn?.some((k) => k.startsWith(`castby:${source}:`) && reg[state.cards[k.split(':')[2]]?.cardId]?.name.includes(c.name));
     case 'godLinked':
       return !!source && !!state.cards[source]?.godLinks?.length;
     case 'shieldForce': {

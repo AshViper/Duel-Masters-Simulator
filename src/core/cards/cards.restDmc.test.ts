@@ -116,6 +116,15 @@ const T = {
   knight: c('きし', [], { race: 'ナイト' }),
   light: c('ひかり', [], { civ: '光' }),
   firec: c('ひ', [], { civ: '火' }),
+  ishin: c('維新', L('このクリーチャーにクロスされたクロスギア１枚につき'), { race: 'サムライ' }),
+  bazaga: c('バザガ', L('コストを支払わずにこのクリーチャーにクロスしてもよい'), { race: 'ドラゴン' }),
+  gokumon: spell('獄門', [L('この呪文を唱えることができる'), L('自分のシールドと同じ数のシールドを')]),
+  monshou: spell('母なる', L('文明をひとつ選ぶ。バトルゾーンにある')),
+  natcre: c('自然の虫', [], { civ: '自然', cost: '3' }),
+  natbig: c('自然の大虫', [], { civ: '自然', cost: '30' }),
+  zen: c('超絶神ゼン', [L('このクリーチャーは、リンクしている時「Q・ブレイカー」')], { race: 'ゴッド', power: '8000' }),
+  bring: spell('ブリンガー', L('バトルゾーンにある自分のゴッドを数える')),
+  pipi: c('ピピッピ', L('進化クリーチャー以外のカードであれば、山札の一番下に戻す'), { power: '3000' }),
 };
 const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(T)]);
 const filler = Array.from({ length: 40 }, () => 'S01-043');
@@ -716,5 +725,46 @@ describe('DMC の旧カード', () => {
     expect([can(s), can(s, k), can(s, f)]).toEqual([false, true, false]);
     const r = settle(act(s, { type: 'TAP_ABILITY', player: 0, iid: a }));
     expect([r.cards[b].zone, r.cards[a].tapped, can(r, f)]).toEqual(['graveyard', false, true]);
+  });
+  it('クロスしたギア1枚につき追加でブレイクし、出た時に無料でクロスできる', () => {
+    const s = setup();
+    const g = put(s, 0, T.gear.id, 'battle');
+    const r = cast(s, T.bazaga.id, (p) => (p.candidates?.includes(g) ? [g] : undefined));
+    expect(r.cards[g].equippedTo).toBe(r.players[0].zones.battle.find((x) => x !== g));
+    const s2 = setup();
+    some(s2, 1, T.body.id, 'shield', 4);
+    const a = put(s2, 0, T.ishin.id, 'battle');
+    s2.cards[put(s2, 0, T.gear.id, 'battle')].equippedTo = a;
+    expect(attack(s2, a).players[1].zones.shield).toHaveLength(2);
+  });
+  it('獄門：相手のシールドが多い時だけ唱えられ、同じ数になる', () => {
+    const s = setup();
+    some(s, 0, T.body.id, 'shield', 1);
+    some(s, 1, T.body.id, 'shield', 4);
+    const r = cast(s, T.gokumon.id);
+    expect([r.players[1].zones.shield.length, r.players[1].zones.hand.length]).toEqual([1, 3]);
+    const e = setup();
+    const h = put(e, 0, T.gokumon.id, 'hand');
+    expect(playRestriction(e, reg, 0, h, 'main')).toBeTruthy();
+  });
+  it('母なる紋章：マナに置いたクリーチャーと同じ文明を出す', () => {
+    const s = setup();
+    const a = put(s, 0, T.natcre.id, 'battle');
+    const [ok, big] = [put(s, 0, T.natcre.id, 'mana'), put(s, 0, T.natbig.id, 'mana')];
+    const r = cast(s, T.monshou.id, (p) => (p.candidates?.includes(ok) ? (expect(p.candidates).not.toContain(big), [ok]) : p.candidates?.includes(a) ? [a] : undefined));
+    expect(zone(r, a, ok, big)).toEqual(['mana', 'battle', 'mana']);
+  });
+  it('ゴッド・ブリンガー：ゴッドの数だけシールドを増やし、ゴッドを出せる', () => {
+    const s = setup();
+    put(s, 0, T.zen.id, 'battle');
+    const d = top(s, 0, T.zen.id);
+    const r = cast(s, T.bring.id);
+    expect(r.cards[d].zone).toBe('battle');
+  });
+  it('ピピッピ：進化でなければ山札の下', () => {
+    const s = setup();
+    const a = put(s, 0, T.pipi.id, 'battle');
+    const x = top(s, 0, T.body.id);
+    expect(attack(s, a).players[0].zones.deck[0]).toBe(x);
   });
 });

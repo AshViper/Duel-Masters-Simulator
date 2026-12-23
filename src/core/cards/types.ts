@@ -241,6 +241,12 @@ export interface CardFilter {
   copyShield?: boolean;
   /** シールド：下に重ねたカードも含めて、表向きのカードがない */
   noFaceUpShield?: boolean;
+  /** 発生源にクロスされているギア */
+  crossedOnSource?: boolean;
+  /** G・リンクしているゴッド（代表のカード） */
+  godLinked?: boolean;
+  /** 直前に選んだカードと同じ文明を持つ */
+  civOfChosen?: boolean;
   /** 使う面のテキストにこの言葉がある（「「ナイト・マジック」を持つ呪文」） */
   textIncludes?: string;
   /** カードに能力が書かれていない */
@@ -469,6 +475,8 @@ export type Condition =
   | { type: 'shieldForce' }
   /** このクリーチャーがG・リンクしている */
   | { type: 'godLinked' }
+  /** このターン、name を含むカードの能力でこのカードが唱えられた */
+  | { type: 'castByName'; name: string }
   /** このクリーチャーのパワーを比べる（「そのパワーが0より大きければ」） */
   | { type: 'selfPower'; op: '>' | '>=' | '<='; value: number }
   /** このクリーチャーがタップしている */
@@ -730,6 +738,8 @@ export type EffectDef =
    * iids: エンジン内部用（クロス先を聞いているクロスギア）
    */
   | { type: 'attachGear'; target: TargetSpec; to: 'self' | 'choose'; iids?: string[] }
+  /** 名前に names がすべてある自分のゴッドのリンクを外してもよい（外したら lastChosen に入る） */
+  | { type: 'unlinkGod'; names: string[] }
   | { type: 'tap'; target: TargetSpec; /** ムゲンクライムでタップする */ mugen?: boolean }
   | { type: 'untap'; target: TargetSpec }
   /** マナゾーンのカードを裏向きにする */

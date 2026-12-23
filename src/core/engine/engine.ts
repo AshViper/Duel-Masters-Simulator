@@ -6107,7 +6107,28 @@ export class Ctx {
         this.log(`${this.name(source)} の効果が${e.forGame ? '残りのゲーム中' : e.untilNextTurn ? '次の自分のターンのはじめまで' : e.untilNextTurnEnd ? '次の自分のターンの終わりまで' : 'このターンの間'}有効`, controller);
         return false;
       }
+      case 'unlinkGod': {
+        const head = battleCards(s, this.reg, controller).find((h) => {
+          const inst = s.cards[h];
+          return !!inst.godLinks?.length && e.names.every((n) => [h, ...inst.godLinks!].some((x) => this.reg[s.cards[x].cardId].name.includes(n)));
+        });
+        // shortcut: 条件に合うリンクが2組あれば先の組を外す。2組持つデッキが出たら選ばせる
+        s.lastChosen = [];
+        if (!head) return false;
+        const r = this.takeResponse();
+        if (!r) {
+          s.pending = { kind: 'confirm', player: controller, source, prompt: `${this.name(head)} のリンクを外しますか？` };
+          return true;
+        }
+        if (r.accept) {
+          this.unlink(head);
+          s.lastChosen = [head];
+        }
+        return false;
+      }
       case 'playFree':
+        // 「《邪眼皇ロマノフI世》の能力で唱えた場合」のために、どのカードが使わせたかを残す（同じターンの唱え直しは区別しない）
+        if (s.cards[source]?.zone === 'battle' && e.target.zone === 'graveyard') for (const x of s.players[controller].zones.graveyard) (s.usedThisTurn ??= []).push(`castby:${x}:${source}`);
         // 選んだカードを2枚以上使う時は、先に使うカードを選ぶ（ウォズレックで唱える順など）
         if (e.target.ref === 'chosen' && !e.target.refPick && !e.target.filter) {
           const live = (s.lastChosen ?? []).filter((x) => s.cards[x] && s.cards[x].zone !== 'battle');
