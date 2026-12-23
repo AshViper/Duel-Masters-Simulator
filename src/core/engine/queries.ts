@@ -602,6 +602,7 @@ export function canTapAbility(state: GameState, reg: CardRegistry, player: Playe
   // マナゾーンにあるカードの「攻撃の前に、このカードをタップしてもよい」（土地）
   if (inst?.zone === 'mana')
     return inst.owner === player && state.activePlayer === player && isIdle(state) && !inst.tapped && inst.faceUp !== false && (state.phase === 'charge' || state.phase === 'main') && (def(state, reg, iid).abilities ?? []).some((a) => a.when === 'onTapAbility' && a.fromMana && (!a.condition || evalCondition(state, reg, player, a.condition, false, iid)));
+  if (activeStatics(state, reg).some((a) => a.static.type === 'noTapAbilities')) return false;
   return canAttackWith(state, reg, player, iid) && tapAbilitySources(state, reg, player, iid).length > 0;
 }
 
@@ -1265,6 +1266,8 @@ export function playRestriction(state: GameState, reg: CardRegistry, player: Pla
   if (side === 'main' && isAura(d) && !battleCards(state, reg, player).length && !state.players[player].zones.grZone.length) return 'オーラを付ける自分のクリーチャーがいません';
   // 城（G城）は呪文として数えない（呪文の回数制限・「呪文を唱えられない」に当たらない）
   const spell = face.type === 'spell' && !isCastleDef(d);
+  const only = side === 'main' ? d.keywords?.castCondition : undefined;
+  if (only && !evalCondition(state, reg, player, only, false, iid)) return 'この呪文を唱える条件を満たしていません';
   const need = side === 'main' ? d.keywords?.castRequires : undefined;
   if (need && !battleCards(state, reg, player).some((x) => matchFilter(state, reg, x, need))) return 'この呪文を唱えるために破壊するクリーチャーがいません';
   if (spell || isCreatureType(face.type)) {

@@ -6686,6 +6686,11 @@ export class Ctx {
         this.log(`${this.name(source)}：数字「${s.chosenNumber}」を選んだ`, controller);
         return false;
       }
+      case 'numberFromChosen': {
+        const x = s.lastChosen?.[0];
+        s.chosenNumber = x ? def(s, this.reg, x).cost : -1;
+        return false;
+      }
       case 'lookAtHand': {
         const hand = handCards(s, opp);
         this.log(`${s.players[opp].name} の手札を見た：${hand.map((x) => `${this.name(x)}（コスト${def(s, this.reg, x).cost}）`).join('、') || 'なし'}`, controller);
@@ -8587,6 +8592,7 @@ export class Ctx {
     }
     if (spec.maxTotalCostCount) spec = { ...spec, maxTotalCostCount: undefined, maxTotalCost: countQuantity(s, this.reg, controller, spec.maxTotalCostCount, true, source) };
     if (spec.maxTotalCostOfChosen) spec = { ...spec, maxTotalCostOfChosen: undefined, maxTotalCost: (s.lastChosen ?? []).filter((x) => s.cards[x]).reduce((a, x) => a + def(s, this.reg, x).cost, 0) + (spec.chosenCostPlus ?? 0) };
+    if (spec.totalPowerBelowSource) spec = { ...spec, totalPowerBelowSource: undefined, maxTotalPower: s.cards[source]?.zone === 'battle' ? power(s, this.reg, source) - 1 : 0 };
     if (spec.maxTotalPowerOfSource) spec = { ...spec, maxTotalPowerOfSource: undefined, maxTotalPower: s.cards[source]?.zone === 'battle' ? power(s, this.reg, source) : 0 };
     if (spec.countOfChosen) spec = { ...spec, countOfChosen: undefined, count: (s.lastChosen ?? []).length, upTo: !spec.countExact };
     if (spec.maxTotalPowerBelowEvent) {
@@ -9275,7 +9281,8 @@ export class Ctx {
         P.playedThisTurn = [...(P.playedThisTurn ?? []), e.iid];
         if (P.useDiscounts) P.useDiscounts = P.useDiscounts.filter((u) => u.altName || (u.civ && !def(s, this.reg, e.iid).civilizations.includes(u.civ)));
         for (const iid of battleAll()) if (iid !== e.iid) this.triggerFrom(iid, 'onPlay', (ab) => (!ab.castFrom || ab.castFrom === (e.from ?? s.cards[e.iid]?.zone)) && this.whoMatches(ab.who, s.cards[iid].owner, e.player) && matchFilter(s, this.reg, e.iid, ab.filter), e.iid);
-        for (const a of activeStatics(s, this.reg)) if (a.static.type === 'onPlayThisTurn' && a.controller === e.player && matchFilter(s, this.reg, e.iid, a.static.filter)) s.queue.push(...this.effectTasks(a.controller, a.source, a.static.effects));
+        for (const a of activeStatics(s, this.reg)) if (a.static.type === 'onPlayThisTurn' && a.controller === e.player && matchFilter(s, this.reg, e.iid, a.static.filter))
+          s.queue.push(...this.effectTasks(a.controller, a.source, bindSubjectFilters(bindEvent(a.static.effects, e.iid), def(s, this.reg, e.iid), def(s, this.reg, e.iid).power ?? 0)));
         break;
       }
       // 「相手が呪文を唱えた時」

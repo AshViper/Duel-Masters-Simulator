@@ -273,6 +273,8 @@ export interface TargetSpec {
   countExact?: boolean;
   /** パワーの合計が、誘発の原因のクリーチャーのパワー未満になるように */
   maxTotalPowerBelowEvent?: boolean;
+  /** maxTotalPowerOfSource を「未満」にする（「合計パワーの方が、このクリーチャーのパワーより小さければ」） */
+  totalPowerBelowSource?: boolean;
   powerBelowIid?: string;
   /** maxCostOfChosen の上限に足す数 */
   chosenCostPlus?: number;
@@ -945,6 +947,8 @@ export type EffectDef =
   | { type: 'afterAttack'; effects: EffectDef[] }
   /** 数字を1つ選ぶ（後の文の「その数字と同じコストの」で使う） */
   | { type: 'chooseNumber'; min?: number; max?: number }
+  /** 直前に選んだカードのコストを「選んだ数字」にする（後の costIsChosenNumber で使う） */
+  | { type: 'numberFromChosen' }
   /**
    * このカードを裏返す（覚醒・龍解・解除・ループ覚醒）。
    * to: back は裏面（コストの大きいほう・クリーチャー側）、front は表面、toggle はいまと反対の面。untap: 裏返した後アンタップする
@@ -1707,6 +1711,8 @@ export type StaticAbility = (
   /** 相手は呪文をコストを支払って唱えられない（唱えるコストは無限のマナが必要） */
   | { type: 'spellsUnpayable' }
   /** 相手の呪文・能力によって、自分のクリーチャーはタップされない */
+  /** 誰も「攻撃するかわりにタップして使う能力」を使えない */
+  | { type: 'noTapAbilities' }
   | { type: 'tapProtected'; /** このクリーチャーだけ */ onlySelf?: boolean }
   /** 自分のクリーチャーがタップして出る時、かわりにアンタップして出る */
   | { type: 'entersUntapped' }
@@ -2142,6 +2148,8 @@ export interface Keywords {
   attackPlayersAnyway?: boolean;
   /** 条件に合う自分のクリーチャーがいなければ、この呪文を唱えられない */
   castRequires?: CardFilter;
+  /** この条件を満たす時だけ唱えられる */
+  castCondition?: Condition;
   /** パワーN以下のクリーチャーとのバトル中、破壊されない */
   battleImmuneVsPowerAtMost?: number;
   /** クロスギアがクロスされた、タップされていないクリーチャーを攻撃できる */

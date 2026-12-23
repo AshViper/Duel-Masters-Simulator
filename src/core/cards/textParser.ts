@@ -3638,14 +3638,15 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       if (!ok) {
         // ふつうの1行の能力として読み直す
         const r = parseAbilityLines([body, ...options.map((o) => `▶${o}`)].join('\n'), kind);
-        ok = !r.manualLines.length && !r.replacements.length && !JSON.stringify(r.abilities).includes('"type":"manual"');
-        if (ok) Object.assign(tmp, { keywords: r.keywords, abilities: r.abilities, statics: r.statics });
+        ok = !r.manualLines.length && !JSON.stringify(r.abilities).includes('"type":"manual"');
+        if (ok) Object.assign(tmp, { keywords: r.keywords, abilities: r.abilities, statics: r.statics, replacements: r.replacements });
       }
       if (ok) {
         const and = (c?: Condition): Condition => (c ? { type: 'and', conditions: [frame.condition, c] } : frame.condition);
         if (Object.keys(tmp.keywords).length) result.statics.push({ type: 'grantKeyword', keywords: tmp.keywords, appliesTo: { owner: 'self', onlySelf: true }, condition: frame.condition });
         for (const st of tmp.statics) result.statics.push({ ...st, condition: and(st.condition) });
         for (const ab of tmp.abilities) result.abilities.push({ ...ab, condition: and(ab.condition) });
+        for (const rep of tmp.replacements) result.replacements.push({ ...rep, condition: and(rep.condition) });
         result.parsedLines.push(frame.line, key);
       } else result.manualLines.push(frame.line, key);
       continue;
