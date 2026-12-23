@@ -1,7 +1,7 @@
 import { agentView } from '../ai/agentView';
 import { describe, expect, it } from 'vitest';
 import { applyAction, Ctx } from '../engine/engine';
-import { attackTargets, blockersFor, def, effectiveCost, evolutionBases, keywords, playRestriction, power, crossCost, openDeckTop } from '../engine/queries';
+import { attackTargets, blockersFor, def, effectiveCost, evolutionBases, keywords, playRestriction, power, crossCost, openDeckTop, canTapAbility, untappedPaySources } from '../engine/queries';
 import { getLegalActions } from '../engine/legal';
 import { createGame } from '../engine/setup';
 import type { Action, GameState, PlayerId } from '../engine/types';
@@ -481,6 +481,14 @@ const T = {
   bioT23: c('バイオT', 'バイオ・T-自分のテストが攻撃して、バトルが始まった時、このカードを自分の手札から捨ててもよい。そうした場合、そのターンの終わりまで、攻撃している自分のクリーチャーのパワーは+2000される。'),
   strip23: c('サナトス', 'このクリーチャーが出た時、進化クリーチャーの下にあるカードをすべて、持ち主の墓地に置く。'),
   vs23: c('フォルス', 'このクリーチャーが出た時、相手は種族を1つ選ぶ。選ばれた種族以外のクリーチャーとバトルする時、自分のクリーチャーのパワーは+6000される。', { power: '2000' }),
+  // DM-24
+  drive24: spell('どらいぶ', ['相手のタップされていないクリーチャーを１体破壊する。', 'O・ドライブ 火x１ (この呪文を唱える時、自分のマナゾーンで火のカードをさらに１枚タップしてもよい。そうした場合、この呪文は次の能力を得る)', 'このターン、バトルゾーンにある自分のクリーチャー１体は「W・ブレイカー」を得る。']),
+  tap24: c('はちたっぷ', ['このクリーチャーで攻撃するかわりに、このクリーチャーと自分のマナゾーンのタップされていないカードを８枚タップして、次の能力を使ってもよい。', '相手の手札を見て、その中から１枚選び、捨てさせる。']),
+  evoV24: c('しんかぶい', ['進化V-自分の光のクリーチャー１体と自然のクリーチャー１体を重ねた上に置く。', 'このクリーチャーが破壊される時、このクリーチャーの下に重ねたカードをすべて自分のマナゾーンに置き、このクリーチャーを墓地に置くかわりに裏向きにしてシールドに加える。'], { type: '進化クリーチャー' }),
+  rain24: c('れいん', 'このクリーチャーがバトルする時、自分の山札の上から２枚を表向きにする。そのターン、このクリーチャーのパワーは、表向きにしたカードの中の多色カード１枚につき、+4000される。その後、表向きにしたカードを好きな順序で自分の山札の上に戻す。'),
+  nature24: c('しぜん', [], { civ: '自然' }),
+  paruk24: c('ぱるっく', '自分のマナゾーンにある自然のカードは、光または火のカードでもある。'),
+  agart24: c('あがーと', 'バトルゾーンに自分のほうが多くの文明のカードを持っている時、このクリーチャーのパワーは+3000され、「W・ブレイカー」を得る。'),
 };
 const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(T)]);
 const filler = Array.from({ length: 40 }, () => 'S01-043');
@@ -3055,5 +3063,53 @@ describe('DM-23 の古い言い回し', () => {
     const v = r.players[0].zones.battle.find((x) => r.cards[x].cardId === T.vs23.id)!;
     r.combat = { attacker: v, attackingPlayer: 0, target: { kind: 'creature', iid: d } } as GameState['combat'];
     expect(power(r, reg, v)).toBe(8000);
+  });
+});
+
+describe('DM-24', () => {
+  it('呪文の O・ドライブは追加で支払うと能力を得る／マナ8枚の能力は8枚ないと使えない', () => {
+    const s = newGame();
+    mana(s, 9);
+    const f = put(s, 0, T.fire.id, 'mana');
+    s.cards[f].tapped = false;
+    put(s, 0, T.body.id, 'battle');
+    const d = put(s, 1, T.tyr.id, 'battle');
+    const r = cast(s, T.drive24.id, (p) => (p.kind === 'yesNo' ? ['yes'] : undefined));
+    expect(r.cards[d].zone).toBe('graveyard');
+    const s2 = newGame();
+    const t = put(s2, 0, T.tap24.id, 'battle');
+    mana(s2, 7);
+    expect(canTapAbility(s2, reg, 0, t)).toBe(false);
+    mana(s2, 1);
+    expect(canTapAbility(s2, reg, 0, t)).toBe(true);
+  });
+
+  it('バトル開始で山札を見てパワーが上がる／破壊される代わりに下のカードはマナ、本体はシールドへ', () => {
+    const s = newGame();
+    const a = put(s, 0, T.rain24.id, 'battle');
+    put(s, 0, T.mana.id, 'deck');
+    put(s, 0, T.mana.id, 'deck');
+    const d = put(s, 1, T.tyr.id, 'battle');
+    s.cards[d].tapped = true;
+    expect(attack(s, a, d).cards[a].zone).toBe('battle');
+    const s2 = newGame();
+    const v = put(s2, 0, T.evoV24.id, 'battle');
+    const u = put(s2, 0, T.body.id, 'graveyard');
+    s2.players[0].zones.graveyard = [];
+    s2.cards[u].zone = 'battle';
+    s2.cards[v].under = [u];
+    const big = put(s2, 1, T.big.id, 'battle');
+    s2.cards[big].tapped = true;
+    const r = attack(s2, v, big);
+    expect([r.cards[v].zone, r.cards[u].zone]).toEqual(['shield', 'mana']);
+  });
+
+  it('自然のマナを光・火としても使える／文明の数が多いとパワー+3000', () => {
+    const s = newGame();
+    const n = put(s, 0, T.nature24.id, 'mana');
+    put(s, 0, T.paruk24.id, 'battle');
+    expect(untappedPaySources(s, reg, 0).find((x) => x.iid === n)!.civs).toEqual(expect.arrayContaining(['nature', 'light', 'fire']));
+    const a = put(s, 0, T.agart24.id, 'battle');
+    expect(power(s, reg, a)).toBe(4000);
   });
 });
