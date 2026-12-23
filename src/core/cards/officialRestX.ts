@@ -596,7 +596,7 @@ export const REST_X: LineDefs = {
     ],
   }),
   'Dスイッチ：自分のクリーチャーがバトルゾーンに出て、その能力がトリガーする時、このD２フィールドをゲーム中で一度上下逆さまにしてもよい。そうしたら、その能力は１度のかわりに２度トリガーする。': on({ ...dSwitch({ type: 'repeatSummonTriggers', target: EVENT }), when: 'onOtherSummon', filter: { hasOnSummonAbility: true } }),
-  '火のクリーチャーとバトル中、このクリーチャーのパワーを+4000する': { keywords: { battlePowerVs: { race: '', civilization: 'fire', amount: 4000 } } },
+  '火のクリーチャーとバトル中、このクリーチャーのパワーを+4000する': { keywords: { battlePowerVs: { race: '', civilizations: ['fire'], amount: 4000 } } },
   'このクリーチャーがバトルゾーンに出た時、ドラゴン以外をすべて破壊する': enter({ type: 'destroy', target: { owner: 'any', zone: 'battle', count: 'all', filter: { not: { race: 'ドラゴン' } } } }),
   '相手の手札を見て、その中からコストが一番大きいカードを１枚選び、捨てさせる。その後、そのコスト以下のクリーチャーを１体、自分の墓地から手札に戻す。': cast(
     { type: 'lookAtHand' },
