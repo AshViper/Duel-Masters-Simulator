@@ -23,7 +23,8 @@ async function details(set) {
   for (let page = 1, last = 1; page <= last; page++) {
     const r = await dm.searchOfficial({ products: set, sort: 'release_new', page });
     last = r.lastPage;
-    for (const { id } of r.cards) cache.cards[id] ??= await dm.fetchOfficialDetail(id);
+    // 公式の壊れた項目（dmrp07-s06$ のような記号入りのID）は中身がないので飛ばす
+    for (const { id } of r.cards) if (/^[\w-]+$/.test(id)) cache.cards[id] ??= await dm.fetchOfficialDetail(id);
     writeFileSync(file, JSON.stringify(cache));
   }
   cache.complete = Object.keys(cache.cards).length > 0;

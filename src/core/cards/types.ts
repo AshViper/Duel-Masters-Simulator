@@ -920,6 +920,12 @@ export type EffectDef =
   | { type: 'shuffleElement' }
   /** このクリーチャーは、次の自分のターンのはじめにアンタップしない */
   | { type: 'skipNextUntap' }
+  /** 自分の山札の上から1枚目を見て、コストを支払って召喚する・唱えることができる（《ハタモチ・チュリス》） */
+  | { type: 'payTopCard' }
+  /** 自分の山札の上から2枚を見て、1枚を裏向きの新しいシールドにし、もう1枚を表向きでその上に置く（《フッキード・リカバリー》） */
+  | { type: 'topTwoAsShield' }
+  /** 自分のクリーチャー1体につき相手のクリーチャーを1体選び、その2体をバトルさせる */
+  | { type: 'fightEach'; iids?: string[] }
   /** 山札から呪文を2枚まで選び、相手が選んだ1枚を墓地に置き、残りをコストを支払わずに唱える */
   | { type: 'deckSpellDuel'; maxCost: number; picked?: string[] }
   /** 相手のシールドか手札を見ないで count 枚選び、呪文は自分が唱えてもよい。残りは相手の墓地へ */
@@ -1038,7 +1044,7 @@ export type EffectDef =
   /** thenDeckBottom: その後、選んだカードを持ち主の山札の下に置く（能力がなくても置く。《深淵の壊炉 マーダン=ロウ》） */
   /** メクレイドし終えた：「自分がメクレイドした時」を誘発させる（パーサーがメクレイドの後ろに足す） */
   | { type: 'mekuraidDone' }
-  | { type: 'useAbilityOf'; /** その能力の「このクリーチャー」を、能力を使う側にする */ asSelf?: boolean; target: TargetSpec; when: TriggerEvent; jbig?: boolean; thenDeckBottom?: boolean }
+  | { type: 'useAbilityOf'; /** その能力の「このクリーチャー」を、能力を使う側にする */ asSelf?: boolean; target: TargetSpec; when: TriggerEvent; /** 選んだカードそれぞれの能力をすべて（1つずつ、使うか選ぶ） */ all?: boolean; jbig?: boolean; thenDeckBottom?: boolean }
   /**
    * 「〜1体につき、〜する」：数えた数だけ effects を行う（引く枚数・選ぶ数は掛け算にする）。
    * per: 'chosen' は直前の効果で選んだ（動かした）カードの数（「こうして破壊したクリーチャー1体につき」）。n: エンジン内部用
@@ -1431,6 +1437,8 @@ export type StaticAbility = (
   /** そのプレイヤーは、自身の山札を見たり、順番を入れ替えたりできない（シャッフルしない・山札を見る効果は何もしない） */
   | { type: 'deckLocked'; who: 'self' | 'opponent' }
   /** 自分の（filter に合う）呪文を唱えた後、墓地に置くかわりにこのフィールドの下に置いて draw 枚引いてもよい（卍 新世壊 卍） */
+  /** 自分の呪文を唱えた後、墓地に置くかわりにマナゾーンに置いてもよい */
+  | { type: 'spellToMana'; filter?: CardFilter }
   | { type: 'spellToUnder'; /** 手札から唱えた呪文だけ */ fromHandOnly?: boolean; filter?: CardFilter; draw: number }
   /** 自分の（filter に合う）呪文を唱えられなくする効果を無視する */
   | { type: 'ignoreCastLocks'; filter?: CardFilter }
@@ -1654,7 +1662,7 @@ export interface ReplacementAbility {
   onlyFrom?: ZoneName;
   /** 離れる先がこのゾーンの時だけ（「手札に戻される時」） */
   onlyTo?: ZoneName;
-  instead: 'gearBack' | 'toDeckShuffle' | 'toHand' | 'toMana' | 'toShield' | 'toDeckBottom' | 'toDeckTop' | 'destroySelf' | 'stay' | 'escape' | 'shedUnder' | 'seal' | 'destroyOther' | 'shedTop' | 'unflip' | 'faceUpShieldToGrave' | 'faceUpShieldDown' | 'awakenSelf' | 'detachGear' | 'avertCost' | 'underToDeckBottom' | 'payCards' | 'destroyOwn' | 'discardAllUnder' | 'evolveFromHand' | 'forbiddenCores' | 'shieldToGrave' | 'foeBreaksShield' | 'releaseCellToHyper' | 'millCheck' | 'selfToMana' | 'tapSelf' | 'flipSource';
+  instead: 'gearBack' | 'toDeckShuffle' | 'toHand' | 'toMana' | 'toShield' | 'toDeckBottom' | 'toDeckTop' | 'destroySelf' | 'stay' | 'escape' | 'shedUnder' | 'seal' | 'destroyOther' | 'shedTop' | 'unflip' | 'faceUpShieldToGrave' | 'faceUpShieldDown' | 'awakenSelf' | 'detachGear' | 'avertCost' | 'underToDeckBottom' | 'payCards' | 'destroyOwn' | 'discardAllUnder' | 'evolveFromHand' | 'forbiddenCores' | 'shieldToGrave' | 'foeBreaksShield' | 'releaseCellToHyper' | 'millCheck' | 'selfToMana' | 'tapSelf' | 'tapSource' | 'flipSource';
   /** unflip: 下のカードをすべて墓地に置いてから裏返す */
   discardUnder?: boolean;
   /** instead: 'toMana'：タップして置く */
@@ -1737,6 +1745,12 @@ export interface Keywords {
   sasageruGrant?: boolean;
   /** バトル中に破壊された時、相手のシールドを1つブレイクしてもよい */
   battleDeathBreak?: boolean;
+  /** バトルに勝った時、相手のシールドを1つブレイクする（他のカードから与えられた時） */
+  battleWinBreak?: boolean;
+  /** 自分の他のアンタップしているクリーチャーをこの数タップしなければ、攻撃できない */
+  tapOthersToAttack?: number;
+  /** 可能なら、パワーがこの数以下のクリーチャーを攻撃する */
+  attackPowerAtMostIfAble?: number;
   /** バトルゾーンか墓地にある間、すべての文明を持つ */
   allCivsInBattleAndGrave?: boolean;
   /** アンタップするかわりに、山札の上から1枚を表向きにし、この種族なら出してもよい。違えばマナへ */

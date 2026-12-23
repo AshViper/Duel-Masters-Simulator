@@ -3274,11 +3274,11 @@ function parseZoneGate(t: string): ZoneGate | null {
     setRaces(filter, jgate[2].replace(/カード|・クリーチャー/g, ''));
     return { label: jgate[1], on: ['turnEnd'], zones: ['hand', 'graveyard'], materials: { filter, total: n(jgate[4]) }, mugetsu: true };
   }
-  const back = t.match(/^(.+?時(?:とき)?)、このクリーチャーを自分の(墓地|手札)から(?:バトルゾーンに)?(タップして)?(?:バトルゾーンに)?出してもよい。?$/);
+  const back = t.match(/^(.+?時(?:とき)?)、このクリーチャーを自分の(墓地|手札|手札または墓地)から(?:バトルゾーンに)?(タップして)?(?:バトルゾーンに)?出してもよい。?$/);
   if (back) {
     const trig = parseGateTrigger(back[1]);
     if (!trig) return null;
-    return { label: '能力', ...trig, zones: [back[2] === '墓地' ? 'graveyard' : 'hand'], ...(back[3] ? { tapped: true } : {}) };
+    return { label: '能力', ...trig, zones: back[2] === '手札または墓地' ? ['hand', 'graveyard'] : [back[2] === '墓地' ? 'graveyard' : 'hand'], ...(back[3] ? { tapped: true } : {}) };
   }
   return null;
 }

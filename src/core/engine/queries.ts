@@ -612,7 +612,7 @@ function activeStaticsImpl(state: GameState, reg: CardRegistry): ActiveStatic[] 
   const out: ActiveStatic[] = [];
   for (const p of state.players) {
     const shields = faceUpShieldsIgnored(state, reg, p.id) ? [] : p.zones.shield.filter((x) => state.cards[x].faceUp && !isCastleDef(reg[state.cards[x].cardId]) && reg[state.cards[x].cardId]?.statics?.some((s) => s.inShield));
-    for (const iid of [...battleAndFields(state, reg, p.id), ...castleShields(state, reg, p.id), ...shields]) {
+    for (const iid of new Set([...battleAndFields(state, reg, p.id), ...castleShields(state, reg, p.id), ...shields])) {
       if (abilitiesIgnored(state, reg, iid)) continue;
       for (const s of def(state, reg, iid).statics ?? []) {
         if (state.cards[iid].zone === 'shield' ? shields.includes(iid) && !s.inShield : s.shieldOnly) continue;
@@ -1258,6 +1258,7 @@ function canAttackWithImpl(state: GameState, reg: CardRegistry, player: PlayerId
   if (!battleCards(state, reg, player).includes(iid)) return false;
   const kw = keywords(state, reg, iid);
   if (kw.cannotAttack) return false;
+  if (kw.tapOthersToAttack && battleCards(state, reg, player).filter((b) => b !== iid && !state.cards[b].tapped).length < kw.tapOthersToAttack) return false;
   // 裏返る前の最終禁断フィールド：自分はコマンド・イニシャルズ・名前に《禁断》とあるクリーチャーでしか攻撃できない
   if (state.players[player].zones.battle.some((b) => !state.cards[b].flipped && !!reg[state.cards[b].cardId]?.forbidden?.final)) {
     const d = def(state, reg, iid);
@@ -1320,6 +1321,10 @@ function attackTargetsImpl(state: GameState, reg: CardRegistry, player: PlayerId
   if (creatureLures.length) return out.filter((t) => t.kind !== 'creature' || creatureLures.includes(t));
   // 「各ターン、相手のクリーチャーがはじめて攻撃する時、可能ならクリーチャーを攻撃する」
   if (firstAttack && out.some((t) => t.kind === 'creature') && activeStatics(state, reg).some((a) => a.static.type === 'firstAttackCreature' && a.controller === other(player))) return out.filter((t) => t.kind === 'creature');
+  if (kw.attackPowerAtMostIfAble !== undefined) {
+    const small = out.filter((t) => t.kind === 'creature' && power(state, reg, t.iid) <= kw.attackPowerAtMostIfAble!);
+    if (small.length) return small;
+  }
   if (kw.attackPlayersIfAble && out.some((t) => t.kind === 'player')) return out.filter((t) => t.kind === 'player');
   // 「可能ならクリーチャーを攻撃する」：攻撃できるクリーチャーがいれば、プレイヤーは攻撃できない
   if (kw.attackCreaturesIfAble && out.some((t) => t.kind === 'creature')) return out.filter((t) => t.kind === 'creature');
