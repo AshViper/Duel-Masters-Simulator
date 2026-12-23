@@ -315,7 +315,7 @@ export function battleAndFields(state: GameState, reg: CardRegistry, player: Pla
 export function castleShields(state: GameState, reg: CardRegistry, player: PlayerId): string[] {
   // 表向きで置かれた裁きの紋章の能力もシールドゾーンで働く
   // 要塞化した城は、シールドの束に重ねて表向きで置かれている
-  return state.players[player].zones.shield.flatMap((sh) => [sh, ...state.cards[sh].under]).filter((iid) => state.cards[iid].faceUp && (isCastleDef(reg[state.cards[iid].cardId]) || reg[state.cards[iid].cardId]?.races.includes('裁きの紋章')));
+  return state.players[player].zones.shield.flatMap((sh) => [sh, ...state.cards[sh].under]).filter((iid) => state.cards[iid].faceUp && (isCastleDef(reg[state.cards[iid].cardId]) || reg[state.cards[iid].cardId]?.abilities?.some((a) => a.inShield) || reg[state.cards[iid].cardId]?.races.includes('裁きの紋章')));
 }
 
 /** 城が付いた（要塞化された）シールドか */

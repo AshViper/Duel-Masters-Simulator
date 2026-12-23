@@ -2796,9 +2796,9 @@ export class Ctx {
         }
         if (chosen.length && s.cards[task.source]?.zone === 'battle' && s.cards[task.source].owner !== task.defender) {
           for (const a of activeStatics(s, this.reg)) {
-            if (a.static.type !== 'castleShieldToHand' || a.controller !== task.defender || task.castlesAsked?.includes(a.source)) continue;
-            const host = chosen.find((x) => s.cards[x].under.includes(a.source));
-            if (!host || s.cards[host].under.filter((x) => s.cards[x].faceUp && isCastleDef(this.reg[s.cards[x].cardId])).length > 1) continue;
+            if ((a.static.type !== 'castleShieldToHand' && a.static.type !== 'sgShieldSwap') || a.controller !== task.defender || task.castlesAsked?.includes(a.source)) continue;
+            const host = a.static.type === 'sgShieldSwap' ? chosen.find((x) => s.cards[x].faceUp && !!def(s, this.reg, x).keywords?.shieldGo) : chosen.find((x) => s.cards[x].under.includes(a.source));
+            if (!host || (a.static.type === 'castleShieldToHand' && s.cards[host].under.filter((x) => s.cards[x].faceUp && isCastleDef(this.reg[s.cards[x].cardId])).length > 1)) continue;
             const r = this.takeResponse();
             if (!r) {
               task.chosen = chosen;
@@ -3026,7 +3026,7 @@ export class Ctx {
           }
           // シールド・ゴーで表向きのシールドは、手札に加えるかわりに墓地へ
           const goDown = s.cards[sh].faceUp && !!def(s, this.reg, sh).keywords?.shieldGo;
-          this.moveCard(sh, burn || goDown ? 'graveyard' : 'hand');
+          this.moveCard(sh, burn || goDown || (srcKw?.breakBurnNonTrigger && !this.hasShieldTrigger(task.defender, sh)) ? 'graveyard' : 'hand');
           if (activeStatics(s, this.reg).some((a) => a.static.type === 'revealBroken' && a.controller === task.breaker)) this.log(`ブレイクされたシールドを見せた：${this.name(sh)}`, task.defender);
           if (goDown) continue;
           this.emit({ type: 'SHIELD_BROKEN', player: task.defender, iid: sh });
@@ -4426,6 +4426,7 @@ export class Ctx {
         const who = e.who === 'opponent' ? opp : e.who === 'chosenOwner' ? (chosenOwner ?? controller) : controller;
         // 「このクリーチャーに含まれるカードの枚数まで」：このクリーチャーと下のカードの合計を上限に、0枚から好きな数を選ぶ
         let count = e.count;
+        if (e.keepBottom !== undefined) count = Math.max(0, s.players[e.who === 'opponent' ? other(controller) : controller].zones.deck.length - e.keepBottom);
         if (e.countUnder) count = s.cards[source]?.zone === 'battle' ? s.cards[source].under.length + 1 : 0;
         if (e.target) count = (e.target.iids ?? []).reduce((a, x) => a + (s.cards[x] ? def(s, this.reg, x).cost : 0), 0);
         if (e.chosenNumber) count = s.chosenNumber ?? 0;
@@ -5192,6 +5193,7 @@ export class Ctx {
         }
         const rest = revealed.filter((x) => !hits.includes(x));
         if (e.restTo === 'shuffle') this.shuffle(controller);
+        else if (e.restTo === 'battle') for (const iid of rest) { const t = this.putIntoBattle(iid, controller); if (t) tasks.push(t); }
         else for (const iid of rest) this.moveCard(iid, e.restTo === 'graveyard' ? 'graveyard' : 'deck', { toTop: false });
         if (rest.length && e.restTo !== 'shuffle') this.log(`残り${rest.length}枚を${e.restTo === 'graveyard' ? '墓地' : '山札の下'}へ`, controller);
         this.insertFront(...tasks);
@@ -9565,6 +9567,7 @@ export class Ctx {
     (d.abilities ?? []).forEach((ab, i) => {
       // 「これを装備したクリーチャーが〜時」は、装備先の出来事でだけ誘発する（下で処理）
       if (ab.viaEquip) return;
+      if (ab.inShield && !(inst.zone === 'shield' && inst.faceUp)) return;
       if (ab.when !== when || (extra && !extra(ab))) return;
       if (ab.superBack && this.superTriggerLocked(inst.owner)) return;
       // 「進化ではないクリーチャーの上に置いた時」
@@ -10157,6 +10160,11 @@ export class Ctx {
 
   moveCard(iid: string, to: ZoneName, opts: { toTop?: boolean; deckPos?: number; sideways?: boolean; resolving?: boolean; faceUp?: boolean } = {}): void {
     const leaving = this.s.cards[iid];
+    if (leaving?.zone === 'deck' && to !== 'hand' && to !== 'deck' && activeStatics(this.s, this.reg).some((a) => a.static.type === 'deckStays')) {
+      this.log(`${this.name(iid)} は山札から置けないので、山札をシャッフルする`, leaving.owner);
+      this.shuffle(leaving.owner);
+      return;
+    }
     if (leaving?.zone === 'battle' && to !== 'battle') {
       leaving.leftTapped = leaving.tapped;
     }

@@ -676,7 +676,7 @@ export type EffectDef =
   /** who: chosenOwner は直前に選んだカードの持ち主の山札（「そのプレイヤーは自身の山札の上から〜」）。shieldTop は表向きにして自分のシールド1つの上に置く */
   /** fromBottom: 山札の一番下から（「自分の山札の一番下のカードを墓地に置く」） */
   /** countUnder: 枚数の代わりに、この能力の発生源に含まれるカード（自身と下のカード）の枚数（「このクリーチャーに含まれるカードの枚数まで」）。upTo: 0 枚から、その枚数までを選ぶ */
-  | { type: 'deckTopTo'; /** shieldTop: 直前に置いたシールドの上に、裏向きで重ねる */ ontoChosen?: boolean; /** 選んだ数字の枚数（count のかわり） */ chosenNumber?: boolean; /** このカードのコストの枚数（count のかわり） */ target?: TargetSpec; /** シールドを表向きで置く */ faceUp?: boolean; count: number; to: 'graveyard' | 'mana' | 'shield' | 'hand' | 'under' | 'shieldTop' | 'hyperspatial'; who?: 'self' | 'opponent' | 'chosenOwner'; tapped?: boolean; fromBottom?: boolean; countUnder?: boolean; upTo?: boolean; /** 山札の上1枚を表向きにし、そのコストを枚数の上限にする */ topCost?: boolean; /** 枚数は、直前に選んだ（捨てた）カードのコストの合計 */ chosenCost?: boolean; /** マナゾーンに裏向きで置く */ faceDown?: boolean }
+  | { type: 'deckTopTo'; /** 下からこの枚数を残して、ほかをすべて */ keepBottom?: number; /** shieldTop: 直前に置いたシールドの上に、裏向きで重ねる */ ontoChosen?: boolean; /** 選んだ数字の枚数（count のかわり） */ chosenNumber?: boolean; /** このカードのコストの枚数（count のかわり） */ target?: TargetSpec; /** シールドを表向きで置く */ faceUp?: boolean; count: number; to: 'graveyard' | 'mana' | 'shield' | 'hand' | 'under' | 'shieldTop' | 'hyperspatial'; who?: 'self' | 'opponent' | 'chosenOwner'; tapped?: boolean; fromBottom?: boolean; countUnder?: boolean; upTo?: boolean; /** 山札の上1枚を表向きにし、そのコストを枚数の上限にする */ topCost?: boolean; /** 枚数は、直前に選んだ（捨てた）カードのコストの合計 */ chosenCost?: boolean; /** マナゾーンに裏向きで置く */ faceDown?: boolean }
   /** カードを選ぶだけ（動かさない）。選んだカードは後の文の「それ」「その2体」で指す。reveal: 選んだカードを見る（シールドなど） */
   | { type: 'choose'; target: TargetSpec; reveal?: boolean }
   /** その名前の能力をこのターンに使ったことを記録する（usedThisTurn で調べる） */
@@ -1170,7 +1170,7 @@ export type EffectDef =
    * countChosen: 数は直前の効果で選んだカードのうち、実際にバトルゾーンを離れた数（「〜をすべて破壊する。その後、それと同じ数の〜が出るまで」）。
    * chosen: エンジン内部用（直前に選んだカード）
    */
-  | { type: 'revealUntil'; /** 直前に選んだカードの持ち主／相手が自身の山札で行う */ who?: 'chosenOwner' | 'opponent'; filter: CardFilter; count: number; /** 直前に選んだ名前（chooseName）のカードが出るまで */ chosenName?: boolean; /** 表向きにしたカードをすべて手札に加える */ allToHand?: boolean; to: 'hand' | 'battle' | 'under' | 'mana' | 'graveyard'; restTo: 'graveyard' | 'shuffle' | 'deckBottom' | 'mana'; countChosen?: boolean; chosen?: string[];
+  | { type: 'revealUntil'; /** 直前に選んだカードの持ち主／相手が自身の山札で行う */ who?: 'chosenOwner' | 'opponent'; filter: CardFilter; count: number; /** 直前に選んだ名前（chooseName）のカードが出るまで */ chosenName?: boolean; /** 表向きにしたカードをすべて手札に加える */ allToHand?: boolean; to: 'hand' | 'battle' | 'under' | 'mana' | 'graveyard'; restTo: 'graveyard' | 'shuffle' | 'deckBottom' | 'mana' | 'battle'; countChosen?: boolean; chosen?: string[];
       /** こうして出したクリーチャーが filter に合えば、この呪文を唱えた後、墓地のかわりに to に置く */
       spellAfterIfHit?: { filter: CardFilter; to: 'deckBottom' | 'hand' | 'mana' } }
   /**
@@ -1469,6 +1469,8 @@ export const TRIGGER_EVENTS = [
 export type TriggerEvent = (typeof TRIGGER_EVENTS)[number];
 
 export interface TriggeredAbility {
+  /** 表向きで自分のシールドゾーンにある時だけ誘発する */
+  inShield?: boolean;
   /** onFoeJanken：相手が出した手（0 グー・1 チョキ・2 パー） */
   jankenHand?: 0 | 1 | 2;
   /** onOwnBattle：そのクリーチャーがバトルに負ける時だけ */
@@ -1614,6 +1616,10 @@ export type StaticAbility = (
   | { type: 'mekuraidLook'; count: number }
   /** 誰も、自身のマナゾーンの呪文カードをアンタップできない */
   | { type: 'manaSpellsStayTapped' }
+  /** どのプレイヤーの山札からも、手札以外にカードを置けない（かわりに山札をシャッフルする） */
+  | { type: 'deckStays' }
+  /** シールド・ゴーの表向きカードが付いたシールドがブレイクされる時、かわりに他のシールドを手札に加えてもよい */
+  | { type: 'sgShieldSwap' }
   /** 相手のクリーチャーが出て、相手のクリーチャーの能力がトリガーする時、かわりにその能力はトリガーしない */
   /**
    * destroySelf: このクリーチャーを破壊してもよい。そうしたら、出たクリーチャー自身の能力（出たことで誘発したもの）だけがトリガーしない（《消王ケシカス》）。
@@ -2415,6 +2421,8 @@ export interface Keywords {
   attackUntappedFilter?: CardFilter;
   /** このクリーチャーがブレイクしたシールドの「S・トリガー」は、誰も使えない */
   breakNoTrigger?: boolean;
+  /** ブレイクしたシールドのうち、「S・トリガー」を持たないカードは墓地に置く */
+  breakBurnNonTrigger?: boolean;
   /** このクリーチャーにクロスしてあるクロスギアを、相手は選べない */
   gearsUntargetable?: boolean;
   /** 「このクリーチャーは攻撃できない」を無効にする */
