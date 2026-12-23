@@ -283,6 +283,8 @@ export interface TargetSpec {
   maxPowerOfChosen?: boolean;
   /** パワーが、直前に選んだクリーチャーのパワーの合計以下 */
   maxPowerSumOfChosen?: boolean;
+  /** マナゾーンでタップして召喚したこの種族のいずれかより、パワーが小さい */
+  maxPowerBelowPaid?: string;
   /** パワーの合計が、効果の発生源（このクリーチャー）のパワー以下になるように選ぶ */
   maxTotalPowerOfSource?: boolean;
   /** 合計パワーが、直前に選んだクリーチャーのパワー以下 */
@@ -617,7 +619,7 @@ export type EffectDef =
   /** 自分のクリーチャーを1体選び、それよりコストが小さいウエポンかクロスギアを超次元ゾーンから装備（クロス）して出す */
   | { type: 'equipFromHyper'; host?: string }
   /** 種族を1つ選び、このカードに覚える。tap: 選んだ種族の自分のクリーチャー1体につき相手を1体タップしてもよい */
-  | { type: 'chooseRace'; except?: string; tap?: boolean }
+  | { type: 'chooseRace'; except?: string; tap?: boolean; /** 選ぶのは相手 */ byOpponent?: boolean; /** 選ばれた種族でない相手のクリーチャーをすべてタップする */ tapOthers?: boolean }
   /** 山札をシャッフルし、上から count 枚を表向き。呪文はこのクリーチャーの下へ、残りは墓地へ */
   | { type: 'revealSpellsUnderSelf'; count: number }
   /** このクリーチャーの下の、自分のマナにある文明を持つ呪文を1枚、コストを支払わずに唱えてもよい */
@@ -1225,7 +1227,7 @@ export type EffectDef =
    * per: 'chosen' は直前の効果で選んだ（動かした）カードの数（「こうして破壊したクリーチャー1体につき」）。n: エンジン内部用
    */
   /** per 'hostAuras'：発生源のオーラを付けたクリーチャーに付いているオーラの数（「そのクリーチャーに付いているオーラ1つにつき」） */
-  | { type: 'repeat'; /** くり返す前に1度だけ行う（0回でも行う） */ first?: EffectDef[]; per: Quantity | 'chosen' | 'hostAuras' | 'formerAuras' | 'formerGears' | 'brokeThisAttack' | 'foeBrokenThisTurn'; /** 回数に足す */ plus?: number; unit: number; effects: EffectDef[]; n?: number; /** per: 'chosen' で数えるカードの条件（「こうして捨てた、名前に《ボルシャック》とあるカード1枚につき」） */ chosenFilter?: CardFilter }
+  | { type: 'repeat'; /** くり返す前に1度だけ行う（0回でも行う） */ first?: EffectDef[]; per: Quantity | 'chosen' | /** 直前に選んだカードのコストの合計 */ 'chosenCost' | 'hostAuras' | 'formerAuras' | 'formerGears' | 'brokeThisAttack' | 'foeBrokenThisTurn'; /** 回数に足す */ plus?: number; unit: number; effects: EffectDef[]; n?: number; /** per: 'chosen' で数えるカードの条件（「こうして捨てた、名前に《ボルシャック》とあるカード1枚につき」） */ chosenFilter?: CardFilter }
   /** マナを支払う（タップする）。払えなければ何もしない（「[dd02]支払って」） */
   | { type: 'payMana'; amount: number; civs?: Civilization[]; /** 支払えた時だけ行う */ then?: EffectDef[]; /** 支払えなかった時に行う */ else?: EffectDef[] }
   /** 「そのクリーチャーは進化元になれる〜の上に置く」：手札にあるこのカードを、条件に合う自分のクリーチャーの上に置いてもよい */
@@ -1262,6 +1264,8 @@ export type EffectDef =
   | { type: 'repeatSummonTriggers'; target: TargetSpec }
   /** 離れたこのクリーチャーの下にあったクリーチャーをアンタップする */
   | { type: 'untapFormerUnder' }
+  /** 山札の上から3枚を表向きにして、指定の種族1体につき1回 then を行ってもよい（残りは下へ） */
+  | { type: 'thrillingThree'; races: string[]; then: EffectDef[] }
   | { type: 'launcherE'; race: string; tapped?: number; step?: number; /** タップしたクリーチャーを「選んだ」ものにして続ける */ then?: EffectDef[] }
   | { type: 'lockAllBut'; mine?: string; step?: number }
   /** 自分（または対象）のクリーチャーのハイパーモードを解放する */
@@ -1746,6 +1750,8 @@ export type StaticAbility = (
   /** 自分が唱える呪文はすべて「サイクロン」を持つ */
   | { type: 'ownSpellsCyclone' }
   /** 自分の（条件に合う）クリーチャーは、シールドをブレイクするかわりに effects を行う */
+  /** 相手のクリーチャーがブレイクする時、手札に加えるかわりに墓地に置いて、そのクリーチャーを破壊してもよい */
+  | { type: 'foeBreakMayBurn' }
   | { type: 'breakBecomes'; filter?: CardFilter; effects: EffectDef[] }
   /** 自分のクリーチャーがブレイクしたシールドを、相手は見せる */
   | { type: 'revealBroken' }
@@ -2184,6 +2190,10 @@ export interface Keywords {
   cannotBlockFilter?: CardFilter;
   /** このクリーチャーにバトルで負けたクリーチャーは破壊されない */
   loserStays?: boolean;
+  /** バトルを始める時、自分の他のこの種族を代わりにバトルさせてもよい */
+  battleProxy?: string;
+  /** このクリーチャーをブロックしたクリーチャーは、バトルの後、破壊される */
+  destroysBlocker?: boolean;
   /** マッハファイター：出たターンでも相手のクリーチャー（アンタップ含む）を攻撃できる */
   machFighter?: boolean;
   /** パワード・ブレイカー：パワー6000ごとにブレイク数+1 */
