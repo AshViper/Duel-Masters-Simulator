@@ -1064,6 +1064,7 @@ function effectiveCostImpl(state: GameState, reg: CardRegistry, player: PlayerId
     // 「各ターンに一度」：この能力をこのターンにまだ使っていない時だけ
     if (s.oncePerTurn && (state.usedThisTurn ?? []).includes(`cmod:${a.source}${s.onceKey ?? ''}`)) continue;
     if (s.handOnly && state.cards[iid]?.zone !== 'hand') continue;
+    if (s.nthPerTurn && (state.players[player].playedThisTurn ?? []).filter((x) => state.cards[x] && matchFace(playFace(def(state, reg, x)), def(state, reg, x), s.appliesTo.filter)).length !== s.nthPerTurn - 1) continue;
     if (s.afterFirstPerTurn && !(state.players[player].playedThisTurn ?? []).some((x) => state.cards[x] && matchFace(playFace(def(state, reg, x)), def(state, reg, x), s.appliesTo.filter))) continue;
     if (s.fromZone && state.cards[iid]?.zone !== s.fromZone) continue;
     if (s.condition && !evalCondition(state, reg, a.controller, s.condition, true, a.source)) continue;
@@ -1545,6 +1546,7 @@ export function blockersFor(state: GameState, reg: CardRegistry, defender: Playe
     // 飛行：「飛行」を持たないクリーチャーからブロックされない
     if (akw.flying && !kw.flying) return false;
     if (akw.unblockableByPowerAtMost !== undefined && !kw.superGuardman && !kw.guardman && power(state, reg, b) <= akw.unblockableByPowerAtMost) return false;
+    if (akw.unblockableByLowerPower && !kw.superGuardman && !kw.guardman && power(state, reg, b) < power(state, reg, attacker)) return false;
     // 「このクリーチャーよりパワーが小さいクリーチャーにブロックされない」
     if (akw.unblockableBySmaller && !kw.superGuardman && !kw.guardman && power(state, reg, b) < power(state, reg, attacker)) return false;
     if (akw.unblockableBy && !kw.superGuardman && !kw.guardman && matchFilter(state, reg, b, akw.unblockableBy)) return false;
@@ -1708,6 +1710,8 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       return (state.players[c.who === 'self' ? controller : other(controller)].leftBattleThisTurn ?? 0) >= c.min;
     case 'shieldLeftThisTurn':
       return (c.who ? [state.players[c.who === 'self' ? controller : other(controller)]] : state.players).some((p) => (p.shieldsLeftThisTurn ?? 0) >= (c.min ?? 1));
+    case 'shieldBuriedThisTurn':
+      return (state.players[controller].shieldBuriedThisTurn ?? []).some((x) => state.cards[x] && (!c.filter || matchFilter(state, reg, x, c.filter)));
     case 'gravePutThisTurn':
       return (c.who === 'any' ? state.players : [state.players[c.who === 'self' ? controller : other(controller)]]).some((p) => (p.gravePutThisTurn ?? 0) >= (c.min ?? 1));
     case 'enteredFreeThisTurn':

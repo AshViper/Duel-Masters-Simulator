@@ -421,6 +421,8 @@ export type Condition =
   /** このターン、どちらかのシールドがシールドゾーンを離れた */
   | { type: 'shieldLeftThisTurn'; who?: 'self' | 'opponent'; min?: number }
   /** このターン、墓地にカードが置かれた（who の墓地） */
+  /** このターン、条件に合うカードがシールドから墓地に置かれた */
+  | { type: 'shieldBuriedThisTurn'; filter?: CardFilter }
   | { type: 'gravePutThisTurn'; who: 'self' | 'opponent' | 'any'; min?: number }
   /** 直前の「その中から選ぶ」効果で、何も選ばなかった（「こうして実行しなければ」） */
   | { type: 'didNot' }
@@ -1259,7 +1261,7 @@ export type EffectDef =
   /** 数字を1つ選ぶ。次の自分のターンのはじめまで、相手はそのコストの呪文を唱えられない */
   | { type: 'lockSpellCost' }
   /** 負けるまで相手とガチンコ・ジャッジする。勝った回数だけ、シールドをブレイクする／相手がクリーチャーかシールドをマナに置く */
-  | { type: 'gachinkoRepeat'; power?: boolean; per: 'break' | 'foeToMana' | 'handBlockers' | 'huntersOut' | 'each'; /** per: each の時、勝った回数だけ行う */ effects?: EffectDef[]; /** 負けるまでではなく、相手のシールドの数だけ行う */ foeShieldTimes?: boolean }
+  | { type: 'gachinkoRepeat'; power?: boolean; per: 'break' | 'foeToMana' | 'handBlockers' | 'huntersOut' | 'each'; /** per: each の時、勝った回数だけ行う */ effects?: EffectDef[]; /** 負けても、この回数だけジャッジする */ times?: number; /** per: each で、勝った回数ごとの効果（なければ effects をその回数） */ byWins?: Record<number, EffectDef[]>; /** 負けるまでではなく、相手のシールドの数だけ行う */ foeShieldTimes?: boolean }
   /** 山札の上から count 枚を表向きにし、カードタイプが異なるものを好きな数手札に加える。残りは山札の下 */
   | { type: 'revealDistinctTypes'; count: number }
   /** このターン、その名前の能力を使ったことを覚える */
@@ -1627,7 +1629,7 @@ export type StaticAbility = (
    * oncePerTurn: 各ターンに一度（この能力ごと）。使った（そのカードのコストが少なくなった）時に数える（「各ターンに一度、自分のアーマードを使うコストを1少なくしてもよい」）
    */
   /** perCount: amount を数えた数だけ掛ける。handOnly: 手札にあるカードだけ（与えた「W・シンパシー」。《天風のゲイル・ヴェスパー》） */
-  | { type: 'costMod'; amount: number; /** コストを支払わない（0にする） */ free?: boolean; /** amount に、使う面の文明の数を掛ける */ perCiv?: boolean; appliesTo: Applies; minCost?: number; firstPerTurn?: boolean; /** このターン2体目（2枚目）以降だけ */ afterFirstPerTurn?: boolean; oncePerTurn?: boolean; /** 同じ発生源の別々の「各ターンに1度」を分ける名前 */ onceKey?: string; perCount?: Quantity; handOnly?: boolean; /** このゾーンにあるカードだけ */ fromZone?: 'graveyard'; /** この条件を満たす間だけ */ condition?: Condition }
+  | { type: 'costMod'; amount: number; /** コストを支払わない（0にする） */ free?: boolean; /** amount に、使う面の文明の数を掛ける */ perCiv?: boolean; appliesTo: Applies; minCost?: number; firstPerTurn?: boolean; /** このターン2体目（2枚目）以降だけ */ afterFirstPerTurn?: boolean; /** このターンN体目（N枚目）だけ */ nthPerTurn?: number; oncePerTurn?: boolean; /** 同じ発生源の別々の「各ターンに1度」を分ける名前 */ onceKey?: string; perCount?: Quantity; handOnly?: boolean; /** このゾーンにあるカードだけ */ fromZone?: 'graveyard'; /** この条件を満たす間だけ */ condition?: Condition }
   /** 自分のターンに1枚目のカードを引く時、もう1枚余分に引いてもよい */
   | { type: 'extraTurnDraw' }
   /** 「自分がカードを1枚引く時、1枚のかわりに2枚引いてもよい。そうした場合、自分の手札を1枚捨てる」 */
@@ -1805,6 +1807,8 @@ export type StaticAbility = (
   /** 相手の墓地のカードは墓地を離れない */
   | { type: 'graveLocked'; who: 'opponent' }
   /** 相手は墓地から呪文を唱えられない */
+  /** 自分のマナゾーンのカードは、相手によって墓地に置かれるかわりにとどまる */
+  | { type: 'manaStays' }
   | { type: 'cannotCastFromGrave'; who: 'opponent' | 'both' }
   /** 自分のクリーチャーは封印されない */
   | { type: 'cannotBeSealed'; who: 'self' }
@@ -2423,6 +2427,8 @@ export interface Keywords {
   immuneToPowerAtMost?: number;
   /** このパワー以下のクリーチャーにはブロックされない（攻撃はされる） */
   unblockableByPowerAtMost?: number;
+  /** 自分よりパワーの小さいクリーチャーにブロックされない */
+  unblockableByLowerPower?: boolean;
   /** 条件に合うクリーチャーにブロックされない（「闇のクリーチャーにブロックされない」「パワー4000以上のクリーチャーにブロックされない」） */
   unblockableBy?: CardFilter;
   /** 条件に合うクリーチャーに攻撃されない */

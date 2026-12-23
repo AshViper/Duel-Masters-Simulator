@@ -746,6 +746,7 @@ export class Ctx {
       p.shieldsBrokenThisTurn = 0;
       p.shieldsLeftThisTurn = 0;
       p.gravePutThisTurn = 0;
+      p.shieldBuriedThisTurn = [];
       p.dynamoUsedThisTurn = 0;
       p.shieldsAddedThisTurn = 0;
       p.fromHyperThisTurn = 0;
@@ -4885,7 +4886,7 @@ export class Ctx {
           return value;
         };
         // 相手の山札が空だと勝ち続けるので、山札の枚数で打ち切る
-        const times = e.foeShieldTimes ? s.players[other(controller)].zones.shield.length : Infinity;
+        const times = e.times ?? (e.foeShieldTimes ? s.players[other(controller)].zones.shield.length : Infinity);
         for (let i = Math.min(times, s.players[controller].zones.deck.length); i > 0; i--) {
           const mine = reveal(controller);
           if (mine < 0) break;
@@ -4894,11 +4895,11 @@ export class Ctx {
             wins++;
             this.triggerFrom(shown, 'onGachinkoWon');
           }
-          else if (!e.foeShieldTimes) break;
+          else if (!e.foeShieldTimes && !e.times) break;
         }
         this.log(`ガチンコ・ジャッジに${wins}回勝った`, controller);
         const foe = other(controller);
-        if (e.per === 'each') this.insertFront(...this.effectTasks(controller, source, Array.from({ length: wins }, () => e.effects ?? []).flat()));
+        if (e.per === 'each') this.insertFront(...this.effectTasks(controller, source, e.byWins ? (e.byWins[wins] ?? []) : Array.from({ length: wins }, () => e.effects ?? []).flat()));
         else if (e.per === 'break') this.insertFront(...Array.from({ length: wins }, (): Task => ({ kind: 'breakShields', breaker: controller, source, defender: foe, count: 1 })));
         else if (e.per === 'foeToMana') this.insertFront(...this.effectTasks(controller, source, Array.from({ length: wins }, (): EffectDef => ({ type: 'move', target: { owner: 'opponent', zone: 'battle', extraZones: ['shield'], count: 1, chooser: 'owner' }, to: 'mana' }))));
         else if (wins && e.per === 'huntersOut') this.insertFront(...this.effectTasks(controller, source, [{ type: 'move', target: { owner: 'self', zone: 'graveyard', extraZones: ['mana', 'hand'], count: wins, filter: { cardType: 'creature', race: 'ハンター' } }, to: 'battle' }]));
@@ -10269,6 +10270,7 @@ export class Ctx {
     if (to === 'shield' && from !== 'shield' && activeStatics(s, this.reg).some((a) => a.static.type === 'noShieldEntry')) return;
     if (to === 'shield' && from === 'battle' && isCreatureType(def(s, this.reg, iid).type) && activeStatics(s, this.reg).some((a) => a.static.type === 'noCreatureToShield')) return;
     if (from === 'shield' && to !== 'shield' && this.shieldStays(iid)) return;
+    if (from === 'mana' && to === 'graveyard' && this.acting !== undefined && this.acting !== inst.owner && activeStatics(s, this.reg).some((a) => a.static.type === 'manaStays' && a.controller === inst.owner)) return;
     if (from === 'shield' && (to === 'graveyard' || to === 'deck') && activeStatics(s, this.reg).some((a) => a.static.type === 'shieldLossToHand')) to = 'hand';
     if (from === 'shield' && to !== 'shield' && to !== 'hand' && activeStatics(s, this.reg).some((a) => a.static.type === 'shieldsOnlyToHand' && a.controller === inst.owner)) return;
     // 山札から出る・マナに置かれるかわりに山札の下へ
@@ -10390,6 +10392,7 @@ export class Ctx {
     if (under.length) inst.under = [];
     // バトルゾーンを離れたカードの封印は墓地へ
     if (to === 'graveyard' && from !== 'graveyard') s.players[inst.owner].gravePutThisTurn = (s.players[inst.owner].gravePutThisTurn ?? 0) + 1;
+    if (to === 'graveyard' && from === 'shield') (s.players[inst.owner].shieldBuriedThisTurn ??= []).push(iid);
     const seals = from === 'battle' && to !== 'battle' ? (inst.seals ?? []) : [];
     if (from === 'battle' && to !== 'battle') {
       if (inst.flipped && this.reg[inst.cardId]?.forbidden) inst.forbiddenLeft = true;

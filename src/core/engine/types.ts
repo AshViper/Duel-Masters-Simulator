@@ -234,6 +234,7 @@ export interface PlayerState {
   shieldsAddedThisTurn?: number;
   /** このターンに墓地に置かれたカードの数 */
   gravePutThisTurn?: number;
+  shieldBuriedThisTurn?: string[];
   /** いま（直近）の自分のターンの番号と、その前の自分のターンの番号 */
   ownTurn?: number;
   prevOwnTurn?: number;
