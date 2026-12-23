@@ -4653,12 +4653,16 @@ export class Ctx {
         );
         return false;
       }
+      case 'offerTrigger':
+        this.insertFront(...(s.lastChosen ?? []).filter((x) => s.cards[x]?.zone === 'hand' && this.hasShieldTrigger(s.cards[x].owner, x)).map((iid): Task => ({ kind: 'shieldTrigger', player: s.cards[iid].owner, iid })));
+        return false;
       case 'payTopCard': {
         if (this.deckLookReplaced(controller)) return false;
         const top = this.topOfDeck(controller);
         if (!top) return false;
         const d = def(s, this.reg, top);
-        const can = (side: 'main' | 'twin') => !playRestriction(s, this.reg, controller, top, side) && !!choosePayment(s, this.reg, controller, top, undefined, side);
+        if (e.filter && !matchFilter(s, this.reg, top, e.filter, source)) return false;
+        const can = (side: 'main' | 'twin') => !playRestriction(s, this.reg, controller, top, side) && (!!e.free || !!choosePayment(s, this.reg, controller, top, undefined, side));
         const options: { label: string; side?: 'main' | 'twin' }[] = [{ label: `${d.name} を使わない（山札の上に戻す）` }];
         if (d.type === 'spell' ? can('main') : isCreatureType(d.type) && (d.type !== 'evolution' || evolutionBases(s, this.reg, controller, top).length > 0) && can('main'))
           options.push({ label: d.type === 'spell' ? `${d.name} を唱える` : `${d.name} を召喚する`, side: 'main' });
@@ -4670,8 +4674,8 @@ export class Ctx {
         }
         const side = options[Number(r.selected?.[0])]?.side;
         if (!side) return false;
-        const cost = effectiveCost(s, this.reg, controller, top, side);
-        for (const m of choosePayment(s, this.reg, controller, top, undefined, side)!) s.cards[m].tapped = true;
+        const cost = e.free ? 0 : effectiveCost(s, this.reg, controller, top, side);
+        if (!e.free) for (const m of choosePayment(s, this.reg, controller, top, undefined, side)!) s.cards[m].tapped = true;
         this.noteUse(controller, top);
         if (d.type === 'spell' || side === 'twin') {
           this.log(`${side === 'twin' ? d.twin!.name : d.name} を唱える（${cost}マナ）`, controller);
@@ -6419,7 +6423,7 @@ export class Ctx {
         this.gameOver(controller, `${this.name(source)} の効果`);
         return false;
       case 'breakShields':
-        this.insertFront({ kind: 'breakShields', breaker: controller, source: e.breakerIid ?? source, defender: e.self ? controller : opp, count: e.count, ...(e.upTo ? { upTo: true } : {}), ...(e.excludeSource ? { exclude: source } : {}), ...(e.ownerPicks ? { ownerPicks: true } : {}), ...(e.onlyChosen ? { chosen: [...(s.lastChosen ?? [])] } : {}) });
+        this.insertFront({ kind: 'breakShields', breaker: controller, source: e.breakerIid ?? source, defender: e.self ? controller : opp, count: e.count, ...(e.upTo ? { upTo: true } : {}), ...(e.excludeSource ? { exclude: source } : {}), ...(e.ownerPicks ? { ownerPicks: true } : {}), ...(e.onlyChosen ? { chosen: [...(s.lastChosen ?? [])] } : {}), ...(e.exceptChosen ? { chosen: s.players[opp].zones.shield.filter((x) => !(s.lastChosen ?? []).includes(x)) } : {}) });
         return false;
       case 'selfAction': {
         const inst = s.cards[source];
@@ -8082,6 +8086,7 @@ export class Ctx {
       case 'tap':
         return this.withTargets(controller, source, e.target, 'タップする', true, (iid) => {
           this.setTapped(iid, controller);
+          if (s.cards[iid].zone === 'battle' && s.cards[iid].owner !== controller && keywords(s, this.reg, source).holdTapChosen) Object.assign(s.cards[iid], { heldBy: source, heldWhileTapped: true });
           // 「「ムゲンクライム」能力を使ってこのクリーチャーをタップした時」
           if (e.mugen) this.triggerFrom(iid, 'onMugenTap');
         });
@@ -10337,6 +10342,7 @@ export class Ctx {
       if (inst.flipped && this.reg[inst.cardId]?.forbidden) inst.forbiddenLeft = true;
       delete inst.muteOwnEntry;
       delete inst.heldBy;
+      delete inst.heldWhileTapped;
       delete inst.lockPartners;
       delete inst.attackOpen;
       for (const c of Object.values(s.cards)) if (c.lockPartners) c.lockPartners = c.lockPartners.filter((x) => x !== iid);

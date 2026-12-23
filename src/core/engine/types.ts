@@ -64,6 +64,8 @@ export interface CardInstance {
   muteOwnEntry?: boolean;
   /** この発生源がバトルゾーンにある間アンタップしない */
   heldBy?: string;
+  /** heldBy のカードがタップしている間だけ */
+  heldWhileTapped?: boolean;
   /** lockPair：このカードと組の相手がバトルゾーンにある間、攻撃もブロックもできない */
   lockPartners?: string[];
   /** このターン、アンタップ状態でも except 以外の相手から攻撃される */

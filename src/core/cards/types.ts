@@ -366,6 +366,8 @@ export interface Quantity {
   zone: 'battle' | 'mana' | 'shield' | 'graveyard' | 'hand' | 'deck' | 'under' | 'seal' | 'hyperspatial' | 'abyss' | 'grZone';
   /** zone の代わりに、このターンに引いた枚数を数える */
   drawnThisTurn?: boolean;
+  /** このターンに唱えた、ほかの呪文の数（解決中の呪文は数えない） */
+  otherSpellsThisTurn?: boolean;
   /** このターン捨てた手札の枚数 */
   discardedThisTurn?: boolean;
   /** このターンにブレイクされたシールドの数 */
@@ -886,7 +888,7 @@ export type EffectDef =
   | { type: 'playRevealed'; invasionZero?: boolean; iid: string; as: 'creature' | 'spell'; /** 呪文と呪文のツインパクトで、唱える面を決めた */ face?: 'main' | 'twin'; confirmed?: boolean; after?: 'deckBottom' | 'hand' | 'hyperspatial' | 'mana' | 'shield'; /** 進化クリーチャーを効果で出す：進化元を選んで重ねる */ evolve?: boolean; /** evolve：出る時に付ける条件 */ enter?: { endOfTurn?: EndOfTurnLeave; grant?: { keywords: Keywords; untilNextTurn?: boolean; by: 0 | 1 }; summoned?: boolean; paid?: boolean } }
   /** 相手のシールドをブレイクする（S・トリガー可） */
   /** self: 自分のシールドをブレイクする（G・ブレイカーの「その攻撃の後、自分のシールドをすべてブレイクする」） */
-  | { type: 'breakShields'; count: number; /** 誘発の原因のクリーチャーがブレイクする（breakerIid はエンジン内部用） */ eventBreaker?: boolean; breakerIid?: string; /** 好きな数（0〜count） */ upTo?: boolean; self?: boolean; /** 発生源のシールド以外 */ excludeSource?: boolean; /** どのシールドかは持ち主が選ぶ */ ownerPicks?: boolean; /** 直前に選んだシールドだけ */ onlyChosen?: boolean }
+  | { type: 'breakShields'; count: number; /** 誘発の原因のクリーチャーがブレイクする（breakerIid はエンジン内部用） */ eventBreaker?: boolean; breakerIid?: string; /** 好きな数（0〜count） */ upTo?: boolean; self?: boolean; /** 発生源のシールド以外 */ excludeSource?: boolean; /** どのシールドかは持ち主が選ぶ */ ownerPicks?: boolean; /** 直前に選んだシールドだけ */ onlyChosen?: boolean; /** 直前に選んだシールド以外すべて */ exceptChosen?: boolean }
   | { type: 'extraTurn'; who?: 'opponent' }
   /** 直前に選んだ山札のカードを、好きな順序で山札の上に置く */
   | { type: 'chosenOnTop' }
@@ -1067,7 +1069,7 @@ export type EffectDef =
   /** target: 「自分のツインパクトクリーチャー1体の呪文側を」：選んだクリーチャーの呪文側（なければこのクリーチャー） */
   | { type: 'castOwnTwin'; target?: TargetSpec }
   /** 対象のカードを、コストを支払わずに使う（唱える・出す）。「その呪文を」「選んだ呪文を」は target.ref で指す。as: 'spell' は「唱える」（クリーチャー側では使わない） */
-  | { type: 'playFree'; target: TargetSpec; as?: 'spell'; after?: 'deckBottom' | 'shield'; /** カードの持ち主が使う */ asOwner?: boolean }
+  | { type: 'playFree'; target: TargetSpec; as?: 'spell'; after?: 'deckBottom' | 'shield' | 'hand'; /** カードの持ち主が使う */ asOwner?: boolean }
   /** 相手の手札を見る */
   | { type: 'lookAtHand' }
   /** エレメントを1つ選び、持ち主の山札に混ぜて上1枚を表向きにする。エレメントなら出し、違えば山札の下へ */
@@ -1077,7 +1079,9 @@ export type EffectDef =
   /** 自分のシールドゾーンの表向きのカード（束の下も）を count 枚選んで裏向きにする */
   | { type: 'faceDownShieldCards'; count: number }
   /** 自分の山札の上から1枚目を見て、コストを支払って召喚する・唱えることができる（《ハタモチ・チュリス》） */
-  | { type: 'payTopCard' }
+  | { type: 'payTopCard'; /** コストを支払わずに使う */ free?: boolean; /** この条件のカードだけ使える */ filter?: CardFilter }
+  /** 直前に手札に加えたシールドの「S・トリガー」を使ってもよい */
+  | { type: 'offerTrigger' }
   /** 自分の山札の上から2枚を見て、1枚を裏向きの新しいシールドにし、もう1枚を表向きでその上に置く（《フッキード・リカバリー》） */
   | { type: 'topTwoAsShield' }
   /** 自分のクリーチャー1体につき相手のクリーチャーを1体選び、その2体をバトルさせる */
@@ -2154,6 +2158,8 @@ export interface Keywords {
   suicideOnWin?: boolean;
   /** バトルした後、このクリーチャーを破壊する */
   destroyAfterBattle?: boolean;
+  /** このクリーチャーがタップした相手は、このクリーチャーがタップしている間アンタップしない */
+  holdTapChosen?: boolean;
   /** パワーがこの値以上になったら破壊される */
   destroyAtPower?: number;
   /** 自分のマナゾーンか墓地に同じ名前のカードが2枚以上あれば、このクリーチャーを破壊する */
