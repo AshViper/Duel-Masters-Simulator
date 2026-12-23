@@ -464,6 +464,14 @@ const T = {
   raizen: c('ライゼン', '自分のティラノがこのターン攻撃していなければ、このクリーチャーは攻撃できない。'),
   tyr: c('ティラ', [], { race: 'ティラノ', power: '4000' }),
   battan: c('バッタン', '自分のターン中に自分のドリームかビーをバトルゾーンに出していなければ、そのターンの終わりに、このクリーチャーを破壊する。'),
+  thrill: c('スリリング', ['スリリング・スリー:テスト(このクリーチャーをバトルゾーンに出した時、山札の上から3枚を表向きにする)', '相手のクリーチャーを1体選び、タップする。']),
+  burnKeeper: c('デス・アルカディア', '相手のクリーチャーが自分のシールドをブレイクする時、そのシールドを手札に加えるかわりに墓地に置いてもよい。そうしたら、そのシールドをブレイクしたクリーチャーを破壊する。'),
+  arcLink: spell('アーク・リンク', '相手に種族をひとつ選ばせる。バトルゾーンにある相手の、選ばれた種族以外のクリーチャーをすべてタップする。'),
+  greatLink: spell('グレート・リンク', 'クリーチャーを1体選び、そのコスト1体につき、カードを1枚引く。'),
+  paco: c('パコネコ', 'このクリーチャーがバトルを始める時、自分の他のドリームをかわりにバトルさせてもよい。', { power: '1000', race: 'ドリーム' }),
+  dreamBig: c('ドリーム大', [], { race: 'ドリーム', power: '8000' }),
+  blockKill: c('ビー長', '自分のビーがブロックされた時、バトルの後、ブロックしたクリーチャーを破壊する。'),
+  bee: c('ビー', [], { race: 'ビー', power: '1000' }),
 };
 const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(T)]);
 const filler = Array.from({ length: 40 }, () => 'S01-043');
@@ -2931,5 +2939,48 @@ describe('DM-20 の古い言い回し', () => {
     const after = attack(s, t);
     expect(!!keywords(after, reg, r).cannotAttack).toBe(false);
     expect(zone(settle(act(after, { type: 'END_TURN', player: 0 })), b)).toEqual(['graveyard']);
+  });
+});
+
+describe('DM-21 の古い言い回し', () => {
+  const setup = (...ids: [string, PlayerId][]) => {
+    const s = newGame();
+    return [s, ids.map(([id, p]) => put(s, p, id, 'battle'))] as const;
+  };
+
+  it('スリリング・スリー：山札の指定種族の数だけ使える', () => {
+    const [s, [a, b]] = setup([T.big.id, 1], [T.big.id, 1]);
+    for (let i = 0; i < 3; i++) s.players[0].zones.deck.unshift(s.players[0].zones.deck.splice(s.players[0].zones.deck.indexOf(put(s, 0, T.body.id, 'deck')), 1)[0]);
+    mana(s, 4);
+    const picks = [a, b];
+    const r = cast(s, T.thrill.id, (p) => (p.candidates?.includes(a) ? [picks.shift() ?? b] : undefined));
+    expect([r.cards[a].tapped, r.cards[b].tapped]).toEqual([true, true]);
+  });
+
+  it('ブレイクされる時に墓地へ送って攻撃クリーチャーを破壊する', () => {
+    const [s, [, x]] = setup([T.burnKeeper.id, 1], [T.body.id, 0]);
+    put(s, 1, T.body.id, 'shield');
+    const r = attack(s, x);
+    expect([r.cards[x].zone, r.players[1].zones.shield.length, r.players[1].zones.hand.length]).toEqual(['graveyard', 0, 0]);
+  });
+
+  it('相手が選んだ種族以外をタップ／コスト分ドロー', () => {
+    const [s, [f]] = setup([T.big.id, 1]);
+    const d = put(s, 1, T.tyr.id, 'battle');
+    mana(s, 4);
+    const r = cast(structuredClone(s), T.arcLink.id, (p) => (p.kind === 'chooseMode' ? [String((p as { options?: string[] }).options!.indexOf('ティラノ'))] : undefined));
+    expect([r.cards[f].tapped, r.cards[d].tapped]).toEqual([true, false]);
+    const drawn = cast(s, T.greatLink.id, (p) => (p.candidates?.includes(f) ? [f] : undefined));
+    expect(drawn.players[0].zones.hand).toHaveLength(7);
+  });
+
+  it('かわりに他がバトル／ブロックしたクリーチャーはバトルの後に破壊', () => {
+    const [s, [p, big, g]] = setup([T.paco.id, 0], [T.dreamBig.id, 0], [T.body.id, 1]);
+    s.cards[g].tapped = true;
+    const r = attack(s, p, g, (q) => (q.candidates?.includes(big) ? [big] : undefined));
+    expect(zone(r, p, big, g)).toEqual(['battle', 'battle', 'graveyard']);
+    const [s2, [, bee, blk]] = setup([T.blockKill.id, 0], [T.bee.id, 0], [T.lightBlk.id, 1]);
+    put(s2, 1, T.body.id, 'shield');
+    expect(zone(attack(s2, bee, undefined, block(blk)), bee, blk)).toEqual(['graveyard', 'graveyard']);
   });
 });

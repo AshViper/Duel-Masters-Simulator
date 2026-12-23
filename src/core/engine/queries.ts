@@ -104,7 +104,7 @@ export function def(state: GameState, reg: CardRegistry, iid: string): CardDefin
     if (inGrave.length) return { ...found, races: [...found.races, ...inGrave] };
   }
   if (zone === 'battle' && isCreatureType(found.type)) {
-    const added = state.players.flatMap((p) => p.zones.battle).flatMap((b) => (baseDef(state, reg, b).statics ?? []).flatMap((st) => (st.type === 'addRace' && (!st.onlySelf || b === iid) && (st.condition?.type !== 'crossed' || gearsOn(state, reg, b).length > 0) && (!st.ifCount || raceCount(state, reg, b, st.ifCount) >= st.ifCount.min) && (st.foeShieldsMax === undefined || state.players[other(state.cards[b].owner)].zones.shield.length <= st.foeShieldsMax) && (!st.ifOwn || ownHas(state, reg, state.cards[b].owner, st.ifOwn)) && (!st.equipped || state.cards[b].equippedTo === iid) && (st.both || state.cards[b].owner === state.cards[iid].owner) && (st.maxCost === undefined || found.cost <= st.maxCost) && (!st.civilization || found.civilizations.includes(st.civilization)) && (!st.ofRace || found.races.includes(st.ofRace)) ? [st.race] : [])));
+    const added = state.players.flatMap((p) => p.zones.battle).flatMap((b) => (baseDef(state, reg, b).statics ?? []).flatMap((st) => (st.type === 'addRace' && (!st.onlySelf || b === iid) && (st.condition?.type !== 'crossed' || gearsOn(state, reg, b).length > 0) && (!st.ifCount || raceCount(state, reg, b, st.ifCount) >= st.ifCount.min) && (st.foeShieldsMax === undefined || state.players[other(state.cards[b].owner)].zones.shield.length <= st.foeShieldsMax) && (!st.ifOwn || ownHas(state, reg, state.cards[b].owner, st.ifOwn)) && (!st.equipped || state.cards[b].equippedTo === iid) && (st.both || state.cards[b].owner === state.cards[iid].owner) && (st.maxCost === undefined || found.cost <= st.maxCost) && (!st.civilization || found.civilizations.includes(st.civilization)) && (!st.ofRace || found.races.includes(st.ofRace)) && found.cost >= (st.minCost ?? 0) ? [st.race] : [])));
     added.push(...(state.cards[iid].racesTurn ?? []));
     if (added.length) return { ...found, races: [...found.races, ...added] };
   }
@@ -205,9 +205,9 @@ function withGodLinks(d: CardDefinition, gods: CardDefinition[]): CardDefinition
 }
 
 /** G・リンクの種類（このカードと、リンクしているゴッドのもの） */
-export function godLinkKinds(state: GameState, reg: CardRegistry, iid: string): Array<'left' | 'right' | 'center'> {
+export function godLinkKinds(state: GameState, reg: CardRegistry, iid: string): Array<NonNullable<Keywords['gLink']>> {
   const inst = state.cards[iid];
-  return [iid, ...(inst?.godLinks ?? [])].map((x) => reg[state.cards[x]?.cardId]?.keywords?.gLink).filter((k): k is 'left' | 'right' | 'center' => !!k);
+  return [iid, ...(inst?.godLinks ?? [])].map((x) => reg[state.cards[x]?.cardId]?.keywords?.gLink).filter((k) => k !== undefined);
 }
 
 const psychicCache = new WeakMap<CardDefinition, CardDefinition>();
@@ -466,6 +466,9 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.untappedThisTurn && !state.untappedThisTurn?.includes(iid)) return false;
   const inst = state.cards[iid];
   if (f.excludeSelf && iid === source) return false;
+  if (f.crossedOnSource && !(source && state.cards[iid].equippedTo === source)) return false;
+  if (f.godLinked && !state.cards[iid].godLinks?.length) return false;
+  if (f.civOfChosen && !d.civilizations.some((c) => state.lastChosen?.some((x) => def(state, reg, x).civilizations.includes(c)))) return false;
   if (f.raceOfSource && !(source && d.races.some((r) => def(state, reg, source).races.includes(r)))) return false;
   if (f.exShieldOnly && !inst.exShield) return false;
   if (f.highestCostInZone && d.cost < Math.max(...state.players[inst.owner].zones[inst.zone].map((x) => def(state, reg, x).cost))) return false;
@@ -664,7 +667,7 @@ export function canTapAbility(state: GameState, reg: CardRegistry, player: Playe
 
 /** このクリーチャーがタップして使える能力の出どころ：自分自身（クロスしたギアの能力を含む）と、能力を使わせてくれる自分のクリーチャー */
 export function tapAbilitySources(state: GameState, reg: CardRegistry, player: PlayerId, iid: string): string[] {
-  const has = (b: string, viaEquip: boolean) => (def(state, reg, b).abilities ?? []).some((a) => a.when === 'onTapAbility' && !!a.viaEquip === viaEquip);
+  const has = (b: string, viaEquip: boolean) => (def(state, reg, b).abilities ?? []).some((a, i) => a.when === 'onTapAbility' && !!a.viaEquip === viaEquip && (!a.condition || evalCondition(state, reg, player, a.condition, false, iid)) && !(a.oncePerTurn && state.usedThisTurn?.includes(`${b}:${a.onceKey ?? i}`)));
   const own = has(iid, false) || state.players[player].zones.battle.some((b) => state.cards[b].equippedTo === iid && has(b, true));
   const lent = battleCards(state, reg, player).filter((b) => (def(state, reg, b).abilities ?? []).some((a) => a.when === 'onTapLent' && matchFilter(state, reg, iid, a.filter)));
   return own ? [iid, ...lent.filter((b) => b !== iid)] : lent;
@@ -852,12 +855,13 @@ function mergeKeywords(base: Keywords, add: Keywords | undefined): Keywords {
   const out: Keywords = { ...base };
   for (const [k, v] of Object.entries(add) as [keyof Keywords, Keywords[keyof Keywords]][]) {
     if (k === 'breaker') out.breaker = Math.max(out.breaker ?? 1, v as number);
+    else if (k === 'extraBreak') out.extraBreak = (out.extraBreak ?? 0) + (v as number);
     else if (k === 'lessBreak') out.lessBreak = (out.lessBreak ?? 0) + (v as number);
     else if (k === 'powerAttacker') out.powerAttacker = (out.powerAttacker ?? 0) + (v as number);
     // 「シールドをさらに1つブレイクする」は重なる
-    else if (k === 'extraBreak') out.extraBreak = (out.extraBreak ?? 0) + (v as number);
     // 「シールドをブレイクできない」（0）や「1枚しかブレイクできない」は値0でも有効。きびしい方を使う
     else if (k === 'maxBreakPerAttack' && typeof v === 'number') out.maxBreakPerAttack = Math.min(out.maxBreakPerAttack ?? Infinity, v);
+    else if (k === 'attackUntappedMatch' && out.attackUntappedMatch) out.attackUntappedMatch = { anyOf: [out.attackUntappedMatch, v as CardFilter] };
     // 「〜に攻撃・ブロックされない」などの条件は、2つあればどちらかに合えばよい
     else if (k === 'unblockableBy' || k === 'notAttackedBy' || k === 'slayerVs' || k === 'blockerVs') out[k] = out[k] ? { anyOf: [out[k], v as CardFilter] } : (v as CardFilter);
     else if (v) (out as Record<string, unknown>)[k] = v;
@@ -889,7 +893,7 @@ function keywordsImpl(state: GameState, reg: CardRegistry, iid: string): Keyword
     for (const a of activeStatics(state, reg)) {
       const st = a.static;
       if (st.type !== 'ignoreAttackLocks' || !st.strip || (st.needsBlocker && !kw.blocker) || !appliesToCreature(state, reg, a, st.appliesTo, iid)) continue;
-      kw = { ...kw };
+      kw = { ...kw, ...(st.playersOnly && kw.cannotAttack ? { cannotAttackCreatures: true } : {}) };
       for (const k of st.strip) delete kw[k];
     }
   }
@@ -960,7 +964,7 @@ export function breakerCount(state: GameState, reg: CardRegistry, iid: string): 
   let base = ignored ? 1 : (kw.breaker ?? 1);
   // クルー・ブレイカー：数えた数だけ多くブレイクする
   for (const a of activeStatics(state, reg)) {
-    if (!ignored && a.static.type === 'breakerBonus' && a.source === iid) base += a.static.amount * Math.floor(countQuantity(state, reg, a.controller, a.static.perCount, true, iid) / a.static.unit);
+    if (!ignored && a.static.type === 'breakerBonus' && (a.static.appliesTo ? appliesToCreature(state, reg, a, a.static.appliesTo, iid) : a.source === iid)) base += a.static.amount * Math.floor(countQuantity(state, reg, a.controller, a.static.perCount, true, a.source) / a.static.unit);
   }
   // 「シールドをさらに1枚ブレイクする」
   base += kw.extraBreak ?? 0;
@@ -1213,6 +1217,11 @@ export function isAura(d: CardDefinition | undefined): boolean {
   return !!d && d.type === 'field' && /オーラ/.test(d.typeLabel ?? '');
 }
 
+/** 進化クロスギアを上に置ける自分のクロスギア */
+export function gearEvolutionBases(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, filter: CardFilter): string[] {
+  return state.players[player].zones.battle.filter((b) => isCrossGear(reg[state.cards[b].cardId]) && matchFilter(state, reg, b, filter, iid));
+}
+
 export function isCrossGear(d: CardDefinition | undefined): boolean {
   return !!d && /クロスギア/.test(d.typeLabel ?? '');
 }
@@ -1363,6 +1372,7 @@ export function playRestriction(state: GameState, reg: CardRegistry, player: Pla
   if (side === 'twin' && d.twin?.missing) return '呪文側のデータが公式サイトにありません';
   // オーラは付ける自分のクリーチャーがいないと使えない
   if (side === 'main' && isAura(d) && !battleCards(state, reg, player).length && !state.players[player].zones.grZone.length) return 'オーラを付ける自分のクリーチャーがいません';
+  if (d.keywords?.gearEvolve && !gearEvolutionBases(state, reg, player, iid, d.keywords.gearEvolve).length) return '上に置く自分のクロスギアがありません';
   // 城（G城）は呪文として数えない（呪文の回数制限・「呪文を唱えられない」に当たらない）
   const spell = face.type === 'spell' && !isCastleDef(d);
   const only = side === 'main' ? d.keywords?.castCondition : undefined;
@@ -1489,7 +1499,7 @@ function attackTargetsImpl(state: GameState, reg: CardRegistry, player: PlayerId
       continue;
     }
     // マッハファイター：出たターンはアンタップのクリーチャーも攻撃できる（スピードアタッカーを持っていても）
-    if (state.cards[t].tapped || (state.cards[t].attackOpen?.turn === state.turn && state.cards[t].attackOpen?.except !== iid) || kw.attackUntapped || (kw.attackUntappedFilter && matchFilter(state, reg, t, kw.attackUntappedFilter, iid)) || keywords(state, reg, t).attackableUntapped || (kw.attackUntappedMinPower !== undefined && power(state, reg, t) >= kw.attackUntappedMinPower) || kw.attackUntappedCivs?.some((civ) => def(state, reg, t).civilizations.includes(civ)) || machOnly || (kw.machFighter && state.cards[iid].enteredTurn === state.turn) || (kw.attackUntappedCrossed && gearsOn(state, reg, t).length)) out.push({ kind: 'creature', iid: t });
+    if (state.cards[t].tapped || (state.cards[t].attackOpen?.turn === state.turn && state.cards[t].attackOpen?.except !== iid) || kw.attackUntapped || (kw.attackUntappedFilter && matchFilter(state, reg, t, kw.attackUntappedFilter, iid)) || keywords(state, reg, t).attackableUntapped || (kw.attackUntappedMatch && matchFilter(state, reg, t, kw.attackUntappedMatch, iid)) || (kw.attackUntappedMinPower !== undefined && power(state, reg, t) >= kw.attackUntappedMinPower) || kw.attackUntappedCivs?.some((civ) => def(state, reg, t).civilizations.includes(civ)) || machOnly || (kw.machFighter && state.cards[iid].enteredTurn === state.turn) || (kw.attackUntappedCrossed && gearsOn(state, reg, t).length)) out.push({ kind: 'creature', iid: t });
   }
   // 「相手のクリーチャーが攻撃するなら、可能ならこのクリーチャーを攻撃する」：攻撃できるなら攻撃先はそれに限られる
   const firstAttack = (state.players[player].attacksThisTurn ?? 0) === 0;
@@ -1594,8 +1604,9 @@ export function countQuantity(state: GameState, reg: CardRegistry, controller: P
   // includeSource：「このクリーチャーに含まれるカード」＝下のカードとこのクリーチャー自身（バトルゾーンにある時）
   if (q.thisTurnLog) {
     const key = q.thisTurnLog === 'summoned' ? 'smn' : 'in';
-    return players.reduce<number>((a, p) => a + (state.usedThisTurn ?? []).filter((k) => k.startsWith(`${key}:${p}:`)).map((k) => k.slice(key.length + 3)).filter((x) => state.cards[x] && matchFilter(state, reg, x, q.filter, undefined, noPower)).length, 0);
+    return players.reduce<number>((a, p) => a + (state.usedThisTurn ?? []).filter((k) => k.startsWith(`${key}:${p}:`)).map((k) => k.slice(key.length + 3)).filter((x) => state.cards[x] && matchFilter(state, reg, x, q.filter, source, noPower)).length, 0);
   }
+  if (q.linkedCards) return (source && state.cards[source]?.godLinks?.length) || 0;
   if (q.attackedCreatures) return new Set((state.usedThisTurn ?? []).filter((k) => k.startsWith('atk:'))).size;
   if (q.inChosen && q.distinctCivs) return new Set((state.lastChosen ?? []).filter((x) => state.cards[x]).flatMap((x) => def(state, reg, x).civilizations).filter((c) => c !== 'zero')).size;
   if (q.inChosen) return (state.lastChosen ?? []).reduce((a, x) => a + (state.cards[x]?.zone === 'battle' ? state.cards[x].under.length + 1 : 0), 0);
@@ -1712,6 +1723,8 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       if (c.notFrom && inst.enteredFrom && c.notFrom.includes(inst.enteredFrom)) return false;
       return true;
     }
+    case 'castByName':
+      return !!source && !!state.usedThisTurn?.some((k) => k.startsWith(`castby:${source}:`) && reg[state.cards[k.split(':')[2]]?.cardId]?.name.includes(c.name));
     case 'godLinked':
       return !!source && !!state.cards[source]?.godLinks?.length;
     case 'shieldForce': {

@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-23
 ---
-# src/core/cards/textParser.ts（5754行）
+# src/core/cards/textParser.ts（5774行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -59,34 +59,34 @@ generated: 2026-12-23
 - L3267 fn `parseGateTrigger`
 - L3290 fn `parseZoneGate`
 - L3320 fn `parseGrantFrame`
-- L3333 **export** fn `splitAbilityLines`
-- L3395 fn `fixRaces`
-- L3423 fn `dropMisread`
-- L3434 fn `markFromGrave`
-- L3455 **export** fn `parseAbilityText`
-- L3497 fn `waveBodies`
-- L3505 fn `parseAbilityLines`
-- L3904 fn `parseOverloadBody`
-- L3924 fn `readByGrammar`
-- L3946 **export** type `ManualDiagnosis`
-- L3965 **export** fn `diagnoseManualLine`
-- L3996 fn `cardInfoOf`
-- L4001 fn `auditGrammar`
-- L4032 fn `mergeGrammar`
-- L4043 type `Snapshot`
-- L4044 fn `snapshot`
-- L4048 fn `restore`
-- L4061 fn `parseAwakenLink`
-- L4074 fn `splitCondition`
-- L4394 fn `parseLine`
-- L5275 fn `isUnsafe`
-- L5280 fn `selfKeywordStatic`
-- L5294 **export** fn `parseMark`
-- L5387 fn `parseAltPlay`
-- L5462 fn `evolveFilter`
-- L5491 fn `parseEvolveSpec`
-- L5540 fn `sClassZones`
-- L5556 fn `parseSwapCondition`
-- L5603 fn `parseReplacement`
-- L5737 **export** fn `explainManual`
+- L3336 **export** fn `splitAbilityLines`
+- L3415 fn `fixRaces`
+- L3443 fn `dropMisread`
+- L3454 fn `markFromGrave`
+- L3475 **export** fn `parseAbilityText`
+- L3517 fn `waveBodies`
+- L3525 fn `parseAbilityLines`
+- L3924 fn `parseOverloadBody`
+- L3944 fn `readByGrammar`
+- L3966 **export** type `ManualDiagnosis`
+- L3985 **export** fn `diagnoseManualLine`
+- L4016 fn `cardInfoOf`
+- L4021 fn `auditGrammar`
+- L4052 fn `mergeGrammar`
+- L4063 type `Snapshot`
+- L4064 fn `snapshot`
+- L4068 fn `restore`
+- L4081 fn `parseAwakenLink`
+- L4094 fn `splitCondition`
+- L4414 fn `parseLine`
+- L5295 fn `isUnsafe`
+- L5300 fn `selfKeywordStatic`
+- L5314 **export** fn `parseMark`
+- L5407 fn `parseAltPlay`
+- L5482 fn `evolveFilter`
+- L5511 fn `parseEvolveSpec`
+- L5560 fn `sClassZones`
+- L5576 fn `parseSwapCondition`
+- L5623 fn `parseReplacement`
+- L5757 **export** fn `explainManual`
 

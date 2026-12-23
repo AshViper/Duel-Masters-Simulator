@@ -1088,7 +1088,7 @@ function Inspector({ g, iid, onClose, act, play, canControl }: {
   for (const via of inst.zone === 'battle' ? tapAbilitySources(g, registry, owner, iid) : []) {
     const usable = canControl(owner) && isIdle(g) && g.activePlayer === owner && ['charge', 'main', 'attack'].includes(g.phase) && canTapAbility(g, registry, owner, iid);
     const lent = via === iid ? {} : { via };
-    rule.push({ label: `攻撃するかわりにタップして${via === iid ? '' : `${cardDef(g, registry, via).name} の`}能力を使う`, run: () => act({ type: 'TAP_ABILITY', player: owner, iid, ...lent }), disabled: !usable });
+    rule.push({ label: (cardDef(g, registry, via).abilities ?? []).some((a) => a.when === 'onTapAbility' && a.noTap) ? '能力を使う' : `攻撃するかわりにタップして${via === iid ? '' : `${cardDef(g, registry, via).name} の`}能力を使う`, run: () => act({ type: 'TAP_ABILITY', player: owner, iid, ...lent }), disabled: !usable });
   }
   if (inst.zone === 'battle' && d.hyper && !inst.hyper) {
     rule.push({ label: 'ハイパー化する', run: () => act({ type: 'HYPERIZE', player: owner, iid }), disabled: !canControl(owner) || !hyperizeCandidates(g, registry, owner, iid) });

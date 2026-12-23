@@ -251,6 +251,12 @@ export interface CardFilter {
   copyShield?: boolean;
   /** シールド：下に重ねたカードも含めて、表向きのカードがない */
   noFaceUpShield?: boolean;
+  /** 発生源にクロスされているギア */
+  crossedOnSource?: boolean;
+  /** G・リンクしているゴッド（代表のカード） */
+  godLinked?: boolean;
+  /** 直前に選んだカードと同じ文明を持つ */
+  civOfChosen?: boolean;
   /** 使う面のテキストにこの言葉がある（「「ナイト・マジック」を持つ呪文」） */
   textIncludes?: string;
   /** 「次にアンタップしない」がまだ付いていない */
@@ -277,6 +283,8 @@ export interface TargetSpec {
   maxPowerOfChosen?: boolean;
   /** パワーが、直前に選んだクリーチャーのパワーの合計以下 */
   maxPowerSumOfChosen?: boolean;
+  /** マナゾーンでタップして召喚したこの種族のいずれかより、パワーが小さい */
+  maxPowerBelowPaid?: string;
   /** パワーの合計が、効果の発生源（このクリーチャー）のパワー以下になるように選ぶ */
   maxTotalPowerOfSource?: boolean;
   /** 合計パワーが、直前に選んだクリーチャーのパワー以下 */
@@ -383,6 +391,8 @@ export interface Quantity {
   includeSource?: boolean;
   /** 直前に選んだクリーチャーに含まれるカードの枚数（クリーチャー自身も数える） */
   inChosen?: boolean;
+  /** 発生源にリンクしているカードの枚数（自身は数えない） */
+  linkedCards?: boolean;
   /** このターン中に攻撃したクリーチャーの数（2回攻撃しても1体） */
   attackedCreatures?: boolean;
   /** この数に足りない分を数える（「シールドの数が5より少ない分」） */
@@ -495,6 +505,8 @@ export type Condition =
   | { type: 'shieldForce' }
   /** このクリーチャーがG・リンクしている */
   | { type: 'godLinked' }
+  /** このターン、name を含むカードの能力でこのカードが唱えられた */
+  | { type: 'castByName'; name: string }
   /** このクリーチャーのパワーを比べる（「そのパワーが0より大きければ」） */
   | { type: 'selfPower'; op: '>' | '>=' | '<='; value: number }
   /** このクリーチャーがタップしている */
@@ -607,7 +619,7 @@ export type EffectDef =
   /** 自分のクリーチャーを1体選び、それよりコストが小さいウエポンかクロスギアを超次元ゾーンから装備（クロス）して出す */
   | { type: 'equipFromHyper'; host?: string }
   /** 種族を1つ選び、このカードに覚える。tap: 選んだ種族の自分のクリーチャー1体につき相手を1体タップしてもよい */
-  | { type: 'chooseRace'; except?: string; tap?: boolean }
+  | { type: 'chooseRace'; except?: string; tap?: boolean; /** 選ぶのは相手 */ byOpponent?: boolean; /** 選ばれた種族でない相手のクリーチャーをすべてタップする */ tapOthers?: boolean }
   /** 山札をシャッフルし、上から count 枚を表向き。呪文はこのクリーチャーの下へ、残りは墓地へ */
   | { type: 'revealSpellsUnderSelf'; count: number }
   /** このクリーチャーの下の、自分のマナにある文明を持つ呪文を1枚、コストを支払わずに唱えてもよい */
@@ -654,7 +666,7 @@ export type EffectDef =
   | { type: 'pickEachCivFromGrave'; picked?: string[]; rest?: Civilization[] }
   /** 山札の上から count 枚を表向きにする。合うカードを手札に加え、残りは好きな順序で山札の下。
    * allBonus: すべて合えばクリーチャーを1体出し、残りを手札に加える */
-  | { type: 'revealMatching'; count: number; filter: CardFilter; allBonus?: boolean }
+  | { type: 'revealMatching'; count: number; filter: CardFilter; allBonus?: boolean; /** 表向きにしたカードがすべて filter に合えば行う */ allThen?: { filter: CardFilter; effects: EffectDef[] } }
   /** upTo: 0〜count 枚の範囲で引く枚数を選ぶ（「N枚まで引く」） */
   /** who: chosenOwner は直前に選んだカードの持ち主が引く（「その持ち主は、それを山札の下に置き、カードを1枚引く」） */
   | { type: 'draw'; count: number; upTo?: boolean; /** both: 各プレイヤー（ターンプレイヤーから） */ who?: 'chosenOwner' | 'both' | 'opponent'; noReplace?: boolean }
@@ -756,6 +768,8 @@ export type EffectDef =
    * iids: エンジン内部用（クロス先を聞いているクロスギア）
    */
   | { type: 'attachGear'; target: TargetSpec; to: 'self' | 'choose'; iids?: string[] }
+  /** 名前に names がすべてある自分のゴッドのリンクを外してもよい（外したら lastChosen に入る） */
+  | { type: 'unlinkGod'; names: string[] }
   | { type: 'tap'; target: TargetSpec; /** ムゲンクライムでタップする */ mugen?: boolean }
   | { type: 'untap'; target: TargetSpec }
   /** マナゾーンのカードを裏向きにする */
@@ -1213,7 +1227,7 @@ export type EffectDef =
    * per: 'chosen' は直前の効果で選んだ（動かした）カードの数（「こうして破壊したクリーチャー1体につき」）。n: エンジン内部用
    */
   /** per 'hostAuras'：発生源のオーラを付けたクリーチャーに付いているオーラの数（「そのクリーチャーに付いているオーラ1つにつき」） */
-  | { type: 'repeat'; per: Quantity | 'chosen' | 'hostAuras' | 'formerAuras' | 'formerGears' | 'brokeThisAttack' | 'foeBrokenThisTurn'; /** 回数に足す */ plus?: number; unit: number; effects: EffectDef[]; n?: number; /** per: 'chosen' で数えるカードの条件（「こうして捨てた、名前に《ボルシャック》とあるカード1枚につき」） */ chosenFilter?: CardFilter }
+  | { type: 'repeat'; /** くり返す前に1度だけ行う（0回でも行う） */ first?: EffectDef[]; per: Quantity | 'chosen' | /** 直前に選んだカードのコストの合計 */ 'chosenCost' | 'hostAuras' | 'formerAuras' | 'formerGears' | 'brokeThisAttack' | 'foeBrokenThisTurn'; /** 回数に足す */ plus?: number; unit: number; effects: EffectDef[]; n?: number; /** per: 'chosen' で数えるカードの条件（「こうして捨てた、名前に《ボルシャック》とあるカード1枚につき」） */ chosenFilter?: CardFilter }
   /** マナを支払う（タップする）。払えなければ何もしない（「[dd02]支払って」） */
   | { type: 'payMana'; amount: number; civs?: Civilization[]; /** 支払えた時だけ行う */ then?: EffectDef[]; /** 支払えなかった時に行う */ else?: EffectDef[] }
   /** 「そのクリーチャーは進化元になれる〜の上に置く」：手札にあるこのカードを、条件に合う自分のクリーチャーの上に置いてもよい */
@@ -1250,6 +1264,8 @@ export type EffectDef =
   | { type: 'repeatSummonTriggers'; target: TargetSpec }
   /** 離れたこのクリーチャーの下にあったクリーチャーをアンタップする */
   | { type: 'untapFormerUnder' }
+  /** 山札の上から3枚を表向きにして、指定の種族1体につき1回 then を行ってもよい（残りは下へ） */
+  | { type: 'thrillingThree'; races: string[]; then: EffectDef[] }
   | { type: 'launcherE'; race: string; tapped?: number; step?: number; /** タップしたクリーチャーを「選んだ」ものにして続ける */ then?: EffectDef[] }
   | { type: 'lockAllBut'; mine?: string; step?: number }
   /** 自分（または対象）のクリーチャーのハイパーモードを解放する */
@@ -1502,6 +1518,8 @@ export interface TriggeredAbility {
   /** onShieldLeft：EXライフでシールド化したシールドが離れた時だけ */
   exShieldOnly?: boolean;
   movedTo?: ZoneName;
+  /** onTapAbility：タップせずに使う（「このクリーチャーが攻撃できる時、〜してもよい」） */
+  noTap?: boolean;
   /** onSelfMoved：表向きのシールドとして置かれた（movedTo）／表向きのまま離れた（movedFrom）時だけ */
   faceUp?: boolean;
   /** onOtherSummon：召喚以外の方法（効果など）で出た時だけ（「相手が召喚以外の方法でクリーチャーを出した時」） */
@@ -1627,9 +1645,9 @@ export type StaticAbility = (
   /** 条件に合うクリーチャーを出せない（召喚も、効果で出すこともできない。「相手は多色ではないクリーチャーを出せない」） */
   | { type: 'cannotEnter'; /** このゾーンからだけ */ fromZones?: ZoneName[]; /** マナゾーンのカードをタップせずに出る時だけ */ freeOnly?: boolean; exceptSummon?: boolean; ownTurnOnly?: boolean; who: 'self' | 'opponent' | 'both'; filter?: CardFilter }
   /** 相手のカードによる「攻撃できない」効果を無視して攻撃できる */
-  | { type: 'ignoreAttackLocks'; strip?: ('cannotAttack' | 'cannotAttackPlayers')[]; needsBlocker?: boolean; condition?: Condition; appliesTo: Applies }
+  | { type: 'ignoreAttackLocks'; /** 外すのは相手プレイヤーへの攻撃の分だけ（「攻撃できない」クリーチャーは、クリーチャーを攻撃できないまま） */ playersOnly?: boolean; strip?: ('cannotAttack' | 'cannotAttackPlayers')[]; needsBlocker?: boolean; condition?: Condition; appliesTo: Applies }
   /** このクリーチャーは、数えた数 unit ごとに amount だけ多くシールドをブレイクする（クルー・ブレイカー） */
-  | { type: 'breakerBonus'; amount: number; perCount: Quantity; unit: number }
+  | { type: 'breakerBonus'; amount: number; perCount: Quantity; unit: number; /** このクリーチャーのかわりに、これに合うクリーチャーすべて */ appliesTo?: Applies }
   /** 条件に合うクリーチャーを、そのゾーンから召喚してもよい（「自分のターンに一度、魔導具クリーチャーを1体、自分の墓地から召喚してもよい」） */
   /** zone: deck は山札の上から1枚目（「自分の山札の上から1枚目をいつでも見てもよい。それがクリーチャーなら、召喚してもよい」） */
   /** then: この能力で召喚したら、続けて行う効果（「そうしたら、自分の山札の上から1枚目をマナゾーンに置く」。《チアスカーレット アカネ》） */
@@ -1679,7 +1697,7 @@ export type StaticAbility = (
   /** クリーチャーはパワーではなくコストを比べてバトルする */
   | { type: 'compareCostInBattle' }
   /** 自分のその文明のクリーチャーすべてに種族を追加する */
-  | { type: 'addRace'; /** 自分の、これに合うカードがこの数以上ある間だけ（パワーは元の値で見る） */ ifCount?: { zone: 'battle' | 'graveyard'; civilization: Civilization; min: number; minPower?: number; others?: boolean }; /** 相手のシールドがこの数以下の間だけ */ foeShieldsMax?: number; /** このクリーチャー自身にだけ */ onlySelf?: boolean; /** バトルゾーンに自分のこのカードがある間だけ */ ifOwn?: { civilization?: Civilization; typeLabelIncludes?: string }; /** これを装備したクリーチャーにだけ */ equipped?: boolean; civilization?: Civilization; maxCost?: number; /** 相手のクリーチャーにも */ both?: boolean; race: string; ofRace?: string; alsoGrave?: boolean; /** すべてのゾーンの自分のクリーチャー */ allZones?: boolean; /** allZones でも、手札とシールドゾーンは除く */ notHidden?: boolean }
+  | { type: 'addRace'; /** このコスト以上のクリーチャーだけ */ minCost?: number; /** 自分の、これに合うカードがこの数以上ある間だけ（パワーは元の値で見る） */ ifCount?: { zone: 'battle' | 'graveyard'; civilization: Civilization; min: number; minPower?: number; others?: boolean }; /** 相手のシールドがこの数以下の間だけ */ foeShieldsMax?: number; /** このクリーチャー自身にだけ */ onlySelf?: boolean; /** バトルゾーンに自分のこのカードがある間だけ */ ifOwn?: { civilization?: Civilization; typeLabelIncludes?: string }; /** これを装備したクリーチャーにだけ */ equipped?: boolean; civilization?: Civilization; maxCost?: number; /** 相手のクリーチャーにも */ both?: boolean; race: string; ofRace?: string; alsoGrave?: boolean; /** すべてのゾーンの自分のクリーチャー */ allZones?: boolean; /** allZones でも、手札とシールドゾーンは除く */ notHidden?: boolean }
   /** 自分のシールドがブレイクされる時、手札に加えるかわりに墓地に置いてもよい。置いたカードのどれかと同じコストの filter に合うカードを、超次元ゾーンから1体出す */
   | { type: 'brokenToGraveSummon'; filter: CardFilter }
   /** 相手は「Dスイッチ」を使えない */
@@ -1734,6 +1752,8 @@ export type StaticAbility = (
   /** 自分が唱える呪文はすべて「サイクロン」を持つ */
   | { type: 'ownSpellsCyclone' }
   /** 自分の（条件に合う）クリーチャーは、シールドをブレイクするかわりに effects を行う */
+  /** 相手のクリーチャーがブレイクする時、手札に加えるかわりに墓地に置いて、そのクリーチャーを破壊してもよい */
+  | { type: 'foeBreakMayBurn' }
   | { type: 'breakBecomes'; filter?: CardFilter; effects: EffectDef[] }
   /** 自分のクリーチャーがブレイクしたシールドを、相手は見せる */
   | { type: 'revealBroken' }
@@ -1776,7 +1796,7 @@ export type StaticAbility = (
   /** このターンの間の誘発（「このターン、相手のクリーチャーが破壊された時、〜」） */
   | { type: 'onDestroyedThisTurn'; who: 'self' | 'opponent'; effects: EffectDef[] }
   /** 条件に合う自分のクリーチャーがバトルする時、そのパワーをこのターン2倍にする */
-  | { type: 'doubleOnBattle'; filter: CardFilter }
+  | { type: 'doubleOnBattle'; filter: CardFilter; /** 2倍にするかわりに、この数を足す */ amount?: number }
   | { type: 'shieldTriggerGrant'; /** 表向きのシールドだけ */ faceUpOnly?: boolean; filter: CardFilter; /** 「EXライフ」で置いたシールドだけ */ exOnly?: boolean; /** ツインパクトの呪文側にも与える（「手札に加えるシールドカードすべてに」） */ allSides?: boolean; /** turnStatic で使い、直前に選んだ（シールド化した）カードだけ（iids はエンジン内部用） */ chosenOnly?: boolean; iids?: string[] }
   /** 自分のマナゾーンにあるカードは、すべての文明を持つ（《怪盗妖精カサブランカ》。裏向きのカードも） */
   /** filter: そのカードを実行する（支払う）時だけ（「自分の生徒会組カードを実行する時、〜すべての文明を持つかのようにタップしてもよい」） */
@@ -1787,6 +1807,10 @@ export type StaticAbility = (
   | { type: 'ignoreNamed' }
   /** 相手のクリーチャーがシールドを1つ以上ブレイクする時、かわりにこの（城の）シールドをブレイクさせてもよい（《我竜塔第一層 セイント・キャッスル》） */
   | { type: 'takeBreakInstead' }
+  /** この城だけが付いているシールドが相手のクリーチャーにブレイクされる時、かわりに自分のシールドを1枚手札に加えてもよい */
+  | { type: 'castleShieldToHand' }
+  /** 条件に合う自分のクリーチャーがバトルする時、このクリーチャーを破壊してもよい。そうしたら、それをアンタップしてバトルに勝たせる */
+  | { type: 'sacrificeToWin'; filter: CardFilter }
   /**
    * そのプレイヤーはゲームに負けない（「自分はゲームに負けない」「相手はゲームに勝てない」はどちらも who: self）。
    * deckOutOnly: 山札がなくなった時だけ（「自分の山札にカードがなくなっても、自分はゲームに負けない」）
@@ -2007,6 +2031,8 @@ export interface Keywords {
   cannotAttackPlayers?: boolean;
   /** アンタップしていても、この文明のクリーチャーは攻撃できる */
   attackUntappedCivs?: Civilization[];
+  /** アンタップしていても、これに合うクリーチャーは攻撃できる（「タップされていないゴッドを攻撃できる」） */
+  attackUntappedMatch?: CardFilter;
   cannotAttack?: boolean;
   /** クリーチャーを攻撃できない（プレイヤーは攻撃できる） */
   cannotAttackCreatures?: boolean;
@@ -2022,6 +2048,8 @@ export interface Keywords {
   battleToAbyss?: boolean;
   /** バトルゾーンを離れる時、かわりに手札に戻る */
   leaveToHand?: boolean;
+  /** 破壊される時、かわりにマナゾーンに置く（他のカードから与えられた時） */
+  destroyToMana?: boolean;
   /** バトルに負けた場合、相手も破壊する */
   slayer?: boolean;
   /** S・トリガーX：S・トリガーで出したら、自分のクリーチャーにクロスする */
@@ -2164,6 +2192,10 @@ export interface Keywords {
   cannotBlockFilter?: CardFilter;
   /** このクリーチャーにバトルで負けたクリーチャーは破壊されない */
   loserStays?: boolean;
+  /** バトルを始める時、自分の他のこの種族を代わりにバトルさせてもよい */
+  battleProxy?: string;
+  /** このクリーチャーをブロックしたクリーチャーは、バトルの後、破壊される */
+  destroysBlocker?: boolean;
   /** マッハファイター：出たターンでも相手のクリーチャー（アンタップ含む）を攻撃できる */
   machFighter?: boolean;
   /** パワード・ブレイカー：パワー6000ごとにブレイク数+1 */
@@ -2271,6 +2303,8 @@ export interface Keywords {
   leaveOnlyByBattle?: boolean;
   /** どの文明・種族でもあるかのように、フェニックスの進化元にできる */
   anyEvolutionBase?: boolean;
+  /** このクリーチャーの各ブレイクの前に、相手のクリーチャーを1体破壊する */
+  destroyBeforeBreak?: boolean;
   /** どの種族の進化クリーチャーでも上に置ける */
   anyRaceEvolutionBase?: boolean;
   /** 自分のシールドが離れる時、下のカードをすべて墓地に置いて守ってもよい */
@@ -2333,6 +2367,10 @@ export interface Keywords {
   cannotLeaveByOpponent?: boolean;
   /** 墓地以外のゾーンに置かれる時、かわりにバトルゾーンにとどまる */
   stayUnlessGrave?: boolean;
+  /** ブレイクしたシールドの「S・トリガー」を持つ呪文を、相手が手札に加えるかわりに、自分がコストを支払わずに唱える */
+  breakCastsTriggers?: boolean;
+  /** 進化クロスギア：この条件に合う自分のクロスギア1枚の上に置く */
+  gearEvolve?: CardFilter;
   /** ブレイクする時に数字を1つ選び、そのコストのカードを手札に加えるかわりに墓地に置く */
   breakNumberBurn?: boolean;
   /** 破壊以外の方法でバトルゾーンを離れない */
@@ -2398,7 +2436,7 @@ export interface Keywords {
   /** この呪文を唱えられなくする効果を無視する */
   ignoreCastLocksSelf?: boolean;
   /** G・リンク：出す時、つながるゴッドにリンクしてもよい（左・右・中央） */
-  gLink?: 'left' | 'right' | 'center';
+  gLink?: 'left' | 'right' | 'center' | 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight';
   /** 名前を指定したG・リンク：この名前のクリーチャーにだけリンクできる（「G・リンク《A》または《B》の左横」） */
   gLinkNames?: string[];
   /** 名前の指定に加えて、「G・リンク」を持つゴッドにもつながる */
