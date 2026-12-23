@@ -336,6 +336,11 @@ const THIS_TURN = '(?:(?:この|その)ターン中?に?、?)';
 
 /** 「〜なら、」「〜あれば、」：文の頭の条件（1つ） */
 const CONDITIONS: [RegExp, (m: M) => Condition | null][] = [
+  // シビルカウント
+  [/^(?:シビルカウント\d+[:：])?自分の(光|水|闇|火|自然)のクリーチャーまたは\1のタマシードが合計(\d+)つ以上(あれば|なければ)$/, (m) => {
+    const c: Condition = { type: 'compare', left: { who: 'self', zone: 'battle', withPermanents: true, filter: { civilization: CIV_JA[m[1]], anyOf: [{ cardType: 'creature' }, { cardType: 'evolution' }, { cardType: 'tamaseed' }] } }, op: '>=', right: n(m[2]) };
+    return m[3] === 'あれば' ? c : not(c);
+  }],
   [/^自分の山札が(\d+)枚以下なら$/, (m) => cmp('self', 'deck', '<=', n(m[1]))],
   [
     /^自分の([^。、]+?の)エレメントが(\d+)つ以上あれば$/,
@@ -465,6 +470,9 @@ const FOE: TargetSpec = { owner: 'opponent', zone: 'battle', count: 1 };
 const DEST: Record<string, MoveDest> = { 出す: 'battle', 手札に戻す: 'hand', 手札に加える: 'hand', マナゾーンに置く: 'mana' };
 
 const SENTENCES: [RegExp, (m: M) => EffectDef[] | null][] = [
+  [/^自分のクリーチャーとタマシードをすべてアンタップする$/, () => [{ type: 'untap', target: { owner: 'self', zone: 'battle', count: 'all', element: true } }]],
+  [/^相手のコスト(\d+)以下の、クリーチャー1体またはタマシードを1枚、破壊する$/, (m) => [{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, element: true, filter: { maxCost: n(m[1]), anyOf: [{ cardType: 'creature' }, { cardType: 'evolution' }, { cardType: 'tamaseed' }] } } }]],
+  [/^クリーチャーを2体選ぶ。この2体をバトルさせる$/, () => [{ type: 'fightPair', target: { owner: 'any', zone: 'battle', count: 2, filter: { cardType: 'creature' } } }]],
   [/^自分のシールドが(\d+)以上あれば、自分はゲームに勝つ$/, (m) => [{ type: 'conditional', condition: count('self', 'shield', n(m[1])), then: [{ type: 'winGame' }] }]],
   [/^自分の墓地のカードをシャッフルし、山札の下に置く$/, () => [{ type: 'graveToDeckBottom', who: 'self' }]],
 // S04 漆黒の深淵 ジャシン帝
@@ -1236,6 +1244,23 @@ const CIV_JA: Record<string, 'light' | 'water' | 'darkness' | 'fire' | 'nature'>
 /** 25ex3 の下書き用 */
 const SPELL = (effects: EffectDef[]): LineDef => ({ abilities: [{ when: 'onCast', effects }] });
 const LINES: LineRule[] = [
+// 22rp2
+[/^(?:シビルカウント\d+[:：])?(自分の.+?タマシードが合計\d+つ以上あれば)、この呪文をコストを支払わずに唱えてもよい$/, (m) => {
+  const c = officialCondition(m[1] + '、x');
+  return c ? { altPlays: [{ name: 'シビルカウント', cost: 0, civilizations: [], condition: c.condition }] } : null;
+}],
+[/^(?:シビルカウント\d+[:：])?(自分の.+?タマシードが合計\d+つ以上あれば)、このクリーチャーを召喚するコストは(\d+)少なくなる$/, (m) => {
+  const c = officialCondition(m[1] + '、x');
+  return c ? { condCost: { amount: n(m[2]), condition: c.condition } } : null;
+}],
+[/^自分のタマシードを使うコストを(\d+)少なくする。ただし、コストは0以下にはならない$/,
+  (m) => ({ statics: [{ type: 'costMod', amount: -n(m[1]), minCost: 1, appliesTo: { owner: 'self', filter: { cardType: 'tamaseed' } } }] })],
+[/^相手の呪文またはクリーチャーではないタマシードを使うコストを(\d+)多くする$/,
+  (m) => ({ statics: [{ type: 'costMod', amount: n(m[1]), appliesTo: { owner: 'opponent', filter: { anyOf: [{ cardType: 'spell' }, { cardType: 'tamaseed' }] } } }] })],
+[/^光以外の呪文を唱えるコストは(\d+)多くなる$/,
+  (m) => ({ statics: [{ type: 'costMod', amount: n(m[1]), appliesTo: { owner: 'any', filter: { cardType: 'spell', not: { civilization: 'light' } } } }] })],
+[/^自分のターンの終わりに、自分のシールドが相手よりも少なければ、自分の山札の上から1枚目をシールド化してもよい$/,
+  () => ({ abilities: [{ when: 'onTurnEnd', optional: true, condition: { type: 'compare', left: { who: 'self', zone: 'shield' }, op: '<', right: { who: 'opponent', zone: 'shield' } }, effects: [{ type: 'addShieldFromDeck', count: 1 }] }] })],
 // 22ex1
 [/^自分の他の、名前に《(.+?)》とあるエグザイル・クリーチャーは出せない$/,
   (m) => ({ statics: [{ type: 'cannotEnter', who: 'self', filter: { nameIncludes: m[1], typeLabelIncludes: 'エグザイル' } }] })],

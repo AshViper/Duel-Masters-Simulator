@@ -2348,3 +2348,24 @@ describe('ウェーブストライカー', () => {
     expect(keywords(s, reg, x).blocker).toBe(true);
   });
 });
+
+describe('22rp2', () => {
+  const civil = c('しびる', 'シビルカウント２：自分の水のクリーチャーまたは水のタマシードが合計２つ以上あれば、このクリーチャーを召喚するコストは３少なくなる。', { civ: '水', cost: '6' });
+  const others = [
+    spell('ただとなえ', 'シビルカウント ４：自分の光のクリーチャーまたは光のタマシードが合計４つ以上あれば、この呪文をコストを支払わずに唱えてもよい。'),
+    c('たまあんたっぷ', '自分のターンの終わりに、自分のクリーチャーとタマシードをすべてアンタップする。'),
+    c('ろく', 'このクリーチャーが出た時、相手のコスト６以下の、クリーチャー１体またはタマシードを１枚、破壊する。'),
+    c('たまやすい', '自分のタマシードを使うコストを２少なくする。ただし、コストは０以下にはならない。'),
+    c('ひかりいがい', '光以外の呪文を唱えるコストは１多くなる。'),
+  ];
+  it('シビルカウントで召喚コストが下がる', () => {
+    expect([civil, ...others].map((x) => x.support)).toEqual(Array(6).fill('full'));
+    Object.assign(reg, buildRegistry([civil]));
+    const s = newGame();
+    const x = put(s, 0, civil.id, 'hand');
+    put(s, 0, T.water.id, 'battle');
+    expect(effectiveCost(s, reg, 0, x)).toBe(6);
+    put(s, 0, T.water.id, 'battle');
+    expect(effectiveCost(s, reg, 0, x)).toBe(3);
+  });
+});
