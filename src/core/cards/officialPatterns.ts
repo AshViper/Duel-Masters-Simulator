@@ -1255,6 +1255,27 @@ const CIV_JA: Record<string, 'light' | 'water' | 'darkness' | 'fire' | 'nature'>
 /** 25ex3 の下書き用 */
 const SPELL = (effects: EffectDef[]): LineDef => ({ abilities: [{ when: 'onCast', effects }] });
 const LINES: LineRule[] = [
+// rp15・rp14
+[/^相手の呪文を唱えるコストは(\d+)多くなる$/,
+  (m) => ({ statics: [{ type: 'costMod', amount: n(m[1]), appliesTo: { owner: 'opponent', filter: { cardType: 'spell' } } }] })],
+[/^自分の手札を1枚、裏向きにして、新しいシールドとしてシールドゾーンに置いてもよい$/,
+  () => SPELL([{ type: 'move', target: { owner: 'self', zone: 'hand', count: 1, upTo: true }, to: 'shield' }])],
+[/^このクリーチャーがバトルゾーンに出た時または攻撃した時、コスト(\d+)以下のクリーチャーを1体、自分の墓地からバトルゾーンに出す$/,
+  (m) => ({ abilities: (['onSummon', 'onAttack'] as const).map((when) => ({ when, effects: [{ type: 'move' as const, target: { owner: 'self' as const, zone: 'graveyard' as const, count: 1, filter: { maxCost: n(m[1]), cardType: 'creature' as const } }, to: 'battle' as const }] })) })],
+[/^各ターンの終わりに、このクリーチャーがタップしていた(?:ら|れば)破壊する$/,
+  () => ({ abilities: [{ when: 'onTurnEnd', who: 'any', condition: { type: 'selfTapped' }, effects: [{ type: 'selfAction', action: 'destroy' }] }] })],
+[/^各ターンの終わりに、このクリーチャーがタップしていれば破壊する$/,
+  () => ({ abilities: [{ when: 'onTurnEnd', who: 'any', condition: { type: 'selfTapped' }, effects: [{ type: 'selfAction', action: 'destroy' }] }] })],
+[/^ターンの終わりに、このクリーチャーを破壊する$/,
+  () => ({ abilities: [{ when: 'onTurnEnd', who: 'any', effects: [{ type: 'selfAction', action: 'destroy' }] }] })],
+[/^自分のターンの終わりに、そのターン、このクリーチャーがシールドをブレイクしていれば、手札に戻す$/,
+  () => ({ abilities: [{ when: 'onTurnEnd', condition: { type: 'brokeShieldThisTurn' }, effects: [{ type: 'move', target: { owner: 'self', zone: 'battle', count: 1, filter: { selfOnly: true } }, to: 'hand' }] }] })],
+[/^自分のマナゾーンに(光|水|闇|火|自然)のカードと(光|水|闇|火|自然)のカードがそれぞれ1枚以上なければ、このクリーチャーは攻撃できない$/,
+  (m) => ({ statics: [{ type: 'grantKeyword', keywords: { cannotAttack: true }, appliesTo: { owner: 'self', onlySelf: true }, condition: not({ type: 'and', conditions: [m[1], m[2]].map((c) => count('self', 'mana', 1, { civilization: CIV_JA[c] })) }) }] })],
+[/^このクリーチャーがバトルゾーンに出た時、自分の山札の上から(\d+)枚を裏向きのまま、それぞれ新しいシールドとしてシールドゾーンに置く$/,
+  (m) => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'addShieldFromDeck', count: n(m[1]) }] }] })],
+[/^このクリーチャーがバトルゾーンに出た時、相手は自身の手札を1枚と、バトルゾーンにある自身のクリーチャーを1体選び、マナゾーンに置く$/,
+  () => ({ abilities: [{ when: 'onSummon', effects: (['hand', 'battle'] as const).map((zone): EffectDef => ({ type: 'move', target: { owner: 'opponent', zone, count: 1, chooser: 'owner', ...(zone === 'battle' ? { filter: { cardType: 'creature' as const } } : {}) }, to: 'mana' })) }] })],
 // rp16
 [/^自分のターンの終わりに、バトルゾーンと墓地に自分のクリーチャーがそれぞれ(\d+)体以上あれば、自分はゲームに勝つ$/,
   (m) => ({ abilities: [{ when: 'onTurnEnd', condition: { type: 'and', conditions: [count('self', 'battle', n(m[1]), { cardType: 'creature' }), count('self', 'graveyard', n(m[1]), { cardType: 'creature' })] }, effects: [{ type: 'winGame' }] }] })],
