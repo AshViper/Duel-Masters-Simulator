@@ -24,7 +24,7 @@ const FIXES: [RegExp, string][] = [
   [/^k(?=クリーチャー)/, ''],
   [/1体を選び/g, '1体選び'],
   [/\s*\*\*(?=Dスイッチ[:：])/g, '\n'],
-  [/マナドライブ(\d+)[:：]このクリーチャーが出た時、自分のマナゾーンのカードが\1枚以上で(光|水|闇|火|自然)文明があれば、このクリーチャーを破壊してもよい。そうしたら、このクリーチャーの\[d\]能力を使う。[\s\S]*?\[d\]\s*/g, 'このクリーチャーが出た時、自分のマナゾーンにカードが$1枚以上あり、$2文明があれば、このクリーチャーを破壊してもよい。そうしたら、'],
+  [/マナドライブ(\d+)[:：]このクリーチャーが出た時、自分のマナゾーンのカードが\1枚以上で(光|水|闇|火|自然)文明があれば、このクリーチャーを破壊してもよい。そうしたら、このクリーチャーの(?:\[d\]|◇)能力を使う。[\s\S]*?(?:\[d\]|◇)\s*/g, 'このクリーチャーが出た時、自分のマナゾーンにカードが$1枚以上あり、$2文明があれば、このクリーチャーを破壊してもよい。そうしたら、'],
   [/[\uFE0E\uFE0F]/g, ''],
   [/その中から([^。、]+?)・カードと([^。、]+?)・カードをすべて/g, 'その中から$1または$2・カードをすべて'],
   [/マナゾーンに(光|水|闇|火|自然)文明と(光|水|闇|火|自然)文明があれば/g, 'マナゾーンに$1、$2の各文明があれば'],
@@ -478,6 +478,7 @@ const SENTENCES: [RegExp, (m: M) => EffectDef[] | null][] = [
   { type: 'repeat', per: 'chosen', unit: 1, effects: [{ type: 'draw', count: 1 }] },
   { type: 'repeat', per: 'chosen', unit: 1, effects: [{ type: 'move', target: { owner: 'self', zone: 'hand', count: 1, filter: { typeLabelIncludes: 'エグザイル' } }, to: 'battle' }] }]],
 // グレンモルト剣
+[/^(?:そうしたら、)?コスト(\d+)以下の進化ではないクリーチャー1体またはオーラを1枚、自分の墓地からバトルゾーンに出す$/, (m) => [{ type: 'move', target: { owner: 'self', zone: 'graveyard', count: 1, filter: { anyOf: [{ cardType: 'creature', maxCost: n(m[1]) }, { typeLabelIncludes: 'オーラ', maxCost: n(m[1]) }] } }, to: 'battle' }]],
 [/^それがドラゴンなら、このクリーチャーを《[^《》]+》側に裏返す$/, () => [{ type: 'conditional', condition: { type: 'chosenMatches', filter: { race: 'ドラゴン' } }, then: [{ type: 'flipSelf', to: 'back' }] }]],
 // 深淵の手紙
 [/^このターン中に自分のクリーチャーが1体でも離れていたら、カードを1枚引く$/, () => [{ type: 'conditional', condition: { type: 'leftBattleThisTurn', who: 'self', min: 1 }, then: [{ type: 'draw', count: 1 }] }]],
@@ -4892,6 +4893,177 @@ const LINES: LineRule[] = [
       return { abilities: [...(m[1].startsWith('出た') ? [{ when: 'onSummon' as const, effects }] : []), ...(m[1].endsWith('攻撃する時') ? [{ when: 'onAttack' as const, effects }] : [])] };
     },
   ],
+// 残りの手動カード（restA）
+[/^。?$/, () => ({})],
+[/^「ブレイカー」能力を無視する$/, () => statics({ type: 'ignoreBreakers', all: true })],
+[/^「ムゲンクライム」能力を使ってこのクリーチャーをタップした時、自分の山札の上から1枚目を墓地に置く。その後、カードを1枚、自分の墓地から手札に戻す$/,
+  () => ({ abilities: [{ when: 'onMugenTap', effects: [{ type: 'deckTopTo', count: 1, to: 'graveyard' }, { type: 'move', target: { owner: 'self', zone: 'graveyard', count: 1 }, to: 'hand' }] }] })],
+[/^いずれかのプレイヤーが自身のターンに最初のカードを引いた時、そのプレイヤーは自身の手札を1枚、マナゾーンに置いてもよい$/,
+  () => {
+    const put: EffectDef = { type: 'move', target: { owner: 'self', zone: 'hand', count: 1, upTo: true }, to: 'mana' };
+    return { abilities: [
+      { when: 'onDraw', who: 'self', firstDrawOwnTurn: true, effects: [put] },
+      { when: 'onDraw', who: 'opponent', firstDrawOwnTurn: true, effects: [{ type: 'opponentMay', effects: [put] }] }] };
+  }],
+[/^オーラが付いている間、このクリーチャーのパワーを\+(\d+)する$/,
+  (m) => statics({ type: 'powerMod', amount: n(m[1]), appliesTo: { owner: 'self', onlySelf: true }, condition: { type: 'hasAura' } })],
+[/^カードが自分のシールドゾーンから墓地に置かれた時、(次のうちいずれか1つを選ぶ.+)$/,
+  (m, kind) => {
+    const r = sub(`このクリーチャーが出た時、${m[1].split('▶').join('\n▶')}。`, kind);
+    return r?.abilities.length ? { abilities: r.abilities.map((a) => ({ ...a, when: 'onShieldLeft', who: 'self', movedTo: 'graveyard' })) } : null;
+  }],
+[/^各ターンはじめて自分のタマシードが出た時、(次のうちいずれか1つを選ぶ.+)$/,
+  (m, kind) => {
+    const r = sub(`このクリーチャーが出た時、${m[1].split('▶').join('\n▶')}。`, kind);
+    if (!r?.abilities.length) return null;
+    const a = r.abilities[0];
+    const shared = { oncePerTurn: true, onceKey: 'firstTamaseed' };
+    return { abilities: [{ ...a, ...shared }, { ...a, ...shared, when: 'onOtherSummon', who: 'self', elements: true, filter: { typeLabelIncludes: 'タマシード' } }] };
+  }],
+[/^キリフダReVo:このクリーチャーが「キリフダッシュ」能力によってバトルゾーンに出たターンの間、自分のクリーチャーが攻撃する時、自分のチーム切札をすべてアンタップする$/,
+  () => {
+    const condition: Condition = { type: 'and', conditions: [{ type: 'selfEnteredByAlt', name: 'キリフダッシュ' }, { type: 'selfEnteredThisTurn' }] };
+    const effects: EffectDef[] = [{ type: 'untap', target: { owner: 'self', zone: 'battle', count: 'all', filter: { race: 'チーム切札' } } }];
+    return { abilities: [{ when: 'onAttack', condition, effects }, { when: 'onOtherAttack', who: 'self', condition, effects }] };
+  }],
+[/^自分の山札の上から1枚目をマナゾーンに置く。その後、クリーチャーを1体、自分のマナゾーンから、自分の進化クリーチャーの下に置いてもよい$/,
+  () => SPELL([{ type: 'addManaFromDeck', count: 1 }, { type: 'tuckUnder', from: 'mana', host: 'evolution' }])],
+[/^クリーチャーを1体選ぶ。そのクリーチャーと、同じ名前を持つ他のクリーチャーをすべて、バトルゾーンから持ち主の手札に戻す$/,
+  () => SPELL([
+    { type: 'choose', target: { owner: 'any', zone: 'battle', count: 1, filter: { cardType: 'creature' } } },
+    { type: 'bounce', target: { owner: 'any', zone: 'battle', count: 'all', filter: { cardType: 'creature' }, sameNameAsChosen: true } }])],
+[/^このクリーチャーが攻撃する時、自分の山札の上から1枚目をマナゾーンに置き、その後、【自分マナゾーン枚数以下】の、クリーチャー1体またはタマシードを1枚、自分のマナゾーンから出してもよい$/,
+  () => {
+    const maxCostCount: Quantity = { who: 'self', zone: 'mana' };
+    return { abilities: [{ when: 'onAttack', effects: [{ type: 'addManaFromDeck', count: 1 },
+      { type: 'move', target: { owner: 'self', zone: 'mana', count: 1, upTo: true, filter: { anyOf: [{ cardType: 'creature', maxCostCount }, { typeLabelIncludes: 'タマシード', maxCostCount }] } }, to: 'battle' }] }] };
+  }],
+[/^(自分の山札の上から3枚を見る。そのうちの1枚をマナゾーンに置き、1枚を手札に加え、残りの1枚を墓地に置く)。こうして墓地に置いたカード以下のコストを持つ相手のクリーチャーを1体破壊する$/,
+  (m, kind) => {
+    const r = sub(`${m[1]}。`, kind);
+    return r?.abilities.length ? SPELL([...r.abilities[0].effects, { type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { cardType: 'creature' }, maxCostOfChosen: true } }]) : null;
+  }],
+[/^(自分の山札の上から5枚を見る。そのうちの1枚を相手に見せてから手札に加え、残りを好きな順序で山札の一番下に置く)。このようにして見せたカードが光または闇のカードなら、クリーチャーを1体選び、持ち主の手札に戻してもよい$/,
+  (m, kind) => {
+    const r = sub(`${m[1]}。`, kind);
+    return r?.abilities.length ? SPELL([...r.abilities[0].effects, { type: 'conditional', condition: { type: 'chosenMatches', filter: { anyOf: [{ civilization: 'light' }, { civilization: 'darkness' }] } },
+      then: [{ type: 'bounce', target: { owner: 'any', zone: 'battle', count: 1, upTo: true, filter: { cardType: 'creature' } } }] }]) : null;
+  }],
+[/^このクリーチャーが(?:バトルゾーンに)?出た時、自分の山札の上から5枚を見る。その中から「ムゲンクライム」能力を持つカードを好きな枚数墓地に置く。残りを好きな順序で山札の下に置く$/,
+  () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'lookAtTop', count: 5, pickCount: 5, pickFilter: { hasKeyword: 'mugenCrime' }, pickTo: 'graveyard', restTo: 'deckBottom', ordered: true }] }] })],
+[/^このクリーチャーがバトルに負けた時、相手クリーチャーを持ち主のマナゾーンに置く$/,
+  () => ({ abilities: [{ when: 'onBattleLose', effects: [{ type: 'toMana', target: { owner: 'opponent', zone: 'battle', count: 1, ref: 'event' } }] }] })],
+[/^このクリーチャーが攻撃する時、可能なら相手プレイヤーを攻撃する$/,
+  () => statics({ type: 'grantKeyword', keywords: { attackPlayersIfAble: true }, appliesTo: { owner: 'self', onlySelf: true } })],
+[/^このクリーチャーは、可能なら毎ターン相手プレイヤーを攻撃する$/,
+  () => statics({ type: 'grantKeyword', keywords: { mustAttack: true, attackPlayersIfAble: true }, appliesTo: { owner: 'self', onlySelf: true } })],
+[/^このクリーチャーが出た時、相手のクリーチャーの数と同じ枚数、自分の山札の上からカードを表向きにしてもよい。その中から、コスト(\d+)以下のメタリカをすべてタップ状態で出し、残りを好きな順序で山札の下に置く$/,
+  (m) => ({ abilities: [{ when: 'onSummon', optional: true, effects: [{ type: 'lookAtTop', count: 0, countOf: { who: 'opponent', zone: 'battle', filter: { cardType: 'creature' } }, pickCount: 99, pickAll: true, pickFilter: { race: 'メタリカ', maxCost: n(m[1]), cardType: 'creature' }, pickTo: 'battle', pickTapped: true, restTo: 'deckBottom', ordered: true }] }] })],
+[/^このクリーチャーが出た時、多色ではないカードが出るまで、自分の山札の上からカードを表向きにする。表向きにしたカードをすべてマナゾーンに置く$/,
+  () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'revealUntil', filter: { not: { multicolor: true } }, count: 1, to: 'mana', restTo: 'mana' }] }] })],
+[/^このクリーチャーが出た時または攻撃する時、数字を1つ言う。次の自分のターンのはじめまで、相手はその数字と同じコストを持つ呪文を唱えられず、同じコストを持つ相手のクリーチャーは攻撃もブロックもできない$/,
+  () => {
+    const effects: EffectDef[] = [{ type: 'chooseNumber', min: 1 },
+      { type: 'turnStatic', static: { type: 'cannotCast', who: 'opponent', filter: { costIsChosenNumber: true } }, untilNextTurn: true },
+      { type: 'turnStatic', static: { type: 'grantKeyword', keywords: { cannotAttack: true, cannotBlock: true }, appliesTo: { owner: 'opponent', filter: { costIsChosenNumber: true } } }, untilNextTurn: true }];
+    return { abilities: [{ when: 'onSummon', effects }, { when: 'onAttack', effects }] };
+  }],
+[/^このクリーチャーが破壊される時、墓地に置くかわりに、表向きのまま新しいシールドとしてシールドゾーンに置く$/,
+  () => ({ replacements: [{ event: 'destroyed', subject: 'self', instead: 'toShield', faceUp: true }] })],
+[/^このタマシードが出た時、または各ターンはじめて自分の呪文または他のタマシードを使った時、相手のクリーチャーを1体選ぶ。次の自分のターンのはじめまで、そのクリーチャーは攻撃もブロックもできない$/,
+  () => {
+    const effects: EffectDef[] = [{ type: 'grantKeyword', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { cardType: 'creature' } }, keywords: { cannotAttack: true, cannotBlock: true }, untilNextTurn: true }];
+    return { abilities: [{ when: 'onSummon', effects },
+      { when: 'onPlay', who: 'self', oncePerTurn: true, filter: { anyOf: [{ cardType: 'spell' }, { typeLabelIncludes: 'タマシード' }], excludeSelf: true }, effects }] };
+  }],
+[/^GR召喚する。その後、相手のクリーチャーを1体選んでもよい。そのGRクリーチャーと、選んだ相手のクリーチャーをバトルさせる$/,
+  () => SPELL([{ type: 'grSummon', count: 1 }, { type: 'fight', fighter: 'chosen', target: { owner: 'opponent', zone: 'battle', count: 1, upTo: true, filter: { cardType: 'creature' } } }])],
+[/^GR召喚する。その後、そのクリーチャー以下のパワーを持つクリーチャーを1体選び、持ち主の手札に戻してもよい$/,
+  () => SPELL([{ type: 'grSummon', count: 1 }, { type: 'bounce', target: { owner: 'any', zone: 'battle', count: 1, upTo: true, filter: { cardType: 'creature' }, maxPowerOfChosen: true } }])],
+[/^(このクリーチャーが攻撃する時、自分の手札を1枚捨てる)。それができなければ、このクリーチャーを破壊する$/,
+  (m, kind) => {
+    const r = sub(`${m[1]}。`, kind);
+    return r?.abilities.length ? { abilities: r.abilities.map((a) => ({ ...a, effects: [...a.effects, { type: 'conditional', condition: { type: 'didNot' }, then: [{ type: 'selfAction', action: 'destroy' }] } as EffectDef] })) } : null;
+  }],
+[/^バトルゾーンと墓地にある自分のマフィ・ギャングはすべて、種族に魔導具を追加する$/,
+  () => statics({ type: 'addRace', race: '魔導具', ofRace: 'マフィ・ギャング', alsoGrave: true })],
+[/^バトルゾーンに自分のGRクリーチャーが(\d+)体以上あれば、相手は自身のターンのはじめに、クリーチャーを(\d+)体までしかアンタップできない$/,
+  (m) => statics({ type: 'creatureUntapLimit', who: 'opponent', max: n(m[2]), condition: count('self', 'battle', n(m[1]), { typeLabelIncludes: 'GR' }) })],
+[/^各ターン、自分が最初のクリーチャーを召喚した時、そのターン、このクリーチャーのパワーを\+(\d+)し、「W・ブレイカー」を与える$/,
+  (m) => {
+    const condition: Condition = { type: 'and', conditions: [{ type: 'turnTally', what: 'summons', who: 'self', min: 1 }, { type: 'not', condition: { type: 'turnTally', what: 'summons', who: 'self', min: 2 } }] };
+    const effects: EffectDef[] = [{ type: 'powerMod', target: 'self', amount: n(m[1]) }, { type: 'grantKeyword', target: 'self', keywords: { breaker: 2 } }];
+    return { abilities: [{ when: 'onSummon', condition, effects }, { when: 'onOtherSummon', who: 'self', condition, effects }] };
+  }],
+[/^(このクリーチャーが出た時、カードを1枚引く。その後、相手のクリーチャーを1体選び、持ち主の手札に戻す)。次の自分のターンのはじめまで、こうして相手の手札に戻したカードと同じ名前のクリーチャーを、相手は出せない$/,
+  (m, kind) => {
+    const r = sub(`${m[1]}。`, kind);
+    return r?.abilities.length ? { abilities: r.abilities.map((a) => ({ ...a, effects: [...a.effects, { type: 'turnStatic', static: { type: 'cannotEnter', who: 'opponent', filter: { cardType: 'creature', sameNameAsChosen: true } }, untilNextTurn: true } as EffectDef] })) } : null;
+  }],
+[/^自分の「ブロッカー」を持つクリーチャーの、攻撃できない能力を無効にする$/,
+  () => statics({ type: 'ignoreAttackLocks', strip: ['cannotAttack', 'cannotAttackPlayers'], needsBlocker: true, appliesTo: { owner: 'self' } })],
+[/^自分のクリーチャーが持つ、攻撃できない能力を無効にする$/,
+  () => statics({ type: 'ignoreAttackLocks', strip: ['cannotAttack', 'cannotAttackPlayers'], appliesTo: { owner: 'self' } })],
+[/^鬼タイム[:：]自分と相手のシールドの数が合計(\d+)つ以下なら、真上の能力を無視する$/,
+  (m) => statics({ type: 'ignoreAttackLocks', strip: ['cannotAttack'], appliesTo: { owner: 'self', onlySelf: true }, condition: { type: 'compare', left: { who: 'any', zone: 'shield' }, op: '<=', right: n(m[1]) } })],
+[/^シビルカウント3:自分の光のクリーチャーまたは光のタマシードが合計3つ以上あれば、自分の「ブロッカー」を持つクリーチャーは、そのクリーチャーが持つ相手プレイヤーを攻撃できない能力を無視する。また、それらのクリーチャーのパワーを\+(\d+)し、「パワード・ブレイカー」を与える$/,
+  (m) => {
+    const condition = count('self', 'battle', 3, { anyOf: [{ civilization: 'light', cardType: 'creature' }, { civilization: 'light', typeLabelIncludes: 'タマシード' }] });
+    const appliesTo = { owner: 'self' as const, filter: { hasKeyword: 'blocker' as const } };
+    return statics(
+      { type: 'ignoreAttackLocks', strip: ['cannotAttackPlayers'], needsBlocker: true, appliesTo: { owner: 'self' }, condition },
+      { type: 'powerMod', amount: n(m[1]), appliesTo, condition },
+      { type: 'grantKeyword', keywords: { poweredBreaker: true }, appliesTo, condition });
+  }],
+[/^自分のクリーチャーがバトルする時、そのバトル中、そのクリーチャーのパワーを2倍にする$/,
+  () => statics({ type: 'powerMod', amount: 0, double: true, battleOnly: true, appliesTo: { owner: 'self' } })],
+[/^このカードがシールドゾーンに表向きであれば、自分は、裁きの紋章を唱えられなくする効果を無視する$/,
+  () => statics({ type: 'ignoreCastLocks', filter: { race: '裁きの紋章' } })],
+[/^自分のクリーチャーが攻撃する時、このカードが自分のシールドゾーンで表向きなら、光のコスト(\d+)以下のクリーチャーを1体、自分の手札から出してもよい。そうしなければ、カードを1枚引く$/,
+  (m) => ({ abilities: [{ when: 'onOtherAttack', who: 'self', effects: [{ type: 'optional', effects: [{ type: 'move', target: { owner: 'self', zone: 'hand', count: 1, filter: { cardType: 'creature', civilization: 'light', maxCost: n(m[1]) } }, to: 'battle' }], otherwise: [{ type: 'draw', count: 1 }] }] }] })],
+[/^自分のターン中、呪文またはタマシードを自分の山札の上から使ってもよい$/,
+  () => statics({ type: 'summonFromZone', zone: 'deck', filter: { anyOf: [{ cardType: 'spell' }, { typeLabelIncludes: 'タマシード' }] }, condition: { type: 'not', condition: { type: 'opponentTurn' } } })],
+[/^自分のマナゾーンのカードをタップして呪文を唱える時、そのうちの好きな枚数のカードの、マナの数字を2にしてもよい$/,
+  () => statics({ type: 'manaNumber', amount: 2, spellOnly: true })],
+[/^自分の手札から呪文を唱えた時、このクリーチャーを破壊してもよい。そうしたら、その呪文をもう一度、墓地からコストを支払わずに唱える$/,
+  () => ({ abilities: [{ when: 'onSpellCast', who: 'self', castFrom: 'hand', effects: [{ type: 'optional', effects: [
+    { type: 'selfAction', action: 'destroy' },
+    { type: 'playFree', as: 'spell', target: { owner: 'self', zone: 'graveyard', count: 'all', ref: 'event', anyZone: true } }] }] }] })],
+[/^自分はGR召喚できない$/, () => statics({ type: 'cannotEnter', who: 'self', filter: { typeLabelIncludes: 'GR' } })],
+[/^呪文またはタマシードを1枚、自分の墓地から選ぶ。このターン中、そのカードを使ってもよい$/,
+  () => SPELL([
+    { type: 'choose', target: { owner: 'self', zone: 'graveyard', count: 1, filter: { anyOf: [{ cardType: 'spell' }, { typeLabelIncludes: 'タマシード' }] } } },
+    { type: 'turnStatic', static: { type: 'summonFromZone', zone: 'graveyard', chosenOnly: true } }])],
+[/^相手がカードを引く時、それがそのターンに相手が引く1枚目でなければ、相手はそれを手札に加えるかわりにマナゾーンに置く$/,
+  () => statics({ type: 'drawSecondToMana' })],
+[/^相手のクリーチャーの、カードに書かれた一番大きいパワーを、このクリーチャーのパワーに追加する$/,
+  () => statics({ type: 'powerMod', addFoeMaxPrinted: true, amount: 0, appliesTo: { owner: 'self', onlySelf: true } })],
+[/^相手は、自身のターンにクリーチャーを召喚するか呪文を唱えたら、そのターンの間、召喚も唱えることもできない$/,
+  () => statics({ type: 'playLimit', who: 'opponent', what: 'play', max: 1, ownTurnOnly: true })],
+[/^相手は、自身のターン中、召喚以外の方法でクリーチャーを出せない$/,
+  () => statics({ type: 'cannotEnter', who: 'opponent', filter: { cardType: 'creature' }, exceptSummon: true, ownTurnOnly: true })],
+[/^多色ではない呪文の効果、または、多色ではないクリーチャーの能力によって、相手がクリーチャーを選ぶ時、このクリーチャーは選べない$/,
+  () => statics({ type: 'grantKeyword', keywords: { untargetableByMono: true }, appliesTo: { owner: 'self', onlySelf: true } })],
+[/^この呪文を唱えた後、墓地に置くかわりにタップしてマナゾーンに置く$/, () => ({ keywords: { chargerTapped: true } })],
+[/^このクリーチャーが(?:バトルゾーンに)?出た時、その\{OL\}能力を(\d+)回以上使った場合、このターンの後にもう一度自分のターンを行う$/,
+  (m) => ({ abilities: [{ when: 'onBuzzRenda', condition: { type: 'olCrossed', n: n(m[1]) }, effects: [{ type: 'extraTurn' }] }] })],
+[/^このクリーチャーの\[OL\]能力を使った時、それがこのターン中(\d+)回目なら、コストの合計が(\d+)以下になるよう、呪文を2枚まで自分の手札から選び、コストを支払わずに唱えてもよい$/,
+  (m) => ({ abilities: [{ when: 'onBuzzRenda', condition: { type: 'olCrossed', n: n(m[1]) }, effects: [{ type: 'playFree', as: 'spell', target: { owner: 'self', zone: 'hand', count: 2, upTo: true, maxTotalCost: n(m[2]), filter: { cardType: 'spell' } } }] }] })],
+[/^このクリーチャーを召喚する時、自分のシールドを1つ手札に加えてもよい。そうしたら、このクリーチャーの召喚コストを(\d+)少なくする。ただし、その「S・トリガー」は使えない$/,
+  (m) => ({ altPlays: [{ name: 'シールドを手札に加えて召喚', reduce: n(m[1]), condition: count('self', 'shield', 1), payFirst: [{ type: 'shieldToHand', target: { owner: 'self', zone: 'shield', count: 1 } }] }] })],
+[/^無月の大罪(\d+)$/,
+  (m) => ({ altPlays: [{ name: `無月の大罪${m[1]}`, reduce: n(m[1]), payFirst: [{ type: 'atTurnEnd', effects: [{ type: 'destroy', target: { owner: 'self', zone: 'battle', count: 1, filter: { cardType: 'creature' } } }] }] }] })],
+[/^このターンに使った自分の呪文またはタマシード1枚につき、このクリーチャーの召喚コストを(\d+)少なくする。ただしコストは0以下にはならない$/,
+  (m) => ({ selfCost: { amount: n(m[1]), per: { who: 'self', zone: 'battle', playedThisTurn: true, filter: { anyOf: [{ cardType: 'spell' }, { typeLabelIncludes: 'タマシード' }] } }, unit: 1, min: 1 } })],
+[/^自分の光または闇のクリーチャーが破壊された時、それがこのターン破壊された自分の1体目のクリーチャーなら、自分のシールドを1つ墓地に置いてもよい。そうしたら、そのクリーチャーを墓地からバトルゾーンに出す$/,
+  () => {
+    const filter: CardFilter = { anyOf: [{ civilization: 'light' }, { civilization: 'darkness' }], firstDestroyedOfTurn: true };
+    const revive = (target: TargetSpec): EffectDef[] => [{ type: 'optional', effects: [{ type: 'toGraveyard', target: { owner: 'self', zone: 'shield', count: 1 } }, { type: 'move', target, to: 'battle' }] }];
+    return { abilities: [
+      { when: 'onOtherDestroyed', who: 'self', filter, effects: revive({ owner: 'self', zone: 'graveyard', count: 1, ref: 'event' }) },
+      // このクリーチャー自身が破壊された時
+      { when: 'onDestroyed', condition: { type: 'selfMatches', filter }, effects: revive({ owner: 'self', zone: 'graveyard', count: 1, filter: { selfOnly: true } }) }] };
+  }],
 ];
 
 /** all: ふつうに読めなかった行（LINES も使う） */

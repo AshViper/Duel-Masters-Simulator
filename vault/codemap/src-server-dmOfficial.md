@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-23
 ---
-# src/server/dmOfficial.ts（345行）
+# src/server/dmOfficial.ts（349行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -24,18 +24,18 @@ generated: 2026-12-23
 - L115 fn `td`
 - L120 **export** fn `parseCardDetail`
 - L150 **export** fn `parseOptions`
-- L163 **export** fn `buildSearchBody`
-- L197 fn `cached`
-- L207 **export** interface `OfficialFetchInit`
-- L212 **export** type `OfficialFetcher`
-- L225 **export** fn `setOfficialFetcher`
-- L230 fn `politeFetchRaw`
-- L244 fn `politeFetch`
-- L249 **export** fn `isCardImagePath`
-- L254 **export** fn `fetchOfficialImage`
-- L259 **export** fn `searchOfficial`
-- L272 **export** fn `fetchOfficialDetail`
-- L277 **export** fn `fetchOfficialOptions`
-- L283 **export** interface `ResolvedCandidate`
-- L302 **export** fn `resolveCardName`
+- L167 **export** fn `buildSearchBody`
+- L201 fn `cached`
+- L211 **export** interface `OfficialFetchInit`
+- L216 **export** type `OfficialFetcher`
+- L229 **export** fn `setOfficialFetcher`
+- L234 fn `politeFetchRaw`
+- L248 fn `politeFetch`
+- L253 **export** fn `isCardImagePath`
+- L258 **export** fn `fetchOfficialImage`
+- L263 **export** fn `searchOfficial`
+- L276 **export** fn `fetchOfficialDetail`
+- L281 **export** fn `fetchOfficialOptions`
+- L287 **export** interface `ResolvedCandidate`
+- L306 **export** fn `resolveCardName`
 

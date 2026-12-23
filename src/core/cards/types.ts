@@ -52,6 +52,9 @@ export const ZONE_LABEL: Record<ZoneName, string> = {
 
 /** カードの絞り込み条件（効果の対象・常在効果の範囲などで共用） */
 export interface CardFilter {
+  /** このターン、持ち主のクリーチャーで最初に破壊された */
+  firstDestroyedOfTurn?: boolean;
+  sameNameAsChosen?: boolean;
   maxPower?: number;
   minPower?: number;
   maxCost?: number;
@@ -210,6 +213,8 @@ export interface CardFilter {
 
 /** 効果の対象指定 */
 export interface TargetSpec {
+  sameNameAsChosen?: boolean;
+  maxPowerOfChosen?: boolean;
   /** パワーの合計が、効果の発生源（このクリーチャー）のパワー以下になるように選ぶ */
   maxTotalPowerOfSource?: boolean;
   owner: 'self' | 'opponent' | 'any';
@@ -271,6 +276,7 @@ export interface TargetSpec {
 
 /** 数を数える式（条件判定用） */
 export interface Quantity {
+  playedThisTurn?: boolean;
   /** any: 両方のプレイヤー */
   who: 'self' | 'opponent' | 'any';
   /** under: 効果の発生源（このクリーチャー）の下にあるカード */
@@ -301,6 +307,8 @@ export interface Quantity {
 
 export type Condition =
   /** このターンに、そのプレイヤーのクリーチャーが min 体以上バトルゾーンを離れた */
+  | { type: 'olCrossed'; n: number } // [OL] 能力の今回の使用が、このターンの n 回目をまたいだ
+  | { type: 'hasAura' } // このクリーチャーにオーラが付いている
   | { type: 'leftBattleThisTurn'; who: 'self' | 'opponent'; min: number }
   /** rightPlus: 右辺に足す数（「相手のクリーチャーが自分より4体以上多く」） */
   | { type: 'compare'; left: Quantity; op: '>' | '>=' | '<' | '<=' | '=='; right: Quantity | number; rightPlus?: number }
@@ -329,7 +337,7 @@ export type Condition =
    * このターンに、そのプレイヤーが min 回以上〜した（attacks: クリーチャーが攻撃した、draws: カードを引いた、played: filter に合うカードを使った）
    * 「このターンに他のクリーチャーが攻撃していなければ」「このターンに自分がカードを2枚以上引いていなければ」は not で包む
    */
-  | { type: 'turnTally'; what: 'attacks' | 'draws' | 'played' | 'fromHyper'; who: 'self' | 'opponent'; min: number; filter?: CardFilter }
+  | { type: 'turnTally'; what: 'attacks' | 'draws' | 'played' | 'fromHyper' | 'summons'; who: 'self' | 'opponent'; min: number; filter?: CardFilter }
   /** このターン、クリーチャーを召喚していれば */
   | { type: 'summonedThisTurn'; who: 'self' | 'opponent' }
   /** このターンにそのプレイヤーのシールドが min 個以上ブレイクされた */
@@ -527,7 +535,7 @@ export type EffectDef =
    * iids: エンジン内部用（クロス先を聞いているクロスギア）
    */
   | { type: 'attachGear'; target: TargetSpec; to: 'self' | 'choose'; iids?: string[] }
-  | { type: 'tap'; target: TargetSpec }
+  | { type: 'tap'; mugen?: boolean; target: TargetSpec }
   | { type: 'untap'; target: TargetSpec }
   /** マナゾーンのカードを裏向きにする */
   | { type: 'turnFaceDown'; target: TargetSpec }
@@ -822,7 +830,7 @@ export type EffectDef =
    * countChosen: 数は直前の効果で選んだカードのうち、実際にバトルゾーンを離れた数（「〜をすべて破壊する。その後、それと同じ数の〜が出るまで」）。
    * chosen: エンジン内部用（直前に選んだカード）
    */
-  | { type: 'revealUntil'; filter: CardFilter; count: number; to: 'hand' | 'battle' | 'under'; restTo: 'graveyard' | 'shuffle' | 'deckBottom'; countChosen?: boolean; chosen?: string[];
+  | { type: 'revealUntil'; filter: CardFilter; count: number; to: 'hand' | 'battle' | 'under' | 'mana'; restTo: 'graveyard' | 'shuffle' | 'deckBottom' | 'mana'; countChosen?: boolean; chosen?: string[];
       /** こうして出したクリーチャーが filter に合えば、この呪文を唱えた後、墓地のかわりに to に置く */
       spellAfterIfHit?: { filter: CardFilter; to: 'deckBottom' | 'hand' | 'mana' } }
   /**
@@ -937,6 +945,12 @@ export const TRIGGER_EVENTS = [
   'onTurnEnd',
   'onBlock',
   'onBattleWin',
+  /** このクリーチャーの [OL] 能力（バズレンダ）を使った時 */
+  'onBuzzRenda',
+  /** 「ムゲンクライム」でこのクリーチャーをタップした時 */
+  'onMugenTap',
+  /** このクリーチャーがバトルに負けた時（event は相手クリーチャー） */
+  'onBattleLose',
   'onOtherSummon',
   /** クリーチャーがアンタップした時（who で誰のクリーチャーか） */
   'onOtherUntap',
@@ -1038,6 +1052,8 @@ export const TRIGGER_EVENTS = [
 export type TriggerEvent = (typeof TRIGGER_EVENTS)[number];
 
 export interface TriggeredAbility {
+  /** 引いたプレイヤー自身のターンの、最初のドローの時だけ（onDraw） */
+  firstDrawOwnTurn?: boolean;
   /** {xB} の能力（スーパー・S・トリガー）。シールドがないものとして使う時は条件を無視する */
   superBack?: boolean;
   when: TriggerEvent;
@@ -1111,7 +1127,9 @@ export interface Applies {
 /** 常在効果（バトルゾーンにある間、または turnStatic でターン終了まで有効） */
 export type StaticAbility = (
   /** perCount: amount を「〜1枚につき」の数だけ掛ける */
-  | { type: 'powerMod'; amount: number; appliesTo: Applies; attackingOnly?: boolean; perCount?: Quantity; battleOnly?: boolean; /** この条件を満たす間だけ */ condition?: Condition; /** パワーを2倍にする（amount は使わない） */ double?: boolean }
+  | { type: 'drawSecondToMana' } // 相手が引く、そのターン2枚目以降はかわりにマナゾーンへ
+  | { type: 'creatureUntapLimit'; who: 'self' | 'opponent' | 'both'; max: number }
+  | { type: 'powerMod'; addFoeMaxPrinted?: boolean; amount: number; appliesTo: Applies; attackingOnly?: boolean; perCount?: Quantity; battleOnly?: boolean; /** この条件を満たす間だけ */ condition?: Condition; /** パワーを2倍にする（amount は使わない） */ double?: boolean }
   | { type: 'grantKeyword'; keywords: Keywords; appliesTo: Applies }
   /**
    * 手札のカードのコストを増減する。コストは minCost（既定1）未満にならない。
@@ -1151,7 +1169,7 @@ export type StaticAbility = (
   | { type: 'manaEntersTapped'; who: 'self' | 'opponent' | 'both' }
   /** 各ターンに使える（出せる）数の上限（「相手は各ターン1回までしか呪文を唱えられない」「各ターン1体までしかクリーチャーを出せない」） */
   /** what: attack/block は「各ターン1度しか、クリーチャーで攻撃もブロックもできない」（ガードマンはブロックに数えない） */
-  | { type: 'playLimit'; who: 'self' | 'opponent' | 'both'; /** play: 使ったクリーチャーと呪文の合計 */ what: 'spell' | 'creature' | 'attack' | 'block' | 'play'; max: number }
+  | { type: 'playLimit'; ownTurnOnly?: boolean; who: 'self' | 'opponent' | 'both'; /** play: 使ったクリーチャーと呪文の合計 */ what: 'spell' | 'creature' | 'attack' | 'block' | 'play'; max: number }
   /** 自分のターンのはじめに、マナゾーンのカードを max 枚までしかアンタップできない（卍月 ガ・リュザーク 卍） */
   | { type: 'manaUntapLimit'; who: 'self' | 'opponent' | 'both'; max: number }
   /** 召喚以外の方法でクリーチャーが出る時、かわりに墓地に置く（who: そのクリーチャーを出すプレイヤー） */
@@ -1159,9 +1177,9 @@ export type StaticAbility = (
   /** 山札から手札以外のゾーンに置かれる時、かわりに墓地に置く（カレイコの黒像） */
   | { type: 'deckToGraveInstead'; who: 'self' | 'opponent' | 'both' }
   /** 条件に合うクリーチャーを出せない（召喚も、効果で出すこともできない。「相手は多色ではないクリーチャーを出せない」） */
-  | { type: 'cannotEnter'; who: 'self' | 'opponent' | 'both'; filter?: CardFilter }
+  | { type: 'cannotEnter'; exceptSummon?: boolean; ownTurnOnly?: boolean; who: 'self' | 'opponent' | 'both'; filter?: CardFilter }
   /** 相手のカードによる「攻撃できない」効果を無視して攻撃できる */
-  | { type: 'ignoreAttackLocks'; appliesTo: Applies }
+  | { type: 'ignoreAttackLocks'; strip?: ('cannotAttack' | 'cannotAttackPlayers')[]; needsBlocker?: boolean; condition?: Condition; appliesTo: Applies }
   /** このクリーチャーは、数えた数 unit ごとに amount だけ多くシールドをブレイクする（クルー・ブレイカー） */
   | { type: 'breakerBonus'; amount: number; perCount: Quantity; unit: number }
   /** 条件に合うクリーチャーを、そのゾーンから召喚してもよい（「自分のターンに一度、魔導具クリーチャーを1体、自分の墓地から召喚してもよい」） */
@@ -1201,7 +1219,7 @@ export type StaticAbility = (
   /** クリーチャーはパワーではなくコストを比べてバトルする */
   | { type: 'compareCostInBattle' }
   /** 自分のその文明のクリーチャーすべてに種族を追加する */
-  | { type: 'addRace'; civilization: Civilization; race: string }
+  | { type: 'addRace'; civilization?: Civilization; race: string; ofRace?: string; alsoGrave?: boolean }
   /** 誰もシールドゾーンにカードを置けない */
   | { type: 'noShieldEntry'; condition?: Condition }
   /** 自分が唱える呪文に、各ターンに1度「ハイパーエナジー」を与える */
@@ -1281,7 +1299,7 @@ export type StaticAbility = (
   /** 相手の墓地・マナゾーンのカードは離れない（そこから唱えることもできない） */
   | { type: 'graveManaLocked' }
   /** 相手のクリーチャーの「ブレイカー」能力を無視する */
-  | { type: 'ignoreBreakers' }
+  | { type: 'ignoreBreakers'; all?: boolean; }
   /** 相手のクリーチャーが攻撃する時に起きる効果（期限つきで turnStatic に積む） */
   /** anyPlayer: 自分のクリーチャーが攻撃する時にも */
   | { type: 'onOpponentAttack'; effects: EffectDef[]; anyPlayer?: boolean }
@@ -1315,7 +1333,7 @@ export type StaticAbility = (
   /** そのプレイヤーのエレメントは、実行（召喚・唱える）以外の方法で出ない */
   | { type: 'entryOnlyPlayed'; who: 'self' | 'opponent' | 'both' }
   /** 自分のマナゾーンにあるカードのマナの数字を amount にする */
-  | { type: 'manaNumber'; amount: number }
+  | { type: 'manaNumber'; spellOnly?: boolean; amount: number }
   /** 自分の無色のマナは、マナの数字を2にしてもよい */
   | { type: 'zeroManaDouble' }
   /** 相手のターン中、相手がそのターン2枚目以降にマナゾーンに置くカードは、かわりに山札の下に置く */
@@ -1335,6 +1353,8 @@ export type StaticAbility = (
 
 /** 置換効果（「〜する時、かわりに…」） */
 export interface ReplacementAbility {
+  /** instead が toShield の時、表向きのまま置く */
+  faceUp?: boolean;
   /** destroyOther：身代わりにできるカードの条件 */
   byFilter?: CardFilter;
   /** destroyed: 破壊される時 / leaveBattle: バトルゾーンを離れる時（破壊・バウンス・マナ送りなど） */
@@ -1386,6 +1406,14 @@ export interface ReplacementAbility {
 }
 
 export interface Keywords {
+  /** 唱えた後、墓地に置くかわりにタップしてマナゾーンに置く */
+  chargerTapped?: boolean;
+  /** 「ムゲンクライム」能力を持つ */
+  mugenCrime?: boolean;
+  /** 攻撃する時、可能なら相手プレイヤーを攻撃する */
+  attackPlayersIfAble?: boolean;
+  /** 多色ではない呪文・クリーチャーの能力で、相手はこのクリーチャーを選べない */
+  untargetableByMono?: boolean;
   blocker?: boolean;
   shieldTrigger?: boolean;
   speedAttacker?: boolean;
@@ -1703,7 +1731,7 @@ export interface TwinSide {
   cost: number;
   civilizations: Civilization[];
   text: string;
-  keywords?: Pick<Keywords, 'shieldTrigger' | 'charger' | 'crystalCharger' | 'manaTapped' | 'spellToHand' | 'spellToHyperspatial' | 'spellToShield' | 'spellToShieldTop' | 'spellUnderName' | 'noSummonFromHand' | 'battleFoeDown' | 'battleDeathBreak' | 'allCivsInBattleAndGrave' | 'untapReveal' | 'attackLureCreature' | 'breakShieldizes' | 'spellToDeck'>;
+  keywords?: Pick<Keywords, 'shieldTrigger' | 'charger' | 'crystalCharger' | 'chargerTapped' | 'manaTapped' | 'spellToHand' | 'spellToHyperspatial' | 'spellToShield' | 'spellToShieldTop' | 'spellUnderName' | 'noSummonFromHand' | 'battleFoeDown' | 'battleDeathBreak' | 'allCivsInBattleAndGrave' | 'untapReveal' | 'attackLureCreature' | 'breakShieldizes' | 'spellToDeck'>;
   abilities?: TriggeredAbility[];
   /** この呪文を唱えるコストを少なくする（「相手のクリーチャー1体につき、この呪文を唱えるコストを1少なくする」） */
   selfCost?: CardDefinition['selfCost'];

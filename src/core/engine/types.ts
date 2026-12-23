@@ -5,6 +5,8 @@ export const other = (p: PlayerId): PlayerId => (p === 0 ? 1 : 0);
 
 /** 対戦中のカード個体。同名カードでも iid で個別に識別する。 */
 export interface CardInstance {
+  olUses?: { turn: number; before: number; after: number };
+  destroyOrder?: number;
   /** 唱えた呪文が、墓地のかわりに手札に戻る */
   returnSpell?: boolean;
   /** バトルゾーンを離れた時にタップしていたか・下にあったカード */
@@ -120,6 +122,7 @@ export interface CardInstance {
 }
 
 export interface PlayerState {
+  ownDestroyedThisTurn?: number;
   id: PlayerId;
   name: string;
   isCpu: boolean;

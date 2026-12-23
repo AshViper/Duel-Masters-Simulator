@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-23
 ---
-# src/core/cards/cards.official.test.ts（2313行）
+# src/core/cards/cards.official.test.ts（2480行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -50,3 +50,15 @@ generated: 2026-12-23
 - L2067 公式の言い回し：23ex1 の対戦テスト
 - L2144 公式の言い回し：23rp2 の対戦テスト
 - L2220 公式の言い回し：23rp1・22ex2 の対戦テスト
+- L2314 22ex1
+- L2324 22ex1 その2
+- L2335 ウェーブストライカー
+- L2352 22rp2
+- L2373 22rp2 その2
+- L2384 22rp1
+- L2398 rp19
+- L2413 rp18
+- L2428 rp17
+- L2442 rp16
+- L2448 rp15・rp14
+- L2460 手動が残っていた能力語
