@@ -944,7 +944,7 @@ describe('能力語を補足説明から読む・メクレイド', () => {
     expect(yobi.manualLines).toHaveLength(0);
     expect(yobi.abilities[0]).toMatchObject({ when: 'onSummon', optional: true, effects: [{ type: 'revealUntil', to: 'battle', restTo: 'deckBottom' }] });
     // 補足説明が読めない能力語は手動のまま
-    expect(parseAbilityText('ダイナモ（バトルが始まる時、あるいはこのクリーチャーで攻撃できる時、このクリーチャーをタップしてもよい）', 'creature').manualLines).toHaveLength(1);
+    expect(parseAbilityText('ナゾノウリョク（バトルが始まる時、あるいはこのクリーチャーで攻撃できる時、このクリーチャーをタップしてもよい）', 'creature').manualLines).toHaveLength(1);
   });
 
   it('文の中の能力語は、補足説明の定義に置き換えて読む。メクレイドは補足説明がなくても読む', () => {

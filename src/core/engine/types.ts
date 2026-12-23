@@ -287,7 +287,7 @@ export type GameEvent =
   | { type: 'CREATURE_TAPPED'; iid: string; byFoe?: boolean }
   /** バトルゾーンのクリーチャーが相手の能力で選ばれた（by: 選んだ能力の持ち主） */
   | { type: 'CARD_TARGETED'; iid: string; by: PlayerId }
-  | { type: 'BATTLE_WON'; winner: string; loser: string }
+  | { type: 'BATTLE_WON'; winner: string; loser: string; blocked?: boolean }
   /** ガチンコ・ジャッジ（player がした側。mine/theirs: めくったカード、山札が無ければ null。value: 比べたコスト・パワー） */
   | { type: 'GACHINKO_JUDGE'; player: PlayerId; power?: boolean; mine: string | null; theirs: string | null; myValue: number; theirValue: number; win: boolean }
   | { type: 'SHIELD_BROKEN'; player: PlayerId; iid: string }
@@ -338,7 +338,7 @@ export type Task =
   | { kind: 'orderShieldTriggers'; player: PlayerId; iids: string[]; by?: string }
   /** subChecked: 「かわりにこのクリーチャーにバトルさせてもよい」をもう確かめた */
   | { kind: 'battle'; /** onOwnBattle を誘発した */ announced?: boolean; attacker: string; defender: string; subChecked?: boolean; /** battleBecomeTop を行った */ becameTop?: boolean }
-  | { kind: 'battleWon'; winner: string; loser: string }
+  | { kind: 'battleWon'; winner: string; loser: string; /** 勝ったのがブロックしたクリーチャー */ blocked?: boolean }
   /** after: 唱えた後、墓地のかわりに置く場所 */
   /** paid: マナゾーンのカードをタップして唱えた */
   /** from: 唱える前にカードがあったゾーン（「自分の手札から呪文を唱えた時」「自分の墓地から呪文を唱えた時」） */
@@ -373,7 +373,7 @@ export type Task =
   /** shieldTop: 表向きにして持ち主のシールド1つの上に置く（to は 'shield'） */
   /** by: 破壊したクリーチャー（バトルの相手・破壊する能力の持ち主） */
   /** deckPos・sideways: 山札の上から何枚目の位置に置くか・横向きに刺すか（to は 'deck'） */
-  | { kind: 'leave'; effectSource?: string; spareAsked?: boolean; /** 「かわりにマナに置くか」を聞いた */ foeManaAsked?: boolean; by?: string; /** 効果で離れる時、その効果を使ったプレイヤー */ byPlayer?: PlayerId; tapped?: boolean; faceDown?: boolean; shieldTop?: boolean; /** これらのうちシールドゾーンにあるカードの上に重ねる（なければ新しいシールド） */ pile?: string[]; iid: string; to: ZoneName; cause: LeaveCause; toTop?: boolean; replaced?: string[]; confirmed?: string; chosen?: string; deckPos?: number; sideways?: boolean; /** バトルの結果で破壊される */ inBattle?: boolean; /** 身代わり能力で破壊される */ substitute?: boolean }
+  | { kind: 'leave'; effectSource?: string; spareAsked?: boolean; /** 「かわりにマナに置くか」を聞いた */ foeManaAsked?: boolean; by?: string; /** 効果で離れる時、その効果を使ったプレイヤー */ byPlayer?: PlayerId; tapped?: boolean; faceDown?: boolean; faceUp?: boolean; shieldTop?: boolean; /** これらのうちシールドゾーンにあるカードの上に重ねる（なければ新しいシールド） */ pile?: string[]; iid: string; to: ZoneName; cause: LeaveCause; toTop?: boolean; replaced?: string[]; confirmed?: string; chosen?: string; deckPos?: number; sideways?: boolean; /** バトルの結果で破壊される */ inBattle?: boolean; /** 身代わり能力で破壊される */ substitute?: boolean }
   /** 自動フェイズを進める（開始時誘発などを解決してから次へ） */
   | { kind: 'phase'; phase: Phase }
   /** ターン終了時の後片付けと手番の交代（追加ターンを含む） */
@@ -430,6 +430,8 @@ export interface CombatState {
   target: AttackTarget;
   /** ブロックしたクリーチャー */
   blocker?: string;
+  /** プレイヤーへの攻撃がブロックされた */
+  playerBlocked?: boolean;
   /** ブロックしてもバトルをしない（skipBattle） */
   noBattle?: boolean;
   /** 必ずこのクリーチャーがブロックする */

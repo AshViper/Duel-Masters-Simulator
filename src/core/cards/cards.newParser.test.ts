@@ -361,7 +361,7 @@ describe('読み取り（textParser で手動だった文）', () => {
         condition: { type: 'and', conditions: [{ type: 'enteredByRevolution' }, { type: 'not', condition: { type: 'usedThisTurn', key: 'ファイナル革命' } }] },
         effects: [
           { type: 'markUsed', key: 'ファイナル革命' },
-          { type: 'lookAtTop', count: 4, pickCount: 99, pickFilter: { nonEvolution: true, multicolor: true, cardType: 'creature' }, pickTo: 'battle', restTo: 'deckBottom', pickMaxTotalCost: 6 },
+          { type: 'lookAtTop', count: 4, pickCount: 4, pickFilter: { nonEvolution: true, multicolor: true, cardType: 'creature' }, pickTo: 'battle', restTo: 'deckBottom', pickMaxTotalCost: 6 },
         ],
       },
     ]);

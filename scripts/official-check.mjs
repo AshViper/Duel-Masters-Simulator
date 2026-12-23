@@ -53,6 +53,8 @@ for (const set of sets) {
   const all = await details(set);
   let bad = 0;
   for (const d of all) {
+    // 公式の詳細ページが空のカードは調べようがないので、番号だけ出して飛ばす
+    if (!d.faces.length) { console.log(`(公式ページが空: ${d.id})`); continue; }
     const card = convertOfficialCard(d);
     if (card.support === 'full') continue;
     bad++;

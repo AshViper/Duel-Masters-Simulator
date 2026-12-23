@@ -523,8 +523,8 @@ const KEYWORD_LINES: [string | string[] | RegExp, Keywords | ((m: RegExpMatchArr
     (m) => {
       // 「デーモン・コマンドまたはドラゴン・クリーチャーとバトルする時」：どれかの種族
       const races = m[1].split('または').map((r) => r.replace(/・?クリーチャー$/, ''));
-      const civ = races.length === 1 && races[0].match(/^(光|水|闇|火|自然)の?$/);
-      if (civ) return { battlePowerVs: { race: '', civilization: CIV[civ[1]], amount: Number(m[2]) } };
+      const civs = races.map((r) => r.match(/^(光|水|闇|火|自然)の?$/)?.[1]).filter((x) => !!x);
+      if (civs.length === races.length) return { battlePowerVs: { race: '', civilizations: civs.map((x) => CIV[x!]), amount: Number(m[2]) } };
       return { battlePowerVs: { race: races[0], ...(races.length > 1 ? { races } : {}), amount: Number(m[2]) } };
     },
   ],
@@ -3318,7 +3318,7 @@ function parseZoneGate(t: string): ZoneGate | null {
  */
 function parseGrantFrame(line: string): { condition: Condition; label: string } | null {
   const raw = line.normalize('NFKC').replace(/[\s　]+/g, '');
-  const m = raw.match(/^([^()。、:]{2,20})\((.+?)、?(?:このクリーチャー(?:は次の.?能力を得る|に次の.?能力を与える)|以下の能力が与えられる)\)$/);
+  const m = raw.match(/^([^()。、:]{2,20})\((.+?)、?(?:(?:このクリーチャー|この呪文)(?:は次の.?能力を得る|に次の.?能力を与える)|以下の能力が与えられる)\)$/);
   if (!m) return null;
   if (m[1] === 'ターボラッシュ') return { condition: { type: 'otherBrokeThisTurn' }, label: m[1] };
   const c = splitCondition(`${normalizeText(m[2])}、x`);
@@ -3343,7 +3343,7 @@ export function splitAbilityLines(text: string): { line: string; options: string
     const parts = raw.split(/\s*(?:[▼▽]|__)\s*/).map((x) => x.trim()).filter(Boolean);
     const p = parts[0] ?? raw;
     // 「→」：古い書式の選択肢（「次の中から2回選ぶ。」の後の行）
-    const arrow = /^→/.test(raw.normalize('NFKC').trim()) && !!last && (last.options.length > 0 || /選ぶ。?(?:[(（][^()（）]*[)）])?$/.test(last.line.normalize('NFKC').trim()));
+    const arrow = /^→/.test(raw.normalize('NFKC').trim()) && !!last && (last.options.length > 0 || /選(?:ぶ|んでもよい)。?(?:[(（][^()（）]*[)）])?$/.test(last.line.normalize('NFKC').trim()));
     if ((/^[▶►■・▼▽]/.test(raw.normalize('NFKC').replace(/[︎️]/g, '').trim()) || arrow) && last) {
       last.options.push(...(parts.length > 1 ? parts : [raw.replace(/^[\s▶►■・▼▽→︎️]+/, '')]));
       continue;
@@ -3384,7 +3384,7 @@ export function splitAbilityLines(text: string): { line: string; options: string
  * @param kind creature: クリーチャー（誘発・常在） / spell: 呪文（誘発のない文は唱えた時の効果） / other: その他（キーワードのみ）
  */
 /** 種族ではない語を種族として読んでしまった能力（読めていないのに自動と表示しないため、手動に戻す） */
-const BOGUS_RACE = /"races?":\[?"(?:それら|[^"]*カードタイプ|[^"]*文明と[^"]*|[^"]*クリーチャー[^"]*|[^"]*[ァ-ヶー・][^"+]*と[ァ-ヶー・][^"]*|[^"]*いずれか|進化[^"]*|無色|エレメント|クロスギア|闇|光|火|水|自然|[^"]*モード状態|ゴッドクリエイター[^"]*|封印|シールドカード|残り|\d枚選び|(?:光|水|闇|火|自然)の|[^"]*以外|多色[^"]*|タップし[^"]*)"/;
+const BOGUS_RACE = /"races?":\[?"(?:それら?|[^"]*カードタイプ|[^"]*文明と[^"]*|[^"]*クリーチャー[^"]*|[^"]*[ァ-ヶー・][^"+]*と[ァ-ヶー・][^"]*|[^"]*いずれか|進化[^"]*|無色|エレメント|クロスギア|闇|光|火|水|自然|[^"]*モード状態|ゴッドクリエイター[^"]*|封印|シールドカード|残り|\d枚選び|(?:光|水|闇|火|自然)の|[^"]*以外|多色[^"]*|タップし[^"]*)"/;
 
 const FIELD_RACE = /^(?:D2|禁断)フィールド$/;
 /** 種族として読んだ語のうち、カードの種類・色などを正しい条件に直す（「D2フィールドを1枚」「多色ドラゴンを1体」など） */
@@ -3503,7 +3503,8 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
   // 超魂X：この行より後の能力は、このカードが下にあるクリーチャーにも与える
   let soul: ParsedAbilities | null = null;
   const empty = (): ParsedAbilities => ({ keywords: {}, abilities: [], statics: [], replacements: [], manualLines: [], parsedLines: [] });
-  let pendingFrame: { condition: Condition; line: string } | null = null;
+  type Frame = { condition: Condition; line: string; sticky?: boolean };
+  let pendingFrame: Frame | null = null;
   // バズレンダ：「バズレンダ [cc02]」の行と、[OL] で始まる能力の行を組にして読む
   let buzz: { cost: number; key: string } | null = null;
   let drive = false;
@@ -3592,7 +3593,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       continue;
     }
     // ダイナモ：「攻撃できる時、このクリーチャーをタップしてもよい。そうしたら、そのターンの終わりまで、このクリーチャーのパワーと能力を自分の他のダイナモ1体に加える」
-    if (kind === 'creature' && (!useOfficial && rawLine.trim() === 'ダイナモ' || /^ダイナモ\s*[（(].*パワーと能力を、?自分の他のダイナモ[1１]体に加える/.test(nfkc))) {
+    if (kind === 'creature' && (rawLine.trim() === 'ダイナモ' || /^ダイナモ\s*[（(].*パワーと能力を、?自分の他のダイナモ[1１]体に加える/.test(nfkc))) {
       result.keywords.dynamo = true;
       result.abilities.push({ when: 'onTapAbility', effects: [{ type: 'dynamo' }] });
       result.parsedLines.push(rawLine);
@@ -3669,7 +3670,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
     if (!t && !options.length) continue;
     // 「〜があれば、このクリーチャーは次の能力を得る」：次の行を、その条件つきの能力として読む
     if (pendingFrame) {
-      const frame = pendingFrame;
+      const frame: Frame = pendingFrame;
       pendingFrame = null;
       const tmp = empty();
       const bodyLine = rawLine.normalize('NFKC').trim().replace(/^(?:\{[a-zA-Z]\}|[a-zA-Z](?![a-zA-Z]))\s*/, '');
@@ -3691,16 +3692,21 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
         const and = (c?: Condition): Condition => (c ? { type: 'and', conditions: [frame.condition, c] } : frame.condition);
         if (Object.keys(tmp.keywords).length) result.statics.push({ type: 'grantKeyword', keywords: tmp.keywords, appliesTo: { owner: 'self', onlySelf: true }, condition: frame.condition });
         for (const st of tmp.statics) result.statics.push({ ...st, condition: and(st.condition) });
-        for (const ab of tmp.abilities) result.abilities.push({ ...ab, condition: and(ab.condition) });
+        // 呪文の「〜するかわりに、…」：前に読んだ効果と、条件で切り替える
+        const prev = kind === 'spell' && /かわりに/.test(body) ? result.abilities.findIndex((ab) => ab.when === 'onCast') : -1;
+        if (prev >= 0 && tmp.abilities.length === 1) result.abilities[prev] = { ...result.abilities[prev], effects: [{ type: 'conditional', condition: frame.condition, then: tmp.abilities[0].effects, else: result.abilities[prev].effects }] };
+        else for (const ab of tmp.abilities) result.abilities.push({ ...ab, condition: and(ab.condition) });
         for (const rep of tmp.replacements) result.replacements.push({ ...rep, condition: and(rep.condition) });
-        result.parsedLines.push(frame.line, key);
-      } else result.manualLines.push(frame.line, key);
+        result.parsedLines.push(...(result.parsedLines.includes(frame.line) ? [] : [frame.line]), key);
+      } else result.manualLines.push(...(result.manualLines.includes(frame.line) ? [] : [frame.line]), key);
+      if (frame.sticky) pendingFrame = frame;
       continue;
     }
-    const frame = kind === 'creature' ? parseGrantFrame(rawLine) : null;
+    const frame = kind !== 'other' ? parseGrantFrame(rawLine) : null;
     if (frame) {
       if (frame.label === 'ウェーブストライカー') result.keywords.waveStriker = true;
-      pendingFrame = { condition: frame.condition, line: rawLine };
+      // メタモーフで得る能力は、その後の行すべて
+      pendingFrame = { condition: frame.condition, line: rawLine, sticky: frame.label === 'メタモーフ' };
       continue;
     }
     // 能力の文ごとの効果定義があれば、読み取りより優先して使う
