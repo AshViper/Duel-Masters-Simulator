@@ -876,7 +876,8 @@ function keywordsImpl(state: GameState, reg: CardRegistry, iid: string): Keyword
   const free = inst.zone === 'battle' && ignoresAttackLocks(state, reg, iid);
   const until = inst.keywordsUntil;
   const held = inst.zone === 'battle' && !!inst.heldBy && state.cards[inst.heldBy]?.zone === 'battle';
-  const printed = { ...(abilitiesIgnored(state, reg, iid) ? {} : def(state, reg, iid).keywords), ...(held ? { noUntap: true } : {}) };
+  const paired = inst.zone === 'battle' && !!inst.lockPartners?.some((x) => state.cards[x]?.zone === 'battle');
+  const printed = { ...(abilitiesIgnored(state, reg, iid) ? {} : def(state, reg, iid).keywords), ...(held ? { noUntap: true } : {}), ...(paired ? { cannotAttack: true, cannotBlock: true } : {}) };
   let kw = mergeKeywords(mergeKeywords(mergeKeywords({ ...printed }, inst.keywordsLasting), inst.keywordsTurn), until && free && until.player !== inst.owner ? withoutAttackLocks(until.keywords) : until?.keywords);
   if (inst.zone !== 'battle') return kw;
   for (const a of activeStatics(state, reg)) {
@@ -1485,7 +1486,7 @@ function attackTargetsImpl(state: GameState, reg: CardRegistry, player: PlayerId
       continue;
     }
     // マッハファイター：出たターンはアンタップのクリーチャーも攻撃できる（スピードアタッカーを持っていても）
-    if (state.cards[t].tapped || kw.attackUntapped || (kw.attackUntappedFilter && matchFilter(state, reg, t, kw.attackUntappedFilter, iid)) || keywords(state, reg, t).attackableUntapped || (kw.attackUntappedMinPower !== undefined && power(state, reg, t) >= kw.attackUntappedMinPower) || kw.attackUntappedCivs?.some((civ) => def(state, reg, t).civilizations.includes(civ)) || machOnly || (kw.machFighter && state.cards[iid].enteredTurn === state.turn) || (kw.attackUntappedCrossed && gearsOn(state, reg, t).length)) out.push({ kind: 'creature', iid: t });
+    if (state.cards[t].tapped || (state.cards[t].attackOpen?.turn === state.turn && state.cards[t].attackOpen?.except !== iid) || kw.attackUntapped || (kw.attackUntappedFilter && matchFilter(state, reg, t, kw.attackUntappedFilter, iid)) || keywords(state, reg, t).attackableUntapped || (kw.attackUntappedMinPower !== undefined && power(state, reg, t) >= kw.attackUntappedMinPower) || kw.attackUntappedCivs?.some((civ) => def(state, reg, t).civilizations.includes(civ)) || machOnly || (kw.machFighter && state.cards[iid].enteredTurn === state.turn) || (kw.attackUntappedCrossed && gearsOn(state, reg, t).length)) out.push({ kind: 'creature', iid: t });
   }
   // 「相手のクリーチャーが攻撃するなら、可能ならこのクリーチャーを攻撃する」：攻撃できるなら攻撃先はそれに限られる
   const firstAttack = (state.players[player].attacksThisTurn ?? 0) === 0;
@@ -1734,6 +1735,7 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
     case 'discardedThisTurn':
       return (state.players[c.who === 'self' ? controller : other(controller)].discardedThisTurn ?? 0) >= c.min;
     case 'destroyedThisTurn':
+      if (c.who) return Object.values(state.cards).filter((x) => x.destroyedTurn === state.turn && x.owner === other(controller)).length >= c.min;
       return (state.destroyedCount ?? 0) >= c.min;
     case 'attackingCreature':
       return (c.anyAttacker || state.combat?.attacker === source) && state.combat?.target.kind === 'creature' && matchFilter(state, reg, (state.combat.target as { iid: string }).iid, c.filter, source, noPower);
