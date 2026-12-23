@@ -1255,6 +1255,21 @@ const CIV_JA: Record<string, 'light' | 'water' | 'darkness' | 'fire' | 'nature'>
 /** 25ex3 の下書き用 */
 const SPELL = (effects: EffectDef[]): LineDef => ({ abilities: [{ when: 'onCast', effects }] });
 const LINES: LineRule[] = [
+// rp16
+[/^自分のターンの終わりに、バトルゾーンと墓地に自分のクリーチャーがそれぞれ(\d+)体以上あれば、自分はゲームに勝つ$/,
+  (m) => ({ abilities: [{ when: 'onTurnEnd', condition: { type: 'and', conditions: [count('self', 'battle', n(m[1]), { cardType: 'creature' }), count('self', 'graveyard', n(m[1]), { cardType: 'creature' })] }, effects: [{ type: 'winGame' }] }] })],
+[/^相手がクリーチャーを選ぶ時、自分の他のクリーチャーがバトルゾーンにあれば、このクリーチャーは選べない$/,
+  () => ({ statics: [{ type: 'grantKeyword', keywords: { untargetable: true }, appliesTo: { owner: 'self', onlySelf: true }, condition: count('self', 'battle', 1, { cardType: 'creature', excludeSelf: true }) }] })],
+[/^自分のクリーチャーはすべて「スピードアタッカー」を得、アンタップしているクリーチャーを攻撃できる$/,
+  () => ({ statics: [{ type: 'grantKeyword', keywords: { speedAttacker: true, attackUntapped: true }, appliesTo: { owner: 'self', filter: { cardType: 'creature' } } }] })],
+[/^自分の山札の上から2枚を裏向きのまま、それぞれ新しいシールドとしてシールドゾーンに置く。その後、自分のシールドを1つ手札に加える(?:。その「S・トリガー」を使ってもよい)?$/,
+  () => SPELL([{ type: 'addShieldFromDeck', count: 2 }, { type: 'move', target: { owner: 'self', zone: 'shield', count: 1 }, to: 'hand', shieldTrigger: true }])],
+[/^バトルゾーンに自分のクリーチャーが1体もなければ、このクリーチャーの召喚コストを(\d+)少なくする$/,
+  (m) => ({ condCost: { amount: n(m[1]), condition: not(count('self', 'battle', 1, { cardType: 'creature' })) } })],
+[/^相手のクリーチャーがバトルゾーンに出た時、それが相手がこのターンバトルゾーンに出した1体目のクリーチャーでなければ、自分の山札の上から1枚目をマナゾーンに置いてもよい$/,
+  () => ({ abilities: [{ when: 'onOtherSummon', who: 'opponent', optional: true, condition: { type: 'enteredThisTurn', who: 'opponent', min: 2 }, effects: [{ type: 'addManaFromDeck', count: 1 }] }] })],
+[/^自分の(光|水|闇|火|自然)のクリーチャーがバトルゾーンになければ、このクリーチャーは攻撃できない$/,
+  (m) => ({ statics: [{ type: 'grantKeyword', keywords: { cannotAttack: true }, appliesTo: { owner: 'self', onlySelf: true }, condition: not(count('self', 'battle', 1, { civilization: CIV_JA[m[1]], cardType: 'creature' })) }] })],
 // rp17
 [/^自分のコスト(\d+)以下のクリーチャーはすべて「ブロッカー」を得、自分のターンの終わりにアンタップする$/,
   (m) => ({ statics: [{ type: 'grantKeyword', keywords: { blocker: true }, appliesTo: { owner: 'self', filter: { maxCost: n(m[1]), cardType: 'creature' } } }],
