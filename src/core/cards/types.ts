@@ -2279,6 +2279,8 @@ export interface Keywords {
   leaveOnlyByBattle?: boolean;
   /** どの文明・種族でもあるかのように、フェニックスの進化元にできる */
   anyEvolutionBase?: boolean;
+  /** このクリーチャーの各ブレイクの前に、相手のクリーチャーを1体破壊する */
+  destroyBeforeBreak?: boolean;
   /** どの種族の進化クリーチャーでも上に置ける */
   anyRaceEvolutionBase?: boolean;
   /** 自分のシールドが離れる時、下のカードをすべて墓地に置いて守ってもよい */
