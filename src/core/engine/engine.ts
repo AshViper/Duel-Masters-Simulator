@@ -6121,7 +6121,7 @@ export class Ctx {
           return true;
         }
         if (r.accept) {
-          this.unlink(head);
+          this.splitGodLink(head);
           s.lastChosen = [head];
         }
         return false;
@@ -6343,15 +6343,8 @@ export class Ctx {
         for (const p of [0, 1] as PlayerId[]) {
           if (e.who !== 'any' && (e.who === 'self') !== (p === controller)) continue;
           for (const h of [...s.players[p].zones.battle]) {
-            const cells = s.cards[h].godLinks;
-            if (!cells?.length) continue;
-            delete s.cards[h].godLinks;
-            const bz = s.players[p].zones.battle;
-            let at = bz.indexOf(h) + 1;
-            for (const c of cells) {
-              s.cards[c].tapped = s.cards[h].tapped;
-              bz.splice(at++, 0, c);
-            }
+            if (!s.cards[h].godLinks?.length) continue;
+            this.splitGodLink(h);
             this.log(`${this.name(h)} のG・リンクを外した`, controller);
           }
         }
@@ -8757,6 +8750,19 @@ export class Ctx {
   }
 
   /** リンク解除：リンクしているセルをすべてバトルゾーンに戻して表に返す（keep 以外は残る）。戻したセルの一覧を返す */
+  /** G・リンクを外して、1枚ずつのクリーチャーに戻す */
+  private splitGodLink(head: string) {
+    const s = this.s;
+    const cells = s.cards[head].godLinks ?? [];
+    delete s.cards[head].godLinks;
+    const bz = s.players[s.cards[head].owner].zones.battle;
+    let at = bz.indexOf(head) + 1;
+    for (const c of cells) {
+      s.cards[c].tapped = s.cards[head].tapped;
+      bz.splice(at++, 0, c);
+    }
+  }
+
   private unlink(top: string): string[] {
     const s = this.s;
     const inst = s.cards[top];

@@ -365,6 +365,8 @@ export interface Quantity {
   includeSource?: boolean;
   /** 直前に選んだクリーチャーに含まれるカードの枚数（クリーチャー自身も数える） */
   inChosen?: boolean;
+  /** 発生源にリンクしているカードの枚数（自身は数えない） */
+  linkedCards?: boolean;
   /** このターン中に攻撃したクリーチャーの数（2回攻撃しても1体） */
   attackedCreatures?: boolean;
   /** この数に足りない分を数える（「シールドの数が5より少ない分」） */
