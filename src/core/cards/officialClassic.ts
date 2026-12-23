@@ -219,7 +219,7 @@ const LINES: [RegExp, (m: RegExpMatchArray) => LineDef][] = [
   [/^(?:バトルゾーンに)?(?:タップされていない|タップしていない)自分のクリーチャーが他に(\d+)体以上あれば、このクリーチャーは攻撃できない$/, (m) =>
     statics({ type: 'grantKeyword', keywords: { cannotAttack: true }, appliesTo: { owner: 'self', onlySelf: true }, condition: { type: 'compare', left: { who: 'self', zone: 'battle', filter: { excludeSelf: true, cardType: 'creature', untapped: true } }, op: '>=', right: +m[1] } })],
   [/^進化クリーチャーは(?:タップされた|タップした)状態でバトルゾーンに出る$/, () => statics({ type: 'opponentEntersTapped', both: true, filter: { evolution: true } })],
-  [/^自分の山札を見る。その中からカードを好きな数選び、相手に見せてから(?:自分の)?手札に加えてもよい。その後、山札をシャッフルする$/, () => cast({ type: 'lookAtTop', count: 99, pickCount: 99, pickTo: 'hand', restTo: 'shuffle' })],
+  [/^自分の山札を見る。その中から(?:カードを好きな数|好きな枚数のカードを)選び、相手に見せてから(?:自分の)?手札に加えてもよい。その後、山札をシャッフルする$/, () => cast({ type: 'lookAtTop', count: 99, pickCount: 99, pickTo: 'hand', restTo: 'shuffle' })],
   [/^相手がクリーチャーを召喚するか呪文を唱えた場合、(?:そのターンが終わるまで|このターン)、このクリーチャーに「ブロッカー」を与える$/, () =>
     on({ when: 'onPlay', who: 'opponent', filter: { anyOf: [{ cardType: 'creature' }, { cardType: 'spell' }] }, effects: [{ type: 'grantKeyword', target: 'self', keywords: { blocker: true } }] })],
   [/^呪文を唱えたターンのみ、このクリーチャーを召喚(?:することが)?できる$/, () => ({ keywords: { summonNeedsSpellCast: true } })],
