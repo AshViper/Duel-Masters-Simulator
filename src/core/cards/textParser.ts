@@ -3295,21 +3295,41 @@ function parseGrantFrame(line: string): { condition: Condition; label: string } 
   return c.condition && c.body === 'x' ? { condition: c.condition, label: m[1] } : null;
 }
 
+/** 古い書式のシールド・フォース：「次の能力を得る）」の後の「このクリーチャー〜」の行が、その能力 */
+const OLD_SHIELD_FORCE = /(シールド・フォース\s*[（(][^()（）]*次の)能力を(?:得る|与える)[)）]\s*\n+([\s\S]*)$/;
+
 /** 能力テキストの段落を、1つの能力ごとにまとめる（途中で改行された文をつなぎ、▶ の選択肢を前の能力に付ける） */
 export function splitAbilityLines(text: string): { line: string; options: string[] }[] {
   // 「（補足説明）**Dスイッチ：〜」「（補足説明）Dスイッチ：〜」：改行がなくても、補足説明の後の能力語は別の行
   const paras = text
     // 「その後、こうして山札の下に置かれたカードの枚数…」は前の行の続き（分けると枚数が分からない）
     .replace(/。\s*\n+(?=その後、こうして山札の下に)/g, "。")
+    // 「（…選んだカード4枚につき、このクリーチャーの能力を使う）」：次の行がその能力（記号のない古い書式）
+    .replace(/(枚につき、このクリーチャーの能力を使う[)）])\s*\n+/g, '$1 ')
+    // 「タップして次の能力を使ってもよい。　本文」：本文が同じ行に続いている
+    .replace(/(タップして次の\s*能力を使ってもよい。)[ \t　]*(?=\S)/g, '$1\n')
+    .replace(OLD_SHIELD_FORCE, (_, head: string, body: string) => {
+      const lines = body.split(/\n+/);
+      const end = lines.findIndex((l) => !/^\s*この/.test(l));
+      const n = end < 0 ? lines.length : end;
+      return `${head}{l}能力を得る)\n${lines.map((l, i) => (i < n ? `{l} ${l}` : l)).join('\n')}`;
+    })
     .split(/\n+|\*{2,}|(?<=[)）])\s*(?=[^\s、。()（）:：]{1,12}[:：])/)
     .map((x) => x.trim())
     .filter(Boolean);
   const out: { line: string; options: string[] }[] = [];
+  let plainOptions: { line: string; options: string[] } | undefined;
   for (const raw of paras) {
     const last = out[out.length - 1];
     // 「次のうちいずれかひとつを選ぶ。 ▼カードを1枚引く。 ▼…」のように同じ行に並んだ選択肢
     const parts = raw.split(/\s*(?:[▼▽]|__)\s*/).map((x) => x.trim()).filter(Boolean);
     const p = parts[0] ?? raw;
+    // 「次のうちいずれか1つを選ぶ。」の後に、記号なしで選択肢が並ぶ古い書式
+    if (last && /次のうち、?いずれか(?:1つ|ひとつ)を選ぶ。?$/.test(last.line.normalize('NFKC').trim()) && (!last.options.length || plainOptions === last) && parts.length === 1 && !/^[▶►■・▼▽→]/.test(raw.normalize('NFKC').trim()) && /[。)）]$/.test(raw)) {
+      plainOptions = last;
+      last.options.push(raw);
+      continue;
+    }
     // 「→」：古い書式の選択肢（「次の中から2回選ぶ。」の後の行）
     const arrow = /^→/.test(raw.normalize('NFKC').trim()) && !!last && (last.options.length > 0 || /選ぶ。?(?:[(（][^()（）]*[)）])?$/.test(last.line.normalize('NFKC').trim()));
     if ((/^[▶►■・▼▽]/.test(raw.normalize('NFKC').replace(/[︎️]/g, '').trim()) || arrow) && last) {

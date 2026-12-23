@@ -316,14 +316,14 @@ export type Task =
   | { kind: 'blockStep'; attacker: string; defender: PlayerId }
   | { kind: 'attackResolve'; attacker: string }
   /** byAttack: 攻撃によるブレイク（効果のブレイクではない） */
-  | { kind: 'breakShields'; preBreak?: boolean; triedMarked?: boolean; breaker: PlayerId; source: string; defender: PlayerId; count: number; byAttack?: boolean; split?: boolean; chosen?: string[]; saverAsked?: boolean; keeperAsked?: boolean; upTo?: boolean; castleAsked?: boolean; tapAsked?: boolean; discardAsked?: boolean; /** このシールド以外 */ exclude?: string; /** どのシールドかは持ち主が選ぶ */ ownerPicks?: boolean }
+  | { kind: 'breakShields'; preBreak?: boolean; triedMarked?: boolean; breaker: PlayerId; source: string; defender: PlayerId; count: number; byAttack?: boolean; split?: boolean; chosen?: string[]; saverAsked?: boolean; keeperAsked?: boolean; upTo?: boolean; castleAsked?: boolean; castlesAsked?: string[]; tapAsked?: boolean; discardAsked?: boolean; /** このシールド以外 */ exclude?: string; /** どのシールドかは持ち主が選ぶ */ ownerPicks?: boolean }
   /** 「各ブレイクの前に」の能力を誘発させる */
   | { kind: 'beforeBreak'; source: string; defender: PlayerId }
   | { kind: 'shieldTrigger'; player: PlayerId; iid: string }
   /** ブレイクされたシールドのS・トリガーが2枚以上ある時、使う順番をそのプレイヤーが選ぶ（1枚選ぶごとに使うかを聞く） */
   | { kind: 'orderShieldTriggers'; player: PlayerId; iids: string[] }
   /** subChecked: 「かわりにこのクリーチャーにバトルさせてもよい」をもう確かめた */
-  | { kind: 'battle'; attacker: string; defender: string; subChecked?: boolean }
+  | { kind: 'battle'; attacker: string; defender: string; subChecked?: boolean; /** sacrificeToWin を聞いた発生源と、勝つと決まったクリーチャー */ winAsked?: string[]; forceWin?: string }
   | { kind: 'battleWon'; winner: string; loser: string }
   /** after: 唱えた後、墓地のかわりに置く場所 */
   /** paid: マナゾーンのカードをタップして唱えた */

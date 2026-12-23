@@ -569,7 +569,7 @@ export type EffectDef =
   | { type: 'pickEachCivFromGrave'; picked?: string[]; rest?: Civilization[] }
   /** 山札の上から count 枚を表向きにする。合うカードを手札に加え、残りは好きな順序で山札の下。
    * allBonus: すべて合えばクリーチャーを1体出し、残りを手札に加える */
-  | { type: 'revealMatching'; count: number; filter: CardFilter; allBonus?: boolean }
+  | { type: 'revealMatching'; count: number; filter: CardFilter; allBonus?: boolean; /** 表向きにしたカードがすべて filter に合えば行う */ allThen?: { filter: CardFilter; effects: EffectDef[] } }
   /** upTo: 0〜count 枚の範囲で引く枚数を選ぶ（「N枚まで引く」） */
   /** who: chosenOwner は直前に選んだカードの持ち主が引く（「その持ち主は、それを山札の下に置き、カードを1枚引く」） */
   | { type: 'draw'; count: number; upTo?: boolean; /** both: 各プレイヤー（ターンプレイヤーから） */ who?: 'chosenOwner' | 'both' | 'opponent'; noReplace?: boolean }
@@ -1414,7 +1414,7 @@ export type StaticAbility = (
   /** 条件に合うクリーチャーを出せない（召喚も、効果で出すこともできない。「相手は多色ではないクリーチャーを出せない」） */
   | { type: 'cannotEnter'; /** このゾーンからだけ */ fromZones?: ZoneName[]; /** マナゾーンのカードをタップせずに出る時だけ */ freeOnly?: boolean; exceptSummon?: boolean; ownTurnOnly?: boolean; who: 'self' | 'opponent' | 'both'; filter?: CardFilter }
   /** 相手のカードによる「攻撃できない」効果を無視して攻撃できる */
-  | { type: 'ignoreAttackLocks'; strip?: ('cannotAttack' | 'cannotAttackPlayers')[]; needsBlocker?: boolean; condition?: Condition; appliesTo: Applies }
+  | { type: 'ignoreAttackLocks'; /** 外すのは相手プレイヤーへの攻撃の分だけ（「攻撃できない」クリーチャーは、クリーチャーを攻撃できないまま） */ playersOnly?: boolean; strip?: ('cannotAttack' | 'cannotAttackPlayers')[]; needsBlocker?: boolean; condition?: Condition; appliesTo: Applies }
   /** このクリーチャーは、数えた数 unit ごとに amount だけ多くシールドをブレイクする（クルー・ブレイカー） */
   | { type: 'breakerBonus'; amount: number; perCount: Quantity; unit: number }
   /** 条件に合うクリーチャーを、そのゾーンから召喚してもよい（「自分のターンに一度、魔導具クリーチャーを1体、自分の墓地から召喚してもよい」） */
@@ -1523,7 +1523,7 @@ export type StaticAbility = (
   /** このターンの間の誘発（「このターン、相手のクリーチャーが破壊された時、〜」） */
   | { type: 'onDestroyedThisTurn'; who: 'self' | 'opponent'; effects: EffectDef[] }
   /** 条件に合う自分のクリーチャーがバトルする時、そのパワーをこのターン2倍にする */
-  | { type: 'doubleOnBattle'; filter: CardFilter }
+  | { type: 'doubleOnBattle'; filter: CardFilter; /** 2倍にするかわりに、この数を足す */ amount?: number }
   | { type: 'shieldTriggerGrant'; /** 表向きのシールドだけ */ faceUpOnly?: boolean; filter: CardFilter; /** 「EXライフ」で置いたシールドだけ */ exOnly?: boolean; /** ツインパクトの呪文側にも与える（「手札に加えるシールドカードすべてに」） */ allSides?: boolean; /** turnStatic で使い、直前に選んだ（シールド化した）カードだけ（iids はエンジン内部用） */ chosenOnly?: boolean; iids?: string[] }
   /** 自分のマナゾーンにあるカードは、すべての文明を持つ（《怪盗妖精カサブランカ》。裏向きのカードも） */
   /** filter: そのカードを実行する（支払う）時だけ（「自分の生徒会組カードを実行する時、〜すべての文明を持つかのようにタップしてもよい」） */
@@ -1534,6 +1534,10 @@ export type StaticAbility = (
   | { type: 'ignoreNamed' }
   /** 相手のクリーチャーがシールドを1つ以上ブレイクする時、かわりにこの（城の）シールドをブレイクさせてもよい（《我竜塔第一層 セイント・キャッスル》） */
   | { type: 'takeBreakInstead' }
+  /** この城だけが付いているシールドが相手のクリーチャーにブレイクされる時、かわりに自分のシールドを1枚手札に加えてもよい */
+  | { type: 'castleShieldToHand' }
+  /** 条件に合う自分のクリーチャーがバトルする時、このクリーチャーを破壊してもよい。そうしたら、それをアンタップしてバトルに勝たせる */
+  | { type: 'sacrificeToWin'; filter: CardFilter }
   /**
    * そのプレイヤーはゲームに負けない（「自分はゲームに負けない」「相手はゲームに勝てない」はどちらも who: self）。
    * deckOutOnly: 山札がなくなった時だけ（「自分の山札にカードがなくなっても、自分はゲームに負けない」）
@@ -1677,6 +1681,8 @@ export interface ReplacementAbility {
   anyCard?: boolean;
   /** underToDeckBottom：自分がゲームに負ける時にも、かわりに使う（《大魔王 ウラギリダムス》） */
   alsoLose?: boolean;
+  /** 置換した後に行う効果（「かわりにマナゾーンに置く。そうしたら、〜」。instead: stay なら「かわりに〜する」だけになる） */
+  then?: EffectDef[];
   /** この条件を満たす時だけ置換する（マナ武装：「自分のマナゾーンに光のカードが5枚以上あれば」） */
   condition?: Condition;
   /** 相手の能力・呪文で離れる時だけ */
@@ -1963,6 +1969,10 @@ export interface Keywords {
   cannotLeaveByOpponent?: boolean;
   /** 墓地以外のゾーンに置かれる時、かわりにバトルゾーンにとどまる */
   stayUnlessGrave?: boolean;
+  /** ブレイクしたシールドの「S・トリガー」を持つ呪文を、相手が手札に加えるかわりに、自分がコストを支払わずに唱える */
+  breakCastsTriggers?: boolean;
+  /** 進化クロスギア：この条件に合う自分のクロスギア1枚の上に置く */
+  gearEvolve?: CardFilter;
   /** ブレイクする時に数字を1つ選び、そのコストのカードを手札に加えるかわりに墓地に置く */
   breakNumberBurn?: boolean;
   /** 破壊以外の方法でバトルゾーンを離れない */

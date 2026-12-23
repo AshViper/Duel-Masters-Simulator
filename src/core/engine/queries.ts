@@ -258,7 +258,8 @@ export function battleAndFields(state: GameState, reg: CardRegistry, player: Pla
 /** 自分のシールドゾーンに表向きである城（G城）：常在・置換・誘発の発生源になる */
 export function castleShields(state: GameState, reg: CardRegistry, player: PlayerId): string[] {
   // 表向きで置かれた裁きの紋章の能力もシールドゾーンで働く
-  return state.players[player].zones.shield.filter((iid) => state.cards[iid].faceUp && (isCastleDef(reg[state.cards[iid].cardId]) || reg[state.cards[iid].cardId]?.races.includes('裁きの紋章')));
+  // 旧「城」はシールドの束の下に表向きで付いている
+  return state.players[player].zones.shield.flatMap((iid) => [iid, ...state.cards[iid].under]).filter((iid) => state.cards[iid].faceUp && (isCastleDef(reg[state.cards[iid].cardId]) || reg[state.cards[iid].cardId]?.races.includes('裁きの紋章')));
 }
 
 export function isCastleDef(d: CardDefinition | undefined): boolean {
@@ -779,7 +780,7 @@ function keywordsImpl(state: GameState, reg: CardRegistry, iid: string): Keyword
     for (const a of activeStatics(state, reg)) {
       const st = a.static;
       if (st.type !== 'ignoreAttackLocks' || !st.strip || (st.needsBlocker && !kw.blocker) || !appliesToCreature(state, reg, a, st.appliesTo, iid)) continue;
-      kw = { ...kw };
+      kw = { ...kw, ...(st.playersOnly && kw.cannotAttack ? { cannotAttackCreatures: true } : {}) };
       for (const k of st.strip) delete kw[k];
     }
   }
@@ -1083,6 +1084,11 @@ export function isAura(d: CardDefinition | undefined): boolean {
   return !!d && d.type === 'field' && /オーラ/.test(d.typeLabel ?? '');
 }
 
+/** 進化クロスギアを上に置ける自分のクロスギア */
+export function gearEvolutionBases(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, filter: CardFilter): string[] {
+  return state.players[player].zones.battle.filter((b) => isCrossGear(reg[state.cards[b].cardId]) && matchFilter(state, reg, b, filter, iid));
+}
+
 export function isCrossGear(d: CardDefinition | undefined): boolean {
   return !!d && /クロスギア/.test(d.typeLabel ?? '');
 }
@@ -1209,6 +1215,7 @@ export function playRestriction(state: GameState, reg: CardRegistry, player: Pla
   if (side === 'twin' && d.twin?.missing) return '呪文側のデータが公式サイトにありません';
   // オーラは付ける自分のクリーチャーがいないと使えない
   if (side === 'main' && isAura(d) && !battleCards(state, reg, player).length && !state.players[player].zones.grZone.length) return 'オーラを付ける自分のクリーチャーがいません';
+  if (d.keywords?.gearEvolve && !gearEvolutionBases(state, reg, player, iid, d.keywords.gearEvolve).length) return '上に置く自分のクロスギアがありません';
   // 城（G城）は呪文として数えない（呪文の回数制限・「呪文を唱えられない」に当たらない）
   const spell = face.type === 'spell' && !isCastleDef(d);
   if (spell || isCreatureType(face.type)) {
@@ -1401,7 +1408,7 @@ export function countQuantity(state: GameState, reg: CardRegistry, controller: P
   // includeSource：「このクリーチャーに含まれるカード」＝下のカードとこのクリーチャー自身（バトルゾーンにある時）
   if (q.thisTurnLog) {
     const key = q.thisTurnLog === 'summoned' ? 'smn' : 'in';
-    return players.reduce<number>((a, p) => a + (state.usedThisTurn ?? []).filter((k) => k.startsWith(`${key}:${p}:`)).map((k) => k.slice(key.length + 3)).filter((x) => state.cards[x] && matchFilter(state, reg, x, q.filter)).length, 0);
+    return players.reduce<number>((a, p) => a + (state.usedThisTurn ?? []).filter((k) => k.startsWith(`${key}:${p}:`)).map((k) => k.slice(key.length + 3)).filter((x) => state.cards[x] && matchFilter(state, reg, x, q.filter, source, noPower)).length, 0);
   }
   if (q.attacksThisTurn) return players.reduce<number>((a, p) => a + (state.players[p].attacksThisTurn ?? 0), 0);
   if (q.discardedThisTurn) return players.reduce<number>((a, p) => a + (state.players[p].discardedThisTurn ?? 0), 0);
