@@ -136,6 +136,8 @@ export interface CardFilter {
   costAboveOwnerMana?: boolean;
   /** コストが、自分のマナゾーンの枚数＋この値と同じ */
   costIsOwnManaPlus?: number;
+  /** このイラストレーターの絵のカード */
+  illustratorIs?: string;
   /** 効果の発生源（オーラ）を付けているクリーチャー */
   hostOfSource?: boolean;
   /** 直前に選んだ（動かした）カードとコストを比べる：eq 同じ／le 以下（「その捨てたカードと同じコストの」「そのクリーチャー以下のコストの」） */
@@ -806,6 +808,8 @@ export type EffectDef =
       pickToAlt?: 'hand' | 'mana' | 'shield';
       /** 続けて選ぶ分（「1枚をシールド化し、1枚をマナゾーンに置き、残りを〜」の2つ目以降） */
       more?: { pickCount: number; pickFilter?: CardFilter; pickTo: 'hand' | 'battle' | 'mana' | 'shield' | 'graveyard' | 'deckBottom' | 'under' | 'hyperspatial'; mustPick?: boolean; pickTapped?: boolean }[];
+      /** 異なる種族を持つものだけを選べる */
+      pickDistinctRaces?: boolean;
       /** エンジン内部用：見ているカード（続けて選ぶ時の残り） */
       from?: string[];
       /** エンジン内部用：from のカードをすべて、選んだ順に山札の下へ置く（「残りを好きな順序で山札の下に置く」） */
@@ -2050,6 +2054,8 @@ export interface Keywords {
   battleDeathBreak?: boolean;
   /** このクリーチャーとのバトルで破壊される相手クリーチャーは、墓地に置くかわりに山札の下に置く */
   battleFoeToDeck?: boolean;
+  /** このクリーチャーとのバトルで破壊される相手は、墓地のかわりにマナゾーンへ */
+  battleFoeToMana?: boolean;
   /** バトルに勝った時、相手のシールドを1つブレイクする（他のカードから与えられた時） */
   battleWinBreak?: boolean;
   /** 自分の他のアンタップしているクリーチャーをこの数タップしなければ、攻撃できない */
@@ -2076,6 +2082,10 @@ export interface Keywords {
   spellUnderName?: string;
   /** S・バックを持つのは、この条件を満たす間だけ */
   sBackIf?: Condition;
+  /** S・バックで捨てられるのは、このコストのカードを手札に加える時だけ */
+  sBackCost?: number;
+  /** 唱えた後、墓地に置くかわりにバトルゾーンに出す */
+  spellToBattle?: boolean;
   /** 相手が呪文を唱えた時、同じコストのこの種族のカードを捨てて効果を失わせてよい */
   spellCounter?: string;
   /** メテオバーン：呪文が実行される時、下のカードを1枚墓地に置いてその呪文を墓地に置いてもよい */
@@ -2455,7 +2465,7 @@ export interface TwinSide {
   cost: number;
   civilizations: Civilization[];
   text: string;
-  keywords?: Pick<Keywords, 'shieldTrigger' | 'charger' | 'crystalCharger' | 'chargerTapped' | 'manaTapped' | 'spellToHand' | 'spellToHyperspatial' | 'spellToShield' | 'spellToShieldTop' | 'spellUnderName' | 'noSummonFromHand' | 'battleFoeDown' | 'battleDeathBreak' | 'allCivsInBattleAndGrave' | 'untapReveal' | 'attackLureCreature' | 'breakShieldizes' | 'spellToDeck'>;
+  keywords?: Pick<Keywords, 'shieldTrigger' | 'charger' | 'crystalCharger' | 'chargerTapped' | 'manaTapped' | 'spellToHand' | 'spellToHyperspatial' | 'spellToShield' | 'spellToBattle' | 'spellToShieldTop' | 'spellUnderName' | 'noSummonFromHand' | 'battleFoeDown' | 'battleDeathBreak' | 'allCivsInBattleAndGrave' | 'untapReveal' | 'attackLureCreature' | 'breakShieldizes' | 'spellToDeck'>;
   abilities?: TriggeredAbility[];
   /** この呪文を唱えるコストを少なくする（「相手のクリーチャー1体につき、この呪文を唱えるコストを1少なくする」） */
   selfCost?: CardDefinition['selfCost'];

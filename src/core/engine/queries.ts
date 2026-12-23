@@ -630,6 +630,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.sameCostAsSourceSide && !(source && state.players[state.cards[source].owner].zones.battle.some((x) => isCreatureType(def(state, reg, x).type) && def(state, reg, x).cost === d.cost))) return false;
   if (f.costNotInOwnBattle && state.players[inst.owner].zones.battle.some((x) => x !== iid && def(state, reg, x).cost === d.cost)) return false;
   if (f.hostOfSource && !(source && state.cards[source]?.equippedTo === inst.iid)) return false;
+  if (f.illustratorIs && d.illustrator !== f.illustratorIs) return false;
   if (f.costIsOwnManaPlus !== undefined && d.cost !== state.players[inst.owner].zones.mana.length + f.costIsOwnManaPlus) return false;
   if (f.costAboveOwnerMana && !(d.cost > state.players[inst.owner].zones.mana.length)) return false;
   // 「その捨てたカードと同じコストの」：直前に選んだ（動かした）カードと比べる。なければ合うものはない
