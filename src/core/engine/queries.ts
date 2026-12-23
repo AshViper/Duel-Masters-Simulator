@@ -1258,6 +1258,7 @@ export function playRestriction(state: GameState, reg: CardRegistry, player: Pla
   if (state.usedThisTurn?.includes(`silence:${player}`) && playFace(def(state, reg, iid), side).type === 'spell') return '攻撃中の能力で、呪文を唱えられません';
   const d = def(state, reg, iid);
   const face = playFace(d, side);
+  if (side === 'main' && (d.keywords?.cannotBeSummoned || (d.keywords?.noSummonFromHand && state.cards[iid].zone === 'hand'))) return 'このクリーチャーは召喚できません';
   if (d.typeLabel === '土地') return '土地は使えません（マナゾーンに置いて使います）';
   if (!combined && d.typeLabel === 'キング・セル') return 'キング・セルは単独では使えません';
   if (d.typeLabel?.startsWith('零龍')) return '零龍カードは使えません（ゲーム開始時にバトルゾーンに置きます）';
@@ -1746,7 +1747,8 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       return chosen.length > 0 && chosen[c.any ? 'some' : 'every']((x) => (!c.owner || state.cards[x].owner === controller) && matchFilter(state, reg, x, c.filter, source, noPower));
     }
     case 'selfEnteredByAlt':
-      return !!source && state.cards[source]?.zone === 'battle' && state.cards[source].enteredByAlt === c.name;
+      // 唱えている呪文は、まだ手札にある
+      return !!source && ['battle', 'hand'].includes(state.cards[source]?.zone) && state.cards[source].enteredByAlt === c.name;
     case 'selfHyper':
       return !!source && !!state.cards[source]?.hyper;
     case 'selfHasWeapon':

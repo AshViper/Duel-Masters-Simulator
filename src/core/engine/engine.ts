@@ -2382,6 +2382,17 @@ export class Ctx {
           }
           task.subChecked = true;
         }
+        // 「自分のクリーチャーがバトルする時」：能力を使ってからバトルする
+        if (!task.announced) {
+          task.announced = true;
+          const watch = [task.attacker, task.defender].flatMap((x) => battleCards(s, this.reg, s.cards[x].owner).filter((b) => def(s, this.reg, b).abilities?.some((ab) => ab.when === 'onOwnBattle')).map((b) => [b, x]));
+          if (watch.length) {
+            this.insertFront(task);
+            for (const [b, x] of watch) this.triggerFrom(b, 'onOwnBattle', (ab) => matchFilter(s, this.reg, x, ab.filter, b), x);
+            this.flushTriggers();
+            return false;
+          }
+        }
         // 龍解：装備したクリーチャーがバトルする時に裏返り、そのクリーチャーから進化する（進化した方がバトルを続ける）
         for (const side of ['attacker', 'defender'] as const) {
           const host = task[side];
@@ -2455,8 +2466,8 @@ export class Ctx {
         }
         // 「バトル中、パワーを+N」はバトルの時だけ加える
         const byCost = activeStatics(s, this.reg).some((a) => a.static.type === 'compareCostInBattle');
-        let pa = keywords(s, this.reg, attacker).infinitePower || (keywords(s, this.reg, attacker).infiniteInOwnBattle && s.activePlayer === s.cards[attacker].owner) ? Infinity : power(s, this.reg, attacker) + this.battleBonus(attacker, defender) - (keywords(s, this.reg, defender).battleFoeDown ?? 0);
-        let pd = keywords(s, this.reg, defender).infinitePower || (keywords(s, this.reg, defender).infiniteInOwnBattle && s.activePlayer === s.cards[defender].owner) ? Infinity : power(s, this.reg, defender) + this.battleBonus(defender, attacker) - (keywords(s, this.reg, attacker).battleFoeDown ?? 0);
+        let pa = keywords(s, this.reg, attacker).infinitePower || (keywords(s, this.reg, attacker).infiniteInOwnBattle && s.activePlayer === s.cards[attacker].owner) ? Infinity : power(s, this.reg, attacker) + (s.cards[attacker].battleMod ?? 0) + this.battleBonus(attacker, defender) - (keywords(s, this.reg, defender).battleFoeDown ?? 0);
+        let pd = keywords(s, this.reg, defender).infinitePower || (keywords(s, this.reg, defender).infiniteInOwnBattle && s.activePlayer === s.cards[defender].owner) ? Infinity : power(s, this.reg, defender) + (s.cards[defender].battleMod ?? 0) + this.battleBonus(defender, attacker) - (keywords(s, this.reg, attacker).battleFoeDown ?? 0);
         if (byCost) {
           pa = def(s, this.reg, attacker).cost;
           pd = def(s, this.reg, defender).cost;
@@ -2490,6 +2501,7 @@ export class Ctx {
         }
         const byResult = [...losers];
         s.lastBattleLosers = byResult;
+        for (const x of [attacker, defender]) delete s.cards[x].battleMod;
         // スレイヤー：負けた時、相手も破壊 ／ 勝ったら自壊
         const kw = (i: string) => keywords(s, this.reg, i);
         for (const [me, opp] of [[attacker, defender], [defender, attacker]] as const) {
@@ -3847,6 +3859,13 @@ export class Ctx {
           if (e.reveal) this.log(`${this.name(source)}：${this.name(iid)} を見た`, controller);
         });
       case 'nextSummonDiscount':
+        // 「次に召喚するクリーチャーに〜」だけの文は、前の軽減に足す
+        if (!e.amount && !e.filter && s.players[controller].nextSummonDiscount?.turn === s.turn) {
+          const now = s.players[controller].nextSummonDiscount!;
+          now.grant = { ...now.grant, ...e.grant };
+          now.then = [...(now.then ?? []), ...(e.then ?? [])];
+          return false;
+        }
         s.players[controller].nextSummonDiscount = { amount: e.amount, min: e.min, ...(e.filter ? { filter: e.filter } : {}), ...(e.grant ? { grant: e.grant } : {}), ...(e.then ? { then: e.then } : {}), turn: s.turn };
         this.log(`このターン、次に召喚するクリーチャーのコストを${e.amount}少なくする`, controller);
         return false;
@@ -4712,8 +4731,8 @@ export class Ctx {
         return false;
       }
       case 'revealUntil': {
-        if (e.who === 'chosenOwner') {
-          const owner = (s.lastChosen ?? []).map((x) => s.cards[x]?.owner).find((x) => x !== undefined);
+        if (e.who) {
+          const owner = e.who === 'opponent' ? opp : (s.lastChosen ?? []).map((x) => s.cards[x]?.owner).find((x) => x !== undefined);
           if (owner !== undefined) this.insertFront({ kind: 'effect', controller: owner, source, effect: { ...e, who: undefined } });
           return false;
         }
@@ -4735,6 +4754,13 @@ export class Ctx {
         this.log(`山札の上から${revealed.length}枚を表向きにした：${revealed.map((x) => this.name(x)).join('、') || 'なし'}`, controller);
         if (e.allToHand) {
           for (const iid of revealed) this.moveCard(iid, 'hand');
+          return false;
+        }
+        // 出た目当てのカードを墓地に置く（後の文の「その呪文」で指せる）
+        if (e.to === 'graveyard') {
+          for (const iid of hits) this.moveCard(iid, 'graveyard');
+          if (e.restTo === 'shuffle') this.shuffle(controller);
+          s.lastChosen = hits;
           return false;
         }
         // 「表向きにしたカードをすべてマナゾーンに置く」
@@ -5749,7 +5775,7 @@ export class Ctx {
         return false;
       }
       case 'extraTurn':
-        if (activeStatics(s, this.reg).some((a) => a.static.type === 'cannotExtraTurn' && a.controller !== controller)) return false;
+        if (activeStatics(s, this.reg).some((a) => a.static.type === 'cannotExtraTurn' && (a.static.both || a.controller !== controller))) return false;
         s.players[controller].extraTurns += 1;
         this.log('このターンの後、もう一度自分のターンを行う', controller);
         return false;
@@ -7297,7 +7323,8 @@ export class Ctx {
         const apply = (iid: string) => {
           const inst = s.cards[iid];
           const amount = e.double ? power(s, this.reg, iid) : base;
-          if (e.untilLeave) inst.powerModLasting = (inst.powerModLasting ?? 0) + amount;
+          if (e.thisBattle) inst.battleMod = (inst.battleMod ?? 0) + amount;
+          else if (e.untilLeave) inst.powerModLasting = (inst.powerModLasting ?? 0) + amount;
           else if (e.untilNextTurn) {
             inst.powerModUntil = { ...inst.powerModUntil, [controller]: (inst.powerModUntil?.[controller] ?? 0) + amount };
           } else inst.powerModTurn += amount;
@@ -9260,7 +9287,14 @@ export class Ctx {
       // 「相手が自身の手札を1枚捨てた時」
       case 'CARD_DISCARDED': {
         s.players[e.player].discardedThisTurn = (s.players[e.player].discardedThisTurn ?? 0) + 1;
-        for (const iid of battleAll()) this.triggerFrom(iid, 'onDiscard', (ab) => this.whoMatches(ab.who, s.cards[iid].owner, e.player) && matchFilter(s, this.reg, e.iid, ab.filter), e.iid);
+        // shortcut: 「捨てられた時」は同じカードの効果につき1ターンに1度とみなす（まとめて捨てた時に1回だけ誘発させるため）
+        const batch = (iid: string) => {
+          const key = `disc:${iid}:${e.by?.source}`;
+          if (!e.by || e.by.player === e.player || s.usedThisTurn?.includes(key)) return false;
+          (s.usedThisTurn ??= []).push(key);
+          return true;
+        };
+        for (const iid of battleAll()) this.triggerFrom(iid, 'onDiscard', (ab) => (!ab.byFoe || (this.whoMatches(ab.who, s.cards[iid].owner, e.player) && batch(iid))) && this.whoMatches(ab.who, s.cards[iid].owner, e.player) && matchFilter(s, this.reg, e.iid, ab.filter), e.iid);
         // 「相手のターンにこのクリーチャーが自分の手札から捨てられる時、墓地に置くかわりに出す」
         // 「相手の呪文の効果または相手のクリーチャーの能力によって、このクリーチャーが自分の手札から捨てられる時」（discardToBattleCause）
         const dkw = s.cards[e.iid]?.zone === 'graveyard' ? def(s, this.reg, e.iid).keywords : undefined;

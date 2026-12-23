@@ -859,7 +859,7 @@ export type EffectDef =
   | { type: 'selfAction'; action: 'destroy' | 'tap' | 'untap' | 'toHand' | 'toMana' | Exclude<MoveDest, 'battle' | 'under' | 'shieldTop'>; tapped?: boolean }
   /** ターン終了時まで、パワーを変更する */
   /** perChosen: 直前に選んだ（動かした）カードのうち、これに合う枚数を amount に掛ける。double: 今のパワーの分だけ足す（2倍） */
-  | { type: 'powerMod'; /** 直前に選んだ（捨てた）カードのパワーだけ下げる */ lessChosenPower?: boolean; /** 直前に選んだカードのパワーを加える */ addChosenPower?: boolean; target: TargetSpec | 'self'; amount: number; untilNextTurn?: boolean; untilLeave?: boolean; perCount?: Quantity; perChosen?: CardFilter; double?: boolean; /** 誘発したクリーチャーのパワーを加える */ addSubjectPower?: boolean; subjectIid?: string }
+  | { type: 'powerMod'; /** そのバトルの終わりまで */ thisBattle?: boolean; /** 直前に選んだ（捨てた）カードのパワーだけ下げる */ lessChosenPower?: boolean; /** 直前に選んだカードのパワーを加える */ addChosenPower?: boolean; target: TargetSpec | 'self'; amount: number; untilNextTurn?: boolean; untilLeave?: boolean; perCount?: Quantity; perChosen?: CardFilter; double?: boolean; /** 誘発したクリーチャーのパワーを加える */ addSubjectPower?: boolean; subjectIid?: string }
   /** ターン終了時まで、キーワード能力を与える */
   /** untilNextTurn: 次の自分のターンのはじめまで（省略時はこのターン） */
   | { type: 'grantKeyword'; target: TargetSpec | 'self'; keywords: Keywords; untilNextTurn?: boolean; /** その攻撃の終わりまで */ thisAttack?: boolean }
@@ -1065,7 +1065,7 @@ export type EffectDef =
    * countChosen: 数は直前の効果で選んだカードのうち、実際にバトルゾーンを離れた数（「〜をすべて破壊する。その後、それと同じ数の〜が出るまで」）。
    * chosen: エンジン内部用（直前に選んだカード）
    */
-  | { type: 'revealUntil'; /** 直前に選んだカードの持ち主が自身の山札で行う */ who?: 'chosenOwner'; filter: CardFilter; count: number; /** 直前に選んだ名前（chooseName）のカードが出るまで */ chosenName?: boolean; /** 表向きにしたカードをすべて手札に加える */ allToHand?: boolean; to: 'hand' | 'battle' | 'under' | 'mana'; restTo: 'graveyard' | 'shuffle' | 'deckBottom' | 'mana'; countChosen?: boolean; chosen?: string[];
+  | { type: 'revealUntil'; /** 直前に選んだカードの持ち主／相手が自身の山札で行う */ who?: 'chosenOwner' | 'opponent'; filter: CardFilter; count: number; /** 直前に選んだ名前（chooseName）のカードが出るまで */ chosenName?: boolean; /** 表向きにしたカードをすべて手札に加える */ allToHand?: boolean; to: 'hand' | 'battle' | 'under' | 'mana' | 'graveyard'; restTo: 'graveyard' | 'shuffle' | 'deckBottom' | 'mana'; countChosen?: boolean; chosen?: string[];
       /** こうして出したクリーチャーが filter に合えば、この呪文を唱えた後、墓地のかわりに to に置く */
       spellAfterIfHit?: { filter: CardFilter; to: 'deckBottom' | 'hand' | 'mana' } }
   /**
@@ -1325,6 +1325,8 @@ export const TRIGGER_EVENTS = [
   'onBlocked',
   /** 自分の他のクリーチャーがブロックされた時 */
   'onOwnBlocked',
+  /** 自分のクリーチャーがバトルする時（このクリーチャー自身も。バトルの前） */
+  'onOwnBattle',
   /** このクリーチャーがシールドを1つ以上ブレイクする前（1回のブレイクにつき1度） */
   'onBeforeShieldBreak',
   /** カードが自分のマナゾーンを離れた時 */
@@ -1347,6 +1349,8 @@ export type TriggerEvent = (typeof TRIGGER_EVENTS)[number];
 export interface TriggeredAbility {
   /** 「各ターン、はじめてカードが自分のシールドゾーンに置かれた時」 */
   firstShieldOfTurn?: boolean;
+  /** onDiscard：相手の呪文か能力で捨てられた時だけ */
+  byFoe?: boolean;
   /** 引いたプレイヤー自身のターンの、最初のドローの時だけ（onDraw） */
   firstDrawOwnTurn?: boolean;
   /** {xB} の能力（スーパー・S・トリガー）。シールドがないものとして使う時は条件を無視する */
@@ -1582,7 +1586,7 @@ export type StaticAbility = (
   /** 相手のクリーチャーの攻撃先は、この能力の持ち主が選ぶ */
   | { type: 'chooseAttackTarget' }
   /** 相手はターンを追加できない */
-  | { type: 'cannotExtraTurn' }
+  | { type: 'cannotExtraTurn'; /** 自分も */ both?: boolean }
   /** 常在の条件を満たせばゲームに勝つ */
   | { type: 'winWhen' }
   /** turnStatic：iids のシールドは、発生源がタップしていれば離れない（iids はエンジン内部用） */
@@ -1853,6 +1857,8 @@ export interface Keywords {
   spellToShieldTop?: boolean;
   /** 手札から召喚できない */
   noSummonFromHand?: boolean;
+  /** 召喚できない（召喚以外の方法では出せる） */
+  cannotBeSummoned?: boolean;
   /** バトル中、相手クリーチャーのパワーを下げる */
   battleFoeDown?: number;
   /** このクリーチャーがバトルする時、このターン、相手クリーチャーのパワーをこの数だけ下げる */

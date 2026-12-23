@@ -46,6 +46,8 @@ export interface CardInstance {
   attackGrant?: (keyof import('../cards/types').Keywords)[];
   /** ターン終了時に消えるパワー修正 */
   powerModTurn: number;
+  /** 今のバトルの終わりまでのパワー */
+  battleMod?: number;
   /** バトルゾーンを離れるまで続くパワーの増減（プラチナ・ドライブ） */
   powerModLasting?: number;
   /** ターン終了時に消えるキーワード能力 */
@@ -331,7 +333,7 @@ export type Task =
   /** ブレイクされたシールドのS・トリガーが2枚以上ある時、使う順番をそのプレイヤーが選ぶ（1枚選ぶごとに使うかを聞く） */
   | { kind: 'orderShieldTriggers'; player: PlayerId; iids: string[]; by?: string }
   /** subChecked: 「かわりにこのクリーチャーにバトルさせてもよい」をもう確かめた */
-  | { kind: 'battle'; attacker: string; defender: string; subChecked?: boolean; /** battleBecomeTop を行った */ becameTop?: boolean }
+  | { kind: 'battle'; attacker: string; defender: string; subChecked?: boolean; /** onOwnBattle を誘発させた */ announced?: boolean; /** battleBecomeTop を行った */ becameTop?: boolean }
   | { kind: 'battleWon'; winner: string; loser: string }
   /** after: 唱えた後、墓地のかわりに置く場所 */
   /** paid: マナゾーンのカードをタップして唱えた */
