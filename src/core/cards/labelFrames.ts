@@ -91,7 +91,7 @@ export function readLabelFrame(lines: Line[], i: number, kind: 'creature' | 'spe
     out.abilities.push({ when: 'onSummon', effects: [{ type: 'thrillingThree', races: [thrill[1], ...(thrill[2] ? [thrill[2]] : [])], then }] });
     return done(2);
   }
-  const sym = cur.match(/^シンパシー:([^()]+?)と([^()]+?)\s*(?:\(.*\))?$/);
+  const sym = cur.match(/^シンパシー:([ァ-ヶー・]+?)と([ァ-ヶー・]+?)\s*(?:\(.*\))?$/);
   if (sym) {
     out.selfCost = { amount: 1, per: { who: 'self', zone: 'battle', filter: { anyOf: [{ race: sym[1] }, { race: sym[2] }] } }, unit: 1, min: 1 };
     return done(1);
