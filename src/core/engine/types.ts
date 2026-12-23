@@ -5,6 +5,8 @@ export const other = (p: PlayerId): PlayerId => (p === 0 ? 1 : 0);
 
 /** 対戦中のカード個体。同名カードでも iid で個別に識別する。 */
 export interface CardInstance {
+  /** foeCostCut の呪文を唱える時に選んだ、相手のクリーチャー */
+  costFoe?: string;
   olUses?: { turn: number; before: number; after: number };
   destroyOrder?: number;
   /** 唱えた呪文が、墓地のかわりに手札に戻る */
@@ -137,6 +139,8 @@ export interface PlayerState {
   useDiscounts?: { amount: number; min: number; civ?: import('../cards/types').Civilization; altName?: string; turn: number }[];
   nextSummonDiscount?: { amount: number; min: number; filter?: import('../cards/types').CardFilter; grant?: Partial<import('../cards/types').Keywords>; turn: number };
   /** 残りの追加ターン数 */
+  /** とばすターンの残り */
+  skipTurns?: number;
   extraTurns: number;
   /** ゲーム中に一度だけ使える能力のうち、もう使ったものの名前（「終極宣言」） */
   usedOnceNames?: string[];
@@ -321,10 +325,13 @@ export type Task =
   /** shieldTop: 表向きにして持ち主のシールド1つの上に置く（to は 'shield'） */
   /** by: 破壊したクリーチャー（バトルの相手・破壊する能力の持ち主） */
   /** deckPos・sideways: 山札の上から何枚目の位置に置くか・横向きに刺すか（to は 'deck'） */
-  | { kind: 'leave'; by?: string; /** 効果で離れる時、その効果を使ったプレイヤー */ byPlayer?: PlayerId; tapped?: boolean; faceDown?: boolean; shieldTop?: boolean; iid: string; to: ZoneName; cause: LeaveCause; toTop?: boolean; replaced?: string[]; confirmed?: string; chosen?: string; deckPos?: number; sideways?: boolean }
+  | { kind: 'leave'; by?: string; /** 効果で離れる時、その効果を使ったプレイヤー */ byPlayer?: PlayerId; tapped?: boolean; faceDown?: boolean; shieldTop?: boolean; iid: string; to: ZoneName; cause: LeaveCause; toTop?: boolean; replaced?: string[]; confirmed?: string; chosen?: string; deckPos?: number; sideways?: boolean; /** バトルの結果で破壊される */ inBattle?: boolean }
   /** 自動フェイズを進める（開始時誘発などを解決してから次へ） */
   | { kind: 'phase'; phase: Phase }
   /** ターン終了時の後片付けと手番の交代（追加ターンを含む） */
+  | { kind: 'costPick'; player: PlayerId; iid: string; side: 'main' | 'twin'; manaIids?: string[] }
+  /** 「かわりにバトルゾーンに出す」が行えなかった時は、マナゾーンに置く */
+  | { kind: 'elseMana'; iid: string }
   | { kind: 'turnSwitch' };
 
 /** プレイヤーの入力待ち */

@@ -17,6 +17,7 @@ export interface LineDef {
   shieldTriggerIf?: Condition;
   selfCost?: CardDefinition['selfCost'];
   gZero?: CardDefinition['gZero'];
+  foeCostCut?: boolean;
   condCost?: CardDefinition['condCost'];
   evolveSpec?: CardDefinition['evolveSpec'];
   summonFrom?: CardDefinition['summonFrom'];

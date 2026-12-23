@@ -5,6 +5,7 @@
 import { parseAbilityText, parseMark, parseSubject } from './textParser';
 import { BUILT_IN_LINE_DEFS, type LineDef } from './lineDefs';
 import { REST_B } from './officialRestB';
+import { REST_D } from './officialRestD';
 import { CIVILIZATIONS } from './types';
 import type { CardFilter, Civilization, Condition, EffectDef, TriggerEvent, MoveDest, Quantity, StaticAbility, TargetSpec, TriggeredAbility } from './types';
 
@@ -1159,6 +1160,10 @@ const SENTENCES: [RegExp, (m: M) => EffectDef[] | null][] = [
     },
   ],
 ];
+
+SENTENCES.push(
+  [/^これをクロスしたクリーチャー以下のパワーを持つクリーチャーをすべて破壊する$/, () => [{ type: 'destroy', target: { owner: 'any', zone: 'battle', count: 'all', filter: { cardType: 'creature', atMostHostPower: true } } }]],
+);
 
 export function officialSentence(s: string): EffectDef[] | null {
   for (const [re, build] of SENTENCES) {
@@ -5069,7 +5074,7 @@ const LINES: LineRule[] = [
 
 /** all: ふつうに読めなかった行（LINES も使う） */
 export function officialLineDef(key: string, kind: Kind, all: boolean): LineDef | undefined {
-  const restB = REST_B[key];
+  const restB = REST_D[key] ?? REST_B[key];
   if (restB) return typeof restB === 'function' ? restB() : restB;
   for (const [re, build] of all ? [...FIRST_LINES, ...LINES] : FIRST_LINES) {
     const m = key.match(re);

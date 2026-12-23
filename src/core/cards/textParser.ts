@@ -81,6 +81,7 @@ export interface ParsedAbilities {
   gZero?: Condition;
   /** シールドゾーンにある時に「S・トリガー」を得る条件 */
   shieldTriggerIf?: Condition;
+  foeCostCut?: boolean;
   /** このカード自身のコスト軽減 */
   selfCost?: { amount: number; per: Quantity; unit: number; min: number; perEvolveCost?: boolean; perEvolve?: boolean; perEvolveCards?: boolean; extra?: { amount: number; per: Quantity; unit: number }[] };
   /** ハイパー化のコスト */
@@ -3178,7 +3179,7 @@ function parseFromReminder(line: string, options: string[], kind: 'creature' | '
     out.abilities.push(...tmp.abilities);
     out.statics.push(...tmp.statics);
     out.replacements.push(...tmp.replacements);
-    for (const k of ['selfCost', 'condCost', 'gZero', 'attackSwap', 'neoEvolution', 'evolvesFrom', 'summonFrom', 'neoCostReduce', 'evolveSpec'] as const) if (tmp[k] !== undefined) (out as unknown as Record<string, unknown>)[k] = tmp[k];
+    for (const k of ['selfCost', 'condCost', 'gZero', 'attackSwap', 'neoEvolution', 'evolvesFrom', 'summonFrom', 'neoCostReduce', 'evolveSpec', 'foeCostCut'] as const) if (tmp[k] !== undefined) (out as unknown as Record<string, unknown>)[k] = tmp[k];
     if (tmp.altPlays) (out.altPlays ??= []).push(...tmp.altPlays);
     if (tmp.handTriggers) (out.handTriggers ??= []).push(...tmp.handTriggers);
     return true;
@@ -3226,7 +3227,7 @@ function mergeParsed(out: ParsedAbilities, tmp: ParsedAbilities): void {
   out.abilities.push(...tmp.abilities);
   out.statics.push(...tmp.statics);
   out.replacements.push(...tmp.replacements);
-  for (const k of ['selfCost', 'condCost', 'gZero', 'attackSwap', 'neoEvolution', 'evolvesFrom', 'summonFrom', 'neoCostReduce', 'evolveSpec'] as const) if (tmp[k] !== undefined) (out as unknown as Record<string, unknown>)[k] = tmp[k];
+  for (const k of ['selfCost', 'condCost', 'gZero', 'attackSwap', 'neoEvolution', 'evolvesFrom', 'summonFrom', 'neoCostReduce', 'evolveSpec', 'foeCostCut'] as const) if (tmp[k] !== undefined) (out as unknown as Record<string, unknown>)[k] = tmp[k];
   if (tmp.altPlays) (out.altPlays ??= []).push(...tmp.altPlays);
   if (tmp.handTriggers) (out.handTriggers ??= []).push(...tmp.handTriggers);
   if (tmp.zoneGates) (out.zoneGates ??= []).push(...tmp.zoneGates);
@@ -3633,6 +3634,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       if (lineDef.evolveSpec) result.evolveSpec = lineDef.evolveSpec;
       if (lineDef.summonFrom) result.summonFrom = lineDef.summonFrom;
       if (lineDef.shieldTriggerIf) result.shieldTriggerIf = lineDef.shieldTriggerIf;
+      if (lineDef.foeCostCut) result.foeCostCut = true;
       result.parsedLines.push([rawLine, ...options.map((o) => `▶${o}`)].join('\n'));
       continue;
     }
@@ -3886,7 +3888,7 @@ export function diagnoseManualLine(entry: string, kind: 'creature' | 'spell' | '
 const auditFile = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.GRAMMAR_AUDIT;
 
 /** 能力ではなくカード自体に付く読み取り結果（進化元・侵略など）。audit で行ごとの変化を比べる */
-const CARD_INFO_KEYS = ['evolvesFrom', 'neoEvolution', 'gZero', 'shieldTriggerIf', 'selfCost', 'hyper', 'attackSwap', 'condCost', 'summonFrom', 'evolveSpec', 'altPlays'] as const;
+const CARD_INFO_KEYS = ['evolvesFrom', 'neoEvolution', 'gZero', 'shieldTriggerIf', 'selfCost', 'hyper', 'attackSwap', 'condCost', 'summonFrom', 'evolveSpec', 'altPlays', 'foeCostCut'] as const;
 function cardInfoOf(r: ParsedAbilities): Record<string, string> {
   const rec = r as unknown as Record<string, unknown>;
   return Object.fromEntries(CARD_INFO_KEYS.map((k) => [k, JSON.stringify(rec[k] ?? null)]));

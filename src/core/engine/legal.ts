@@ -1,5 +1,6 @@
+import { applyAction } from './engine';
 import type { CardRegistry } from '../cards/registry';
-import { attackTargets, canPlay, canTapAbility, forcedAttackers, canPlayAlt, altPlaysOf, choosePayment, def, defaultEvolveSources, multiEvolveSpec, evolutionBases, fushigiCandidates, isIdle, minimalSacrifice, canChargeCard } from './queries';
+import { attackTargets, canPlay, canTapAbility, forcedAttackers, canPlayAlt, altPlaysOf, choosePayment, def, defaultEvolveSources, evolveSourceCandidates, multiEvolveSpec, evolutionBases, fushigiCandidates, isIdle, minimalSacrifice, canChargeCard } from './queries';
 import type { Action, GameState, PlayerId } from './types';
 
 /**
@@ -21,7 +22,18 @@ export function getLegalActions(state: GameState, reg: CardRegistry, player: Pla
       const sac = minimalSacrifice(state, reg, player, iid) ?? [];
       const extra = sac.length ? { sacrifice: sac } : {};
       const mspec = multiEvolveSpec(def(state, reg, iid));
-      if (mspec) {
+      const sc = def(state, reg, iid).selfCost;
+      if (sc?.perEvolve || sc?.perEvolveCost) {
+        // 進化元で軽くなるカードは、選んだ進化元によって払えないことがある：実際に通る出し方だけを出す
+        const base: Action = { type: 'PLAY_CARD', player, iid, ...extra };
+        const all = evolveSourceCandidates(state, reg, player, iid);
+        const src = mspec && !mspec.deckTop ? defaultEvolveSources(state, reg, player, iid) : null;
+        const tries: Action[] = mspec
+          ? [src ? { ...base, evolveFrom: src } : base, { ...base, evolveFrom: all }]
+          : [base, ...evolutionBases(state, reg, player, iid).filter((b) => !sac.includes(b)).map((b) => ({ ...base, evolveOn: b }))];
+        const ok = tries.filter((x) => !applyAction(state, x, reg).error);
+        out.push(...(mspec ? ok.slice(0, 1) : ok));
+      } else if (mspec) {
         // マナ進化・墓地進化・進化V/GV など：進化元をそろえて出す
         const src = mspec.deckTop ? null : defaultEvolveSources(state, reg, player, iid);
         out.push({ type: 'PLAY_CARD', player, iid, ...(src ? { evolveFrom: src } : {}), ...extra });

@@ -145,7 +145,7 @@ export function psychicBackDef(d: CardDefinition): CardDefinition {
   let f = psychicCache.get(d);
   if (!f) {
     const c = d.psychic!.back;
-    f = { id: d.id, imageUrl: d.imageUrl, imageRef: d.imageRef ? `${d.imageRef}:b` : undefined, set: d.set, rarity: d.rarity, ...c, power: c.power ?? 0, type: 'creature', support: d.support, psychic: d.psychic };
+    f = { id: d.id, imageUrl: d.imageUrl, imageRef: d.imageRef ? `${d.imageRef}:b` : undefined, set: d.set, rarity: d.rarity, ...c, power: c.power ?? 0, type: /クロスギア/.test(c.typeLabel ?? '') ? 'field' : 'creature', support: d.support, psychic: d.psychic };
     psychicCache.set(d, f);
   }
   return f;
@@ -268,7 +268,9 @@ export function graveManaLocked(state: GameState, reg: CardRegistry, iid: string
 
 export function zoneSummonSource(state: GameState, reg: CardRegistry, player: PlayerId, iid: string): string | null {
   const inst = state.cards[iid];
-  if (!inst || inst.owner !== player || !isCreatureType(def(state, reg, iid).type) || graveManaLocked(state, reg, iid)) return null;
+  if (!inst || inst.owner !== player || graveManaLocked(state, reg, iid)) return null;
+  // 《大罪十二宮》：クリーチャーでないオーラも、選ばれたものは墓地から使える
+  if (!isCreatureType(def(state, reg, iid).type) && !isAura(def(state, reg, iid))) return null;
   for (const a of activeStatics(state, reg)) {
     const st = a.static;
     if (st.type !== 'summonFromZone' || a.controller !== player || st.zone !== inst.zone) continue;
@@ -276,6 +278,7 @@ export function zoneSummonSource(state: GameState, reg: CardRegistry, player: Pl
     if (st.zone === 'deck' && state.players[player].zones.deck.at(-1) !== iid) continue;
     // 選んだカードだけ（《冒険妖精ポレキチ》）
     if (st.chosenOnly && !st.iids?.includes(iid)) continue;
+    if (!isCreatureType(def(state, reg, iid).type) && !st.chosenOnly) continue;
     if (st.oncePerTurn && (state.activePlayer !== player || state.usedThisTurn?.includes(`sfz:${a.source}`))) continue;
     if (matchFilter(state, reg, iid, st.filter)) return a.source;
   }
@@ -347,7 +350,7 @@ function payCivs(state: GameState, reg: CardRegistry, m: string, allCivs: boolea
 
 /** 種族の条件。「マジック＋アビス・メクレイド」の「+」はどれか1つを含めばよい（保存済みカードの解析結果もこの形） */
 function hasRace(d: CardDefinition, race: string): boolean {
-  return race.split('+').some((x) => d.races.some((r) => r.includes(x)));
+  return race.split('+').some((x) => (x === 'GR' ? /GR/.test(d.typeLabel ?? '') : d.races.some((r) => r.includes(x))));
 }
 
 export function matchFilter(state: GameState, reg: CardRegistry, iid: string, f: CardFilter | undefined, source?: string, noPower = false): boolean {
@@ -395,6 +398,11 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.enteredThisTurn && !(inst.zone === 'battle' && inst.enteredTurn === state.turn)) return false;
   if (f.hasOnSummonAbility && !(d.abilities ?? []).some((a) => a.when === 'onSummon')) return false;
   if (f.typeLabelIncludes && !(d.typeLabel ?? '').includes(f.typeLabelIncludes)) return false;
+  if (f.atMostHostPower) {
+    const host = source ? state.cards[source]?.equippedTo : undefined;
+    if (!host || power(state, reg, iid) > power(state, reg, host)) return false;
+  }
+  if (f.minAuras !== undefined && Object.values(state.cards).filter((x) => x.zone === 'battle' && x.equippedTo === iid && isAura(reg[x.cardId])).length < f.minAuras) return false;
   if (f.typeLabelExcludes && (d.typeLabel ?? '').includes(f.typeLabelExcludes)) return false;
   if (f.crossed && !gearsOn(state, reg, iid).length) return false;
   // 「これをクロスしたクリーチャーと同じ種族の」：発生源のクロスギアをクロスしたクリーチャーと比べる
@@ -773,6 +781,11 @@ function powerImpl(state: GameState, reg: CardRegistry, iid: string): number {
   return Math.max(0, p);
 }
 
+/** foeCostCut の呪文で選べる相手のクリーチャー */
+export function foeCutCandidates(state: GameState, reg: CardRegistry, player: PlayerId): string[] {
+  return battleCards(state, reg, other(player)).filter((x) => !keywords(state, reg, x).untargetable);
+}
+
 export function breakerCount(state: GameState, reg: CardRegistry, iid: string): number {
   const kw = keywords(state, reg, iid);
   const ignored = activeStatics(state, reg).some((a) => a.static.type === 'ignoreBreakers' && (a.static.all || a.controller !== state.cards[iid].owner));
@@ -883,6 +896,12 @@ function effectiveCostImpl(state: GameState, reg: CardRegistry, player: PlayerId
     if (u.turn !== state.turn || u.altName || (u.civ && !face.civilizations.includes(u.civ))) continue;
     cost -= u.amount;
     floor = Math.min(face.cost, Math.max(floor, u.min));
+  }
+  if (side === 'main' && d.foeCostCut) {
+    const chosen = state.cards[iid]?.costFoe;
+    const cuts = (chosen ? [chosen] : foeCutCandidates(state, reg, player)).map((x) => def(state, reg, x).cost);
+    cost -= Math.max(0, ...cuts);
+    floor = Math.min(face.cost, Math.max(floor, 1));
   }
   // G・ゼロ：条件を満たしていればコストを支払わずに使える
   if (side === 'main' && d.gZero && evalCondition(state, reg, player, d.gZero, true, iid)) return 0;
@@ -1108,6 +1127,7 @@ export function crossPayment(state: GameState, reg: CardRegistry, player: Player
 }
 
 export function playRestriction(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, side: 'main' | 'twin' = 'main'): string | null {
+  if (state.usedThisTurn?.includes(`silence:${player}`) && playFace(def(state, reg, iid), side).type === 'spell') return '攻撃中の能力で、呪文を唱えられません';
   const d = def(state, reg, iid);
   const face = playFace(d, side);
   if (side === 'twin' && d.twin?.missing) return '呪文側のデータが公式サイトにありません';

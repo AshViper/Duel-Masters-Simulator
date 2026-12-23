@@ -54,6 +54,7 @@ import {
   useBlocked,
   isCrossGear,
   isAura,
+  foeCutCandidates,
   payMana,
   isGrCard,
   multiEvolveSpec,
@@ -157,6 +158,7 @@ const INSTEAD_LABEL: Record<ReplacementAbility['instead'], string> = {
   shedTop: '一番上のカードだけを離す',
   unflip: '表面に裏返してとどまる',
   stay: 'バトルゾーンにとどまる',
+  gearBack: 'クロスギアに裏返す',
   flipSource: 'フィールドを裏返す',
   tapSelf: 'タップする',
   escape: '自分のシールドを1つ手札に加える',
@@ -711,6 +713,12 @@ export class Ctx {
     } else {
       s.activePlayer = other(s.activePlayer);
     }
+    const skipped = s.players[s.activePlayer];
+    if (skipped.skipTurns) {
+      skipped.skipTurns -= 1;
+      this.log(`${skipped.name} のターンをとばす`, skipped.id);
+      s.activePlayer = other(s.activePlayer);
+    }
     s.turn += 1;
     s.queue.push({ kind: 'phase', phase: s.config.phaseOrder[0] });
   }
@@ -729,7 +737,7 @@ export class Ctx {
     this.run();
   }
 
-  private playCard(player: PlayerId, iid: string, evolveOn: string | undefined, manaIids: string[] | undefined, side: 'main' | 'twin', sacrifice: string[] = [], evolveFrom?: string[]): void {
+  private playCard(player: PlayerId, iid: string, evolveOn: string | undefined, manaIids: string[] | undefined, side: 'main' | 'twin', sacrifice: string[] = [], evolveFrom?: string[], picked = false): void {
     const s = this.s;
     const inst = s.cards[iid];
     if (!inst || inst.owner !== player || (inst.zone !== 'hand' && !(side === 'main' && canSummonFromZone(s, this.reg, player, iid)))) throw new IllegalAction('手札のカードを選んでください');
@@ -793,6 +801,13 @@ export class Ctx {
     // 「進化元1体につきコストを少なくする」：選んだ進化元の数でコストを決める
     if (d.selfCost?.perEvolve) s.evolveCountHint = (evolveFrom ?? (evolveOn ? [evolveOn] : [])).reduce((a, x) => a + evolveCount(s, x, d.selfCost?.perEvolveCards), 0);
     if (d.selfCost?.perEvolveCost) s.evolveCostHint = (evolveFrom ?? (evolveOn ? [evolveOn] : [])).reduce((a, x) => a + def(s, this.reg, x).cost, 0);
+    if (!picked && side === 'main' && d.foeCostCut && foeCutCandidates(s, this.reg, player).length) {
+      if (!choosePayment(s, this.reg, player, iid, undefined, side)) throw new IllegalAction('マナが足りません');
+      delete inst.costFoe;
+      s.queue.push({ kind: 'costPick', player, iid, side, ...(manaIids ? { manaIids } : {}) });
+      this.run();
+      return;
+    }
     const cost = effectiveCost(s, this.reg, player, iid, side, sacrifice, neo);
     const pay = choosePayment(s, this.reg, player, iid, manaIids, side, sacrifice, neo);
     delete s.evolveCountHint;
@@ -802,6 +817,8 @@ export class Ctx {
       s.phase = 'main';
       this.emit({ type: 'PHASE_CHANGED', phase: 'main' });
     }
+    delete s.cards[iid].costFoe;
+    this.spendNextUse(player, face.civilizations);
     for (const m of pay) s.cards[m].tapped = true;
     s.cards[iid].paidRaces = pay.flatMap((m) => def(s, this.reg, m).races);
     // 「各ターンに一度、〜を使うコストを1少なくしてもよい」：使ったことを記録する
@@ -815,15 +832,23 @@ export class Ctx {
       // コストの支払いとして破壊する（召喚より先に）
       s.queue.push(...sacrifice.map((x): Task => ({ kind: 'leave', iid: x, to: 'graveyard', cause: 'destroy' })));
     }
+    const sasageruGrant = !hyperEnergy && sacrifice.some((x) => keywords(s, this.reg, x).sasageruGrant);
     const verb = face.type === 'spell' ? '唱える' : face.type === 'field' ? 'バトルゾーンに出す' : face.type === 'tamaseed' ? '使う' : inst.zone === 'hand' ? '召喚' : `${inst.zone === 'graveyard' ? '墓地' : inst.zone === 'deck' ? '山札の上' : 'マナゾーン'}から召喚`;
     this.log(`${face.name} を${verb}（${cost}マナ）`, player);
     this.emit({ type: 'CARD_PLAYED', player, iid });
     const playedFrom = inst.zone;
     // 手札以外（墓地など）から唱える呪文も、唱え終わったら墓地（または山札の下）へ置くため、いったん手札を経由する
     if (face.type === 'spell' && playedFrom !== 'hand') this.moveCard(iid, 'hand');
-    s.queue.push(face.type === 'spell' ? { kind: 'castSpell', player, iid, side, paid: cost > 0, from: playedFrom } : { kind: 'enterBattle', player, iid, evolveOn, ...(evolveFrom?.length ? { evolveFrom } : {}), ...(mspec?.deckTop ? { evolveDeck: mspec.deckTop } : {}), paid: cost > 0, ...(isCreatureType(face.type) ? { summoned: true } : {}) });
+    s.queue.push(face.type === 'spell' ? { kind: 'castSpell', player, iid, side, paid: cost > 0, from: playedFrom } : { kind: 'enterBattle', player, iid, evolveOn, ...(evolveFrom?.length ? { evolveFrom } : {}), ...(mspec?.deckTop ? { evolveDeck: mspec.deckTop } : {}), paid: cost > 0, ...(isCreatureType(face.type) ? { summoned: true } : {}), ...(sasageruGrant ? { grant: { keywords: { speedAttacker: true, machFighter: true }, by: player } } : {}) });
     if (zoneSrc && zoneThen) s.queue.push(...this.effectTasks(player, zoneSrc, zoneThen));
     this.run();
+  }
+
+  private spendNextUse(player: PlayerId, civs: string[]): void {
+  }
+
+  private picksOwnShields(player: PlayerId): boolean {
+    return activeStatics(this.s, this.reg).some((a) => a.static.type === 'chooseOwnShields' && a.controller === player);
   }
 
   /** バトル中だけ加わるパワー（「バトル中、パワーを+N」・ハンティング） */
@@ -855,6 +880,7 @@ export class Ctx {
     const pay = altPayment(s, this.reg, player, iid, alt, manaIids, sacrifice);
     if (!pay) throw new IllegalAction(`マナが足りません（${alt.name}）`);
     const cost = altCost(s, this.reg, player, iid, alt, sacrifice);
+    this.spendNextUse(player, d.civilizations);
     for (const m of pay) s.cards[m].tapped = true;
     const P = s.players[player];
     if (P.useDiscounts) P.useDiscounts = P.useDiscounts.filter((u) => u.altName !== alt.name);
@@ -957,6 +983,7 @@ export class Ctx {
     s.players[player].attacksThisTurn = (s.players[player].attacksThisTurn ?? 0) + 1;
     this.emit({ type: 'CREATURE_TAPPED', iid: attacker });
     const sClass = sClassCards(s, this.reg, player);
+    if (keywords(s, this.reg, attacker).attackSilence) s.usedThisTurn.push(`silence:${other(player)}`);
     s.combat = { attacker, attackingPlayer: player, target, ...(sClass.length ? { sClassEligible: sClass } : {}) };
     const tname = target.kind === 'player' ? s.players[other(player)].name : this.name(target.iid);
     this.log(`${this.name(attacker)} が ${tname} を攻撃`, player);
@@ -1246,6 +1273,38 @@ export class Ctx {
       case 'phase':
         this.runPhase(task.phase);
         return false;
+
+      case 'elseMana':
+        // shortcut: manaToBattle で出せなかった時だけ残っている。深淵から直接マナへ置く
+        if (s.cards[task.iid]?.zone === 'abyss') {
+          const owner = s.cards[task.iid].owner;
+          s.players[owner].zones.abyss.splice(s.players[owner].zones.abyss.indexOf(task.iid), 1);
+          s.cards[task.iid].zone = 'mana';
+          s.players[owner].zones.mana.push(task.iid);
+        }
+        return false;
+
+      case 'costPick': {
+        const cands = foeCutCandidates(s, this.reg, task.player).filter((x) => {
+          s.cards[task.iid].costFoe = x;
+          const ok = !!choosePayment(s, this.reg, task.player, task.iid, undefined, task.side);
+          delete s.cards[task.iid].costFoe;
+          return ok;
+        });
+        if (!cands.length) return false;
+        const r = this.takeResponse();
+        if (!r) {
+          s.pending = { kind: 'selectCards', player: task.player, source: task.iid, prompt: `${this.name(task.iid)}：コストを少なくする相手のクリーチャーを選んでください`, candidates: cands, min: 1, max: 1, harmful: false };
+          return true;
+        }
+        const foe = r.selected?.[0];
+        if (!foe || !cands.includes(foe)) return false;
+        s.cards[task.iid].costFoe = foe;
+        this.triggerFrom(foe, 'onTargeted');
+        const manual = task.manaIids && choosePayment(s, this.reg, task.player, task.iid, task.manaIids, task.side) ? task.manaIids : undefined;
+        this.playCard(task.player, task.iid, undefined, manual, task.side, [], undefined, true);
+        return false;
+      }
 
       case 'turnSwitch':
         this.turnSwitch();
@@ -1987,6 +2046,7 @@ export class Ctx {
       }
 
       case 'attackEnd': {
+        s.usedThisTurn = (s.usedThisTurn ?? []).filter((k) => !k.startsWith('silence:'));
         // 「攻撃の後、このクリーチャーをバトルゾーンに出してもよい」（手札にある間の誘発）
         const afters = s.afterAttackPlays ?? [];
         if (afters.length) {
@@ -2139,6 +2199,17 @@ export class Ctx {
           task.subChecked = true;
         }
         const { attacker, defender } = task;
+        // 「バトルする時、相手クリーチャーのパワーを-N」：パワー0以下になれば、破壊されてバトルは起きない
+        for (const [me, foe] of [[attacker, defender], [defender, attacker]] as const) {
+          const down = keywords(s, this.reg, me).battleFoeTurnDown;
+          if (down) s.cards[foe].powerModTurn -= down;
+        }
+        const zeroed = [attacker, defender].filter((x) => power(s, this.reg, x) <= 0 && (keywords(s, this.reg, attacker).battleFoeTurnDown || keywords(s, this.reg, defender).battleFoeTurnDown));
+        if (zeroed.length) {
+          s.combat = null;
+          this.insertFront(...zeroed.map((x): Task => ({ kind: 'leave', iid: x, to: 'graveyard', cause: 'destroy' })));
+          return;
+        }
         const toMana = [attacker, defender].find((x) => keywords(s, this.reg, x).battleBothToMana);
         if (toMana) {
           this.log(`${this.name(toMana)}：バトルするかわりに2体をマナゾーンに置く`, s.cards[toMana].owner);
@@ -2203,6 +2274,7 @@ export class Ctx {
           if (pa >= pd) losers.push(defender);
           if (pd >= pa) losers.push(attacker);
         }
+        const byResult = [...losers];
         // スレイヤー：負けた時、相手も破壊 ／ 勝ったら自壊
         const kw = (i: string) => keywords(s, this.reg, i);
         for (const [me, opp] of [[attacker, defender], [defender, attacker]] as const) {
@@ -2216,7 +2288,7 @@ export class Ctx {
           const cap = keywords(s, this.reg, me).battleImmuneVsPowerAtMost;
           if (cap !== undefined && losers.includes(me) && power(s, this.reg, opp) <= cap) losers.splice(losers.indexOf(me), 1);
         }
-        const leaves = losers.map((l): Task => ({ kind: 'leave', iid: l, to: 'graveyard', cause: 'destroy', by: l === attacker ? defender : attacker }));
+        const leaves = losers.map((l): Task => ({ kind: 'leave', iid: l, to: 'graveyard', cause: 'destroy', by: l === attacker ? defender : attacker, ...(byResult.includes(l) ? { inBattle: true } : {}) }));
         // 「バトルに勝った時」は負けた側の破壊を処理してから誘発させる
         const winner = winsA !== winsD ? (winsA ? attacker : defender) : winsA ? null : pa > pd ? attacker : pd > pa ? defender : null;
         // 「このクリーチャーがバトルに負けた時」：引き分けは両方が負け。event は相手クリーチャー
@@ -2265,7 +2337,7 @@ export class Ctx {
         else {
           const r = this.takeResponse();
           if (!r) {
-            s.pending = { kind: 'selectCards', player: task.ownerPicks ? task.defender : task.breaker, prompt: `ブレイクするシールドを${n}枚${task.upTo ? 'まで' : ''}選んでください`, candidates: shields.filter((x) => x !== task.exclude), min: task.upTo ? 0 : n, max: n, harmful: true };
+            s.pending = { kind: 'selectCards', player: task.ownerPicks || this.picksOwnShields(task.defender) ? task.defender : task.breaker, prompt: `ブレイクするシールドを${n}枚${task.upTo ? 'まで' : ''}選んでください`, candidates: shields.filter((x) => x !== task.exclude), min: task.upTo ? 0 : n, max: n, harmful: true };
             return true;
           }
           chosen = r.selected ?? [];
@@ -2892,7 +2964,7 @@ export class Ctx {
     }
     const replaced = task.replaced ?? [];
     const exShields = [inst.exLifeShield, ...(inst.exLifeShields ?? [])].filter((x): x is string => !!x && s.cards[x]?.zone === 'shield');
-    const reps = this.findReplacements(task.iid, task.cause, replaced).filter((x) => !x.ability.byOpponentEffect || (task.byPlayer !== undefined && task.byPlayer !== s.cards[task.iid].owner));
+    const reps = this.findReplacements(task.iid, task.cause, replaced).filter((x) => !x.ability.byOpponentEffect || (task.byPlayer !== undefined && task.byPlayer !== s.cards[task.iid].owner)).filter((x) => !x.ability.onlyTo || x.ability.onlyTo === task.to);
     // ルール：置換効果が2つ以上ある時は、影響を受けるカードの持ち主がどれを適用するか選ぶ
     const opts = [
       ...(exShields.length ? [{ key: 'ex', label: 'EXライフ：かわりにそのシールドを墓地に置く' }] : []),
@@ -3001,6 +3073,16 @@ export class Ctx {
             return false;
           }
           this.sendUnderToDeckBottom(task.iid, need);
+          return false;
+        }
+        case 'gearBack': {
+          // クロスギア側に裏返してから、自分のクリーチャー1体にクロスする
+          if (inst.flipped) {
+            this.insertFront({ ...task, chosen: undefined, replaced: [...replaced, key] });
+            return false;
+          }
+          inst.flipped = true;
+          this.insertFront(...this.effectTasks(inst.owner, task.iid, [{ type: 'crossSelf' }]));
           return false;
         }
         case 'awakenSelf':
@@ -3234,6 +3316,7 @@ export class Ctx {
     this.moveCard(task.iid, task.to, { toTop: task.toTop ?? true, ...(task.deckPos !== undefined ? { deckPos: task.deckPos, sideways: task.sideways } : {}) });
     if (task.tapped && task.to === 'mana') inst.tapped = true;
     if (task.faceDown && task.to === 'mana') inst.faceUp = false;
+    if (task.inBattle && (s.cards[task.iid].zone as string) === 'graveyard') for (const x of battleAndFields(s, this.reg, inst.owner)) this.triggerFrom(x, 'onBattleDestroyed', undefined, task.iid);
     if (task.cause === 'destroy') this.emit({ type: 'CREATURE_DESTROYED', player: inst.owner, iid: task.iid, ...(task.by ? { by: task.by } : {}) });
     this.emit({ type: 'CREATURE_LEFT', player: inst.owner, iid: task.iid, to: task.to });
     return false;
@@ -4363,8 +4446,247 @@ export class Ctx {
         }
         const picked = (r.selected ?? []).filter((x) => cands.includes(x)).slice(0, max);
         this.insertFront(...picked.map((x) => this.putIntoBattle(x, controller)).filter((t): t is Task => !!t));
+        for (const a of activeStatics(s, this.reg)) {
+          if (a.static.type !== 'magibomberFight' || a.controller !== controller) continue;
+          for (const x of picked) this.addTrigger(controller, a.source, this.effectTasks(controller, a.source, [{ type: 'magiFight', iid: x }]));
+        }
         return false;
       }
+      case 'attachSelfToAttacker': {
+        const host = s.combat?.attacker;
+        if (host && s.cards[host]?.zone === 'battle' && s.cards[source]?.zone === 'hand') this.insertFront({ kind: 'enterBattle', player: controller, iid: source, equipTo: host });
+        return false;
+      }
+      case 'lookAttachAura': {
+        const deck = s.players[controller].zones.deck;
+        const top = deck.slice(-e.count).reverse();
+        const hosts = battleCards(s, this.reg, controller).filter((h) => isGrCard(this.reg[s.cards[h].cardId]) && !Object.values(s.cards).some((x) => x.zone === 'battle' && x.equippedTo === h && isAura(this.reg[x.cardId])));
+        const bottom = (keep?: string) => { for (const x of top) if (x !== keep) this.moveCard(x, 'deck', { toTop: false }); };
+        const auras = top.filter((x) => isAura(this.reg[s.cards[x].cardId]));
+        let aura = e.aura;
+        if (!aura) {
+          if (!auras.length || !hosts.length) {
+            this.log(`${this.name(source)}：付けられるオーラがないので、${top.length}枚を山札の下に置く`, controller);
+            bottom();
+            return false;
+          }
+          const r = this.takeResponse();
+          if (!r) {
+            s.pending = { kind: 'selectCards', player: controller, source, prompt: `${this.name(source)}：山札の上は ${top.map((x) => this.name(x)).join('・')}。付けるオーラを1枚選んでもよい`, candidates: auras, min: 0, max: 1, harmful: false, reveal: true };
+            return true;
+          }
+          aura = r.selected?.[0];
+          if (!aura || !auras.includes(aura)) {
+            bottom();
+            return false;
+          }
+          this.insertFront(...this.effectTasks(controller, source, [{ ...e, aura }]));
+          return false;
+        }
+        const r = this.takeResponse();
+        if (!r) {
+          s.pending = { kind: 'selectCards', player: controller, source, prompt: `${this.name(aura)} を付けるGRクリーチャーを選んでください`, candidates: hosts, min: 1, max: 1, harmful: false };
+          return true;
+        }
+        const host = r.selected?.[0];
+        bottom(aura);
+        if (host && hosts.includes(host)) this.insertFront({ kind: 'enterBattle', player: controller, iid: aura, equipTo: host });
+        return false;
+      }
+      case 'grPerOtherAura': {
+        const host = s.cards[source]?.equippedTo;
+        if (!host || s.cards[host]?.zone !== 'battle') return false;
+        const auras = s.players[s.cards[host].owner].zones.battle.filter((x) => x !== source && s.cards[x].equippedTo === host && isAura(this.reg[s.cards[x].cardId]));
+        const grs = s.players[controller].zones.grZone.slice(-auras.length).reverse();
+        if (!auras.length || !grs.length) return false;
+        this.insertFront(...grs.flatMap((gr, i): Task[] => [{ kind: 'enterBattle', player: controller, iid: gr, summoned: true }, ...this.effectTasks(controller, source, [{ type: 'moveAura', aura: auras[i], host: gr }])]));
+        return false;
+      }
+      case 'moveAura':
+        if (s.cards[e.aura]?.zone === 'battle' && s.cards[e.host]?.zone === 'battle') {
+          s.cards[e.aura].equippedTo = e.host;
+          this.log(`${this.name(e.aura)} を ${this.name(e.host)} に付けた`, controller);
+        }
+        return false;
+      case 'grPerExcess': {
+        const n = battleCards(s, this.reg, opp).length - battleCards(s, this.reg, controller).length;
+        if (n > 0) this.insertFront(...this.effectTasks(controller, source, [{ type: 'grSummon', count: n }]));
+        return false;
+      }
+      case 'recastSelf': {
+        const i = s.queue.findIndex((t) => t.kind === 'spellToGrave' && t.iid === source);
+        const t = s.queue[i];
+        if (t?.kind === 'spellToGrave' && (t.from ?? 'hand') === 'hand') s.queue.splice(i + 1, 0, ...this.effectTasks(controller, source, [{ type: 'playFree', target: { owner: 'self', zone: 'graveyard', count: 'all', iids: [source] }, as: 'spell' }]));
+        return false;
+      }
+      case 'kirikoSpells': {
+        let found = e.found;
+        if (!found) {
+          const deck = s.players[controller].zones.deck;
+          const shown: string[] = [];
+          found = [];
+          for (let i = deck.length - 1; i >= 0 && found.length < e.count; i--) {
+            const x = deck[i];
+            shown.push(x);
+            const d = def(s, this.reg, x);
+            if (d.type === 'spell' || d.twin) found.push(x);
+          }
+          this.log(`山札の上から表向きにした：${shown.map((x) => this.name(x)).join('、')}`, controller);
+          // 唱える呪文は、解決するまで別の場所に置く（残りの山札を混ぜる間に引かれないように）
+          for (const x of found) {
+            this.moveCard(x, 'abyss');
+          }
+          found = found.filter((x) => s.cards[x].zone === 'abyss');
+          this.shuffle(controller);
+        }
+        const left = found.filter((x) => s.cards[x]?.zone === 'abyss');
+        if (!left.length) return false;
+        let next = left[0];
+        if (left.length > 1) {
+          const r = this.takeResponse();
+          if (!r) {
+            e.found = left;
+            s.pending = { kind: 'selectCards', player: controller, source, prompt: `${this.name(source)}：次に唱える呪文を選んでください`, candidates: left, min: 1, max: 1, harmful: false, reveal: true };
+            return true;
+          }
+          if (r.selected?.[0] && left.includes(r.selected[0])) next = r.selected[0];
+        }
+        this.insertFront(
+          ...this.effectTasks(controller, source, [
+            { type: 'playFree', target: { owner: 'self', zone: 'abyss', count: 'all', iids: [next] }, as: 'spell' },
+            { type: 'kirikoSpells', count: e.count, found: left.filter((x) => x !== next) },
+          ]),
+        );
+        return false;
+      }
+      case 'jojoMax': {
+        const n = battleCards(s, this.reg, controller).length;
+        return this.withTargets(controller, source, { owner: 'self', zone: 'battle', count: 1, filter: { cardType: 'creature' } }, '追加でブレイクする', false, (iid) => {
+          const c = s.cards[iid];
+          c.keywordsTurn = { ...c.keywordsTurn, extraBreak: (c.keywordsTurn?.extraBreak ?? 0) + n, attackSilence: true };
+          this.log(`${this.name(iid)}：このターン、シールドを追加で${n}つブレイクし、攻撃中は相手が呪文を唱えられない`, controller);
+        });
+      }
+      case 'magiFight': {
+        if (s.cards[e.iid]?.zone !== 'battle') return false;
+        return this.withTargets(controller, source, { owner: 'opponent', zone: 'battle', count: 1, upTo: true, filter: { cardType: 'creature' } }, 'バトルさせる', true, (foe) => {
+          this.insertFront({ kind: 'battle', attacker: e.iid, defender: foe });
+        });
+      }
+      case 'auraFromGrave': {
+        const iids = s.players[controller].zones.graveyard.filter((x) => isAura(this.reg[s.cards[x].cardId]));
+        if (iids.length) s.turnStatics.push({ controller, source, static: { type: 'summonFromZone', zone: 'graveyard', chosenOnly: true, iids } as StaticAbility });
+        return false;
+      }
+      case 'civBury': {
+        const civs = ['light', 'water', 'darkness', 'fire', 'nature'] as const;
+        const picked = [...(e.picked ?? [])];
+        let step = e.step ?? 0;
+        const count = (z: string[]) => z.filter((x) => def(s, this.reg, x).races.includes('ジョーカーズ')).length;
+        if (!e.step && !e.picked && count(battleAndFields(s, this.reg, controller)) + count(s.players[controller].zones.mana) < 5) return false;
+        for (; step < civs.length; step++) {
+          const cands = battleAndFields(s, this.reg, opp).filter((x) => !picked.includes(x) && def(s, this.reg, x).civilizations.includes(civs[step]));
+          if (!cands.length) continue;
+          if (cands.length === 1) {
+            picked.push(cands[0]);
+            continue;
+          }
+          const r = this.takeResponse();
+          if (!r) {
+            e.step = step;
+            e.picked = picked;
+            s.pending = { kind: 'selectCards', player: controller, source, prompt: `${this.name(source)}：${CIV_LABEL[civs[step]]}文明のカードを1枚選んでください`, candidates: cands, min: 1, max: 1, harmful: true };
+            return true;
+          }
+          picked.push(r.selected?.[0] && cands.includes(r.selected[0]) ? r.selected[0] : cands[0]);
+        }
+        if (picked.length) this.insertFront(...this.effectTasks(controller, source, [{ type: 'buryOrdered', iids: picked }]));
+        return false;
+      }
+      case 'buryOrdered': {
+        const iids = e.iids.filter((x) => s.cards[x] && s.cards[x].zone !== 'deck');
+        let order = iids;
+        if (iids.length > 1) {
+          const r = this.takeResponse();
+          if (!r) {
+            s.pending = { kind: 'selectCards', player: s.cards[iids[0]].owner, source, prompt: '山札の下に置く順に選んでください（先に選んだものほど上になる）', candidates: iids, min: iids.length, max: iids.length, harmful: false, reveal: true };
+            return true;
+          }
+          const sel = (r.selected ?? []).filter((x) => iids.includes(x));
+          order = [...sel, ...iids.filter((x) => !sel.includes(x))];
+        }
+        this.insertFront(...order.map((x) => this.moveTo(x, 'deck', controller, false)).filter((t): t is Task => !!t));
+        return false;
+      }
+      case 'voidChoice': {
+        if (!e.refused) {
+          const r = this.takeResponse();
+          if (!r) {
+            s.pending = { kind: 'confirm', player: opp, source, prompt: `${this.name(source)}：次の自分のターンをとばしますか？（とばさないなら、手札1枚とクリーチャー1体を山札の下に置く）` };
+            return true;
+          }
+          if (r.accept) {
+            s.players[opp].skipTurns = (s.players[opp].skipTurns ?? 0) + 1;
+            this.log(`${s.players[opp].name} は次のターンをとばす`, opp);
+            return false;
+          }
+          e.refused = true;
+        }
+        const hand = s.players[opp].zones.hand;
+        const card = hand.length ? hand[Math.floor(this.random() * hand.length)] : undefined;
+        const foes = battleCards(s, this.reg, opp).filter((x) => !keywords(s, this.reg, x).untargetable);
+        let foe: string | undefined = foes.length === 1 ? foes[0] : undefined;
+        if (foes.length > 1) {
+          const r = this.takeResponse();
+          if (!r) {
+            s.pending = { kind: 'selectCards', player: controller, source, prompt: `${this.name(source)}：相手のクリーチャーを1体選んでください`, candidates: foes, min: 1, max: 1, harmful: true };
+            return true;
+          }
+          foe = r.selected?.[0] && foes.includes(r.selected[0]) ? r.selected[0] : foes[0];
+        }
+        if (foe) this.triggerFrom(foe, 'onTargeted');
+        const iids = [card, foe].filter((x): x is string => !!x);
+        const mine: TargetSpec['filter'] = { anyOf: [{ civilization: 'water' }, { civilization: 'darkness' }] };
+        const fits = [...s.players[controller].zones.hand, ...s.players[controller].zones.graveyard].filter((x) => isCreatureType(def(s, this.reg, x).type) && matchFilter(s, this.reg, x, mine));
+        this.insertFront(
+          ...(iids.length ? this.effectTasks(controller, source, [{ type: 'buryOrdered', iids }]) : []),
+          ...(fits.length ? this.effectTasks(controller, source, [{ type: 'voidPut', iids: fits } as EffectDef]) : []),
+        );
+        return false;
+      }
+      case 'voidPut': {
+        const cands = e.iids.filter((x) => ['hand', 'graveyard'].includes(s.cards[x]?.zone));
+        if (!cands.length) return false;
+        const r = this.takeResponse();
+        if (!r) {
+          s.pending = { kind: 'selectCards', player: controller, source, prompt: `${this.name(source)}：バトルゾーンに出すクリーチャーを選んでもよい`, candidates: cands, min: 0, max: 1, harmful: false, reveal: true };
+          return true;
+        }
+        const pick = r.selected?.[0];
+        const t = pick && cands.includes(pick) ? this.putIntoBattle(pick, controller) : undefined;
+        if (t) this.insertFront(t);
+        return false;
+      }
+      case 'crossSelf':
+        return this.withTargets(controller, source, { owner: 'self', zone: 'battle', count: 1, filter: { cardType: 'creature' } }, 'クロスする', false, (iid) => this.crossGear(source, iid, controller));
+      case 'mustAttackDestroy': {
+        const c = s.cards[source];
+        if (c?.zone !== 'battle') return false;
+        c.marks = { ...c.marks, destroyAfterAttack: s.turn };
+        c.keywordsTurn = { ...c.keywordsTurn, mustAttack: true };
+        return false;
+      }
+      case 'underShield':
+        return this.withTargets(controller, source, e.target, 'シールドの下に置く', false, (shield) => {
+          const top = this.topOfDeck(controller);
+          if (!top || s.cards[shield]?.zone !== 'shield') return;
+          const deck = s.players[controller].zones.deck;
+          deck.splice(deck.indexOf(top), 1);
+          s.cards[top].zone = 'shield';
+          s.cards[top].faceUp = false;
+          s.cards[shield].under.push(top);
+          this.log('山札の上から1枚を、そのシールドの下に置いた', controller);
+        });
       case 'crossToEvent':
         return this.withTargets(controller, source, e.target, 'クロスする', false, (iid) => {
           if (s.cards[iid]?.zone === 'battle' && s.cards[source]?.zone === 'battle') this.crossGear(source, iid, controller);
@@ -6348,6 +6670,8 @@ export class Ctx {
     const s = this.s;
     const d = def(s, this.reg, iid);
     s.cards[iid].faceUp = true;
+    // 「次に使うカード」の軽減は、コストを支払わずに使った時も使い切る
+    this.spendNextUse(controller, playFace(d, as === 'spell' && d.twin && d.type !== 'spell' ? 'twin' : face ?? 'main').civilizations);
     if (as === 'creature') {
       // 進化クリーチャー：進化元を選んで重ねて出す（超無限進化など）
       if (d.type === 'evolution') {
@@ -6527,6 +6851,10 @@ export class Ctx {
     inst.under = [];
     n.under = rest;
     n.tapped = inst.tapped;
+    if (inst.marks?.destroyAfterAttack === s.turn) {
+      n.marks = { ...inst.marks };
+      n.keywordsTurn = { ...n.keywordsTurn, mustAttack: true };
+    }
     n.zone = 'battle';
     if (k >= 0) zone.splice(k, 1, next);
     else zone.push(next);
@@ -7145,6 +7473,7 @@ export class Ctx {
           let chooser = spec.chooser === 'owner' ? s.cards[candidates[0]].owner : spec.chooser === 'opponent' ? other(controller) : controller;
           // 「相手がクリーチャーを選ぶ時、かわりに自分が選ぶ」
           if (spec.zone === 'battle' && activeStatics(s, this.reg).some((a) => a.static.type === 'chooseForOpponent' && a.controller === other(chooser))) chooser = other(chooser);
+          if (spec.zone === 'shield' && s.cards[candidates[0]].owner !== chooser && this.picksOwnShields(s.cards[candidates[0]].owner)) chooser = s.cards[candidates[0]].owner;
           s.pending = {
             kind: 'selectCards',
             player: chooser,
@@ -7657,7 +7986,7 @@ export class Ctx {
       case 'SHIELD_ADDED':
         s.players[e.player].shieldsAddedThisTurn = (s.players[e.player].shieldsAddedThisTurn ?? 0) + 1;
         if (s.cards[e.iid]?.faceUp) this.offerHandTriggers(e.player, (ht) => ht.when === 'ownFaceUpShield');
-        for (const iid of [...battleAll(), ...this.graveWatchers()]) this.triggerFrom(iid, 'onShieldAdded', (ab) => this.awake(iid, ab) && this.whoMatches(ab.who, s.cards[iid].owner, e.player) && matchFilter(s, this.reg, e.iid, ab.filter, iid), e.iid);
+        for (const iid of [...battleAll(), ...this.graveWatchers()]) this.triggerFrom(iid, 'onShieldAdded', (ab) => this.awake(iid, ab) && (!ab.firstShieldOfTurn || s.players[e.player].shieldsAddedThisTurn === 1) && this.whoMatches(ab.who, s.cards[iid].owner, e.player) && matchFilter(s, this.reg, e.iid, ab.filter, iid), e.iid);
         break;
       // 「相手が自身の手札を1枚捨てた時」
       case 'CARD_DISCARDED': {
@@ -7762,6 +8091,8 @@ export class Ctx {
       }
       this.moveCard(top, 'hand');
       if (this.s.gameOverReason !== null) return;
+      // 山札から離れなかった（《ドラグ変怪》）
+      if (this.s.cards[top].zone === 'deck') break;
       this.s.players[player].drawnThisTurn = (this.s.players[player].drawnThisTurn ?? 0) + 1;
       // ビビッドロー：自分のターン中、攻撃の前にドローした
       if (player === this.s.activePlayer && !this.s.usedThisTurn?.some((k) => k.startsWith('atk:'))) this.s.cards[top].vividTurn = this.s.turn;
@@ -7817,6 +8148,7 @@ export class Ctx {
     }
     // バトルゾーンから手札に戻らない
     if (from === 'battle' && to === 'hand' && activeStatics(s, this.reg).some((a) => a.static.type === 'noBounce' && a.controller === inst.owner && matchFilter(s, this.reg, iid, a.static.filter, a.source))) return;
+    if (from === 'deck' && to !== 'deck' && this.acting !== undefined && this.acting !== inst.owner && activeStatics(s, this.reg).some((a) => a.static.type === 'deckHeld' && a.controller === inst.owner)) return;
     // 「相手は自身の山札から手札以外のゾーンにカードを置けない」
     if (from === 'deck' && to !== 'deck' && to !== 'hand' && activeStatics(s, this.reg).some((a) => a.static.type === 'deckOnlyToHand' && a.controller !== inst.owner)) return;
     // 「自分の墓地にカードが置かれる時、かわりに超次元ゾーンに置く」
@@ -7849,6 +8181,19 @@ export class Ctx {
       to = 'graveyard';
     }
     const fromHand = from === 'hand' && !opts.resolving;
+    if (to === 'mana' && from !== 'mana' && !fromHand && (def(s, this.reg, iid).statics ?? []).some((x) => x.type === 'manaToBattle') && !abilitiesIgnored(s, this.reg, iid)) {
+      // バトルゾーンからなら、とどまる（出し直さないので「出た時」は誘発しない。公式Q&A）
+      if (from === 'battle') return;
+      if (from === 'abyss') return;
+      const list = s.players[inst.owner].zones[from];
+      list.splice(list.indexOf(iid), 1);
+      // 山札の上などから取り出して、いったん別の場所に置いてから出す
+      inst.zone = 'abyss';
+      s.players[inst.owner].zones.abyss.push(iid);
+      this.log(`${this.name(iid)} はマナゾーンに置かれるかわりにバトルゾーンに出る`, inst.owner);
+      this.insertFront({ kind: 'enterBattle', player: inst.owner, iid }, { kind: 'elseMana', iid });
+      return;
+    }
     // 「相手が自身の手札以外からマナゾーンにカードを置く時、かわりに墓地に置く」（《星空に浮かぶニンギョ》。置くプレイヤーはカードの持ち主で見る）
     if (to === 'mana' && from !== 'mana' && !fromHand) {
       const ins = activeStatics(s, this.reg).find((a) => a.static.type === 'manaInstead' && (a.static.who === 'both' || (a.static.who === 'self') === (a.controller === inst.owner)));
