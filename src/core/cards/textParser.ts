@@ -373,6 +373,10 @@ const looseKey = (key: string): string =>
     .replace(/。?▶/g, '▶')
     .replace(/^((?:革命|マナ武装)\d+|メテオバーン)[-:：]/, '$1:')
     .replace(/ひとつ/g, '1つ')
+    .replace(/このようにして/g, 'こうして')
+    .replace(/バトルゾーンに(?=出)/g, '')
+    .replace(/バトルゾーンを(?=離れ)/g, '')
+    .replace(/バトルゾーンにある(?=自分の|相手の)/g, '')
     .replace(/そうした場合/g, 'そうしたら');
 
 function findLineDef(line: string, options: string[], kind: 'creature' | 'spell' | 'other'): LineDef | undefined {
@@ -4791,7 +4795,8 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
   const acSpell = t.match(/^アタック・チャンス[-－]\s*([^（(]+?)\s*$/);
   if (acSpell && kind === 'spell') {
     const race = acSpell[1];
-    (out.handTriggers ??= []).push({ when: 'ownAttack', filter: { race, cardType: 'creature' } });
+    const named = race.match(/^名前に《([^》]+)》(?:とある|を持つ)クリーチャー$/);
+    (out.handTriggers ??= []).push({ when: 'ownAttack', filter: { ...(named ? { nameIncludes: named[1] } : { race }), cardType: 'creature' } });
     return true;
   }
   // マスターG・G・G：「自分の手札がこのカードだけなら、この呪文をコストを支払わずに唱えてもよい」

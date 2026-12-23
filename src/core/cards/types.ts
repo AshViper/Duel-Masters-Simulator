@@ -461,7 +461,7 @@ export type Condition =
   /** 離れる直前に、下にこのコストのカードがあった */
   | { type: 'hadUnderCost'; cost: number }
   /** この枚数以上がリンクしている自分のゴッドがいる */
-  | { type: 'godLinkCount'; min: number }
+  | { type: 'godLinkCount'; min: number; /** このクリーチャーのリンクだけを数える */ self?: boolean }
   /** この種族のカードをマナゾーンでタップして召喚していた（フォートE） */
   | { type: 'paidWithRace'; race: string }
   /** バトルゾーンにあるカード（両方のプレイヤー）の文明の種類が min 以上（「バトルゾーンに5文明すべてのカードがそろっていれば」） */
@@ -844,7 +844,9 @@ export type EffectDef =
   /** 相手のシールドをブレイクする（S・トリガー可） */
   /** self: 自分のシールドをブレイクする（G・ブレイカーの「その攻撃の後、自分のシールドをすべてブレイクする」） */
   | { type: 'breakShields'; count: number; /** 誘発の原因のクリーチャーがブレイクする（breakerIid はエンジン内部用） */ eventBreaker?: boolean; breakerIid?: string; /** 好きな数（0〜count） */ upTo?: boolean; self?: boolean; /** 発生源のシールド以外 */ excludeSource?: boolean; /** どのシールドかは持ち主が選ぶ */ ownerPicks?: boolean; /** 直前に選んだシールドだけ */ onlyChosen?: boolean }
-  | { type: 'extraTurn' }
+  | { type: 'extraTurn'; who?: 'opponent' }
+  /** 直前に選んだ山札のカードを、好きな順序で山札の上に置く */
+  | { type: 'chosenOnTop' }
   /** ターンの残りをとばす（攻撃・ターンの終わりの処理をせず、すぐに次のターンを始める） */
   | { type: 'skipRestOfTurn' }
   /** そのプレイヤー（効果の持ち主）がゲームに勝つ */
@@ -1353,6 +1355,8 @@ export const TRIGGER_EVENTS = [
   'onOwnBattle',
   /** 自分の他の進化クリーチャーを、クリーチャーの上に置いた時（侵略なども含む） */
   'onOwnStacked',
+  /** 相手の呪文・能力によって、自分のクリーチャーがタップした時 */
+  'onOwnTappedByFoe',
   /** 相手がジャンケンでグーを出した時 */
   'onFoeRock',
   /** このクリーチャーがシールドを1つ以上ブレイクする前（1回のブレイクにつき1度） */
@@ -1595,7 +1599,7 @@ export type StaticAbility = (
   /** クリーチャーはパワーではなくコストを比べてバトルする */
   | { type: 'compareCostInBattle' }
   /** 自分のその文明のクリーチャーすべてに種族を追加する */
-  | { type: 'addRace'; /** 相手のシールドがこの数以下の間だけ */ foeShieldsMax?: number; /** このクリーチャー自身にだけ */ onlySelf?: boolean; /** バトルゾーンに自分のこのカードがある間だけ */ ifOwn?: { civilization?: Civilization; typeLabelIncludes?: string }; /** これを装備したクリーチャーにだけ */ equipped?: boolean; civilization?: Civilization; maxCost?: number; /** 相手のクリーチャーにも */ both?: boolean; race: string; ofRace?: string; alsoGrave?: boolean; /** すべてのゾーンの自分のクリーチャー */ allZones?: boolean }
+  | { type: 'addRace'; /** 相手のシールドがこの数以下の間だけ */ foeShieldsMax?: number; /** このクリーチャー自身にだけ */ onlySelf?: boolean; /** バトルゾーンに自分のこのカードがある間だけ */ ifOwn?: { civilization?: Civilization; typeLabelIncludes?: string }; /** これを装備したクリーチャーにだけ */ equipped?: boolean; civilization?: Civilization; maxCost?: number; /** 相手のクリーチャーにも */ both?: boolean; race: string; ofRace?: string; alsoGrave?: boolean; /** すべてのゾーンの自分のクリーチャー */ allZones?: boolean; /** allZones でも、手札とシールドゾーンは除く */ notHidden?: boolean }
   /** 自分のシールドがブレイクされる時、手札に加えるかわりに墓地に置いてもよい。置いたカードのどれかと同じコストの filter に合うカードを、超次元ゾーンから1体出す */
   | { type: 'brokenToGraveSummon'; filter: CardFilter }
   /** 相手は「Dスイッチ」を使えない */
@@ -1807,7 +1811,7 @@ export interface ReplacementAbility {
   /** 離れる先がこのゾーンの時だけ（「手札に戻される時」） */
   onlyTo?: ZoneName;
   /** revealOdd（event: lose）：山札の上を表向きにし、コストが奇数なら負けるかわりに5枚引く */
-  instead: 'effects' | 'discardSelf' | 'revealOdd' | 'gearBack' | 'toDeckShuffle' | 'toHand' | 'toMana' | 'toShield' | 'toDeckBottom' | 'toDeckTop' | 'destroySelf' | 'stay' | 'escape' | 'shedUnder' | 'seal' | 'destroyOther' | 'shedTop' | 'unflip' | 'faceUpShieldToGrave' | 'faceUpShieldDown' | 'awakenSelf' | 'detachGear' | 'avertCost' | 'underToDeckBottom' | 'payCards' | 'destroyOwn' | 'discardAllUnder' | 'evolveFromHand' | 'forbiddenCores' | 'shieldToGrave' | 'foeBreaksShield' | 'releaseCellToHyper' | 'millCheck' | 'selfToMana' | 'tapSelf' | 'tapSource' | 'flipSource';
+  instead: 'foeTopParity' | 'effects' | 'discardSelf' | 'revealOdd' | 'gearBack' | 'toDeckShuffle' | 'toHand' | 'toMana' | 'toShield' | 'toDeckBottom' | 'toDeckTop' | 'destroySelf' | 'stay' | 'escape' | 'shedUnder' | 'seal' | 'destroyOther' | 'shedTop' | 'unflip' | 'faceUpShieldToGrave' | 'faceUpShieldDown' | 'awakenSelf' | 'detachGear' | 'avertCost' | 'underToDeckBottom' | 'payCards' | 'destroyOwn' | 'discardAllUnder' | 'evolveFromHand' | 'forbiddenCores' | 'shieldToGrave' | 'foeBreaksShield' | 'releaseCellToHyper' | 'millCheck' | 'selfToMana' | 'tapSelf' | 'tapSource' | 'flipSource';
   /** unflip: 下のカードをすべて墓地に置いてから裏返す */
   discardUnder?: boolean;
   /** instead: 'toMana'：タップして置く */
@@ -1980,6 +1984,8 @@ export interface Keywords {
   winsAllBattles?: boolean;
   /** ブレイクするシールドを表向きにし、その中の呪文を1枚、自分がコストを支払わずに唱えてもよい（残りは手札に加わる） */
   breakOpenSpell?: boolean;
+  /** クリーチャーは封印を外せない（《禁断》） */
+  creaturesKeepSeals?: boolean;
   /** このクリーチャーがバトルする時、バトルするかわりに行う効果（ref: event は相手のクリーチャー） */
   battleInstead?: EffectDef[];
   /** この条件を満たしたら、このクリーチャーを破壊する（「自分のマナゾーンに水のカードがなければ」） */

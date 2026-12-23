@@ -149,6 +149,7 @@ interface Response {
 }
 
 const INSTEAD_LABEL: Record<ReplacementAbility['instead'], string> = {
+  foeTopParity: '相手の山札の上のコストの偶奇を当てる',
   revealOdd: '山札の上を表向きにする',
   effects: 'とどまって別の効果を行う',
   discardSelf: '手札から捨てる',
@@ -3201,8 +3202,9 @@ export class Ctx {
   }
 
   /** 相手の《終焉の禁断 ドルマゲドンX》：player は自身のクリーチャーに付いている封印を墓地に置けない */
-  private sealsLocked(player: PlayerId): boolean {
+  private sealsLocked(player: PlayerId, by?: string): boolean {
     const s = this.s;
+    if ((!by || isCreatureType(def(s, this.reg, by).type)) && s.players.some((p) => p.zones.battle.some((b) => !isIgnored(s, this.reg, b) && keywords(s, this.reg, b).creaturesKeepSeals))) return true;
     const lock = s.players[other(player)].zones.battle.find((b) => !isIgnored(s, this.reg, b) && keywords(s, this.reg, b).lockOpponentSeals);
     if (lock) this.log(`${this.name(lock)} の能力により、封印を墓地に置けない`, player);
     return !!lock;
@@ -3463,6 +3465,24 @@ export class Ctx {
       switch (ability.instead) {
         case 'stay':
           return false;
+        case 'foeTopParity': {
+          // 偶数か奇数を選び、相手の山札の上から1枚目を表向きにして山札の一番下に置く。選んだ側ならとどまる
+          const r = this.takeResponse();
+          if (!r) {
+            task.confirmed = key;
+            s.pending = { kind: 'chooseMode', player: owner, source, prompt: `${this.name(source)}：偶数か奇数を選んでください`, options: ['偶数', '奇数'] };
+            return true;
+          }
+          const top = this.topOfDeck(other(owner));
+          const hit = !!top && def(s, this.reg, top).cost % 2 === Number(r.selected?.[0] ?? 0);
+          if (top) {
+            this.log(`相手の山札の上：${this.name(top)}（コスト${def(s, this.reg, top).cost}）`, owner);
+            this.moveCard(top, 'deck', { toTop: false });
+          }
+          if (hit) this.log(`${this.name(source)} はバトルゾーンにとどまる`, owner);
+          else this.insertFront({ ...task, replaced: [...(task.replaced ?? []), key] });
+          return false;
+        }
         case 'effects':
           this.insertFront(...this.effectTasks(owner, source, ability.effects ?? []));
           return false;
@@ -3932,7 +3952,7 @@ export class Ctx {
         return false;
       case 'sealToDeckBottom': {
         const x = s.cards[source]?.seals?.at(-1);
-        if (!x || this.sealsLocked(controller)) return false;
+        if (!x || this.sealsLocked(controller, source)) return false;
         this.moveCard(x, 'deck', { toTop: false });
         this.log(`${this.name(source)} の封印を1つ、山札の下に置いた`, controller);
         return false;
@@ -5832,11 +5852,18 @@ export class Ctx {
         this.log(`${this.name(source)} の能力を手動で処理した`, controller);
         return false;
       }
-      case 'extraTurn':
-        if (activeStatics(s, this.reg).some((a) => a.static.type === 'cannotExtraTurn' && (a.static.both || a.controller !== controller))) return false;
-        s.players[controller].extraTurns += 1;
-        this.log('このターンの後、もう一度自分のターンを行う', controller);
+      case 'extraTurn': {
+        const who = e.who ? opp : controller;
+        if (activeStatics(s, this.reg).some((a) => a.static.type === 'cannotExtraTurn' && (a.static.both || a.controller !== who))) return false;
+        s.players[who].extraTurns += 1;
+        this.log(e.who ? 'このターンの後、相手は追加のターンを得る' : 'このターンの後、もう一度自分のターンを行う', controller);
         return false;
+      }
+      case 'chosenOnTop': {
+        const from = (s.lastChosen ?? []).filter((x) => s.cards[x]?.zone === 'deck');
+        if (from.length) this.insertFront(...this.effectTasks(controller, source, [{ type: 'lookAtTop', count: from.length, pickCount: from.length, from, ordered: true, pickTo: 'deckTop', restTo: 'top' }]));
+        return false;
+      }
       case 'skipRestOfTurn': {
         // 攻撃・フェイズの続きをやめて、ターンの終わりの処理をせずに次のターンを始める
         this.log('ターンの残りをとばす', controller);
@@ -8337,7 +8364,7 @@ export class Ctx {
     const was = inst.tapped;
     inst.tapped = true;
     this.log(`${this.name(iid)} をタップ`, controller);
-    if (!was && inst.zone === 'battle') this.emit({ type: 'CREATURE_TAPPED', iid });
+    if (!was && inst.zone === 'battle') this.emit({ type: 'CREATURE_TAPPED', iid, ...(inst.owner !== controller ? { byFoe: true } : {}) });
   }
 
   private moveTo(iid: string, to: ZoneName, controller: PlayerId, toTop = true): Task | void {
@@ -8685,7 +8712,7 @@ export class Ctx {
     const src = s.cards[source];
     // Dスイッチ：上下逆さまにする（ゲーム中に一度）
     if (src && this.reg[src.cardId]?.abilities?.some((a) => a.dSwitch)) src.dSwitched = true;
-    if (this.sealsLocked(controller)) return false;
+    if (this.sealsLocked(controller, source)) return false;
     const final = this.finalField(controller);
     if (final) {
       this.log(`${this.name(final)} の能力により、コマンドの召喚でしか封印を外せない`, controller);
@@ -9336,6 +9363,7 @@ export class Ctx {
         // 「各ターン、はじめて自分の〜をタップした時」のために、このターンにタップしたクリーチャーを記録する
         (s.usedThisTurn ??= []).push(`tap:${e.iid}`);
         this.triggerFrom(e.iid, 'onTap');
+        if (e.byFoe) for (const x of [...s.players[s.cards[e.iid].owner].zones.battle]) this.triggerFrom(x, 'onOwnTappedByFoe', undefined, e.iid);
         if (s.cards[e.iid]?.marks?.untapOnTap === s.turn) {
           delete s.cards[e.iid].marks!.untapOnTap;
           this.untapCreature(e.iid);

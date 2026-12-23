@@ -75,7 +75,7 @@ export function def(state: GameState, reg: CardRegistry, iid: string): CardDefin
   }
   if (zone !== 'battle' && isCreatureType(found.type)) {
     for (const b of state.players[state.cards[iid].owner].zones.battle)
-      for (const st of reg[state.cards[b].cardId]?.statics ?? []) if (st.type === 'addRace' && st.allZones && !found.races.includes(st.race)) found = { ...found, races: [...found.races, st.race] };
+      for (const st of reg[state.cards[b].cardId]?.statics ?? []) if (st.type === 'addRace' && st.allZones && !(st.notHidden && (zone === 'hand' || zone === 'shield')) && !found.races.includes(st.race)) found = { ...found, races: [...found.races, st.race] };
   }
   // 「自分の〜のクリーチャーはすべて、種族に〜を追加する」（def を呼び直さないように baseDef で見る）
   // 「バトルゾーンと墓地にある」種族の追加は、墓地のカードにも働く
@@ -1648,7 +1648,7 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
     case 'hadUnderCost':
       return !!source && !!state.cards[source]?.underCosts?.includes(c.cost);
     case 'godLinkCount':
-      return battleCards(state, reg, controller).some((b) => (state.cards[b].godLinks?.length ?? 0) + 1 >= c.min);
+      return (c.self ? (source && state.cards[source]?.zone === 'battle' ? [source] : []) : battleCards(state, reg, controller)).some((b) => (state.cards[b].godLinks?.length ?? 0) + 1 >= c.min);
     case 'selfMatches':
       return !!source && matchFilter(state, reg, source, c.filter, source, noPower);
     case 'attackingPlayer':
