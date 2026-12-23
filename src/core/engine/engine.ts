@@ -1651,6 +1651,10 @@ export class Ctx {
               if (race) this.insertFront(...this.effectTasks(owner, duelist, [{ type: 'duelistLink', race }]));
             },
           });
+        if (kw?.spellToBattle) {
+          this.insertFront({ kind: 'enterBattle', player: owner, iid: task.iid });
+          return false;
+        }
         if (kw?.spellToShieldTop && (task.from ?? 'hand') === 'hand' && s.players[owner].zones.shield.length)
           opts.push({
             label: 'シールドの上に置く',
@@ -2920,7 +2924,7 @@ export class Ctx {
             if (kw?.sBackIf && !evalCondition(s, this.reg, task.defender, kw.sBackIf, false, h)) continue;
             const sameCiv = def(s, this.reg, h).type === 'spell' && def(s, this.reg, h).civilizations.some((c) => d.civilizations.includes(c)) && activeStatics(s, this.reg).some((a) => a.static.type === 'sBackSameCiv' && a.controller === task.defender);
             const hit = (sameCiv && h !== sh) || (!!kw?.sBack && ([] as string[]).concat(kw.sBack).some((c) => (d.civilizations as string[]).includes(c))) || (!!kw?.sBackMulti && d.civilizations.length > 1) || !!kw?.sBackRaces?.some((r) => d.races.some((x) => x.includes(r)));
-            if (!hit) continue;
+            if (!hit || (kw?.sBackCost !== undefined && d.cost !== kw.sBackCost)) continue;
             triggers.push({
               kind: 'confirmOptional',
               controller: task.defender,
@@ -8823,6 +8827,15 @@ export class Ctx {
         const c = def(s, this.reg, iid).cost;
         if (sum + c > e.pickMaxTotalCost!) return false;
         sum += c;
+        return true;
+      });
+    }
+    if (e.pickDistinctRaces) {
+      const seen = new Set<string>();
+      picked = picked.filter((iid) => {
+        const races = def(s, this.reg, iid).races;
+        if (races.some((r) => seen.has(r))) return false;
+        races.forEach((r) => seen.add(r));
         return true;
       });
     }
