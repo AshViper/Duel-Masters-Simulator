@@ -84,6 +84,8 @@ export interface CardFilter {
   costInChosen?: boolean;
   /** 持ち主のクリーチャーの中でコストが一番小さい */
   lowestCost?: boolean;
+  /** そのゾーンにある持ち主のカードの中でコストが一番大きい（手札を見て選ぶ時） */
+  highestCostInZone?: boolean;
   /** 「EXライフ」でシールド化したシールド */
   exShieldOnly?: boolean;
   /** 効果の発生源と同じ種族を持つ */
@@ -801,7 +803,7 @@ export type EffectDef =
   | { type: 'equipEvolveLink'; name: string; race?: string }
   /** 自分の封印を count 枚まで墓地に置く（封印の付いたカードを選び、その封印から外す） */
   /** self: この能力の発生源に付いている封印だけ */
-  | { type: 'removeOwnSeals'; count: number; self?: boolean }
+  | { type: 'removeOwnSeals'; count: number; self?: boolean; /** 「〜まで」ではない（必ず外す） */ must?: boolean }
   /**
    * 手札から条件に合うカードを1枚、コストを支払わずに使ってもよい（maxCostHandSize: コストが手札の枚数以下）。
    * zones: 手札以外からも使える（「自分の手札または墓地から」）。spellAfter: 唱えた呪文を墓地のかわりに置く場所（山札の下・手札）
@@ -843,7 +845,9 @@ export type EffectDef =
   | { type: 'selfAction'; action: 'destroy' | 'tap' | 'untap' | 'toHand' | 'toMana' | Exclude<MoveDest, 'battle' | 'under' | 'shieldTop'>; tapped?: boolean }
   /** ターン終了時まで、パワーを変更する */
   /** perChosen: 直前に選んだ（動かした）カードのうち、これに合う枚数を amount に掛ける。double: 今のパワーの分だけ足す（2倍） */
-  | { type: 'powerMod'; /** 直前に選んだ（捨てた）カードのパワーだけ下げる */ lessChosenPower?: boolean; /** 直前に選んだカードのパワーを加える */ addChosenPower?: boolean; target: TargetSpec | 'self'; amount: number; untilNextTurn?: boolean; untilLeave?: boolean; perCount?: Quantity; perChosen?: CardFilter; double?: boolean; /** 誘発したクリーチャーのパワーを加える */ addSubjectPower?: boolean; subjectIid?: string }
+  /** そのプレイヤーのタップしているクリーチャーすべてを、表向きの新しい1つのシールドにまとめる */
+  | { type: 'foeTappedToPile' }
+  | { type: 'powerMod'; /** いまのバトルの終わりまで */ thisBattle?: boolean; /** 直前に選んだ（捨てた）カードのパワーだけ下げる */ lessChosenPower?: boolean; /** 直前に選んだカードのパワーを加える */ addChosenPower?: boolean; target: TargetSpec | 'self'; amount: number; untilNextTurn?: boolean; untilLeave?: boolean; perCount?: Quantity; perChosen?: CardFilter; double?: boolean; /** 誘発したクリーチャーのパワーを加える */ addSubjectPower?: boolean; subjectIid?: string }
   /** ターン終了時まで、キーワード能力を与える */
   /** untilNextTurn: 次の自分のターンのはじめまで（省略時はこのターン） */
   | { type: 'grantKeyword'; target: TargetSpec | 'self'; keywords: Keywords; untilNextTurn?: boolean; /** その攻撃の終わりまで */ thisAttack?: boolean }
@@ -888,7 +892,7 @@ export type EffectDef =
   | { type: 'gachinko'; then: EffectDef[]; power?: boolean; lose?: EffectDef[]; /** 勝ったら、公開したクリーチャーを召喚してもよく、召喚したら自身は手札に戻る */ winPlay?: boolean; /** 勝ったら、公開したカードを山札の下に置くかわりに出す／唱える */ winUse?: boolean }
   /** エンジンでは処理しない。ログに出してプレイヤーの手動操作に委ねる */
   /** 封印を1つ付ける（封印は、付けられるカードの持ち主の山札の上から1枚目を裏向きで重ねる） */
-  | { type: 'seal'; target: TargetSpec }
+  | { type: 'seal'; target: TargetSpec; /** 付ける封印の数（省略時は1） */ count?: number }
   /** メテオバーン：このクリーチャーの下にあるカードを count 枚墓地に置く（置いたカードを「選んだカード」として覚える） */
   /** upTo: 下にあるカードを0枚から好きな数まで選んで墓地に置く（「好きな数、墓地に置いてもよい」） */
   /** 下にあるカードを1枚相手に見ないで選ばせ墓地に置く。火のクリーチャーなら墓地から出す（愛銀河マーズ） */
@@ -1307,6 +1311,10 @@ export const TRIGGER_EVENTS = [
   /** 自分のクリーチャーがバトル中に破壊された時 */
   'onBattleDestroyed',
   /** このクリーチャーが零龍卍誕した時 */
+  /** 自分のクリーチャーがバトルする時（event はそのクリーチャー） */
+  'onOwnBattle',
+  /** 自分のカードに付いていた封印が墓地に置かれた時 */
+  'onOwnSealToGrave',
   'onZeronBirth', 'onGodLinked',
   /** 相手によって、自分のマナゾーンのカードが墓地に置かれた時（event はそのカード） */
   'onManaBuriedByFoe',
@@ -1528,11 +1536,13 @@ export type StaticAbility = (
   /** クリーチャーはパワーではなくコストを比べてバトルする */
   | { type: 'compareCostInBattle' }
   /** 自分のその文明のクリーチャーすべてに種族を追加する */
-  | { type: 'addRace'; /** これを装備したクリーチャーにだけ */ equipped?: boolean; civilization?: Civilization; maxCost?: number; /** 相手のクリーチャーにも */ both?: boolean; race: string; ofRace?: string; alsoGrave?: boolean }
+  | { type: 'addRace'; /** このクリーチャー自身にだけ */ onlySelf?: boolean; /** バトルゾーンに自分のこのカードがある間だけ */ ifOwn?: { civilization?: Civilization; typeLabelIncludes?: string }; /** これを装備したクリーチャーにだけ */ equipped?: boolean; civilization?: Civilization; maxCost?: number; /** 相手のクリーチャーにも */ both?: boolean; race: string; ofRace?: string; alsoGrave?: boolean }
   /** 自分のシールドがブレイクされる時、手札に加えるかわりに墓地に置いてもよい。置いたカードのどれかと同じコストの filter に合うカードを、超次元ゾーンから1体出す */
   | { type: 'brokenToGraveSummon'; filter: CardFilter }
   /** 相手は「Dスイッチ」を使えない */
   | { type: 'noDSwitch' }
+  /** 「スピードアタッカー」を持つクリーチャーは、出たターン攻撃できない（両方のプレイヤー） */
+  | { type: 'speedAttackersWait' }
   /** 誰もシールドゾーンにカードを置けない */
   | { type: 'noShieldEntry'; condition?: Condition }
   /** 自分が唱える呪文に、各ターンに1度「ハイパーエナジー」を与える */
@@ -1728,7 +1738,8 @@ export interface ReplacementAbility {
   onlyFrom?: ZoneName;
   /** 離れる先がこのゾーンの時だけ（「手札に戻される時」） */
   onlyTo?: ZoneName;
-  instead: 'gearBack' | 'toDeckShuffle' | 'toHand' | 'toMana' | 'toShield' | 'toDeckBottom' | 'toDeckTop' | 'destroySelf' | 'stay' | 'escape' | 'shedUnder' | 'seal' | 'destroyOther' | 'shedTop' | 'unflip' | 'faceUpShieldToGrave' | 'faceUpShieldDown' | 'awakenSelf' | 'detachGear' | 'avertCost' | 'underToDeckBottom' | 'payCards' | 'destroyOwn' | 'discardAllUnder' | 'evolveFromHand' | 'forbiddenCores' | 'shieldToGrave' | 'foeBreaksShield' | 'releaseCellToHyper' | 'millCheck' | 'selfToMana' | 'tapSelf' | 'tapSource' | 'flipSource';
+  /** revealOdd（event: lose）：山札の上を表向きにし、コストが奇数なら負けるかわりに5枚引く */
+  instead: 'revealOdd' | 'gearBack' | 'toDeckShuffle' | 'toHand' | 'toMana' | 'toShield' | 'toDeckBottom' | 'toDeckTop' | 'destroySelf' | 'stay' | 'escape' | 'shedUnder' | 'seal' | 'destroyOther' | 'shedTop' | 'unflip' | 'faceUpShieldToGrave' | 'faceUpShieldDown' | 'awakenSelf' | 'detachGear' | 'avertCost' | 'underToDeckBottom' | 'payCards' | 'destroyOwn' | 'discardAllUnder' | 'evolveFromHand' | 'forbiddenCores' | 'shieldToGrave' | 'foeBreaksShield' | 'releaseCellToHyper' | 'millCheck' | 'selfToMana' | 'tapSelf' | 'tapSource' | 'flipSource';
   /** unflip: 下のカードをすべて墓地に置いてから裏返す */
   discardUnder?: boolean;
   /** instead: 'toMana'：タップして置く */
@@ -1962,6 +1973,8 @@ export interface Keywords {
   untapGuard?: boolean;
   /** untapGuard と同じ。ただし攻撃先は、タップしている自分のほかのクリーチャーだけ */
   untapGuardOthers?: boolean;
+  /** このクリーチャーよりパワーが大きいクリーチャーに攻撃されない */
+  notAttackedByStronger?: boolean;
   /** ガードマン：相手のクリーチャーが自分の他のクリーチャーを攻撃する時、攻撃先をこのクリーチャーに変更できる */
   guardman?: boolean;
   /** スーパーガードマン：相手のクリーチャーが攻撃する時、攻撃先をこのクリーチャーに変更できる */
@@ -2045,7 +2058,7 @@ export interface Keywords {
   zeroManaOnly?: boolean;
   /** 出たターン、シールドが偶数のプレイヤーか偶数コストのクリーチャーを攻撃できる */
   attackEvenOnEnterTurn?: boolean;
-  battlePowerVs?: { race: string; races?: string[]; amount: number; hasKeyword?: 'blocker'; notMulticolor?: boolean };
+  battlePowerVs?: { race: string; races?: string[]; amount: number; hasKeyword?: 'blocker'; notMulticolor?: boolean; civilization?: Civilization };
   /** バトルゾーンを離れない（破壊・手札に戻すなど、どの方法でも。パワー0以下でも破壊されない） */
   cannotLeave?: boolean;
   /** このクリーチャーから進化する civ のクリーチャーの召喚コストを amount 少なくする */

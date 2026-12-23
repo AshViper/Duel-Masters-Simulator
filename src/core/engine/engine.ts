@@ -148,6 +148,7 @@ interface Response {
 }
 
 const INSTEAD_LABEL: Record<ReplacementAbility['instead'], string> = {
+  revealOdd: '山札の上を表向きにする',
   awakenSelf: 'このドラグハートを裏返す',
   toHand: '手札に戻す',
   payCards: '自分のカードを動かす',
@@ -1007,6 +1008,8 @@ export class Ctx {
     if (kw.battlePowerVs?.hasKeyword && keywords(this.s, this.reg, opp)[kw.battlePowerVs.hasKeyword]) bonus += kw.battlePowerVs.amount;
     else if (kw.battlePowerVs?.notMulticolor) {
       if (def(this.s, this.reg, opp).civilizations.length < 2) bonus += kw.battlePowerVs.amount;
+    } else if (kw.battlePowerVs?.civilization) {
+      if (def(this.s, this.reg, opp).civilizations.includes(kw.battlePowerVs.civilization)) bonus += kw.battlePowerVs.amount;
     } else if (kw.battlePowerVs && !kw.battlePowerVs.hasKeyword && def(this.s, this.reg, opp).races.some((r) => (kw.battlePowerVs!.races ?? [kw.battlePowerVs!.race]).some((x) => r.includes(x)))) bonus += kw.battlePowerVs.amount;
     if (kw.hunting) {
       const owner = this.s.cards[iid].owner;
@@ -2321,7 +2324,14 @@ export class Ctx {
       case 'battle': {
         if ([task.attacker, task.defender].some((x) => s.cards[x]?.zone === 'battle' && keywords(s, this.reg, x).noBattle)) return false;
         const alive = (i: string) => s.cards[i]?.zone === 'battle';
+        const endBoost = () => {
+          for (const x of [task.attacker, task.defender]) if (s.cards[x]?.battleBoost) {
+            s.cards[x].powerModTurn -= s.cards[x].battleBoost!;
+            delete s.cards[x].battleBoost;
+          }
+        };
         if (!alive(task.attacker) || !alive(task.defender)) {
+          endBoost();
           s.combat = null;
           return false;
         }
@@ -2366,6 +2376,12 @@ export class Ctx {
           this.log(`龍解！ ${this.name(gear)}`, owner);
           this.triggerFrom(gear, 'onAwaken');
           this.fireHyperspatialTriggers(owner, gear, true);
+        }
+        // 「自分のクリーチャーがバトルする時」：能力を解決してからバトルを続ける
+        if (!task.announced) {
+          this.insertFront({ ...task, announced: true });
+          for (const x of [task.attacker, task.defender]) for (const b of [...s.players[s.cards[x].owner].zones.battle]) this.triggerFrom(b, 'onOwnBattle', undefined, x);
+          return false;
         }
         if (!task.becameTop) {
           task.becameTop = true;
@@ -2431,6 +2447,7 @@ export class Ctx {
           pa = def(s, this.reg, attacker).cost;
           pd = def(s, this.reg, defender).cost;
         }
+        endBoost();
         // 「攻撃中は破壊されない」は、攻撃の情報を消す前に調べる
         const safe = [attacker, defender].filter((x) => keywords(s, this.reg, x).indestructible);
         const blocker = s.combat?.blocker;
@@ -3669,6 +3686,16 @@ export class Ctx {
       return false;
     }
     if (task.cause === 'destroy') this.log(`${this.name(task.iid)} は破壊された`, inst.owner);
+    if (task.shieldTop && task.pile) {
+      const onto = task.pile.find((x) => s.players[inst.owner].zones.shield.includes(x));
+      if (onto) this.placeOnShield(task.iid, onto);
+      else {
+        this.moveCard(task.iid, 'shield', { faceUp: true });
+        inst.faceUp = true;
+      }
+      this.emit({ type: 'CREATURE_LEFT', player: inst.owner, iid: task.iid, to: 'shield' });
+      return false;
+    }
     if (task.shieldTop) {
       this.placeOnShield(task.iid);
       this.emit({ type: 'CREATURE_LEFT', player: inst.owner, iid: task.iid, to: 'shield' });
@@ -4301,7 +4328,7 @@ export class Ctx {
       }
       case 'seal':
         return this.withTargets(controller, source, e.target, '封印を付ける', true, (iid) => {
-          this.sealCard(iid);
+          for (let i = 0; i < (e.count ?? 1); i++) this.sealCard(iid);
         });
       case 'repeatSummonTriggers': {
         for (const iid of e.target.iids ?? []) {
@@ -7233,6 +7260,7 @@ export class Ctx {
           else if (e.untilNextTurn) {
             inst.powerModUntil = { ...inst.powerModUntil, [controller]: (inst.powerModUntil?.[controller] ?? 0) + amount };
           } else inst.powerModTurn += amount;
+          if (e.thisBattle) inst.battleBoost = (inst.battleBoost ?? 0) + amount;
           this.log(`${this.name(iid)} のパワー${amount >= 0 ? '+' : ''}${amount}`, controller);
         };
         if (e.target === 'self') {
@@ -7269,6 +7297,12 @@ export class Ctx {
         const waiting = this.execMove(controller, source, e);
         if (!waiting && e.keepChosen) s.lastChosen = prev;
         return waiting;
+      }
+      case 'foeTappedToPile': {
+        const pile = battleCards(s, this.reg, other(controller)).filter((x) => s.cards[x].tapped);
+        this.insertFront(...pile.map((iid): Task => ({ kind: 'leave', iid, to: 'shield', cause: 'effect', by: source, byPlayer: controller, shieldTop: true, pile })));
+        if (pile.length) this.log(`${this.name(source)}：タップしているクリーチャー${pile.length}体を1つのシールドにまとめる`, controller);
+        return false;
       }
       case 'millUntil': {
         const p = e.who === 'self' ? controller : opp;
@@ -7677,13 +7711,14 @@ export class Ctx {
         }
         if (inst.zone === 'deck' || inst.zone === 'shield') inst.faceUp = false;
         if (!r.accept) return false;
-        this.playFree(controller, e.iid, e.as, undefined, e.invasionZero, e.face);
+        if (isNonCreaturePermanent(def(s, this.reg, e.iid).type)) this.useFree(controller, e.iid);
+        else this.playFree(controller, e.iid, e.as, undefined, e.invasionZero, e.face);
         return false;
       }
       case 'soulRaid':
         return this.soulRaid(controller, source);
       case 'removeOwnSeals':
-        return this.removeOwnSeals(controller, source, e.count, e.self);
+        return this.removeOwnSeals(controller, source, e.count, e.self, e.must);
       case 'equipEvolveLink':
         this.equipEvolveLink(controller, source, e.name, e.race);
         return false;
@@ -8450,7 +8485,7 @@ export class Ctx {
    * 自分の封印を count 枚まで墓地に置く（Dスイッチ）。封印の付いた自分のカードを選び、選んだ順にその封印をすべて外す。
    * 禁断の鼓動の封印がなくなれば禁断解放する
    */
-  private removeOwnSeals(controller: PlayerId, source: string, count: number, self?: boolean): boolean {
+  private removeOwnSeals(controller: PlayerId, source: string, count: number, self?: boolean, must?: boolean): boolean {
     const s = this.s;
     const src = s.cards[source];
     // Dスイッチ：上下逆さまにする（ゲーム中に一度）
@@ -8468,7 +8503,7 @@ export class Ctx {
     }
     const r = this.takeResponse();
     if (!r) {
-      s.pending = { kind: 'selectCards', player: controller, source, prompt: `${this.name(source)}：封印を外すカードを選ぶ（選んだ順に、合わせて${count}枚まで墓地に置く）`, candidates: holders, min: 0, max: holders.length };
+      s.pending = { kind: 'selectCards', player: controller, source, prompt: `${this.name(source)}：封印を外すカードを選ぶ（選んだ順に、合わせて${count}枚${must ? '' : 'まで'}墓地に置く）`, candidates: holders, min: must ? 1 : 0, max: holders.length };
       return true;
     }
     let left = count;
@@ -9607,6 +9642,7 @@ export class Ctx {
     for (const x of seals) {
       if (s.cards[x].zone === 'seal') this.moveCard(x, 'graveyard');
     }
+    if (sealHolder && to === 'graveyard') for (const b of [...s.players[s.cards[sealHolder].owner].zones.battle]) this.triggerFrom(b, 'onOwnSealToGrave', undefined, iid);
     if (sealHolder) this.afterSealRemoved(sealHolder);
     if (wasGrSideways && s.gameOverReason === null) {
       const rule = activeStatics(s, this.reg).find((a) => a.static.type === 'grSidewaysLoses' && a.controller !== inst.owner);
@@ -9750,8 +9786,17 @@ export class Ctx {
     const used = (s.usedThisTurn ?? []).filter((k) => k.startsWith(`diehard:${loser}:`)).map((k) => k.split(':')[2]);
     if (used.some((iid) => queued.has(iid) || s.cards[iid]?.zone !== 'battle')) return true;
     for (const iid of battleCards(s, this.reg, loser)) {
-      const rep = queued.has(iid) || abilitiesIgnored(s, this.reg, iid) ? undefined : (def(s, this.reg, iid).replacements ?? []).find((r) => r.event === 'lose' && (r.instead === 'destroySelf' || r.instead === 'toMana'));
+      const rep = queued.has(iid) || abilitiesIgnored(s, this.reg, iid) ? undefined : (def(s, this.reg, iid).replacements ?? []).find((r) => r.event === 'lose' && (r.instead === 'destroySelf' || r.instead === 'toMana' || r.instead === 'revealOdd'));
       if (!rep) continue;
+      if (rep.instead === 'revealOdd') {
+        const top = s.players[loser].zones.deck.at(-1);
+        if (!top) continue;
+        const odd = def(s, this.reg, top).cost % 2 === 1;
+        this.log(`${this.name(iid)} の能力：ゲームに負けるかわりに ${this.name(top)} を表向きにした（コストは${odd ? '奇数' : '偶数'}）`, loser);
+        if (!odd) continue;
+        this.insertFront(...this.effectTasks(loser, iid, [{ type: 'draw', count: 5 }]));
+        return true;
+      }
       if (rep.instead === 'toMana') {
         this.log(`${this.name(iid)} の能力：ゲームに負けるかわりに、このクリーチャーをマナゾーンに置く`, loser);
         this.moveCard(iid, 'mana');

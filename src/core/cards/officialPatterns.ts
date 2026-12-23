@@ -19,6 +19,7 @@ const n = Number;
 
 /** 種族などに読み違えやすい言い回しの言い換え。いつもかける */
 const FIXES: [RegExp, string][] = [
+  [/クリ[-ー]チャ[-ー]/g, 'クリーチャー'],
   [/タップしてその\s*\{TT\}\s*能力を使ってもよい/g, 'タップして次の能力を使ってもよい'],
   [/\{t\}\s*/g, ''],
   [/そのドラゴン(?=に「|を破壊)/g, 'そのクリーチャー'],
@@ -1342,6 +1343,17 @@ const CIV_JA: Record<string, 'light' | 'water' | 'darkness' | 'fire' | 'nature'>
 const SPELL = (effects: EffectDef[]): LineDef => ({ abilities: [{ when: 'onCast', effects }] });
 const LINES: LineRule[] = [
   ...X_LINES,
+  // 「自分のクリーチャーすべてのパワーを+5000する」（フィールドの常在能力）
+  [/^自分のクリーチャーすべてのパワーを\+(\d+)する$/, (m, kind) => (kind === 'other' ? { statics: [{ type: 'powerMod', amount: Number(m[1]), appliesTo: { owner: 'self', filter: { cardType: 'creature' } } }] } : null)],
+  // 呪文の「マナ武装 4：〜枚以上あれば、（さらに）〜」
+  [
+    /^(?:マナ武装\s*\d+[:：])?自分のマナゾーンに多色カードが(\d+)枚以上あれば、(.+)$/,
+    (m, kind) => {
+      const b = kind === 'spell' ? body(m[2].replace(/さらに/, '')) : null;
+      const then: EffectDef[] = !b ? [] : b.optional ? [{ type: 'optional', effects: b.effects }] : b.effects;
+      return b && { abilities: [{ when: 'onCast', effects: [{ type: 'conditional', condition: { type: 'compare', left: { who: 'self', zone: 'mana', filter: { multicolor: true } }, op: '>=', right: Number(m[1]) }, then }] }] };
+    },
+  ],
   // 超次元の呪文：「このようにして光のサイキック・クリーチャーを出したら、〜」
   [
     /^(?:このように|こう)して(光|水|闇|火|自然)のサイキック・クリーチャーを(?:バトルゾーンに)?出し(?:たら|た場合)、(.+)$/,

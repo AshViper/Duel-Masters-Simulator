@@ -3356,14 +3356,44 @@ export function splitAbilityLines(text: string): { line: string; options: string
  * @param kind creature: クリーチャー（誘発・常在） / spell: 呪文（誘発のない文は唱えた時の効果） / other: その他（キーワードのみ）
  */
 /** 種族ではない語を種族として読んでしまった能力（読めていないのに自動と表示しないため、手動に戻す） */
-const BOGUS_RACE = /"races?":\[?"(?:それら|[^"]*カードタイプ|[^"]*文明と[^"]*|[^"]*クリーチャー[^"]*|[^"]*[ァ-ヶー・][^"+]*と[ァ-ヶー・][^"]*|[^"]*いずれか|進化[^"]*|無色|エレメント|クロスギア|闇|光|火|水|自然|[^"]*モード状態|ゴッドクリエイター[^"]*)"/;
+const BOGUS_RACE = /"races?":\[?"(?:それら|[^"]*カードタイプ|[^"]*文明と[^"]*|[^"]*クリーチャー[^"]*|[^"]*[ァ-ヶー・][^"+]*と[ァ-ヶー・][^"]*|[^"]*いずれか|進化[^"]*|無色|エレメント|クロスギア|闇|光|火|水|自然|[^"]*モード状態|ゴッドクリエイター[^"]*|封印|シールドカード|残り|\d枚選び|(?:光|水|闇|火|自然)の|[^"]*以外|多色[^"]*|タップし[^"]*)"/;
+
+const FIELD_RACE = /^(?:D2|禁断)フィールド$/;
+/** 種族として読んだ語のうち、カードの種類・色などを正しい条件に直す（「D2フィールドを1枚」「多色ドラゴンを1体」など） */
+function fixRaces<T>(x: T): T {
+  if (Array.isArray(x)) return x.map(fixRaces) as T;
+  if (!x || typeof x !== 'object') return x;
+  const o = Object.fromEntries(Object.entries(x).map(([k, v]) => [k, fixRaces(v)])) as Record<string, unknown>;
+  const race = typeof o.race === 'string' && !('amount' in o) && !('type' in o) ? o.race : '';
+  if (race) {
+    const psychic = race.match(/^(.+)・サイキック$/);
+    const name = race.match(/^名前に《(.+?)》を持つクリーチャー$/);
+    const multi = race.match(/^多色(.*)$/);
+    const set = (r: string | undefined, more: object) => {
+      if (r) o.race = r;
+      else delete o.race;
+      Object.assign(o, more);
+    };
+    if (FIELD_RACE.test(race)) {
+      delete o.cardType;
+      set(undefined, { typeLabelIncludes: race });
+    } else if (race === 'エグザイル') set(undefined, { typeLabelIncludes: race });
+    else if (psychic) set(psychic[1], { typeLabelIncludes: 'サイキック' });
+    else if (name) set(undefined, { nameIncludes: name[1] });
+    else if (multi) set(multi[1], { multicolor: true });
+    else if (/^[ァ-ヶー・]+(?:か|または|および)[ァ-ヶー・]+$/.test(race)) set(race.replace(/か|または|および/, '+'), {});
+  }
+  // 数える時：フィールドはクリーチャーではないカードも含めて数える
+  if (o.zone === 'battle' && 'who' in o && FIELD_RACE.test((o.filter as { typeLabelIncludes?: string } | undefined)?.typeLabelIncludes ?? '')) o.withPermanents = true;
+  return o as T;
+}
 
 function dropMisread(r: ParsedAbilities, lines: string[], kind: 'creature' | 'spell' | 'other'): ParsedAbilities {
   const bad = (x: unknown) => BOGUS_RACE.test(JSON.stringify(x) ?? '');
   if (!bad(r)) return r;
   const out: ParsedAbilities = { ...r, abilities: r.abilities.filter((x) => !bad(x)), statics: r.statics.filter((x) => !bad(x)), replacements: r.replacements.filter((x) => !bad(x)) };
   if (bad(out.selfCost)) delete out.selfCost;
-  const wrong = lines.filter((x) => r.parsedLines.includes(x) && bad(parseAbilityLines(x, kind)));
+  const wrong = lines.filter((x) => r.parsedLines.includes(x) && bad(fixRaces(parseAbilityLines(x, kind))));
   return { ...out, parsedLines: r.parsedLines.filter((x) => !wrong.includes(x)), manualLines: [...r.manualLines, ...wrong] };
 }
 
@@ -3401,7 +3431,7 @@ export function parseAbilityText(text: string, kind: 'creature' | 'spell' | 'oth
     useOfficial = false;
     const linesOf = (t: string) => splitAbilityLines(t).map(({ line, options }) => [line, ...options.map((o) => `▶${o}`)].join('\n'));
     // 種族を読み違えた行は「読めない行」として数え、言い換えの対象にする
-    const parse = (t: string) => markFromGrave(dropMisread(parseAbilityLines(t, kind), linesOf(t), kind));
+    const parse = (t: string) => markFromGrave(dropMisread(fixRaces(parseAbilityLines(t, kind)), linesOf(t), kind));
     let best = parse(text);
     const raw = linesOf(text);
     if (!unread(best)) return best;

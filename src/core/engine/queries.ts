@@ -75,10 +75,17 @@ export function def(state: GameState, reg: CardRegistry, iid: string): CardDefin
     if (inGrave.length) return { ...found, races: [...found.races, ...inGrave] };
   }
   if (zone === 'battle' && isCreatureType(found.type)) {
-    const added = state.players.flatMap((p) => p.zones.battle).flatMap((b) => (baseDef(state, reg, b).statics ?? []).flatMap((st) => (st.type === 'addRace' && (!st.equipped || state.cards[b].equippedTo === iid) && (st.both || state.cards[b].owner === state.cards[iid].owner) && (st.maxCost === undefined || found.cost <= st.maxCost) && (!st.civilization || found.civilizations.includes(st.civilization)) && (!st.ofRace || found.races.includes(st.ofRace)) ? [st.race] : [])));
+    const added = state.players.flatMap((p) => p.zones.battle).flatMap((b) => (baseDef(state, reg, b).statics ?? []).flatMap((st) => (st.type === 'addRace' && (!st.onlySelf || b === iid) && (!st.ifOwn || ownHas(state, reg, state.cards[b].owner, st.ifOwn)) && (!st.equipped || state.cards[b].equippedTo === iid) && (st.both || state.cards[b].owner === state.cards[iid].owner) && (st.maxCost === undefined || found.cost <= st.maxCost) && (!st.civilization || found.civilizations.includes(st.civilization)) && (!st.ofRace || found.races.includes(st.ofRace)) ? [st.race] : [])));
     if (added.length) return { ...found, races: [...found.races, ...added] };
   }
   return found;
+}
+
+function ownHas(state: GameState, reg: CardRegistry, owner: PlayerId, f: { civilization?: CardDefinition['civilizations'][number]; typeLabelIncludes?: string }): boolean {
+  return state.players[owner].zones.battle.some((b) => {
+    const d = baseDef(state, reg, b);
+    return (!f.civilization || (isCreatureType(d.type) && d.civilizations.includes(f.civilization))) && (!f.typeLabelIncludes || !!d.typeLabel?.includes(f.typeLabelIncludes));
+  });
 }
 
 function baseDef(state: GameState, reg: CardRegistry, iid: string): CardDefinition {
@@ -412,6 +419,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.excludeSelf && iid === source) return false;
   if (f.raceOfSource && !(source && d.races.some((r) => def(state, reg, source).races.includes(r)))) return false;
   if (f.exShieldOnly && !inst.exShield) return false;
+  if (f.highestCostInZone && d.cost < Math.max(...state.players[inst.owner].zones[inst.zone].map((x) => def(state, reg, x).cost))) return false;
   if (f.lowestCost && d.cost > Math.min(...(inst.zone === 'battle' ? battleCards(state, reg, inst.owner) : state.players[inst.owner].zones[inst.zone].filter((x) => isCreatureType(def(state, reg, x).type))).map((x) => def(state, reg, x).cost))) return false;
   if (f.costInChosen && !(state.lastChosen ?? []).some((x) => def(state, reg, x).cost === d.cost)) return false;
   if (f.openCard && !(inst.zone === 'battle' || (inst.zone === 'shield' && inst.faceUp) || (inst.zone === 'mana' && inst.faceUp !== false))) return false;
@@ -1297,6 +1305,7 @@ function canAttackWithImpl(state: GameState, reg: CardRegistry, player: PlayerId
   if (playLimitReached(state, reg, player, 'attack')) return false;
   // 「出たターンに攻撃できない」：スピードアタッカー・マッハファイターがあっても
   if (kw.noAttackOnEnterTurn && inst.enteredTurn >= state.turn && !kw.attackPlayersAnyway) return false;
+  if (kw.speedAttacker && inst.enteredTurn >= state.turn && activeStatics(state, reg).some((a) => a.static.type === 'speedAttackersWait')) return false;
   // マッハファイターは出たターンでもクリーチャーを攻撃できる（「出したターン、アンタップしているクリーチャーを攻撃できる」「出たターン、相手プレイヤーを攻撃できる」も）
   return !isSummoningSick(state, reg, iid) || !!kw.attackPlayersAnyway || ((!!kw.machFighter || !!kw.untappedTargetsOnEnterTurn || !!kw.attackPlayersOnEnterTurn || !!kw.attackEvenOnEnterTurn) && inst.enteredTurn === state.turn);
 }
@@ -1337,6 +1346,7 @@ function attackTargetsImpl(state: GameState, reg: CardRegistry, player: PlayerId
       continue;
     }
     // 「これよりコストが小さいクリーチャーに攻撃されない」
+    if (keywords(state, reg, t).notAttackedByStronger && power(state, reg, iid) > power(state, reg, t)) continue;
     if (keywords(state, reg, t).cannotBeAttackedBySmallerCost && def(state, reg, iid).cost < def(state, reg, t).cost) continue;
     // 「パワー2000以下のクリーチャーに攻撃またはブロックされない」
     const immune = keywords(state, reg, t).immuneToPowerAtMost;
