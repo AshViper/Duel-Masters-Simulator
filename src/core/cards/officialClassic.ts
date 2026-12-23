@@ -489,6 +489,37 @@ const LINES: [RegExp, (m: RegExpMatchArray) => LineDef][] = [
   [/^このクリーチャーが出た時、相手の山札の上から1枚(?:目)?を見る$/, () => on({ when: 'onSummon', effects: [{ type: 'lookAtTop', count: 1, pickCount: 0, pickTo: 'none', restTo: 'top', deckOf: 'opponent' }] })],
   [/^このクリーチャーがクリーチャーを攻撃する時、このターン、このクリーチャーのパワーを\+(\d+)する$/, (m) =>
     on({ when: 'onAttack', condition: { type: 'attackingCreature', filter: {} }, effects: [{ type: 'powerMod', target: 'self', amount: +m[1] }] })],
+  // ── DM-21 ──
+  [/^(.+?)と(.+?)以外のクリーチャーは、ブロックできない$/, (m) => statics({ type: 'grantKeyword', keywords: { cannotBlock: true }, appliesTo: { owner: 'any', filter: { not: { anyOf: [{ race: m[1] }, { race: m[2] }] } } } })],
+  [/^すべての(.+?)と(.+?)はすべて「ブロッカー」を得る$/, (m) => statics({ type: 'grantKeyword', keywords: { blocker: true }, appliesTo: { owner: 'any', filter: { anyOf: [{ race: m[1] }, { race: m[2] }] } } })],
+  [/^バトルゾーンと墓地にある自分の(.+?)はすべて、種族にデーモン・コマンドを追加する$/, (m) => statics({ type: 'addRace', race: 'デーモン・コマンド', ofRace: m[1], alsoGrave: true })],
+  [/^このクリーチャーが破壊される時、自分の他の(.+?)1体をかわりに破壊してもよい$/, (m) => ({ replacements: [{ event: 'destroyed', subject: 'self', instead: 'destroyOther', byFilter: { race: m[1] }, optional: true }] })],
+  [/^自分のターンのはじめに、バトルゾーンに自分の《(.+?)》が1体もなければ、カードを2枚、自分のマナゾーンから墓地に置く$/, (m) =>
+    on({ when: 'onTurnStart', who: 'self', condition: { type: 'compare', left: { who: 'self', zone: 'battle', filter: { nameIncludes: m[1] } }, op: '<', right: 1 }, effects: [{ type: 'move', target: { owner: 'self', zone: 'mana', count: 2 }, to: 'graveyard' }] })],
+  [/^自分の(.+?)と(.+?)はすべて、「W・ブレイカー」を得る$/, (m) => statics({ type: 'grantKeyword', keywords: { breaker: 2 }, appliesTo: { owner: 'self', filter: { anyOf: [{ race: m[1] }, { race: m[2] }] } } })],
+  [/^自分の手札またはマナゾーンのカードを1枚、裏向きにして自分のシールドゾーンに加える$/, () => cast({ type: 'move', target: { owner: 'self', zone: 'hand', extraZones: ['mana'], count: 1 }, to: 'shield' })],
+  [/^相手のクリーチャーが自分のシールドをブレイクする時、そのシールドを手札に加えるかわりに墓地に置いてもよい。そうしたら、そのシールドをブレイクしたクリーチャーを破壊する$/, () => statics({ type: 'foeBreakMayBurn' })],
+  [/^相手のターン中にこのクリーチャーが手札から捨てられる時、墓地に置くかわりにバトルゾーンに出してもよい$/, () => ({ keywords: { discardToBattle: 'may' } })],
+  [/^相手に種族を1つ選ばせる。相手の、選ばれた種族以外のクリーチャーをすべてタップする$/, () => cast({ type: 'chooseRace', byOpponent: true, tapOthers: true })],
+  [/^このクリーチャーが出た時、タップした(.+?)のいずれかよりパワーが小さい相手のクリーチャーを1体、バトルゾーンから選ぶ。そのクリーチャーを持ち主の手札に戻す$/, (m) =>
+    on({ when: 'onSummon', effects: [{ type: 'move', target: { owner: 'opponent', zone: 'battle', count: 1, maxPowerBelowPaid: m[1] }, to: 'hand' }] })],
+  [/^このクリーチャーが出た時、タップした(.+?)のいずれかよりパワーが小さい相手のクリーチャーを1体破壊する$/, (m) =>
+    on({ when: 'onSummon', effects: [{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, maxPowerBelowPaid: m[1] } }] })],
+  [/^クリーチャーを1体選び、そのコスト1体につき、カードを1枚引く$/, () => cast({ type: 'choose', target: { owner: 'any', zone: 'battle', count: 1 } }, { type: 'repeat', per: 'chosenCost', unit: 1, effects: [{ type: 'draw', count: 1 }] })],
+  [/^相手は、次の自身のターンにクリーチャーを召喚できず、呪文を唱えることもできない$/, () =>
+    cast(...(['cannotSummon', 'cannotCast'] as const).map((type): EffectDef => ({ type: 'turnStatic', static: { type, who: 'opponent' }, untilNextTurn: true, onlyOpponentTurn: true })))],
+  [/^相手のシールドを1枚選び、表向きにする。そのカードが「S・トリガー」付きであれば、持ち主の墓地に置く。それ以外なら、裏向きにする$/, () =>
+    cast({ type: 'flipShieldFace', target: { owner: 'opponent', zone: 'shield', count: 1 } }, { type: 'move', keepChosen: true, target: { owner: 'opponent', zone: 'shield', count: 'all', ref: 'chosen', filter: { hasKeyword: 'shieldTrigger' } }, to: 'graveyard' }, { type: 'flipShieldFace', target: { owner: 'opponent', zone: 'shield', count: 'all', ref: 'chosen', filter: { faceUp: true } } })],
+  [/^このクリーチャーがバトルを始める時、自分の他の(.+?)をかわりにバトルさせてもよい$/, (m) => ({ keywords: { battleProxy: m[1] } })],
+  [/^相手がクリーチャーを選ぶ時、バトルゾーンに自分の(.+?)が1体以上あれば、相手はこのクリーチャーは選べない$/, (m) =>
+    statics({ type: 'grantKeyword', keywords: { untargetable: true }, appliesTo: { owner: 'self', onlySelf: true }, condition: { type: 'compare', left: { who: 'self', zone: 'battle', filter: { race: m[1] } }, op: '>=', right: 1 } })],
+  [/^種族を1つ選ぶ。自分の山札を見る。その中から選んだ種族を持ち名前が異なるクリーチャーを3体選んで相手に見せる。山札をシャッフルしてからその3体を好きな順序で山札の一番上に戻す$/, () =>
+    cast({ type: 'chooseRace' }, { type: 'choose', target: { owner: 'self', zone: 'deck', count: 3, upTo: true, filter: { cardType: 'creature', raceIsChosen: true, distinctNames: true } }, reveal: true }, { type: 'shuffleDeck' }, { type: 'move', target: { owner: 'self', zone: 'deck', count: 'all', ref: 'chosen' }, to: 'deckTop' })],
+  [/^このクリーチャーが出た時、相手のシールドを1つ選び、見る。それを持ち主の墓地に置いてもよい。そうしたら、相手は自身の山札の上から1枚を裏向きのままシールドに加える$/, () =>
+    on({ when: 'onSummon', effects: [{ type: 'choose', target: { owner: 'opponent', zone: 'shield', count: 1 }, reveal: true }, { type: 'optional', effects: [{ type: 'move', target: { owner: 'opponent', zone: 'shield', count: 'all', ref: 'chosen' }, to: 'graveyard' }, { type: 'deckTopTo', count: 1, to: 'shield', who: 'opponent' }] }] })],
+  [/^自分の(.+?)がブロックされた時、バトルの後、ブロックしたクリーチャーを破壊する$/, (m) => statics({ type: 'grantKeyword', keywords: { destroysBlocker: true }, appliesTo: { owner: 'self', filter: { race: m[1] } } })],
+  [/^このクリーチャーが出た時、自分の山札の上から(\d+)枚を表向きにする。その中にあるすべての(.+?)と(.+?)を自分の(手札に加え|墓地に置き)、残りを好きな順序で山札の一番下に戻す(。表向きにしたカードの中に.+?がなければ、このクリーチャーを破壊する)?$/, (m) =>
+    on({ when: 'onSummon', effects: [{ type: 'lookAtTop', count: +m[1], pickCount: +m[1], pickAll: true, pickFilter: { anyOf: [{ race: m[2] }, { race: m[3] }] }, pickTo: m[4] === '手札に加え' ? 'hand' : 'graveyard', restTo: 'deckBottom' }, ...(m[5] ? [{ type: 'ifChosen', then: [], else: [{ type: 'selfAction', action: 'destroy' }] } as EffectDef] : [])] })],
   // ── DM-20 ──
   [/^(このクリーチャーが出た時、)このターン、このクリーチャーがブレイクしたシールドの「S・トリガー」を相手は使えない$/, () => on({ when: 'onSummon', effects: [{ type: 'turnStatic', static: { type: 'grantKeyword', keywords: { breakNoTrigger: true }, appliesTo: { owner: 'self', onlySelf: true } } }] })],
   [/^このクリーチャーが出た時、各プレイヤーは手札をすべて捨てる$/, () => on({ when: 'onSummon', effects: (['self', 'opponent'] as const).map((owner): EffectDef => ({ type: 'move', target: all(owner, 'hand'), to: 'graveyard' })) })],

@@ -116,6 +116,8 @@ export interface CardInstance {
   attackedTurn?: number;
   /** 召喚する時にタップしたマナのカードの種族（フォートE） */
   paidRaces?: string[];
+  /** 召喚でタップしたカード */
+  paidCards?: string[];
   /** バトルゾーンを離れる直前に下にあったカードのコスト */
   underCosts?: number[];
   /** 今の攻撃でブレイクしたシールドの数（攻撃を始めると0に戻す） */
@@ -336,14 +338,14 @@ export type Task =
   | { kind: 'attackResolve'; attacker: string }
   | { kind: 'directAttack'; attacker: string; player: PlayerId }
   /** byAttack: 攻撃によるブレイク（効果のブレイクではない） */
-  | { kind: 'breakShields'; /** 手札に加えるかわりに墓地に置くシールド */ toGrave?: string[]; preBreak?: boolean; triedMarked?: boolean; breaker: PlayerId; source: string; defender: PlayerId; count: number; byAttack?: boolean; split?: boolean; chosen?: string[]; saverAsked?: boolean; keeperAsked?: boolean; upTo?: boolean; castleAsked?: boolean; openAsked?: boolean; tapAsked?: boolean; discardAsked?: boolean; /** このシールド以外 */ exclude?: string; /** どのシールドかは持ち主が選ぶ */ ownerPicks?: boolean }
+  | { kind: 'breakShields'; /** 墓地に置くか聞いた後 */ burnAsked?: boolean; /** 手札に加えるかわりに墓地に置くシールド */ toGrave?: string[]; preBreak?: boolean; triedMarked?: boolean; breaker: PlayerId; source: string; defender: PlayerId; count: number; byAttack?: boolean; split?: boolean; chosen?: string[]; saverAsked?: boolean; keeperAsked?: boolean; upTo?: boolean; castleAsked?: boolean; openAsked?: boolean; tapAsked?: boolean; discardAsked?: boolean; /** このシールド以外 */ exclude?: string; /** どのシールドかは持ち主が選ぶ */ ownerPicks?: boolean }
   /** 「各ブレイクの前に」の能力を誘発させる */
   | { kind: 'beforeBreak'; source: string; defender: PlayerId }
   | { kind: 'shieldTrigger'; player: PlayerId; iid: string; /** そのシールドをブレイクしたクリーチャー */ by?: string }
   /** ブレイクされたシールドのS・トリガーが2枚以上ある時、使う順番をそのプレイヤーが選ぶ（1枚選ぶごとに使うかを聞く） */
   | { kind: 'orderShieldTriggers'; player: PlayerId; iids: string[]; by?: string }
   /** subChecked: 「かわりにこのクリーチャーにバトルさせてもよい」をもう確かめた */
-  | { kind: 'battle'; /** onOwnBattle を誘発した */ announced?: boolean; attacker: string; defender: string; subChecked?: boolean; /** battleBecomeTop を行った */ becameTop?: boolean }
+  | { kind: 'battle'; /** 身代わりを聞いた後 */ proxied?: boolean; /** onOwnBattle を誘発した */ announced?: boolean; attacker: string; defender: string; subChecked?: boolean; /** battleBecomeTop を行った */ becameTop?: boolean }
   | { kind: 'battleWon'; winner: string; loser: string; /** 勝ったのがブロックしたクリーチャー */ blocked?: boolean }
   /** after: 唱えた後、墓地のかわりに置く場所 */
   /** paid: マナゾーンのカードをタップして唱えた */

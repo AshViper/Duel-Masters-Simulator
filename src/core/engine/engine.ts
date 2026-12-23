@@ -884,6 +884,7 @@ export class Ctx {
     inst.paidMana = pay.length;
     if (face.type === 'spell' && pay.length) (s.usedThisTurn ??= []).push(`paidspell:${player}`);
     s.cards[iid].paidRaces = pay.flatMap((m) => def(s, this.reg, m).races);
+    s.cards[iid].paidCards = [...pay];
     // 「各ターンに一度、〜を使うコストを1少なくしてもよい」：使ったことを記録する
     for (const src of oncePerTurnCostMods(s, this.reg, player, iid, side)) (s.usedThisTurn ??= []).push(`cmod:${src}`);
     if (sacrifice.length && hyperEnergy) {
@@ -2416,6 +2417,22 @@ export class Ctx {
           return false;
         }
         if ([task.attacker, task.defender].some((x) => s.cards[x]?.zone === 'battle' && keywords(s, this.reg, x).noBattle)) return false;
+        for (const side of ['attacker', 'defender'] as const) {
+          const me = task[side];
+          const race = !task.proxied && s.cards[me]?.zone === 'battle' ? keywords(s, this.reg, me).battleProxy : undefined;
+          if (!race) continue;
+          const player = s.cards[me].owner;
+          const cands = battleCards(s, this.reg, player).filter((x) => x !== me && def(s, this.reg, x).races.some((r) => r.includes(race)));
+          if (!cands.length) continue;
+          const r = this.takeResponse();
+          if (!r) {
+            s.pending = { kind: 'selectCards', player, source: me, prompt: `${this.name(me)}：かわりにバトルするクリーチャー`, candidates: cands, min: 0, max: 1 };
+            this.insertFront(task);
+            return true;
+          }
+          task.proxied = true;
+          if (cands.includes(r.selected?.[0] ?? '')) task[side] = r.selected![0];
+        }
         const alive = (i: string) => s.cards[i]?.zone === 'battle';
         const endBoost = () => {
           for (const x of [task.attacker, task.defender]) delete s.cards[x]?.battleMod;
@@ -2591,6 +2608,7 @@ export class Ctx {
         const kw = (i: string) => keywords(s, this.reg, i);
         for (const [me, opp] of [[attacker, defender], [defender, attacker]] as const) {
           if (losers.includes(me) && !losers.includes(opp) && (kw(me).slayer || (kw(me).slayerVsBlocker && blocker === opp) || (kw(me).slayerVs && matchFilter(s, this.reg, opp, kw(me).slayerVs)))) losers.push(opp);
+          if (!losers.includes(opp) && blocker === opp && kw(me).destroysBlocker) losers.push(opp);
           // ゴッドスレイヤー：ゴッドとバトルした後、そのゴッドを破壊する
           if (!losers.includes(opp) && kw(me).godSlayer && def(s, this.reg, opp).races.some((r) => r.includes('ゴッド'))) losers.push(opp);
           if (!losers.includes(me) && losers.includes(opp) && kw(me).suicideOnWin) losers.push(me);
@@ -2647,6 +2665,22 @@ export class Ctx {
           return false;
         }
         // 「自分の要塞化されたシールドはブレイクされない」
+        const burner = task.byAttack && !task.burnAsked && s.cards[task.source]?.zone === 'battle' && activeStatics(s, this.reg).find((a) => a.static.type === 'foeBreakMayBurn' && a.controller === task.defender);
+        if (burner && shields.length) {
+          // shortcut: 何枚ブレイクしても1回だけ聞き、まとめて墓地に置く
+          const r = this.takeResponse();
+          if (!r) {
+            s.pending = { kind: 'confirm', player: task.defender, source: burner.source, prompt: `${this.name(burner.source)}：ブレイクされるシールドを墓地に置いて、攻撃クリーチャーを破壊しますか？` };
+            this.insertFront(task);
+            return true;
+          }
+          task.burnAsked = true;
+          if (r.accept) {
+            for (const x of shields.slice(0, task.count)) this.moveCard(x, 'graveyard');
+            this.insertFront({ kind: 'leave', iid: task.source, to: 'graveyard', cause: 'destroy' });
+            return false;
+          }
+        }
         const guarded = activeStatics(s, this.reg).some((a) => a.static.type === 'fortifiedUnbreakable' && a.controller === task.defender);
         const sealedOff = activeStatics(s, this.reg).some((a) => a.static.type === 'fortifiedUnbreakable' && a.static.all && a.controller === task.defender);
         const breakable = sealedOff ? [] : shields.filter((x) => !guarded || !isFortified(s, this.reg, x));
@@ -4941,6 +4975,8 @@ export class Ctx {
             ? (s.cards[host ?? source]?.brokeThisAttack ?? 0)
             : e.per === 'formerGears'
             ? (s.cards[source]?.formerGears?.length ?? 0)
+            : e.per === 'chosenCost'
+            ? (s.lastChosen ?? []).reduce((a, c) => a + (s.cards[c] ? def(s, this.reg, c).cost : 0), 0)
             : e.per === 'chosen'
             ? (e.n ?? this.chosenCount(e))
             : e.per === 'hostAuras'
@@ -5749,11 +5785,15 @@ export class Ctx {
         if (!races.length) return false;
         const r = this.takeResponse();
         if (!r) {
-          s.pending = { kind: 'chooseMode', player: controller, source, prompt: `${this.name(source)}：種族を1つ選ぶ`, options: races };
+          s.pending = { kind: 'chooseMode', player: e.byOpponent ? other(controller) : controller, source, prompt: `${this.name(source)}：種族を1つ選ぶ`, options: races };
           return true;
         }
         const race = races[Number(r.selected?.[0])] ?? races[0];
         this.log(`${this.name(source)}：「${race}」を選んだ`, controller);
+        if (e.tapOthers) {
+          for (const x of battleCards(s, this.reg, other(controller))) if (!def(s, this.reg, x).races.includes(race)) s.cards[x].tapped = true;
+          return false;
+        }
         if (!e.tap) {
           if (s.cards[source]) s.cards[source].chosenRace = race;
           return false;
@@ -6029,6 +6069,14 @@ export class Ctx {
         }
         this.shuffle(controller);
         this.insertFront(...tasks);
+        return false;
+      }
+      case 'thrillingThree': {
+        const top = s.players[controller].zones.deck.slice(0, 3);
+        const n = top.filter((c) => def(s, this.reg, c).races.some((r) => e.races.some((x) => r.includes(x)))).length;
+        this.log(`山札の上から${top.map((c) => this.name(c)).join('、')}を表向きにした`, controller);
+        for (const c of top) this.moveCard(c, 'deck');
+        this.insertFront(...this.effectTasks(controller, source, Array.from({ length: n }, (): EffectDef => ({ type: 'optional', effects: e.then }))));
         return false;
       }
       case 'lockAllBut': {
@@ -9149,6 +9197,11 @@ export class Ctx {
     if (spec.sameNameAsChosen) {
       const x = (s.lastChosen ?? []).find((c) => s.cards[c]);
       spec = { ...spec, sameNameAsChosen: undefined, filter: { ...(spec.filter ?? {}), nameEquals: x ? def(s, this.reg, x).name : '' } };
+    }
+    if (spec.maxPowerBelowPaid) {
+      const race = spec.maxPowerBelowPaid;
+      const paid = (s.cards[source]?.paidCards ?? []).map((c) => def(s, this.reg, c)).filter((d) => d.races.some((r) => r.includes(race)));
+      spec = { ...spec, maxPowerBelowPaid: undefined, filter: { ...(spec.filter ?? {}), maxPower: Math.max(0, ...paid.map((d) => d.power ?? 0)) - 1 } };
     }
     if (spec.maxPowerSumOfChosen) {
       const sum = (s.lastChosen ?? []).filter((c) => s.cards[c]?.zone === 'battle').reduce((a, c) => a + power(s, this.reg, c), 0);

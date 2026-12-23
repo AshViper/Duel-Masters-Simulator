@@ -84,6 +84,18 @@ export function readLabelFrame(lines: Line[], i: number, kind: 'creature' | 'spe
     return done(1);
   }
 
+  const thrill = cur.match(/^スリリング・スリー:([^()]+?)(?:と([^()]+?))?\s*(?:\(.*)?$/);
+  if (thrill) {
+    const then = h.body(next);
+    if (!then) return 0;
+    out.abilities.push({ when: 'onSummon', effects: [{ type: 'thrillingThree', races: [thrill[1], ...(thrill[2] ? [thrill[2]] : [])], then }] });
+    return done(2);
+  }
+  const sym = cur.match(/^シンパシー:([^()]+?)と([^()]+?)\s*(?:\(.*\))?$/);
+  if (sym) {
+    out.selfCost = { amount: 1, per: { who: 'self', zone: 'battle', filter: { anyOf: [{ race: sym[1] }, { race: sym[2] }] } }, unit: 1, min: 1 };
+    return done(1);
+  }
   // コストの特殊な形
   const sympathy = kind === 'creature' ? cur.match(/^W・シンパシー:自分のシールドゾーンにある表向きのカード\s*(?:\(.*\))?$/) : null;
   if (sympathy) {
