@@ -465,6 +465,8 @@ const FOE: TargetSpec = { owner: 'opponent', zone: 'battle', count: 1 };
 const DEST: Record<string, MoveDest> = { 出す: 'battle', 手札に戻す: 'hand', 手札に加える: 'hand', マナゾーンに置く: 'mana' };
 
 const SENTENCES: [RegExp, (m: M) => EffectDef[] | null][] = [
+  [/^自分のシールドが(\d+)以上あれば、自分はゲームに勝つ$/, (m) => [{ type: 'conditional', condition: count('self', 'shield', n(m[1])), then: [{ type: 'winGame' }] }]],
+  [/^自分の墓地のカードをシャッフルし、山札の下に置く$/, () => [{ type: 'graveToDeckBottom', who: 'self' }]],
 // S04 漆黒の深淵 ジャシン帝
 [/^(?:その後、)?【自分墓地枚数以下】の相手のクリーチャー1体またはタマシードを1枚、破壊する$/,
   () => [{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { anyOf: [{ cardType: 'creature' }, { cardType: 'tamaseed' }], maxCostCount: { who: 'self', zone: 'graveyard' } } } }]],
@@ -1234,6 +1236,16 @@ const CIV_JA: Record<string, 'light' | 'water' | 'darkness' | 'fire' | 'nature'>
 /** 25ex3 の下書き用 */
 const SPELL = (effects: EffectDef[]): LineDef => ({ abilities: [{ when: 'onCast', effects }] });
 const LINES: LineRule[] = [
+[/^自分の山札の上から9枚を見る。その中からコスト9のカードを1枚、手札に加えてもよい。残りをシャッフルし、山札の下に置く$/,
+  () => SPELL([{ type: 'lookAtTop', count: 9, pickCount: 1, pickFilter: { minCost: 9, maxCost: 9 }, pickTo: 'hand', restTo: 'deckBottom' }])],
+[/^自分の山札の上から5枚を見る。その中から、コスト3以下のクリーチャーを2体まで出す。残りを好きな順番で山札の下に置く$/,
+  () => SPELL([{ type: 'lookAtTop', count: 5, pickCount: 2, pickFilter: { maxCost: 3, cardType: 'creature' }, pickTo: 'battle', restTo: 'deckBottom' }])],
+[/^このクリーチャーが攻撃する時、自分の山札の上から3枚を見てもよい。そうしたら、そのうちの1枚を自分の手札に加え、残りを墓地に置く$/,
+  () => ({ abilities: [{ when: 'onAttack', optional: true, effects: [{ type: 'lookAtTop', count: 3, pickCount: 1, mustPick: true, pickTo: 'hand', restTo: 'graveyard' }] }] })],
+[/^自分のターンの終わりに、このクリーチャーがタップしていて、自分の手札が(\d+)枚以上あれば、自分はゲームに勝つ$/,
+  (m) => ({ abilities: [{ when: 'onTurnEnd', condition: { type: 'and', conditions: [{ type: 'selfTapped' }, count('self', 'hand', n(m[1]))] }, effects: [{ type: 'winGame' }] }] })],
+[/^自分のドラゴンが破壊される時、墓地に置くかわりに自分の手札に戻す$/,
+  () => ({ replacements: [{ event: 'destroyed', subject: 'anyOwn', filter: { race: 'ドラゴン', cardType: 'creature' }, instead: 'toHand' }] })],
 // S06 アポロデス
 [/^(?:相手がこのクリーチャーを選んだ|このクリーチャーが相手に選ばれた)時、相手のシールドを2つ選び、相手はそれを墓地に置く$/,
   () => ({ abilities: [{ when: 'onTargeted', effects: [{ type: 'move', target: { owner: 'opponent', zone: 'shield', count: 2 }, to: 'graveyard' }] }] })],
