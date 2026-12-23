@@ -2703,6 +2703,8 @@ export class Ctx {
       c.swapFirst = false;
       return false;
     }
+    // 一度使おうとしたカードは、この攻撃中はもう聞かない（出られなかった時に聞き続けない）
+    (c.swapTried ??= []).push(pick);
     // 使い終わるまで（もう一度使えるか聞き終わるまで）、待っている能力は解決しない
     c.swapFirst = true;
     const d = def(s, this.reg, pick);
@@ -2953,8 +2955,19 @@ export class Ctx {
     if (forced.length) throw new IllegalAction(`${this.name(forced[0])} は可能なら攻撃しなければなりません`);
   }
 
+  /** G・リンクしているゴッドは代表（リンク先）と1体のクリーチャー */
+  private godHead(iid: string): string {
+    return Object.values(this.s.cards).find((c) => c.godLinks?.includes(iid))?.iid ?? iid;
+  }
+
   private execLeave(task: Extract<Task, { kind: 'leave' }>): boolean {
     const s = this.s;
+    // リンク中の1枚が指された時も、1体が離れるものとして扱う
+    const head = this.godHead(task.iid);
+    if (head !== task.iid) {
+      this.insertFront({ ...task, iid: head });
+      return false;
+    }
     const inst = s.cards[task.iid];
     if (!inst || inst.zone !== 'battle') return false;
     // G・リンクしたゴッド：離れるのはその中の1枚だけ（持ち主が選ぶ）。残りはバトルゾーンに残る
@@ -3006,7 +3019,7 @@ export class Ctx {
     }
     const replaced = task.replaced ?? [];
     const exShields = [inst.exLifeShield, ...(inst.exLifeShields ?? [])].filter((x): x is string => !!x && s.cards[x]?.zone === 'shield');
-    const reps = this.findReplacements(task.iid, task.cause, replaced).filter((x) => !x.ability.byOpponentEffect || (task.byPlayer !== undefined && task.byPlayer !== s.cards[task.iid].owner)).filter((x) => !x.ability.onlyTo || x.ability.onlyTo === task.to);
+    const reps = this.findReplacements(task.iid, task.cause, replaced, task.substitute).filter((x) => !x.ability.byOpponentEffect || (task.byPlayer !== undefined && task.byPlayer !== s.cards[task.iid].owner)).filter((x) => !x.ability.onlyTo || x.ability.onlyTo === task.to);
     // ルール：置換効果が2つ以上ある時は、影響を受けるカードの持ち主がどれを適用するか選ぶ
     const opts = [
       ...(exShields.length ? [{ key: 'ex', label: 'EXライフ：かわりにそのシールドを墓地に置く' }] : []),
@@ -3176,7 +3189,7 @@ export class Ctx {
           this.insertFront({ kind: 'leave', iid: source, to: 'mana', cause: 'effect', replaced: [...replaced, key] });
           return false;
         case 'destroySelf':
-          this.insertFront({ kind: 'leave', iid: source, to: 'graveyard', cause: 'destroy', replaced: [...replaced, key] });
+          this.insertFront({ kind: 'leave', iid: source, to: 'graveyard', cause: 'destroy', replaced: [...replaced, key], substitute: true });
           return false;
         case 'shieldToGrave': {
           // かわりに自分のシールドを墓地に置く（どのシールドかは選ばず、後ろから）
@@ -3310,7 +3323,9 @@ export class Ctx {
         case 'destroyOther': {
           // かわりに自分の他のクリーチャーを1体（N枚）破壊する（足りなければ置換しない）
           const need = ability.count ?? 1;
-          const cands = (ability.anyCard ? battleAndFields(s, this.reg, owner) : battleCards(s, this.reg, owner)).filter((x) => x !== task.iid && (!ability.byFilter || matchFilter(s, this.reg, x, ability.byFilter, source)));
+          const cands = (ability.anyCard ? battleAndFields(s, this.reg, owner) : battleCards(s, this.reg, owner)).filter((x) => x !== task.iid && (!ability.byFilter || matchFilter(s, this.reg, x, ability.byFilter, source)))
+            // 身代わりになって破壊を待っているクリーチャーは選べない
+            .filter((x) => !s.queue.some((q) => q.kind === 'leave' && q.iid === x));
           if (cands.length < need) {
             this.insertFront({ ...task, replaced: [...replaced, key] });
             return false;
@@ -3327,7 +3342,7 @@ export class Ctx {
             }
             picks = r.selected?.length ? r.selected : picks;
           }
-          this.insertFront(...picks.map((pick): Task => ({ kind: 'leave', iid: pick, to: 'graveyard', cause: 'destroy', replaced: [...replaced, key] })));
+          this.insertFront(...picks.map((pick): Task => ({ kind: 'leave', iid: pick, to: 'graveyard', cause: 'destroy', replaced: [...replaced, key], substitute: true })));
           return false;
         }
         default: {
@@ -3373,7 +3388,7 @@ export class Ctx {
     return s.players[owner].zones[pay.from].filter((x) => x !== source && matchFilter(s, this.reg, x, pay.filter, source, true));
   }
 
-  private findReplacements(iid: string, cause: LeaveCause, used: string[]): { source: string; ability: ReplacementAbility; key: string }[] {
+  private findReplacements(iid: string, cause: LeaveCause, used: string[], substitute?: boolean): { source: string; ability: ReplacementAbility; key: string }[] {
     const out: { source: string; ability: ReplacementAbility; key: string }[] = [];
     const s = this.s;
     const owner = s.cards[iid].owner;
@@ -3391,6 +3406,10 @@ export class Ctx {
         const subjectOk = ab.subject === 'self' ? src === iid : ab.subject === 'otherOwn' ? src !== iid : ab.subject === 'equipped' ? s.cards[src].equippedTo === iid : true;
         if (!subjectOk || !matchFilter(s, this.reg, iid, ab.filter, src)) continue;
         if (ab.instead === 'destroySelf' && src === iid) continue;
+        // 身代わりとして破壊されるクリーチャーには、ほかの身代わりは反応しない
+        if ((ab.instead === 'destroySelf' || ab.instead === 'destroyOther') && substitute) continue;
+        // 身代わりになって破壊を待っているクリーチャーは、もう一度身代わりにできない
+        if (ab.instead === 'destroySelf' && s.queue.some((q) => q.kind === 'leave' && q.iid === src)) continue;
         if (ab.condition && !evalCondition(s, this.reg, s.cards[src].owner, ab.condition, false, src)) continue;
         // 真・エスケープ・マナ武装：シールドが足りなければ置換しない
         if (ab.instead === 'escape' && s.players[s.cards[src].owner].zones.shield.length < (ab.count ?? 1)) continue;
@@ -6176,8 +6195,9 @@ export class Ctx {
         // 「その2体をバトルさせる」：直前に出した（選んだ）クリーチャーがこのクリーチャーのかわりにバトルする
         const fighter = e.fighter === 'chosen' ? (s.lastChosen ?? []).find((x) => s.cards[x]?.zone === 'battle') : e.fighter === 'event' ? e.iid : e.fighter === 'equipHost' ? s.cards[source]?.equippedTo : source;
         if (!fighter || s.cards[fighter]?.zone !== 'battle') return false;
+        const attacker = this.godHead(fighter);
         return this.withTargets(controller, source, e.target, 'バトルさせる', true, (iid) => {
-          if (iid !== fighter) this.insertFront({ kind: 'battle', attacker: fighter, defender: iid });
+          if (iid !== attacker) this.insertFront({ kind: 'battle', attacker, defender: iid });
         });
       }
       case 'fightPair': {

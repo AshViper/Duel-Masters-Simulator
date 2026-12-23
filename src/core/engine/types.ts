@@ -341,7 +341,7 @@ export type Task =
   /** shieldTop: 表向きにして持ち主のシールド1つの上に置く（to は 'shield'） */
   /** by: 破壊したクリーチャー（バトルの相手・破壊する能力の持ち主） */
   /** deckPos・sideways: 山札の上から何枚目の位置に置くか・横向きに刺すか（to は 'deck'） */
-  | { kind: 'leave'; /** 「かわりにマナに置くか」を聞いた */ foeManaAsked?: boolean; by?: string; /** 効果で離れる時、その効果を使ったプレイヤー */ byPlayer?: PlayerId; tapped?: boolean; faceDown?: boolean; shieldTop?: boolean; iid: string; to: ZoneName; cause: LeaveCause; toTop?: boolean; replaced?: string[]; confirmed?: string; chosen?: string; deckPos?: number; sideways?: boolean; /** バトルの結果で破壊される */ inBattle?: boolean }
+  | { kind: 'leave'; /** 「かわりにマナに置くか」を聞いた */ foeManaAsked?: boolean; by?: string; /** 効果で離れる時、その効果を使ったプレイヤー */ byPlayer?: PlayerId; tapped?: boolean; faceDown?: boolean; shieldTop?: boolean; iid: string; to: ZoneName; cause: LeaveCause; toTop?: boolean; replaced?: string[]; confirmed?: string; chosen?: string; deckPos?: number; sideways?: boolean; /** バトルの結果で破壊される */ inBattle?: boolean; /** 身代わり能力で破壊される */ substitute?: boolean }
   /** 自動フェイズを進める（開始時誘発などを解決してから次へ） */
   | { kind: 'phase'; phase: Phase }
   /** ターン終了時の後片付けと手番の交代（追加ターンを含む） */
@@ -387,6 +387,8 @@ export interface CombatState {
   ninjaUsed?: PlayerId[];
   /** 侵略・革命チェンジなどを先に使っている間は、待っている「攻撃する時」の能力を解決しない */
   swapFirst?: boolean;
+  /** この攻撃で、侵略・革命チェンジなどに使おうとしたカード */
+  swapTried?: string[];
   /** この攻撃中にすでに革命チェンジを使った（1回の攻撃につき1回まで） */
   revolutionUsed?: boolean;
   /** この攻撃中に使った「〜を使っていなければ」の能力（「プレイヤー:能力名」） */

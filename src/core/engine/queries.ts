@@ -1966,7 +1966,7 @@ export function attackSwapCandidates(state: GameState, reg: CardRegistry, player
       if (ok(iid)) out.push(iid);
     }
   }
-  return out;
+  return out.filter((iid) => !state.combat?.swapTried?.includes(iid));
 }
 
 /** S級侵略で手札以外から使える可能性のあるカード（攻撃する時点で記録する） */
