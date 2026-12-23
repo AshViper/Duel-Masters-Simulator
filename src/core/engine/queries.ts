@@ -61,6 +61,7 @@ export function def(state: GameState, reg: CardRegistry, iid: string): CardDefin
     if (spec && !spec.zones.includes('graveyard')) found = { ...found, evolveSpec: { ...spec, zones: [...spec.zones, 'graveyard'] } };
   }
   if (found.keywords?.allCivsInBattleAndGrave && (zone === 'battle' || zone === 'graveyard')) return { ...found, civilizations: ALL_CIVS };
+  if (zone === 'battle' && state.players[state.cards[iid].owner].zones.battle.some((b) => (baseDef(state, reg, b).statics ?? []).some((st) => st.type === 'ownAllCivs'))) found = { ...found, civilizations: ALL_CIVS };
   if (found.keywords?.allCivsInBattle && zone === 'battle') return { ...found, civilizations: ALL_CIVS };
   if (found.races.includes('サバイバー') && isCreatureType(found.type)) {
     const granter = state.players[state.cards[iid].owner].zones.battle.map((b) => baseDef(state, reg, b)).find((d) => d.keywords?.superSurvivor);
@@ -499,6 +500,10 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
     if (!c.length || d.cost < Math.min(...c)) return false;
   }
   if (f.minUnder !== undefined && (inst.under?.length ?? 0) < f.minUnder) return false;
+  if (f.ltPowerOfChosen) {
+    const p = (state.lastChosen ?? []).filter((x) => state.cards[x]).map((x) => power(state, reg, x));
+    if (!p.length || power(state, reg, iid) >= Math.max(...p)) return false;
+  }
   if (f.ltCostOfChosen) {
     const c = (state.lastChosen ?? []).filter((x) => state.cards[x]).map((x) => def(state, reg, x).cost);
     if (!c.length || d.cost >= Math.min(...c)) return false;
@@ -1658,6 +1663,10 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       return !!source && !!state.cards[source]?.leftByFoe;
     case 'ownFirstTurn':
       return state.activePlayer === controller && state.turn <= 2;
+    case 'sameNameCount': {
+      const names = battleCards(state, reg, controller).map((x) => def(state, reg, x).name);
+      return names.some((x) => names.filter((y) => y === x).length >= c.min);
+    }
     case 'battleWinsThisTurn':
       return (state.usedThisTurn ?? []).filter((x) => x.startsWith(`bwin:${controller}:`)).length === c.count;
     case 'brokeThisAttack':

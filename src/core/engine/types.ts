@@ -326,7 +326,7 @@ export type Task =
   | { kind: 'attackResolve'; attacker: string }
   | { kind: 'directAttack'; attacker: string; player: PlayerId }
   /** byAttack: 攻撃によるブレイク（効果のブレイクではない） */
-  | { kind: 'breakShields'; /** 手札に加えるかわりに墓地に置くシールド */ toGrave?: string[]; preBreak?: boolean; triedMarked?: boolean; breaker: PlayerId; source: string; defender: PlayerId; count: number; byAttack?: boolean; split?: boolean; chosen?: string[]; saverAsked?: boolean; keeperAsked?: boolean; upTo?: boolean; castleAsked?: boolean; tapAsked?: boolean; discardAsked?: boolean; /** このシールド以外 */ exclude?: string; /** どのシールドかは持ち主が選ぶ */ ownerPicks?: boolean }
+  | { kind: 'breakShields'; /** 手札に加えるかわりに墓地に置くシールド */ toGrave?: string[]; preBreak?: boolean; triedMarked?: boolean; breaker: PlayerId; source: string; defender: PlayerId; count: number; byAttack?: boolean; split?: boolean; chosen?: string[]; saverAsked?: boolean; keeperAsked?: boolean; upTo?: boolean; castleAsked?: boolean; openAsked?: boolean; tapAsked?: boolean; discardAsked?: boolean; /** このシールド以外 */ exclude?: string; /** どのシールドかは持ち主が選ぶ */ ownerPicks?: boolean }
   /** 「各ブレイクの前に」の能力を誘発させる */
   | { kind: 'beforeBreak'; source: string; defender: PlayerId }
   | { kind: 'shieldTrigger'; player: PlayerId; iid: string; /** そのシールドをブレイクしたクリーチャー */ by?: string }

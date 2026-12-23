@@ -128,7 +128,7 @@ const CIV: Record<string, Civilization> = { 光: 'light', 水: 'water', 闇: 'da
 
 /** 全角→半角、空白除去、カッコ内の補足説明（リマインダー）を除く */
 export function normalizeText(s: string): string {
-  let t = s.normalize('NFKC').replace(/[\s　]+/g, '').replace(/[−‐－–]/g, '-').replace(/をー(?=\d)/g, 'を-').replace(/[︎️]/g, '');
+  let t = s.normalize('NFKC').replace(/[\s　]+/g, '').replace(/[−‐－–―—]/g, '-').replace(/をー(?=\d)/g, 'を-').replace(/[︎️]/g, '');
   // 「次の中から2回選ぶ。（同じものを選んでもよい）」：カッコの中が大事な指定なので、カッコを消す前に文にする
   t = t.replace(/。?\(同じものを選んでもよい\)。?/g, (m: string, off: number, str: string) => `。同じものを選んでもよい${off + m.length < str.length ? '。' : ''}`);
   // 「自分のシールドを1つ選び、自分の手札に加える。（その「S・トリガー」を使ってもよい）」：カッコの中が大事な指定なので文にする
@@ -4090,8 +4090,13 @@ function splitCondition(body: string): { body: string | null; condition?: Condit
   const freeIn = body.match(/^(?:その|この)ターン、?(自分|相手)のクリーチャーがコストを支払わずに(?:バトルゾーンに)?出ていたら、(.+)$/);
   if (freeIn) return { body: freeIn[2], condition: { type: 'enteredFreeThisTurn', who: freeIn[1] === '自分' ? 'self' : 'opponent' } };
   // 「それがこのターン最初の攻撃なら、」「それがそのターン最初のクリーチャーによる攻撃でなければ、」
-  const firstAtk = body.match(/^それが(?:この|その)ターン最初の(?:クリーチャーによる)?攻撃(なら|であれば|でなければ)、(.+)$/);
+  const firstAtk = body.match(/^それが(?:この|その)ターン(?:最初の|はじめての)(?:クリーチャーによる)?攻撃(なら|であれば|でなければ)、(.+)$/);
   if (firstAtk) return { body: firstAtk[2], condition: firstAtk[1] === 'でなければ' ? { type: 'not', condition: { type: 'firstAttackThisTurn' } } : { type: 'firstAttackThisTurn' } };
+  const sealed = body.match(/^(自分|相手)の封印があれば、(.+)$/);
+  if (sealed) return { body: sealed[2], condition: { type: 'compare', left: { who: who(sealed[1]), zone: 'seal' }, op: '>=', right: 1 } };
+  // 「自分のクリーチャーの数が自分のシールドの数以上なら、」（革命0・侵略者）
+  const crowd = body.match(/^自分のクリーチャーの数が自分のシールドの数以上(?:なら|であれば)、(.+)$/);
+  if (crowd) return { body: crowd[1], condition: { type: 'compare', left: { who: 'self', zone: 'battle', filter: { cardType: 'creature' } }, op: '>=', right: { who: 'self', zone: 'shield' } } };
   // 出方：「そのクリーチャーが召喚以外の方法で出ていたら」「このクリーチャーが墓地から出ていたら」
   const entry = body.match(/^(その|この)クリーチャーが(自分のターンに)?(?:(召喚以外の方法で)|(召喚によって)|(手札以外から)|(墓地|マナゾーン|手札|山札|超次元ゾーン)から)出ていたら、(.+)$/);
   if (entry) {

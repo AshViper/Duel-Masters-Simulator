@@ -83,7 +83,7 @@ export interface DeckIssue {
 /** 「このカードをデッキに何枚入れてもよい」（旧「4枚より多くデッキに入れることができる」）のカード */
 export function anyCopiesAllowed(card: { text?: string } | undefined): boolean {
   const t = (card?.text ?? '').normalize('NFKC');
-  return /デッキに何枚入れてもよい|4枚より多くデッキに入れることができる/.test(t);
+  return /デッキに何枚入れてもよい|4枚(?:より多く|以上)デッキに入れることができる/.test(t);
 }
 
 /** そのカードを何枚まで入れられるか（設定の指定 → 公式の殿堂（名前で判定） → 通常の上限） */

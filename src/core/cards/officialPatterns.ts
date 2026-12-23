@@ -1345,6 +1345,15 @@ const LINES: LineRule[] = [
   ...X_LINES,
   // 「自分のクリーチャーすべてのパワーを+5000する」（フィールドの常在能力）
   [/^自分のクリーチャーすべてのパワーを\+(\d+)する$/, (m, kind) => (kind === 'other' ? { statics: [{ type: 'powerMod', amount: Number(m[1]), appliesTo: { owner: 'self', filter: { cardType: 'creature' } } }] } : null)],
+  // 「自分の手札を2枚まで相手に見せてもよい。それらのカードの文明にAとBがあれば、〜」
+  [
+    /^このクリーチャーが(?:バトルゾーンに)?出た時、自分の手札を(\d+)枚まで相手に見せてもよい。それらのカードの文明に(光|水|闇|火|自然)と(光|水|闇|火|自然)があれば、(.+)$/,
+    (m) => {
+      const b = body(m[4]);
+      const has = (c: string): Condition => ({ type: 'chosenMatches', any: true, filter: { civilization: CIV_JA[c] } });
+      return b && { abilities: [{ when: 'onSummon', effects: [{ type: 'choose', reveal: true, target: { owner: 'self', zone: 'hand', count: Number(m[1]), upTo: true } }, { type: 'conditional', condition: { type: 'and', conditions: [has(m[2]), has(m[3])] }, then: b.effects }] }] };
+    },
+  ],
   // 呪文の「マナ武装 4：〜枚以上あれば、（さらに）〜」
   [
     /^(?:マナ武装\s*\d+[:：])?自分のマナゾーンに多色カードが(\d+)枚以上あれば、(.+)$/,
@@ -3367,7 +3376,7 @@ const LINES: LineRule[] = [
     ] }] }),
   ],
   [
-    /^このクリーチャーが出た時、自分の手札を(\d+)枚、表向きまたは裏向きでシールド化してもよい。そうしたら、自分のシールドを1つ手札に加える。その「S・トリガー」は使えない$/,
+    /^このクリーチャーが(?:バトルゾーンに)?出た時、自分の手札を(\d+)枚、表向きまたは裏向きでシールド化してもよい。そうしたら、自分のシールドを1つ手札に加える。その「S・トリガー」は使えない$/,
     (m) => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'optional', effects: [{ type: 'chooseOne', options: [true, false].map((faceUp) => ({ label: faceUp ? '表向きでシールド化' : '裏向きでシールド化', effects: [
       { type: 'move' as const, target: { owner: 'self' as const, zone: 'hand' as const, count: n(m[1]) }, to: 'shield' as const, faceUp },
       { type: 'move' as const, target: { owner: 'self' as const, zone: 'shield' as const, count: 1 }, to: 'hand' as const },

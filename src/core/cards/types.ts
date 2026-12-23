@@ -174,6 +174,8 @@ export interface CardFilter {
   maxCostSumOfChosen?: boolean;
   /** 「そのカードよりコストが小さい」：直前に動かした・選んだカード（lastChosen）よりコストが小さい */
   ltCostOfChosen?: boolean;
+  /** 直前に選んだ（表向きにした）カードよりパワーが小さい */
+  ltPowerOfChosen?: boolean;
   /** 直前に選んだカードのどれか以上のコスト */
   geCostOfChosen?: boolean;
   /** 直前に選んだカードの一番大きいコスト以上 */
@@ -296,6 +298,8 @@ export interface TargetSpec {
   iids?: string[];
   /** ref で指すカードの中から選ぶ（「その中からカードを1枚」）。選んでも「直前に選んだカード」は変えない */
   refPick?: boolean;
+  /** 「それ」などで決まった相手でも、選んだ（動かした）カードとして覚える */
+  remember?: boolean;
   /** ref で指すカードが、どのゾーンにあってもよい（「その呪文を相手の墓地から唱える」「選んだ呪文を唱える」） */
   anyZone?: boolean;
   /** zone のほかに選べるゾーン（「自分の手札または墓地から」） */
@@ -468,6 +472,8 @@ export type Condition =
   | { type: 'otherAwokeThisTurn' }
   /** このターン、自分のクリーチャーがバトルに勝った回数がちょうどこの数 */
   | { type: 'battleWinsThisTurn'; count: number }
+  /** 自分のバトルゾーンに、同じ名前のクリーチャーが min 体以上ある */
+  | { type: 'sameNameCount'; min: number }
   /** 下のカードの異なる【○・ソウル】の種類数 */
   | { type: 'soulKinds'; min: number }
   /** バトルゾーンを離れた時、タップしていた */
@@ -821,6 +827,8 @@ export type EffectDef =
   | { type: 'skipRestOfTurn' }
   /** そのプレイヤー（効果の持ち主）がゲームに勝つ */
   | { type: 'winGame' }
+  /** 自分のクリーチャー1体につき、同じコストのクリーチャーを1体、手札から出す（《Dの悪意 ワルスラー研究所》） */
+  | { type: 'putPerOwnCost' }
   /** Dスイッチ：このD2フィールドを上下逆さまにする（ゲーム中に一度） */
   | { type: 'dSwitchFlip' }
   /** シールドの表向き・裏向きを入れ替える（「そのシールドに含まれるカードを1枚、表向きまたは裏向きにしてもよい」は optional で包む） */
@@ -1107,7 +1115,7 @@ export type EffectDef =
   /** マナを支払う（タップする）。払えなければ何もしない（「[dd02]支払って」） */
   | { type: 'payMana'; amount: number; civs?: Civilization[]; /** 支払えた時だけ行う */ then?: EffectDef[]; /** 支払えなかった時に行う */ else?: EffectDef[] }
   /** 「そのクリーチャーは進化元になれる〜の上に置く」：手札にあるこのカードを、条件に合う自分のクリーチャーの上に置いてもよい */
-  | { type: 'putSelfOnto'; filter: CardFilter }
+  | { type: 'putSelfOnto'; filter: CardFilter; /** 誘発の原因になったクリーチャーの上だけ */ event?: boolean; iid?: string }
   /** 直前に置いたカードが filter に合えば、次の自分のターンのはじめまで、このクリーチャーはそのクリーチャーになる */
   | { type: 'becomeChosen'; filter: CardFilter; thisTurn?: boolean }
   /** 直前に表向きにしたカード以下のコストの相手のクリーチャーは、次の自分のターンのはじめまで攻撃できない */
@@ -1677,6 +1685,8 @@ export type StaticAbility = (
   | { type: 'firstAttackCreature' }
   /** 自分の山札の上から1枚目をいつでも見てもよい */
   | { type: 'peekTop' }
+  /** バトルゾーンにある自分のカードは、すべての文明を持つ */
+  | { type: 'ownAllCivs' }
   /** クリーチャーはシールドゾーンとマナゾーンに置けない */
   | { type: 'creaturesStayOutOfShieldMana' }
   /** 各ターンはじめて自分のシールドがブレイクされる時、かわりに相手のシールドを1つブレイクする */
@@ -1739,7 +1749,7 @@ export interface ReplacementAbility {
   /** 離れる先がこのゾーンの時だけ（「手札に戻される時」） */
   onlyTo?: ZoneName;
   /** revealOdd（event: lose）：山札の上を表向きにし、コストが奇数なら負けるかわりに5枚引く */
-  instead: 'revealOdd' | 'gearBack' | 'toDeckShuffle' | 'toHand' | 'toMana' | 'toShield' | 'toDeckBottom' | 'toDeckTop' | 'destroySelf' | 'stay' | 'escape' | 'shedUnder' | 'seal' | 'destroyOther' | 'shedTop' | 'unflip' | 'faceUpShieldToGrave' | 'faceUpShieldDown' | 'awakenSelf' | 'detachGear' | 'avertCost' | 'underToDeckBottom' | 'payCards' | 'destroyOwn' | 'discardAllUnder' | 'evolveFromHand' | 'forbiddenCores' | 'shieldToGrave' | 'foeBreaksShield' | 'releaseCellToHyper' | 'millCheck' | 'selfToMana' | 'tapSelf' | 'tapSource' | 'flipSource';
+  instead: 'effects' | 'discardSelf' | 'revealOdd' | 'gearBack' | 'toDeckShuffle' | 'toHand' | 'toMana' | 'toShield' | 'toDeckBottom' | 'toDeckTop' | 'destroySelf' | 'stay' | 'escape' | 'shedUnder' | 'seal' | 'destroyOther' | 'shedTop' | 'unflip' | 'faceUpShieldToGrave' | 'faceUpShieldDown' | 'awakenSelf' | 'detachGear' | 'avertCost' | 'underToDeckBottom' | 'payCards' | 'destroyOwn' | 'discardAllUnder' | 'evolveFromHand' | 'forbiddenCores' | 'shieldToGrave' | 'foeBreaksShield' | 'releaseCellToHyper' | 'millCheck' | 'selfToMana' | 'tapSelf' | 'tapSource' | 'flipSource';
   /** unflip: 下のカードをすべて墓地に置いてから裏返す */
   discardUnder?: boolean;
   /** instead: 'toMana'：タップして置く */
@@ -1770,6 +1780,10 @@ export interface ReplacementAbility {
   byOpponentEffect?: boolean;
   /** event: lose・instead: destroySelf：このクリーチャーを破壊するかわりに、手札からこの名前のカードを1枚捨ててもよい（《MAX・ザ・ジョニー》） */
   orDiscardName?: string;
+  /** instead: 'effects'：かわりに行う効果（離れずにとどまる） */
+  effects?: EffectDef[];
+  /** event: loseFromHand：ダイレクトアタックで負ける時は使えない */
+  exceptAttack?: boolean;
 }
 
 export interface Keywords {
@@ -1892,6 +1906,8 @@ export interface Keywords {
   suicideOnWin?: boolean;
   /** すべてのバトルに勝つ */
   winsAllBattles?: boolean;
+  /** ブレイクするシールドを表向きにし、その中の呪文を1枚、自分がコストを支払わずに唱えてもよい（残りは手札に加わる） */
+  breakOpenSpell?: boolean;
   /** バトル中だけパワーに加える */
   battlePower?: number;
   /** ハンティング：バトル中、自分のハンター1体につきパワー+1000 */
@@ -2303,7 +2319,7 @@ export interface HandTrigger {
    * opponentAttackOrBlock: 相手のクリーチャーが攻撃またはブロックした時（ニンジャ・ストライク）
    * anyAttack: クリーチャーが攻撃する時（鬼エンド）／ownAttack: 自分のクリーチャー（filter に合うもの）が攻撃する時（アタック・チャンスR）
    */
-  when: 'opponentAttack' | 'opponentTurnEnd' | 'ownTurnEnd' | 'anyTurnEnd' | 'ownDestroyed' | 'ownSummon' | 'ownTurnStart' | 'opponentAttackOrBlock' | 'anyAttack' | 'ownAttack' | 'attackedPlayer' | 'ownUnblocked' | 'ownBattle' | 'ownShieldToHand' | 'ownFaceUpShield' | 'ownShieldAdded' | 'ownSpellCast';
+  when: 'opponentAttack' | 'opponentTurnEnd' | 'ownTurnEnd' | 'anyTurnEnd' | 'ownDestroyed' | 'ownSummon' | 'ownTurnStart' | 'opponentAttackOrBlock' | 'anyAttack' | 'ownAttack' | 'attackedPlayer' | 'ownUnblocked' | 'ownBattle' | 'ownShieldToHand' | 'ownFaceUpShield' | 'ownShieldAdded' | 'ownSpellCast' /** 自分のクリーチャー（filter）がブロックした時・攻撃された時 */ | 'ownBlockOrAttacked';
   /** ownSpellCast：このターン、はじめて filter に合うカードを使った時だけ */
   firstThisTurn?: boolean;
   condition?: Condition;
