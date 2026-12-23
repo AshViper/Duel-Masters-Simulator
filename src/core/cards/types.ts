@@ -203,6 +203,8 @@ export interface CardFilter {
   typeLabelExcludes?: string;
   /** 自分のマナゾーンにあるクリーチャーと同じ名前 */
   nameInOwnMana?: boolean;
+  /** 持ち主のシールドゾーンの表向きのクリーチャーと同じ名前 */
+  nameInOwnerFaceUpShield?: boolean;
   /** 誘発したクリーチャーと同じ名前（エンジンが nameIncludes に置き換える） */
   sameNameAsSubject?: boolean;
   /** コストが、直前に選んだ（動かした）カードの枚数以下（「こうして山札の下に置かれたカードの枚数以下のコストを持つ」） */
@@ -284,6 +286,8 @@ export interface TargetSpec {
   ref?: 'event' | 'chosen';
   /** 直前に選んだカードを候補から外す（「選ばなかった相手のクリーチャーすべて」） */
   exceptChosen?: boolean;
+  /** 誘発の原因になったカードは除く（「自身の他のクリーチャー」） */
+  exceptEvent?: boolean;
   /** エンジン内部用：ref: 'event' を誘発の時に決めたカード */
   iids?: string[];
   /** ref で指すカードの中から選ぶ（「その中からカードを1枚」）。選んでも「直前に選んだカード」は変えない */
@@ -331,6 +335,10 @@ export interface Quantity {
   distinctCivs?: boolean;
   /** zone が under の時、発生源自身も1枚として数える（「このクリーチャーに含まれるカード」＝このクリーチャーと下のカード） */
   includeSource?: boolean;
+  /** 直前に選んだクリーチャーに含まれるカードの枚数（クリーチャー自身も数える） */
+  inChosen?: boolean;
+  /** このターン中に攻撃したクリーチャーの数（2回攻撃しても1体） */
+  attackedCreatures?: boolean;
   /** この数に足りない分を数える（「シールドの数が5より少ない分」） */
   shortOf?: number;
 }
@@ -440,6 +448,8 @@ export type Condition =
   /** このクリーチャーがタップしている */
   | { type: 'selfTapped' }
   | { type: 'brokeShieldThisTurn' }
+  /** いまの攻撃で、このクリーチャーがシールドをブレイクした */
+  | { type: 'brokeThisAttack' }
   /** 自分の最初のターン */
   | { type: 'ownFirstTurn' }
   /** 自分が後攻 */
@@ -513,7 +523,7 @@ export type EffectDef =
   /** 相手のクリーチャーが自分より多い数だけGR召喚する */
   | { type: 'grPerExcess' }
   /** この呪文を手札から唱えた後、もう一度、自分の墓地から唱える */
-  | { type: 'recastSelf' }
+  | { type: 'recastSelf'; /** 先に、この条件のカードを自分の手札からちょうど count 枚捨ててもよい（捨てたら唱える） */ discard?: { count: number; filter: CardFilter } }
   /** 山札の上から呪文が count 枚出るまで表向きにし、残りは山札に混ぜ、その呪文を唱える */
   | { type: 'kirikoSpells'; count: number; found?: string[] }
   /** 自分のクリーチャーを数え、1体はその数だけ追加でブレイクし、攻撃中は相手が呪文を唱えられない */
@@ -943,6 +953,8 @@ export type EffectDef =
   | { type: 'shuffleElement' }
   /** このクリーチャーは、次の自分のターンのはじめにアンタップしない */
   | { type: 'skipNextUntap' }
+  /** 自分のシールドゾーンの表向きのカード（束の下も）を count 枚選んで裏向きにする */
+  | { type: 'faceDownShieldCards'; count: number }
   /** 自分の山札の上から1枚目を見て、コストを支払って召喚する・唱えることができる（《ハタモチ・チュリス》） */
   | { type: 'payTopCard' }
   /** 自分の山札の上から2枚を見て、1枚を裏向きの新しいシールドにし、もう1枚を表向きでその上に置く（《フッキード・リカバリー》） */
@@ -1522,6 +1534,8 @@ export type StaticAbility = (
   /** turnStatic：iids のシールドは、発生源がタップしていれば離れない（iids はエンジン内部用） */
   | { type: 'shieldsStay'; iids?: string[] }
   /** このターン、自分が filter に合うカードを使った時 */
+  /** turnStatic で与える誘発（「次の自分のターンのはじめまで、〜が出た時・タップした時」）。能力は when・who・filter だけを見る */
+  | { type: 'turnTrigger'; ability: TriggeredAbility & { when: 'onOtherSummon' | 'onOtherTap' } }
   | { type: 'onPlayThisTurn'; filter: CardFilter; effects: EffectDef[] }
   | { type: 'onBreakThisTurn'; effects: EffectDef[]; chosenOnly?: boolean; iids?: string[]; /** 相手のクリーチャーが自分のシールドをブレイクした時 */ foe?: boolean }
   /** 自分のクリーチャーはすべての文明を持つかのように、その上に進化できる */
@@ -1776,6 +1790,8 @@ export interface Keywords {
   sasageruGrant?: boolean;
   /** バトル中に破壊された時、相手のシールドを1つブレイクしてもよい */
   battleDeathBreak?: boolean;
+  /** このクリーチャーとのバトルで破壊される相手クリーチャーは、墓地に置くかわりに山札の下に置く */
+  battleFoeToDeck?: boolean;
   /** バトルに勝った時、相手のシールドを1つブレイクする（他のカードから与えられた時） */
   battleWinBreak?: boolean;
   /** 自分の他のアンタップしているクリーチャーをこの数タップしなければ、攻撃できない */
@@ -2194,6 +2210,8 @@ export interface AltPlay {
   then?: EffectDef[];
   /** 出す（唱える）前に支払う、マナのかわりのコスト（「コストを支払うかわりに、クリーチャー1体とシールド1つ、そして手札1枚を自分の山札の一番下に置いて」） */
   payFirst?: EffectDef[];
+  /** タップしてバトルゾーンに出る */
+  tapped?: boolean;
   /** フシギバース：自分のクリーチャーを1体タップしてマナゾーンに置き、そのコストだけ少なくする（min より少なくならない） */
   fushigi?: { min: number };
   /** 使えるタイミング（省略時は自分のメインステップ）。attackEndBreak: 自分のクリーチャーの攻撃の終わりに、その攻撃でシールドをブレイクしていれば（キリフダッシュ） */
@@ -2235,7 +2253,7 @@ export interface HandTrigger {
    * opponentAttackOrBlock: 相手のクリーチャーが攻撃またはブロックした時（ニンジャ・ストライク）
    * anyAttack: クリーチャーが攻撃する時（鬼エンド）／ownAttack: 自分のクリーチャー（filter に合うもの）が攻撃する時（アタック・チャンスR）
    */
-  when: 'opponentAttack' | 'opponentTurnEnd' | 'ownTurnEnd' | 'anyTurnEnd' | 'ownDestroyed' | 'ownSummon' | 'ownTurnStart' | 'opponentAttackOrBlock' | 'anyAttack' | 'ownAttack' | 'attackedPlayer' | 'ownUnblocked' | 'ownBattle' | 'ownShieldToHand' | 'ownFaceUpShield' | 'ownSpellCast';
+  when: 'opponentAttack' | 'opponentTurnEnd' | 'ownTurnEnd' | 'anyTurnEnd' | 'ownDestroyed' | 'ownSummon' | 'ownTurnStart' | 'opponentAttackOrBlock' | 'anyAttack' | 'ownAttack' | 'attackedPlayer' | 'ownUnblocked' | 'ownBattle' | 'ownShieldToHand' | 'ownFaceUpShield' | 'ownShieldAdded' | 'ownSpellCast';
   /** ownSpellCast：このターン、はじめて filter に合うカードを使った時だけ */
   firstThisTurn?: boolean;
   condition?: Condition;

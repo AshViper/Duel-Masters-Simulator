@@ -547,6 +547,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   }
   if (f.maxCost !== undefined && d.cost > f.maxCost) return false;
   if (f.minCost !== undefined && d.cost < f.minCost) return false;
+  if (f.nameInOwnerFaceUpShield && !faceUpShieldCards(state, inst.owner).some((x) => isCreatureType(def(state, reg, x).type) && def(state, reg, x).name === d.name)) return false;
   if (f.nameInOwnMana && !state.players[inst.owner].zones.mana.some((x) => isCreatureType(def(state, reg, x).type) && def(state, reg, x).name === d.name)) return false;
   if (f.sameCostAsSourceSide && !(source && state.players[state.cards[source].owner].zones.battle.some((x) => isCreatureType(def(state, reg, x).type) && def(state, reg, x).cost === d.cost))) return false;
   if (f.costNotInOwnBattle && state.players[inst.owner].zones.battle.some((x) => x !== iid && def(state, reg, x).cost === d.cost)) return false;
@@ -1423,6 +1424,11 @@ export function targetCandidates(state: GameState, reg: CardRegistry, controller
 }
 
 /** 数を数える。noPower なら元のパワーで判定（常在効果の中から呼ぶ時の循環防止）。source は「他の」の判定用 */
+/** シールドゾーンの表向きのカード（束の下にあるものも） */
+export function faceUpShieldCards(state: GameState, player: PlayerId): string[] {
+  return state.players[player].zones.shield.flatMap((x) => [x, ...state.cards[x].under]).filter((x) => state.cards[x].faceUp);
+}
+
 export function countQuantity(state: GameState, reg: CardRegistry, controller: PlayerId, q: Quantity, noPower = false, source?: string): number {
   if (q.shortOf !== undefined) return Math.max(0, q.shortOf - countQuantity(state, reg, controller, { ...q, shortOf: undefined }, noPower, source));
   const players: PlayerId[] = q.who === 'self' ? [controller] : q.who === 'opponent' ? [other(controller)] : [controller, other(controller)];
@@ -1437,6 +1443,8 @@ export function countQuantity(state: GameState, reg: CardRegistry, controller: P
     const key = q.thisTurnLog === 'summoned' ? 'smn' : 'in';
     return players.reduce<number>((a, p) => a + (state.usedThisTurn ?? []).filter((k) => k.startsWith(`${key}:${p}:`)).map((k) => k.slice(key.length + 3)).filter((x) => state.cards[x] && matchFilter(state, reg, x, q.filter)).length, 0);
   }
+  if (q.attackedCreatures) return new Set((state.usedThisTurn ?? []).filter((k) => k.startsWith('atk:'))).size;
+  if (q.inChosen) return (state.lastChosen ?? []).reduce((a, x) => a + (state.cards[x]?.zone === 'battle' ? state.cards[x].under.length + 1 : 0), 0);
   if (q.attacksThisTurn) return players.reduce<number>((a, p) => a + (state.players[p].attacksThisTurn ?? 0), 0);
   if (q.discardedThisTurn) return players.reduce<number>((a, p) => a + (state.players[p].discardedThisTurn ?? 0), 0);
   // 「このターンに使った自分の呪文またはタマシード1枚につき」
@@ -1449,7 +1457,7 @@ export function countQuantity(state: GameState, reg: CardRegistry, controller: P
     return inst.under.filter((iid) => matchFilter(state, reg, iid, q.filter, source, noPower)).length + (q.includeSource && inst.zone === 'battle' ? 1 : 0);
   }
   const zones = [q.zone, ...(q.extraZones ?? [])].filter((z, i, a) => a.indexOf(z) === i) as Exclude<Quantity['zone'], 'under'>[];
-  const hits = players.flatMap((p) => zones.flatMap((zone) => (zone === 'battle' ? [...inBattle(p), ...finalFields(p)] : zoneList(state, p, zone)).filter((iid) => matchFilter(state, reg, iid, q.filter, source, noPower))));
+  const hits = players.flatMap((p) => zones.flatMap((zone) => (zone === 'battle' ? [...inBattle(p), ...finalFields(p)] : zone === 'shield' && q.filter?.faceUp ? faceUpShieldCards(state, p) : zoneList(state, p, zone)).filter((iid) => matchFilter(state, reg, iid, q.filter, source, noPower))));
   // 「コストが異なる〜1体につき」：コストの種類の数
   if (q.distinctCivs) return new Set(hits.flatMap((iid) => def(state, reg, iid).civilizations).filter((c) => c !== 'zero')).size;
   if (q.sumCost) return players.flatMap((p) => (q.zone === 'battle' ? inBattle(p) : state.players[p].zones[q.zone as 'mana'])).filter((x) => matchFilter(state, reg, x, q.filter, source)).reduce((a, x) => a + def(state, reg, x).cost, 0);
@@ -1624,6 +1632,8 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       return state.activePlayer === controller && state.turn <= 2;
     case 'battleWinsThisTurn':
       return (state.usedThisTurn ?? []).filter((x) => x.startsWith(`bwin:${controller}:`)).length === c.count;
+    case 'brokeThisAttack':
+      return (state.cards[source ?? '']?.brokeThisAttack ?? 0) > 0;
     case 'brokeShieldThisTurn':
       return state.cards[source ?? '']?.brokeShieldTurn === state.turn;
     case 'selfTapped':
