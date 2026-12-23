@@ -283,7 +283,7 @@ export type GameEvent =
   | { type: 'CREATURE_TAPPED'; iid: string }
   /** バトルゾーンのクリーチャーが相手の能力で選ばれた（by: 選んだ能力の持ち主） */
   | { type: 'CARD_TARGETED'; iid: string; by: PlayerId }
-  | { type: 'BATTLE_WON'; winner: string; loser: string }
+  | { type: 'BATTLE_WON'; winner: string; loser: string; blocked?: boolean }
   /** ガチンコ・ジャッジ（player がした側。mine/theirs: めくったカード、山札が無ければ null。value: 比べたコスト・パワー） */
   | { type: 'GACHINKO_JUDGE'; player: PlayerId; power?: boolean; mine: string | null; theirs: string | null; myValue: number; theirValue: number; win: boolean }
   | { type: 'SHIELD_BROKEN'; player: PlayerId; iid: string }
@@ -334,7 +334,7 @@ export type Task =
   | { kind: 'orderShieldTriggers'; player: PlayerId; iids: string[]; by?: string }
   /** subChecked: 「かわりにこのクリーチャーにバトルさせてもよい」をもう確かめた */
   | { kind: 'battle'; /** onOwnBattle を誘発した */ announced?: boolean; attacker: string; defender: string; subChecked?: boolean; /** battleBecomeTop を行った */ becameTop?: boolean }
-  | { kind: 'battleWon'; winner: string; loser: string }
+  | { kind: 'battleWon'; winner: string; loser: string; /** 勝ったのがブロックしたクリーチャー */ blocked?: boolean }
   /** after: 唱えた後、墓地のかわりに置く場所 */
   /** paid: マナゾーンのカードをタップして唱えた */
   /** from: 唱える前にカードがあったゾーン（「自分の手札から呪文を唱えた時」「自分の墓地から呪文を唱えた時」） */
@@ -426,6 +426,8 @@ export interface CombatState {
   target: AttackTarget;
   /** ブロックしたクリーチャー */
   blocker?: string;
+  /** プレイヤーへの攻撃がブロックされた */
+  playerBlocked?: boolean;
   /** ブロックしてもバトルをしない（skipBattle） */
   noBattle?: boolean;
   /** 必ずこのクリーチャーがブロックする */

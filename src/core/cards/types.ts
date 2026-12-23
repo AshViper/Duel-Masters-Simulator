@@ -231,6 +231,8 @@ export interface CardFilter {
   nameEquals?: string;
   /** 発生源が「選んだ名前」のカード */
   nameIsChosen?: boolean;
+  /** この種族（部分一致）のクリーチャーから進化する進化クリーチャー */
+  evolvesFromRace?: string;
   /** 発生源が選んだ種族を持つ */
   raceIsChosen?: boolean;
   /** 種族の名前がちょうどこれ（エンジン内部用：raceIsChosen を、選んだ種族に決めたもの） */
@@ -435,7 +437,7 @@ export type Condition =
    */
   | { type: 'entry'; self?: boolean; iid?: string; summoned?: boolean; from?: ZoneName[]; notFrom?: ZoneName[] }
   /** 攻撃中のクリーチャーがプレイヤーを攻撃している（「相手プレイヤーを攻撃する時」） */
-  | { type: 'attackingPlayer' }
+  | { type: 'attackingPlayer'; /** ブロックされる前の攻撃先を見る（ブロックされると、攻撃先はブロックしたクリーチャーに変わる） */ beforeBlock?: boolean }
   /** このクリーチャーが、その能力（D・D・D など。AltPlay.name）で出た */
   /** このクリーチャー自身が条件に合う（「このクリーチャーの名前が《〜》であれば」） */
   | { type: 'selfMatches'; filter: CardFilter }
@@ -1367,6 +1369,10 @@ export interface TriggeredAbility {
   byFoe?: boolean;
   /** 引いたプレイヤー自身のターンの、最初のドローの時だけ（onDraw） */
   firstDrawOwnTurn?: boolean;
+  /** onDraw：自分のターンのはじめに引くカードは除く */
+  exceptTurnDraw?: boolean;
+  /** onBattleWin：ブロックしたバトルで相手を破壊した時だけ */
+  asBlockerKill?: boolean;
   /** {xB} の能力（スーパー・S・トリガー）。シールドがないものとして使う時は条件を無視する */
   superBack?: boolean;
   when: TriggerEvent;
@@ -1611,6 +1617,10 @@ export type StaticAbility = (
   /** turnStatic で与える誘発（「次の自分のターンのはじめまで、〜が出た時・タップした時」）。能力は when・who・filter だけを見る */
   | { type: 'turnTrigger'; ability: TriggeredAbility & { when: 'onOtherSummon' | 'onOtherTap' } }
   | { type: 'onPlayThisTurn'; filter: CardFilter; effects: EffectDef[] }
+  /** 自分の墓地に置かれるカード（発生源以外）は、かわりにタップしてマナゾーンに置く */
+  | { type: 'graveToMana' }
+  /** 自分のクリーチャーがブレイクしたシールドを、相手は見せる */
+  | { type: 'revealBroken' }
   | { type: 'onBreakThisTurn'; effects: EffectDef[]; chosenOnly?: boolean; iids?: string[]; /** 相手のクリーチャーが自分のシールドをブレイクした時 */ foe?: boolean }
   /** 自分のクリーチャーはすべての文明を持つかのように、その上に進化できる */
   | { type: 'evolveAnyCiv' }
@@ -2014,6 +2024,8 @@ export interface Keywords {
   spellToHyperspatial?: boolean | 'fromHand';
   /** バトルする時、山札の上からクリーチャーが出るまで表向きにし、ターンの終わりまでそのクリーチャーになる（表向きのカードは墓地へ） */
   battleBecomeTop?: boolean;
+  /** バトルに負ける時、破壊されるかわりに、バトルしている2体とも持ち主のマナゾーンに置く */
+  loseBothToMana?: boolean;
   /** 唱えた後、墓地のかわりに山札の下に置く／山札に加えてシャッフルする */
   spellToDeck?: 'bottom' | 'shuffle';
   /** 水晶チャージャー：唱えた後、墓地のかわりに裏向きでマナゾーンに置く */

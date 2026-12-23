@@ -2308,6 +2308,7 @@ export class Ctx {
         }
         if (b) {
           s.cards[b].tapped = true;
+          s.combat.playerBlocked = s.combat.target.kind === 'player';
           s.combat.target = { kind: 'creature', iid: b };
           s.combat.blocker = b;
           if (keywords(s, this.reg, b).blocker) s.players[task.defender].blocksThisTurn = (s.players[task.defender].blocksThisTurn ?? 0) + 1;
@@ -2529,6 +2530,11 @@ export class Ctx {
           const cap = keywords(s, this.reg, me).battleImmuneVsPowerAtMost;
           if (cap !== undefined && losers.includes(me) && power(s, this.reg, opp) <= cap) losers.splice(losers.indexOf(me), 1);
         }
+        // 「バトルに負ける時、破壊されるかわりに、2体とも持ち主のマナゾーンに置く」
+        if (losers.some((l) => keywords(s, this.reg, l).loseBothToMana)) {
+          this.insertFront(...[attacker, defender].map((iid): Task => ({ kind: 'leave', iid, to: 'mana', cause: 'effect' })));
+          return false;
+        }
         const leaves = losers.filter((l) => !safe.includes(l)).map((l): Task => ({ kind: 'leave', iid: l, to: 'graveyard', cause: 'destroy', by: l === attacker ? defender : attacker, ...(byResult.includes(l) ? { inBattle: true } : {}) }));
         // 「バトルに勝った時」は負けた側の破壊を処理してから誘発させる
         const winner = winsA !== winsD ? (winsA ? attacker : defender) : winsA ? null : pa > pd ? attacker : pd > pa ? defender : null;
@@ -2536,12 +2542,12 @@ export class Ctx {
         for (const l of losers) this.triggerFrom(l, 'onBattleLose', undefined, l === attacker ? defender : attacker);
         for (const l of losers)
           if (keywords(s, this.reg, l).battleDeathBreak) this.addTrigger(s.cards[l].owner, l, this.effectTasks(s.cards[l].owner, l, [{ type: 'optional', effects: [{ type: 'breakShields', count: 1 }] }]));
-        this.insertFront(...leaves, ...(winner && !losers.includes(winner) ? [{ kind: 'battleWon', winner, loser: winner === attacker ? defender : attacker } as Task] : []));
+        this.insertFront(...leaves, ...(winner && !losers.includes(winner) ? [{ kind: 'battleWon', winner, loser: winner === attacker ? defender : attacker, blocked: winner === blocker } as Task] : []));
         return false;
       }
 
       case 'battleWon':
-        if (s.cards[task.winner]?.zone === 'battle') this.emit({ type: 'BATTLE_WON', winner: task.winner, loser: task.loser });
+        if (s.cards[task.winner]?.zone === 'battle') this.emit({ type: 'BATTLE_WON', winner: task.winner, loser: task.loser, blocked: task.blocked });
         return false;
 
       case 'beforeBreak':
@@ -2835,6 +2841,7 @@ export class Ctx {
           // シールド・ゴーで表向きのシールドは、手札に加えるかわりに墓地へ
           const goDown = s.cards[sh].faceUp && !!def(s, this.reg, sh).keywords?.shieldGo;
           this.moveCard(sh, burn || goDown ? 'graveyard' : 'hand');
+          if (activeStatics(s, this.reg).some((a) => a.static.type === 'revealBroken' && a.controller === task.breaker)) this.log(`ブレイクされたシールドを見せた：${this.name(sh)}`, task.defender);
           if (goDown) continue;
           this.emit({ type: 'SHIELD_BROKEN', player: task.defender, iid: sh });
           // 表向きの城は手札に加わらず墓地に置かれる
@@ -9028,7 +9035,7 @@ export class Ctx {
       case 'CARD_DRAWN': {
         const drawn = s.players[e.player].drawnThisTurn ?? 1;
         if (s.cards[e.iid]?.zone === 'hand') this.triggerFrom(e.iid, 'onSelfDrawn');
-        for (const iid of battleAll()) this.triggerFrom(iid, 'onDraw', (ab) => this.whoMatches(ab.who, s.cards[iid].owner, e.player) && drawn >= (ab.minDrawCount ?? 1) && (!ab.firstDrawOwnTurn || (drawn === 1 && e.player === s.activePlayer)));
+        for (const iid of battleAll()) this.triggerFrom(iid, 'onDraw', (ab) => this.whoMatches(ab.who, s.cards[iid].owner, e.player) && drawn >= (ab.minDrawCount ?? 1) && (!ab.firstDrawOwnTurn || (drawn === 1 && e.player === s.activePlayer)) && !(ab.exceptTurnDraw && drawn === 1 && e.player === s.activePlayer));
         break;
       }
       case 'CREATURE_SUMMONED':
@@ -9320,7 +9327,7 @@ export class Ctx {
           wp.battleWinsThisTurn = (wp.battleWinsThisTurn ?? 0) + 1;
         }
         if (s.cards[e.winner]?.zone === 'battle' && keywords(s, this.reg, e.winner).untapOnBattleWin) s.cards[e.winner].tapped = false;
-        this.triggerFrom(e.winner, 'onBattleWin', undefined, e.loser);
+        this.triggerFrom(e.winner, 'onBattleWin', (ab) => !ab.asBlockerKill || (!!e.blocked && s.cards[e.loser]?.zone !== 'battle'), e.loser);
         if (keywords(s, this.reg, e.winner).battleWinBreak) this.addTrigger(s.cards[e.winner].owner, e.winner, this.effectTasks(s.cards[e.winner].owner, e.winner, [{ type: 'breakShields', count: 1 }]));
         // 「自分のクリーチャーがバトルに勝った時」：他のクリーチャーと、「他の」でなければ勝ったクリーチャー自身も
         const wOwner = s.cards[e.winner].owner;
@@ -9553,6 +9560,12 @@ export class Ctx {
     if (from === 'battle' && to !== 'battle') {
       delete inst.noUntapWhile;
       for (const c of Object.values(s.cards)) if (c.noUntapWhile === iid) delete c.noUntapWhile;
+    }
+    if (to === 'graveyard' && from !== 'graveyard' && activeStatics(s, this.reg).some((a) => a.static.type === 'graveToMana' && a.controller === inst.owner && a.source !== iid)) {
+      this.log(`${this.name(iid)} は墓地に置かれるかわりにマナゾーンへ`, inst.owner);
+      this.moveCard(iid, 'mana', opts);
+      if (inst.zone === 'mana') inst.tapped = true;
+      return;
     }
     // 「このクリーチャーがどこからでも墓地に置かれる時、かわりに〜」
     if (to === 'graveyard' && from !== 'graveyard' && !(from === 'battle' && abilitiesIgnored(s, this.reg, iid))) {

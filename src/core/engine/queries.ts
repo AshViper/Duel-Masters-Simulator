@@ -544,6 +544,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.civilizations && !f.civilizations.some((c) => civs.includes(c))) return false;
   if (f.race && !hasRace(d, f.race)) return false;
   if (f.races && !f.races.some((x) => d.races.some((r) => r.includes(x)))) return false;
+  if (f.evolvesFromRace && !(d.type === 'evolution' && d.evolvesFrom?.race?.includes(f.evolvesFromRace))) return false;
   if (f.nonEvolution && (d.type === 'evolution' || (inst.zone === 'battle' && inst.under.length > 0))) return false;
   if (f.hyperForm && !d.hyperForm) return false;
   if (f.hyperMode && !inst.hyper) return false;
@@ -1639,7 +1640,7 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
     case 'selfMatches':
       return !!source && matchFilter(state, reg, source, c.filter, source, noPower);
     case 'attackingPlayer':
-      return state.combat?.target.kind === 'player';
+      return state.combat?.target.kind === 'player' || (!!c.beforeBlock && !!state.combat?.playerBlocked);
     case 'shieldAddedThisTurn':
       return (state.players[c.who === 'self' ? controller : other(controller)].shieldsAddedThisTurn ?? 0) >= (c.min ?? 1);
     case 'discardedThisTurn':
