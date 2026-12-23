@@ -24,6 +24,7 @@ updated: 2026-12-23
 - 見せ場のカットイン（S・トリガー・G・ストライク・革命チェンジ・侵略・ニンジャ・ストライクなど。エンジンの `CUT_IN` イベント）（2026-12-01）
 
 ## やりかけ・気になる点
+- 2026-12-24 旧弾（無印から順）：DM-01〜23 は手動0。次は DM-24（手動64枚。O・ドライブ、マナ8枚タップ、文明を足す能力）。worktree `F:\Git\dm-classic`（ブランチ auto-dm01）。実アプリは未確認。
 - 2026-12-24 X・Rの商品：x26〜x14・r23〜r09 は手動0（`officialRestX.ts` と `officialRestY.ts`、worktree `F:/Git/dm-xr` の `auto-xr`）。実アプリは未確認。次は r08s → x12 → r08。落とし穴は `log/2026-12-24.md`
 - 2026-12-23 rp10 は手動0（`officialRestK.ts`、テスト `cards.restK.test.ts` は1枚ずつエンジンで動かして確認）。実アプリは未確認
 - 2026-12-23 rp09 は手動0（`officialRestL.ts`、テスト `cards.restL.test.ts`）。実アプリは未確認
