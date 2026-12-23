@@ -4786,6 +4786,32 @@ export class Ctx {
       case 'tamaseedsBecomeCreatures':
         s.players[controller].tamaseedCreatureTurn = s.turn;
         return false;
+      case 'zeronLink': {
+        const me = s.cards[source];
+        const origin = s.players[controller].zones.battle.find((x) => def(s, this.reg, x).typeLabel === '零龍の儀');
+        if (!me || me.zone !== 'battle' || me.zeronLinked || !origin) return false;
+        me.zeronLinked = true;
+        this.log(`${this.name(source)} を ${this.name(origin)} にリンクした`, controller);
+        this.insertFront(...this.effectTasks(controller, source, [...e.then, { type: 'zeronBirth' }]));
+        return false;
+      }
+      case 'zeronBirth': {
+        const bz = s.players[controller].zones.battle;
+        const origin = bz.find((x) => def(s, this.reg, x).typeLabel === '零龍の儀');
+        const linked = bz.filter((x) => s.cards[x].zeronLinked);
+        if (!origin || linked.length < 4) return false;
+        for (const x of linked) {
+          bz.splice(bz.indexOf(x), 1);
+          s.cards[origin].under.push(x);
+        }
+        s.cards[origin].king = true;
+        this.log('零龍卍誕！', controller);
+        this.triggerFrom(origin, 'onZeronBirth');
+        return false;
+      }
+      case 'zeroFoePower':
+        s.players[other(controller)].powerZeroTurn = s.turn;
+        return false;
       case 'civBury': {
         const civs = ['light', 'water', 'darkness', 'fire', 'nature'] as const;
         const picked = [...(e.picked ?? [])];
@@ -8045,7 +8071,7 @@ export class Ctx {
         }
         if (e.from === 'graveyard' && e.to !== 'graveyard' && s.cards[e.iid]) {
           const gOwner = s.cards[e.iid].owner;
-          for (const b of battleAll()) this.triggerFrom(b, 'onGraveLeft', (ab) => this.whoMatches(ab.who, s.cards[b].owner, gOwner), e.iid);
+          for (const b of battleAll()) this.triggerFrom(b, 'onGraveLeft', (ab) => this.whoMatches(ab.who, s.cards[b].owner, gOwner) && (!ab.movedTo || e.to === ab.movedTo), e.iid);
         }
         if (e.to === 'hyperspatial' && e.from !== 'hyperspatial' && s.cards[e.iid]?.zone === 'hyperspatial') {
           const hOwner = s.cards[e.iid].owner;

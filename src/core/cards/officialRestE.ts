@@ -22,6 +22,11 @@ const equippedKeywords = (keywords: Keywords, other: string): StaticAbility => (
 /** [OL] などの本文：「このクリーチャーが出た時、本文」として引かれる */
 const olBody = (body: string, ...effects: EffectDef[]): [string, LineDef] => [`このクリーチャーが出た時、${body}`, { abilities: [{ when: 'onSummon', effects }] }];
 
+/** 零龍星雲：誘発したら零無にリンクしてもよい。そうしたら effects */
+const nebula = (when: TriggeredAbility['when'], extra: Partial<TriggeredAbility>, ...effects: EffectDef[]): LineDef => ({
+  abilities: [{ when, ...extra, optional: true, effects: [{ type: 'zeronLink', then: effects }] }],
+});
+
 const RAW: [string, Def][] = [
   [
     'これをクロスしたクリーチャーに《ロード・オブ・レジェンドソード》もクロスされていれば、そのクリーチャーのパワーを+4000のかわりに+12000する。',
@@ -202,6 +207,23 @@ const RAW: [string, Def][] = [
   [
     'キリフダReVo:このクリーチャーが「キリフダッシュ」能力によってバトルゾーンに出たターンの間、相手がクリーチャーをバトルゾーンに出す時、相手はかわりにそれをマナゾーンに置く。',
     statics({ type: 'enterInstead', who: 'opponent', filter: creature, to: 'mana', condition: { type: 'and', conditions: [{ type: 'selfEnteredThisTurn' }, { type: 'selfMatches', filter: { altPlayName: 'キリフダッシュ' } }] } }),
+  ],
+  ['ゲーム開始時、このカードと、異なる4種類の零龍星雲を、リンクせずにバトルゾーンに置く。', MERGED],
+  ['ゲーム開始時、相手はもう1枚カードを引く。', MERGED],
+  ['零龍カードはバトルゾーンを離れない。', statics({ type: 'grantKeyword', keywords: { cannotLeave: true }, appliesTo: { owner: 'self', filter: { typeLabelIncludes: '零龍' } } })],
+  ['零龍卍誕:自分の4枚目の零龍星雲をこのカードとリンクした時、5枚全部を裏返して、1体のリンクしたクリーチャーにする。', MERGED],
+  ['このクリーチャーが零龍卍誕した時、そのターン、相手のクリーチャーすべてのパワーを0にする。', { abilities: [{ when: 'onZeronBirth', effects: [{ type: 'zeroFoePower' }] }] }],
+  [
+    'カードを自分の墓地からバトルゾーンに出した時、この零龍星雲を自分の《滅亡の起源 零無》にリンクしてもよい。そうしたら、自分の山札の上から2枚を墓地に置く。',
+    nebula('onGraveLeft', { who: 'self', movedTo: 'battle' }, { type: 'deckTopTo', count: 2, to: 'graveyard' }),
+  ],
+  [
+    'カードを自分の墓地に置いた時、自分の墓地にカードが8枚以上あれば、この零龍星雲を自分の《滅亡の起源 零無》にリンクしてもよい。そうしたら、相手のクリーチャーを1体選ぶ。このターン、そのクリーチャーのパワーを-3000する。',
+    nebula('onGravePut', { who: 'self', condition: { type: 'compare', left: { who: 'self', zone: 'graveyard' }, op: '>=', right: 8 } }, { type: 'powerMod', target: { owner: 'opponent', zone: 'battle', count: 1, filter: creature }, amount: -3000 }),
+  ],
+  [
+    'クリーチャーが破壊された時、このターン中、他に2体以上破壊されていたら、この零龍星雲を自分の《滅亡の起源 零無》にリンクしてもよい。そうしたら、闇のカードを1枚、自分の墓地から手札に戻す。',
+    nebula('onOtherDestroyed', { who: 'any', condition: { type: 'destroyedThisTurn', min: 3 } }, { type: 'move', target: { owner: 'self', zone: 'graveyard', count: 1, filter: { civilization: 'darkness' } }, to: 'hand' }),
   ],
 ];
 

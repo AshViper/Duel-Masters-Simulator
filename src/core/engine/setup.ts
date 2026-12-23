@@ -68,7 +68,16 @@ export function createGame(opts: NewGameOptions, reg: CardRegistry): GameState {
   });
 
   const ctx = new Ctx(state, reg);
+  const zeron: PlayerId[] = [];
   for (const p of [0, 1] as PlayerId[]) {
+    // 零龍：零龍の儀と異なる4種類の零龍星雲があれば、リンクせずにバトルゾーンに置く
+    const label = (x: string) => reg[state.cards[x].cardId].typeLabel;
+    const origin = players[p].zones.deck.find((x) => label(x) === '零龍の儀');
+    const nebulae = [...new Map(players[p].zones.deck.filter((x) => label(x) === '零龍星雲').map((x) => [reg[state.cards[x].cardId].name, x])).values()];
+    if (origin && nebulae.length >= 4) {
+      for (const x of [origin, ...nebulae.slice(0, 4)]) ctx.moveCard(x, 'battle');
+      zeron.push(p);
+    }
     // サイキック・クリーチャーは山札に入れず、超次元ゾーンに置く
     for (const iid of players[p].zones.deck.filter((x) => reg[state.cards[x].cardId].psychic)) ctx.moveCard(iid, 'hyperspatial');
     // GRクリーチャーは山札に入れず、シャッフルして超GRゾーンに置く
@@ -98,6 +107,8 @@ export function createGame(opts: NewGameOptions, reg: CardRegistry): GameState {
     }
     ctx.draw(p, config.initialHand);
   }
+  // 「ゲーム開始時、相手はもう1枚カードを引く」
+  for (const p of zeron) ctx.draw(p === 0 ? 1 : 0, 1);
   // 最初の手札・シールドは「このターンに引いた・置かれた枚数」に数えない
   for (const pl of state.players) {
     pl.drawnThisTurn = 0;

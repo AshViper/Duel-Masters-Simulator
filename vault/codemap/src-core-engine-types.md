@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-23
 ---
-# src/core/engine/types.ts（507行）
+# src/core/engine/types.ts（521行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -13,23 +13,23 @@ generated: 2026-12-23
 - L3 **export** type `PlayerId`
 - L4 **export** const `other`
 - L7 **export** interface `CardInstance`
-- L128 **export** interface `PlayerState`
-- L189 **export** type `Phase`
-- L191 **export** const `PHASE_LABEL`
-- L201 **export** const `INTERACTIVE_PHASES`
-- L203 **export** interface `GameConfig`
-- L212 **export** const `DEFAULT_CONFIG`
-- L220 **export** type `GameEvent`
-- L261 **export** type `AttackTarget`
-- L264 **export** type `LeaveCause`
-- L268 **export** interface `TriggerGroup`
-- L276 **export** type `Task`
-- L338 **export** type `Pending`
-- L362 **export** interface `LogEntry`
-- L369 **export** interface `CombatState`
-- L390 **export** interface `TurnStatic`
-- L405 **export** interface `GameState`
-- L462 **export** type `Action`
-- L495 **export** interface `LoopStep`
-- L500 **export** interface `LoopState`
+- L136 **export** interface `PlayerState`
+- L203 **export** type `Phase`
+- L205 **export** const `PHASE_LABEL`
+- L215 **export** const `INTERACTIVE_PHASES`
+- L217 **export** interface `GameConfig`
+- L226 **export** const `DEFAULT_CONFIG`
+- L234 **export** type `GameEvent`
+- L275 **export** type `AttackTarget`
+- L278 **export** type `LeaveCause`
+- L282 **export** interface `TriggerGroup`
+- L290 **export** type `Task`
+- L352 **export** type `Pending`
+- L376 **export** interface `LogEntry`
+- L383 **export** interface `CombatState`
+- L404 **export** interface `TurnStatic`
+- L419 **export** interface `GameState`
+- L476 **export** type `Action`
+- L509 **export** interface `LoopStep`
+- L514 **export** interface `LoopState`
 

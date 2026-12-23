@@ -11,6 +11,8 @@ export interface CardInstance {
   chosenRace?: string;
   /** 超次元ゾーンに置いて覚えているカード */
   heldIid?: string;
+  /** 零無にリンクした零龍星雲 */
+  zeronLinked?: boolean;
   /** foeCostCut の呪文を唱える時に選んだ、相手のクリーチャー */
   costFoe?: string;
   olUses?: { turn: number; before: number; after: number };
@@ -136,6 +138,8 @@ export interface PlayerState {
   enteredNames?: string[];
   /** このターン番号の間、タマシードがクリーチャーになっている */
   tamaseedCreatureTurn?: number;
+  /** このターン番号の間、このプレイヤーのクリーチャーのパワーを0にする */
+  powerZeroTurn?: number;
   ownDestroyedThisTurn?: number;
   id: PlayerId;
   name: string;

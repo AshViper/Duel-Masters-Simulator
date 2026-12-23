@@ -13,6 +13,10 @@ import type { ZoneName } from './types';
 const base = { packName: '(T 1/1)', imageUrl: '', rarity: 'C', mana: '1', illustrator: '', flavor: '' };
 type F = { name: string; type: string; civilization: string; cost: string; power: string; race: string; abilities: string[] };
 const FACES: Record<string, F[]> = {
+  c4: [{"name": "復活の儀", "type": "零龍星雲", "civilization": "闇", "cost": "", "power": "", "race": "", "abilities": ["カードを自分の墓地からバトルゾーンに出した時、この零龍星雲を自分の《滅亡の起源 零無》にリンクしてもよい。そうしたら、自分の山札の上から２枚を墓地に置く。"]}, {"name": "零龍", "type": "零龍クリーチャー", "civilization": "闇", "cost": "0", "power": "0", "race": "マスター・ドラゴンZ", "abilities": ["ワールド・ブレイカー（このクリーチャーは相手のシールドをすべてブレイクする）", "このクリーチャーが零龍卍誕した時、そのターン、相手のクリーチャーすべてのパワーを０にする。", "このクリーチャーは、パワーが０以下の間バトルゾーンを離れず、すべてのバトルに勝つ。", "このカードがバトルゾーン以外のゾーンにあれば、自分はゲームに負ける。"]}],
+  c5: [{"name": "墓地の儀", "type": "零龍星雲", "civilization": "闇", "cost": "", "power": "", "race": "", "abilities": ["カードを自分の墓地に置いた時、自分の墓地にカードが８枚以上あれば、この零龍星雲を自分の《滅亡の起源 零無》にリンクしてもよい。そうしたら、相手のクリーチャーを１体選ぶ。このターン、そのクリーチャーのパワーを－3000 する。"]}, {"name": "零龍", "type": "零龍クリーチャー", "civilization": "闇", "cost": "0", "power": "0", "race": "マスター・ドラゴンZ", "abilities": ["ワールド・ブレイカー（このクリーチャーは相手のシールドをすべてブレイクする）", "このクリーチャーが零龍卍誕した時、そのターン、相手のクリーチャーすべてのパワーを０にする。", "このクリーチャーは、パワーが０以下の間バトルゾーンを離れず、すべてのバトルに勝つ。", "このカードがバトルゾーン以外のゾーンにあれば、自分はゲームに負ける。"]}],
+  c7: [{"name": "破壊の儀", "type": "零龍星雲", "civilization": "闇", "cost": "", "power": "", "race": "", "abilities": ["クリーチャーが破壊された時、このターン中、他に２体以上破壊されていたら、この零龍星雲を自分の《滅亡の起源 零無》にリンクしてもよい。そうしたら、闇のカードを１枚、自分の墓地から手札に戻す。"]}, {"name": "零龍", "type": "零龍クリーチャー", "civilization": "闇", "cost": "0", "power": "0", "race": "マスター・ドラゴンZ", "abilities": ["ワールド・ブレイカー（このクリーチャーは相手のシールドをすべてブレイクする）", "このクリーチャーが零龍卍誕した時、そのターン、相手のクリーチャーすべてのパワーを０にする。", "このクリーチャーは、パワーが０以下の間バトルゾーンを離れず、すべてのバトルに勝つ。", "このカードがバトルゾーン以外のゾーンにあれば、自分はゲームに負ける。"]}],
+  c8: [{"name": "滅亡の起源 零無", "type": "零龍の儀", "civilization": "闇", "cost": "", "power": "", "race": "", "abilities": ["ゲーム開始時、このカードと、異なる４種類の零龍星雲を、リンクせずにバトルゾーンに置く。", "ゲーム開始時、相手はもう１枚カードを引く。", "零龍カードはバトルゾーンを離れない。", "零龍卍誕：自分の４枚目の零龍星雲をこのカードとリンクした時、５枚全部を裏返して、１体のリンクしたクリーチャーにする。"]}, {"name": "零龍", "type": "零龍クリーチャー", "civilization": "闇", "cost": "0", "power": "0", "race": "マスター・ドラゴンZ", "abilities": ["ワールド・ブレイカー（このクリーチャーは相手のシールドをすべてブレイクする）", "このクリーチャーが零龍卍誕した時、そのターン、相手のクリーチャーすべてのパワーを０にする。", "このクリーチャーは、パワーが０以下の間バトルゾーンを離れず、すべてのバトルに勝つ。", "このカードがバトルゾーン以外のゾーンにあれば、自分はゲームに負ける。"]}],
   c0: [{"name": "魔導器プロテクト", "type": "サイキック・クリーチャー", "civilization": "光", "cost": "2", "power": "3000", "race": "メカ・デル・ソル", "abilities": ["ブロッカー（このクリーチャーをタップして、相手クリーチャーの攻撃先をこのクリーチャーに変更してもよい）", "このクリーチャーは、相手プレイヤーを攻撃できない。", "自分の他のクリーチャーが出た時、このクリーチャーを《次元のクイーン・オブ・プロテクション》（ルビ：じげん）側に裏返し、そのクリーチャーにクロスしてもよい。"]}, {"name": "次元のクイーン・オブ・プロテクション", "type": "サイキック・クロスギア", "civilization": "光", "cost": "5", "power": "", "race": "", "abilities": ["クロスギア：このカードをバトルゾーンに置く。クリーチャーにクロスするには、このカードのコストをもう一度支払う。そのクリーチャーが離れても、このカードは残る。", "これをクロスしたクリーチャーのパワーを+4000し、「ブロッカー」を与える。", "これをクロスしたクリーチャーに《ロード・オブ・レジェンドソード》もクロスされていれば、そのクリーチャーのパワーを+4000のかわりに+12000する。"]}],
   c1: [{"name": "魔導の剣聖", "type": "サイキック・クリーチャー", "civilization": "自然", "cost": "3", "power": "5000", "race": "ビーストフォーク", "abilities": ["このクリーチャーは、このクリーチャーよりパワーが小さいクリーチャーにブロックされない。", "自分の他のクリーチャーが出た時、このクリーチャーを《次元のロード・オブ・レジェンドソード》（ルビ：じげん）側に裏返し、そのクリーチャーにクロスしてもよい。"]}, {"name": "次元のロード・オブ・レジェンドソード", "type": "サイキック・クロスギア", "civilization": "自然", "cost": "5", "power": "", "race": "", "abilities": ["クロスギア", "これをクロスしたクリーチャーは、「W・ブレイカー」を得、それよりパワーが小さいクリーチャーにブロックされない。（「W・ブレイカー」を持つクリーチャーは、シールドを２つブレイクする）", "これをクロスしたクリーチャーに《クイーン・オブ・プロテクション》もクロスされていれば、そのクリーチャーはシールドをさらに２つブレイクする。"]}],
   c2: [{"name": "天獄の正義 ヘブンズ・ヘブン", "type": "ドラグハート・フォートレス", "civilization": "光", "cost": "5", "power": "", "race": "", "abilities": ["自分のターンの終わりに、光の「ブロッカー」を持つクリーチャーを１体、自分の手札から出してもよい。", "光以外の呪文を唱えるコストは１多くなる。", "龍解：自分のターンのはじめに、自分の「ブロッカー」を持つクリーチャーが３体以上あれば、このドラグハートをクリーチャー側に裏返し、アンタップする。"]}, {"name": "天命讃華 ネバーラスト", "type": "ドラグハート・クリーチャー", "civilization": "光", "cost": "9", "power": "14500", "race": "エンジェル・コマンド・ドラゴン", "abilities": ["ブロッカー", "T・ブレイカー", "自分の光のクリーチャーは、すべてのバトルに勝つ。", "誰も光以外のコスト５以下の呪文を唱えることはできない。", "エスケープ（このクリーチャーが破壊される時、墓地に置くかわりに自分のシールドを１つ手札に加えてもよい。ただし、その「S・トリガー」は使えない）"]}],
@@ -149,7 +153,7 @@ describe('残りの公式の文（E）', () => {
   it('スコーラー：最初の1体だけ追加ターン', () => {
     const s = newGame();
     const r = play(s, C.c3.id);
-    expect(r.s.extraTurns?.length ?? r.s.players[0].extraTurns).toBeTruthy();
+    expect(r.s.players[0].extraTurns).toBe(1);
   });
 
   it('スロットン：すべてジョーカーズなら1体出して残りは山札の下', () => {
@@ -277,5 +281,44 @@ describe('残りの公式の文（E）', () => {
 
   it('バークアステカ：ブレイクされた数だけキリフダッシュが安くなる', () => {
     expect((C.c23.altPlays ?? []).find((x) => x.timing === 'attackEndBreak')).toMatchObject({ reducePerBroken: 4, min: 2 });
+  });
+
+  it('零龍：開始時に置き、相手は1枚多く引き、4枚リンクすると卍誕して相手を全滅させる', () => {
+    const fourth = v('よんばんめ', { type: '零龍星雲', cost: '' }, 'カードを自分の墓地に置いた時、自分の墓地にカードが8枚以上あれば、この零龍星雲を自分の《滅亡の起源 零無》にリンクしてもよい。そうしたら、相手のクリーチャーを1体選ぶ。このターン、そのクリーチャーのパワーを－3000する。');
+    const zreg = buildRegistry([...SAMPLE_CARDS, ...Object.values(C), ...Object.values(T), { ...C.c5, id: 're-z4', name: 'よんばんめ' }, fourth]);
+    const deck = [C.c8.id, C.c4.id, C.c5.id, C.c7.id, 're-z4', ...filler.slice(5)];
+    let s = createGame({ players: [{ name: 'A', deck }, { name: 'B', deck: filler }], seed: 7, firstPlayer: 0 }, zreg);
+    const bz = s.players[0].zones.battle;
+    expect(bz.length).toBe(5);
+    expect(s.players[1].zones.hand.length).toBe(6);
+    const origin = bz.find((x) => s.cards[x].cardId === C.c8.id)!;
+    const ctx = new Ctx(s, zreg);
+    const foe = `z1`;
+    s.cards[foe] = { iid: foe, cardId: T.big.id, owner: 1, zone: 'deck', tapped: false, enteredTurn: 0, powerModTurn: 0, under: [], faceUp: false };
+    s.players[1].zones.deck.push(foe);
+    ctx.moveCard(foe, 'battle');
+    for (const x of bz.filter((x) => x !== origin)) s.queue.push({ kind: 'effect', controller: 0, source: x, effect: { type: 'zeronLink', then: [] } });
+    ctx.run();
+    s = settle(s);
+    expect([s.cards[origin].king, s.cards[origin].under.length]).toEqual([true, 4]);
+    expect([zone(s, foe), def(s, zreg, origin).name, power(s, zreg, origin)]).toEqual(['graveyard', '零龍', 0]);
+    expect(s.winner).toBeNull();
+  });
+
+  it('零龍星雲：墓地に置いた時（8枚以上）に自分でリンクし、零龍カードは離れない', () => {
+    const deck = [C.c8.id, C.c4.id, C.c5.id, C.c7.id, C.c5.id, ...filler.slice(5)];
+    let s = createGame({ players: [{ name: 'A', deck }, { name: 'B', deck: filler }], seed: 7, firstPlayer: 0 }, reg);
+    // 星雲が3種類だけなら置かない
+    expect(s.players[0].zones.battle.length).toBe(0);
+    s = newGame();
+    const origin = put(s, 0, C.c8.id, 'battle');
+    const neb = put(s, 0, C.c5.id, 'battle');
+    for (let i = 0; i < 7; i++) put(s, 0, T.two.id, 'graveyard');
+    const [x] = top(s, 0, T.two.id);
+    s.queue.push({ kind: 'effect', controller: 0, source: origin, effect: { type: 'deckTopTo', count: 1, to: 'graveyard' } });
+    s.queue.push({ kind: 'effect', controller: 0, source: origin, effect: { type: 'move', target: { owner: 'self', zone: 'battle', count: 'all', iids: [neb] }, to: 'hand' } });
+    new Ctx(s, reg).run();
+    s = settle(s);
+    expect([zone(s, x), s.cards[neb].zeronLinked, zone(s, neb)]).toEqual(['graveyard', true, 'battle']);
   });
 });

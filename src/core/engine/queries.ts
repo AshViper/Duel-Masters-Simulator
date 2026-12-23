@@ -765,7 +765,8 @@ export function power(state: GameState, reg: CardRegistry, iid: string): number 
 function powerImpl(state: GameState, reg: CardRegistry, iid: string): number {
   const inst = state.cards[iid];
   const d = def(state, reg, iid);
-  let p = (d.power ?? 0) + inst.powerModTurn + (inst.powerModUntil?.[0] ?? 0) + (inst.powerModUntil?.[1] ?? 0) + (inst.powerModLasting ?? 0);
+  const zeroed = inst.zone === 'battle' && state.players[inst.owner].powerZeroTurn === state.turn;
+  let p = (zeroed ? 0 : (d.power ?? 0)) + inst.powerModTurn + (inst.powerModUntil?.[0] ?? 0) + (inst.powerModUntil?.[1] ?? 0) + (inst.powerModLasting ?? 0);
   if (inst.zone !== 'battle') return Math.max(0, p);
   const attacking = state.combat?.attacker === iid;
   // バトル中：攻撃しているか、ブロックしたか、攻撃されているクリーチャー
@@ -1132,6 +1133,7 @@ export function playRestriction(state: GameState, reg: CardRegistry, player: Pla
   if (state.usedThisTurn?.includes(`silence:${player}`) && playFace(def(state, reg, iid), side).type === 'spell') return '攻撃中の能力で、呪文を唱えられません';
   const d = def(state, reg, iid);
   const face = playFace(d, side);
+  if (d.typeLabel?.startsWith('零龍')) return '零龍カードは使えません（ゲーム開始時にバトルゾーンに置きます）';
   if (side === 'twin' && d.twin?.missing) return '呪文側のデータが公式サイトにありません';
   // オーラは付ける自分のクリーチャーがいないと使えない
   if (side === 'main' && isAura(d) && !battleCards(state, reg, player).length && !state.players[player].zones.grZone.length) return 'オーラを付ける自分のクリーチャーがいません';

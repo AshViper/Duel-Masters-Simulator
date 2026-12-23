@@ -517,6 +517,11 @@ export type EffectDef =
   | { type: 'sabakiZ'; iid?: string }
   /** このターン、自分のクリーチャーではないタマシードはクリーチャー（W・ブレイカー、パワー8000）でもある */
   | { type: 'tamaseedsBecomeCreatures' }
+  /** この零龍星雲を《滅亡の起源 零無》にリンクする（そうしたら then）。4枚目なら零龍卍誕 */
+  | { type: 'zeronLink'; then: EffectDef[] }
+  | { type: 'zeronBirth' }
+  /** このターン、相手のクリーチャーすべてのパワーを0にする */
+  | { type: 'zeroFoePower' }
   /** ブロックした相手（攻撃中のクリーチャー）のパワーをこのターン下げる */
   | { type: 'blockedFoeDown'; amount: number }
   /** 山札の上からクリーチャーが出るまで表向き。それよりパワーが小さいクリーチャーをすべて破壊し、表向きのカードは墓地へ */
@@ -1170,6 +1175,8 @@ export const TRIGGER_EVENTS = [
   'onSealsCleared',
   /** 自分のクリーチャーがバトル中に破壊された時 */
   'onBattleDestroyed',
+  /** このクリーチャーが零龍卍誕した時 */
+  'onZeronBirth',
 ] as const;
 export type TriggerEvent = (typeof TRIGGER_EVENTS)[number];
 

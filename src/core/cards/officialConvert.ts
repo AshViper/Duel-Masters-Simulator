@@ -280,6 +280,12 @@ export function applyParsedEffects(card: CardDefinition): CardDefinition {
   }
   // 以前の版でフィールドを呪文として保存したカードを直す
   if (card.type === 'spell' && card.typeLabel?.includes('フィールド')) card = { ...card, type: 'field' };
+  // 零龍の儀・零龍星雲：裏側（零龍クリーチャー）は卍誕した時の姿。表側はクリーチャーではないカード
+  if (card.typeLabel?.startsWith('零龍') && !card.kingForm && card.twin) {
+    const t = card.twin;
+    const back = parseAbilityText(t.text, 'creature');
+    card = { ...card, type: 'field', power: undefined, twin: undefined, kingForm: { name: t.name, cost: 0, civilizations: t.civilizations, races: ['マスター・ドラゴンZ'], power: 0, text: t.text, typeLabel: '零龍クリーチャー', keywords: back.keywords, abilities: back.abilities, statics: back.statics, replacements: back.replacements } };
+  }
   // 以前の版でタマシードを呪文として保存したカードを直す
   if (card.type === 'spell' && card.typeLabel?.includes('タマシード') && !card.typeLabel.includes('クリーチャー')) card = { ...card, type: 'tamaseed', power: undefined };
   // 禁断の鼓動：決まった文はエンジンが処理し、裏側（禁断クリーチャー）の能力も読む
