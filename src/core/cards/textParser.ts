@@ -448,6 +448,7 @@ const KEYWORD_LINES: [string | string[] | RegExp, Keywords | ((m: RegExpMatchArr
   ['Zラッシュ', { zRush: true }],
   // シールド・セイバー（補足説明の言い方）
   ['自分のシールドがブレイクされる時、かわりにこのクリーチャーを破壊してもよい', { shieldSaver: true }],
+  ['自分のシールドがブレイクされる時、かわりにこのタマシードを破壊してもよい', { shieldSaver: true }],
   // ∞パワーアタッカー：攻撃中、パワーが無限大になる
   ['攻撃中、このクリーチャーのパワーは無限大になる', { powerAttacker: 1_000_000_000 }],
   // 補足説明の言い方：「このクリーチャーはシールドを6つブレイクする」（H・ブレイカーなど）、Evoチャージャー
@@ -3385,6 +3386,11 @@ const unread = (r: ParsedAbilities) => r.manualLines.length + (JSON.stringify([r
  *（先に言い換えると、すでに読めている文の読み方まで変わってしまうため）。
  */
 export function parseAbilityText(text: string, kind: 'creature' | 'spell' | 'other'): ParsedAbilities {
+  // ◇能力：「このクリーチャーの◇能力を使う」の所に、◇の行の本文を入れて読む
+  const diamond = text.match(/^◇(.+)$/m);
+  if (diamond && text.includes('このクリーチャーの◇能力を使う')) {
+    text = text.replace(diamond[0], '').replace(/このクリーチャーの◇能力を使う。?/g, () => diamond[1]).trim();
+  }
   const outer = useOfficial;
   try {
     useOfficial = false;
@@ -4910,7 +4916,9 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
   // アタック・チャンス：「アタック・チャンス：光のパワー4000以上のクリーチャー」
   const ac = t.match(/^アタック・チャンス[:：](.+?)。?$/);
   if (ac) {
-    const special: CardFilter | null = ac[1] === '無色クリーチャー' ? { civilization: 'zero', cardType: 'creature' } : ac[1] === 'ハイパーモード状態のクリーチャー' ? { hyperMode: true, cardType: 'creature' } : ac[1] === '水と闇と自然を持つディスペクター' ? { civilizationsAll: ['water', 'darkness', 'nature'], race: 'ディスペクター', cardType: 'creature' } : null;
+    const three = ac[1].match(/^(光|水|闇|火|自然)と(光|水|闇|火|自然)と(光|水|闇|火|自然)を持つディスペクター/);
+    const civs = { 光: 'light', 水: 'water', 闇: 'darkness', 火: 'fire', 自然: 'nature' } as const;
+    const special: CardFilter | null = three ? { civilizationsAll: [1, 2, 3].map((i) => civs[three[i] as keyof typeof civs]), race: 'ディスペクター', cardType: 'creature' } : ac[1] === '無色クリーチャー' ? { civilization: 'zero', cardType: 'creature' } : ac[1] === 'ハイパーモード状態のクリーチャー' ? { hyperMode: true, cardType: 'creature' } : null;
     const filter = special ?? parseSwapCondition(ac[1]);
     if (!filter) return false;
     out.attackSwap = { kind: 'attackChance', filter };

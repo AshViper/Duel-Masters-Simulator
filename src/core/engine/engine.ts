@@ -314,6 +314,7 @@ function bindEvent(effects: EffectDef[], subject: string | undefined): EffectDef
     if (out.type === 'playFromHandFree' && out.sameTypeAsSubject && subject) out = { ...out, subjectIid: subject };
     if (out.type === 'yobinionFor' || out.type === 'ownerSacrifice') out = { ...out, iid: subject };
     if (out.type === 'fight' && out.fighter === 'event') out = { ...out, iid: subject };
+    if (out.type === 'atTurnEnd' && subject) out = { ...out, effects: out.effects.map((x) => ('target' in x && typeof x.target === 'object' && x.target.ref === 'event' ? ({ ...x, target: { ...x.target, ref: undefined, iids: [subject], anyZone: true } } as EffectDef) : x)) };
     if (out.type === 'conditional')
       out = {
         ...out,
@@ -2262,7 +2263,7 @@ export class Ctx {
           }
         }
         // シールド・セイバー：ブレイクされるシールド1つのかわりに、そのクリーチャーを破壊してもよい
-        const saver = task.saverAsked ? undefined : battleCards(s, this.reg, task.defender).find((b) => keywords(s, this.reg, b).shieldSaver);
+        const saver = task.saverAsked ? undefined : battleAndFields(s, this.reg, task.defender).find((b) => keywords(s, this.reg, b).shieldSaver);
         if (saver && chosen.length) {
           const r = this.takeResponse();
           if (!r) {

@@ -2456,3 +2456,24 @@ describe('rp15・rp14', () => {
     expect(zone(endTurn(g), x)).toBe('graveyard');
   });
 });
+
+describe('手動が残っていた能力語', () => {
+  const abare = c('あばれ', 'アバレチェーン：自分のクリーチャーが攻撃する時、それがこのターン最初の攻撃なら、このターンの終わりにそのクリーチャーをアンタップする。');
+  const cards = [
+    abare,
+    c('しんか', 'シンカパワー：このクリーチャーが進化する時、次の自分のターンのはじめまで、このクリーチャーは攻撃されず、相手がクリーチャーを選ぶ時、選ばれない。'),
+    c('まなどら', ['このクリーチャーがバトルゾーンに出た時、このクリーチャーを破壊してもよい。そうしたら、このクリーチャーの◇能力を使う。', '◇カードを１枚引く。']),
+    spell('あたっくちゃんす', 'アタック・チャンス：光と水と火を持つディスペクター（自分の光と水と火のすべてを持つディスペクターが攻撃する時、この呪文をコストを支払わずに唱えてもよい）'),
+    c('たませいばー', 'シールド・セイバー（自分のシールドがブレイクされる時、かわりにこのタマシードを破壊してもよい）', { type: 'タマシード', power: '' }),
+  ];
+  it('全部自動で読める', () => expect(cards.filter((x) => x.support !== 'full').map((x) => x.name)).toEqual([]));
+  it('アバレチェーン：最初に攻撃したクリーチャーはターンの終わりにアンタップする', () => {
+    Object.assign(reg, buildRegistry([abare]));
+    const g = newGame();
+    const x = put(g, 0, abare.id, 'battle');
+    for (let i = 0; i < 3; i++) put(g, 1, T.dark.id, 'shield');
+    const s = attack(g, x);
+    expect(s.cards[x].tapped).toBe(true);
+    expect(endTurn(s).cards[x].tapped).toBe(false);
+  });
+});

@@ -1269,6 +1269,23 @@ const CIV_JA: Record<string, 'light' | 'water' | 'darkness' | 'fire' | 'nature'>
 /** 25ex3 の下書き用 */
 const SPELL = (effects: EffectDef[]): LineDef => ({ abilities: [{ when: 'onCast', effects }] });
 const LINES: LineRule[] = [
+// アバレチェーン
+[/^アバレチェーン:自分のクリーチャーが攻撃する時、それがこのターン最初の攻撃なら、(.+)$/, (m) => {
+  const effects: EffectDef[] | null = /^このターンの終わりにそのクリーチャーをアンタップする$/.test(m[1])
+    ? [{ type: 'atTurnEnd', effects: [{ type: 'untap', target: EVENT }] }]
+    : /^自分の山札の上から2枚見てもよい。そうしたら、そのうちの1枚を裏向きにして、新しいシールドとしてシールドゾーンに置き、もう1枚をマナゾーンに置く$/.test(m[1])
+      ? [{ type: 'optional', effects: [{ type: 'lookAtTop', count: 2, pickCount: 1, mustPick: true, pickTo: 'shield', restTo: 'mana' }] }]
+      : /^相手のクリーチャーを1体選んでもよい。その選んだクリーチャーと、攻撃しているクリーチャーをバトルさせる$/.test(m[1])
+        ? [{ type: 'fight', fighter: 'event', target: { owner: 'opponent', zone: 'battle', count: 1, upTo: true, filter: { cardType: 'creature' } } }]
+        : null;
+  const rest = { condition: { type: 'firstAttackThisTurn' } as Condition, effects: effects ?? [] };
+  // 自分自身が攻撃した時の「そのクリーチャー」はこのクリーチャー
+  const own: EffectDef[] = JSON.parse(JSON.stringify(rest.effects).replaceAll(JSON.stringify(EVENT), JSON.stringify({ owner: 'self', zone: 'battle', count: 'all', filter: { selfOnly: true } })));
+  return effects && { abilities: [{ when: 'onAttack', ...rest, effects: own }, { when: 'onOtherAttack', who: 'self', ...rest }] };
+}],
+// シンカパワー
+[/^(?:シンカパワー:)?このクリーチャーが進化する時、次の自分のターンのはじめまで、このクリーチャーは(ブロックされず|攻撃されず)、相手がクリーチャーを選ぶ時、(?:このクリーチャーは)?選(?:べない|ばれない)$/,
+  (m) => ({ abilities: [{ when: 'onEvolved', effects: [{ type: 'grantKeyword', target: 'self', untilNextTurn: true, keywords: { untargetable: true, ...(m[1] === '攻撃されず' ? { cannotBeAttacked: true } : { unblockable: true }) } }] }] })],
 // rp12
 [/^相手が呪文の効果でクリーチャーを選ぶ時、このクリーチャーは選べない$/,
   () => statics({ type: 'grantKeyword', keywords: { untargetableBySpellCost: 999 }, appliesTo: { owner: 'self', onlySelf: true } })],
