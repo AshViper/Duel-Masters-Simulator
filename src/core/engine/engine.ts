@@ -1926,6 +1926,7 @@ export class Ctx {
           // 進化元を何枚も・バトルゾーン以外からも重ねる進化
           let sources = (task.evolveFrom ?? []).filter((x) => s.cards[x] && x !== task.iid);
           if (task.evolveDeck) {
+            if (task.evolveDeck.shuffle) this.shuffle(task.player);
             const deckNow = s.players[inst.owner].zones.deck;
             sources = deckNow.slice(-task.evolveDeck.count).reverse();
             if (task.evolveDeck.creatureOnly) {
@@ -3400,7 +3401,7 @@ export class Ctx {
           return false;
         }
         case 'awakenSelf':
-          this.insertFront(...this.effectTasks(s.cards[source].owner, source, [{ type: 'flipSelf', to: 'back' }]));
+          this.insertFront(...this.effectTasks(s.cards[source].owner, source, [{ type: 'flipSelf', to: 'back', ...(ability.untap ? { untap: true } : {}) }]));
           return false;
         case 'unflip': {
           // 解除・龍回避：裏面の時だけ。表面に裏返してバトルゾーンにとどまる
@@ -4619,6 +4620,11 @@ export class Ctx {
         return false;
       }
       case 'revealUntil': {
+        if (e.who === 'chosenOwner') {
+          const owner = (s.lastChosen ?? []).map((x) => s.cards[x]?.owner).find((x) => x !== undefined);
+          if (owner !== undefined) this.insertFront({ kind: 'effect', controller: owner, source, effect: { ...e, who: undefined } });
+          return false;
+        }
         // 条件に合うカードが count 枚出るまで、山札の上から表向きにする
         const deck = s.players[controller].zones.deck;
         const revealed: string[] = [];
@@ -4887,6 +4893,7 @@ export class Ctx {
           if (!d.psychic || s.cards[iid].flipped || !matchFilter(s, this.reg, iid, e.filter)) continue;
           s.cards[iid].flipped = true;
           this.log(`${d.name} を裏返した：${this.name(iid)}`, controller);
+          if (d.typeLabel?.includes('サイキック')) (s.usedThisTurn ??= []).push(`awake:${iid}`);
           this.triggerFrom(iid, 'onAwaken');
         }
         return false;
@@ -5850,6 +5857,7 @@ export class Ctx {
         if (want) {
           // 表がクリーチャーでないカード（ドラグハート）は、裏返ってクリーチャーになる。このターンに出たものとして扱う
           if (!isCreatureType(d0.type)) inst.enteredTurn = s.turn;
+          if (d0.typeLabel?.includes('サイキック')) (s.usedThisTurn ??= []).push(`awake:${source}`);
           this.triggerFrom(source, 'onAwaken');
           this.fireHyperspatialTriggers(inst.owner, source, true);
         }
@@ -6931,7 +6939,7 @@ export class Ctx {
         // 「自分と相手のクリーチャーを1体ずつ選ぶ。その2体をバトルさせる」
         if (e.eachSide) {
           const side = e.mine ? opp : controller;
-          const cands = battleCards(s, this.reg, side).filter((x) => side === controller || !isUntargetable(s, this.reg, x));
+          const cands = battleCards(s, this.reg, side).filter((x) => side === controller ? matchFilter(s, this.reg, x, e.ownFilter, source) : !isUntargetable(s, this.reg, x));
           if (!cands.length || (e.mine && s.cards[e.mine]?.zone !== 'battle')) return false;
           let pick = cands[0];
           if (cands.length > 1) {
@@ -7358,11 +7366,12 @@ export class Ctx {
           if (!grave.length) return false;
           const r = this.takeResponse();
           if (!r) {
-            s.pending = { kind: 'selectCards', player: controller, source, prompt: `${this.name(source)}：${s.players[who].name} の墓地から、山札に加えるカードを1枚以上選んでください`, candidates: grave, min: 1, max: grave.length, harmful: who !== controller };
+            s.pending = { kind: 'selectCards', player: controller, source, prompt: `${this.name(source)}：${s.players[who].name} の墓地から、山札に加えるカードを${e.max ? `${e.max}枚まで` : '1枚以上'}選んでください`, candidates: grave, min: e.max ? 0 : 1, max: Math.min(e.max ?? grave.length, grave.length), harmful: who !== controller };
             return true;
           }
           const picked = (r.selected ?? []).filter((x) => grave.includes(x));
-          grave = picked.length ? picked : grave.slice(0, 1);
+          grave = picked.length || e.max ? picked : grave.slice(0, 1);
+          if (!grave.length) return false;
         }
         for (const iid of grave) this.moveCard(iid, 'deck');
         this.shuffle(who);

@@ -229,6 +229,8 @@ export interface CardFilter {
   copyShield?: boolean;
   /** シールド：下に重ねたカードも含めて、表向きのカードがない */
   noFaceUpShield?: boolean;
+  /** 使う面のテキストにこの言葉がある（「「ナイト・マジック」を持つ呪文」） */
+  textIncludes?: string;
   /** カードに能力が書かれていない */
   vanilla?: boolean;
   /** コストが、発生源の呪文を唱える時にタップしたマナの枚数以下 */
@@ -458,6 +460,10 @@ export type Condition =
   | { type: 'enteredLastOwnTurn' }
   /** 相手の呪文またはバトルゾーンにある相手のクリーチャーの能力で離れた */
   | { type: 'leftByFoeEffect' }
+  /** 直前に選んだ（動かした）カードのコストの合計が min 以上 */
+  | { type: 'chosenTotalCost'; min: number }
+  /** 自分の他のサイキック・クリーチャーが、このターンに覚醒した */
+  | { type: 'otherAwokeThisTurn' }
   /** このターン、自分のクリーチャーがバトルに勝った回数がちょうどこの数 */
   | { type: 'battleWinsThisTurn'; count: number }
   /** 下のカードの異なる【○・ソウル】の種類数 */
@@ -764,7 +770,7 @@ export type EffectDef =
    * 自分の墓地のカードをすべて山札に加えてシャッフルする。
    * who: choose はプレイヤーを1人選び、そのプレイヤーの墓地で行う。pick: 墓地からカードを1枚以上好きな数選び、それらだけを加える
    */
-  | { type: 'graveyardToDeck'; who?: 'self' | 'opponent' | 'choose'; pick?: boolean }
+  | { type: 'graveyardToDeck'; who?: 'self' | 'opponent' | 'choose'; pick?: boolean; /** pick の時、0枚からこの枚数まで */ max?: number }
   /**
    * 墓地のカードをすべてシャッフルして山札の下に置く。who: choose はプレイヤーを1人選ぶ（「プレイヤーを1人選ぶ。そのプレイヤーは自身の墓地にあるカードの枚数を数え、シャッフルして山札の下に置く」）。
    * 置いたカードは後の文の「こうして山札の下に置かれたカード」で指せる（lastChosen）
@@ -873,7 +879,7 @@ export type EffectDef =
   | { type: 'fight'; target: TargetSpec; fighter?: 'chosen' | 'event' | 'equipHost'; iid?: string }
   /** 選んだ2体をバトルさせる（「クリーチャーを2体選ぶ。その2体をバトルさせる」） */
   /** eachSide: 自分と相手のクリーチャーを1体ずつ選ぶ（mine: エンジン内部用、選んだ自分のクリーチャー） */
-  | { type: 'fightPair'; target: TargetSpec; eachSide?: boolean; mine?: string }
+  | { type: 'fightPair'; target: TargetSpec; eachSide?: boolean; /** eachSide で選ぶ自分のクリーチャーの条件 */ ownFilter?: CardFilter; mine?: string }
   /** ガチンコ・ジャッジ：互いに山札の上を公開し、自分のコストが相手以上なら勝ち（then を処理）。公開したカードは山札の下へ */
   /** power: パワー・ガチンコ・ジャッジ（パワーを比べる）。lose: 負けた時の処理（「自分が負けたら、〜」） */
   | { type: 'gachinko'; then: EffectDef[]; power?: boolean; lose?: EffectDef[]; /** 勝ったら、公開したクリーチャーを召喚してもよく、召喚したら自身は手札に戻る */ winPlay?: boolean; /** 勝ったら、公開したカードを山札の下に置くかわりに出す／唱える */ winUse?: boolean }
@@ -1028,7 +1034,7 @@ export type EffectDef =
    * countChosen: 数は直前の効果で選んだカードのうち、実際にバトルゾーンを離れた数（「〜をすべて破壊する。その後、それと同じ数の〜が出るまで」）。
    * chosen: エンジン内部用（直前に選んだカード）
    */
-  | { type: 'revealUntil'; filter: CardFilter; count: number; /** 直前に選んだ名前（chooseName）のカードが出るまで */ chosenName?: boolean; /** 表向きにしたカードをすべて手札に加える */ allToHand?: boolean; to: 'hand' | 'battle' | 'under' | 'mana'; restTo: 'graveyard' | 'shuffle' | 'deckBottom' | 'mana'; countChosen?: boolean; chosen?: string[];
+  | { type: 'revealUntil'; /** 直前に選んだカードの持ち主が自身の山札で行う */ who?: 'chosenOwner'; filter: CardFilter; count: number; /** 直前に選んだ名前（chooseName）のカードが出るまで */ chosenName?: boolean; /** 表向きにしたカードをすべて手札に加える */ allToHand?: boolean; to: 'hand' | 'battle' | 'under' | 'mana'; restTo: 'graveyard' | 'shuffle' | 'deckBottom' | 'mana'; countChosen?: boolean; chosen?: string[];
       /** こうして出したクリーチャーが filter に合えば、この呪文を唱えた後、墓地のかわりに to に置く */
       spellAfterIfHit?: { filter: CardFilter; to: 'deckBottom' | 'hand' | 'mana' } }
   /**
@@ -1511,7 +1517,7 @@ export type StaticAbility = (
   /** クリーチャーはパワーではなくコストを比べてバトルする */
   | { type: 'compareCostInBattle' }
   /** 自分のその文明のクリーチャーすべてに種族を追加する */
-  | { type: 'addRace'; civilization?: Civilization; race: string; ofRace?: string; alsoGrave?: boolean }
+  | { type: 'addRace'; /** これを装備したクリーチャーにだけ */ equipped?: boolean; civilization?: Civilization; race: string; ofRace?: string; alsoGrave?: boolean }
   /** 誰もシールドゾーンにカードを置けない */
   | { type: 'noShieldEntry'; condition?: Condition }
   /** 自分が唱える呪文に、各ターンに1度「ハイパーエナジー」を与える */
@@ -1627,7 +1633,7 @@ export type StaticAbility = (
   /** 自分の他の（filter に合う）クリーチャーが相手のクリーチャーとバトルする時、かわりにこのクリーチャーにバトルさせてもよい（《銀河竜 ゴルファンタジスタ》） */
   | { type: 'battleSubstitute'; filter?: CardFilter; /** このクリーチャーのかわりに、条件に合う自分の他のクリーチャーにバトルさせてもよい */ delegate?: CardFilter; /** 「かわりにバトルする」：確認しない */ forced?: boolean }
   /** このクロスギアを、条件に合う自分のクリーチャーにコストを支払わずにクロスしてもよい */
-  | { type: 'freeCross'; filter?: CardFilter; /** これをクロスしたクリーチャーに、ほかの自分のクロスギアを */ onHost?: boolean; /** このクリーチャーにだけ、自分のクロスギアを */ onlySelf?: boolean }
+  | { type: 'freeCross'; /** 自分のクロスギアすべてを、自分のどのクリーチャーにも */ allOwn?: boolean; filter?: CardFilter; /** これをクロスしたクリーチャーに、ほかの自分のクロスギアを */ onHost?: boolean; /** このクリーチャーにだけ、自分のクロスギアを */ onlySelf?: boolean }
   /** クロスするコストを少なくする（1より少なくならない）。on='gear' はこのクロスギアを、'target' はこのクリーチャーへクロスする時 */
   | { type: 'crossDiscount'; on: 'gear' | 'target'; amount: number; filter?: CardFilter; /** 自分のすべてのクロスギア */ allOwn?: boolean }
   /** 相手がクリーチャーを選ぶ時、かわりに自分が選ぶ（《ジ・オリジナル》） */
@@ -1732,6 +1738,8 @@ export interface ReplacementAbility {
   alsoLose?: boolean;
   /** この条件を満たす時だけ置換する（マナ武装：「自分のマナゾーンに光のカードが5枚以上あれば」） */
   condition?: Condition;
+  /** instead: 'awakenSelf'：裏返した後アンタップする */
+  untap?: boolean;
   /** 相手の能力・呪文で離れる時だけ */
   byOpponentEffect?: boolean;
   /** event: lose・instead: destroySelf：このクリーチャーを破壊するかわりに、手札からこの名前のカードを1枚捨ててもよい（《MAX・ザ・ジョニー》） */
@@ -2311,7 +2319,7 @@ export interface EvolveSpec {
   optional?: boolean;
   /** 山札の上から count 枚を進化元にする（デッキ進化）。creatureOnly: クリーチャーでなければ出せずに手札に戻る。
    *  pickCreature: count 枚を表向きにしてクリーチャー1体だけに重ね、残りは墓地（Mデッキ進化） */
-  deckTop?: { count: number; creatureOnly?: boolean; pickCreature?: boolean };
+  deckTop?: { count: number; creatureOnly?: boolean; pickCreature?: boolean; /** 重ねる前に山札をシャッフルする */ shuffle?: boolean };
 }
 
 export interface CardDefinition {
