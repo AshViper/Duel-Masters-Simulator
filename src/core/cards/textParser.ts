@@ -26,6 +26,7 @@ import { readLabelFrame } from './labelFrames';
 import { asMove, move } from './effects';
 import { allLineDefs, type LineDef } from './lineDefs';
 import { patternLineDef } from './linePatterns';
+import { classicLineDef, classicRewrite } from './officialClassic';
 import { fixWording, officialCondition, officialLineDef, officialRewrite, officialSentence } from './officialPatterns';
 import { diagnoseFirstSentence, parseByGrammar, parseSentenceByGrammar, probeGrammar, setSentenceFallback } from './grammar';
 
@@ -368,7 +369,7 @@ function findLineDef(line: string, options: string[], kind: 'creature' | 'spell'
     lineDefTable = { revision, map: new Map(Object.entries(defs).map(([k, v]) => [lineDefKey(k), v])) };
   }
   const key = lineDefKey(line, options);
-  return lineDefTable.map.get(key) ?? patternLineDef(key, kind) ?? officialLineDef(key, kind, useOfficial);
+  return lineDefTable.map.get(key) ?? patternLineDef(key, kind) ?? officialLineDef(key, kind, useOfficial) ?? (useOfficial ? classicLineDef(key) : undefined);
 }
 
 /** 能力の頭に付くアイコン（{2W} W・ブレイカーなど、キーワードの名前と同じ意味のもの） */
@@ -3275,11 +3276,11 @@ function parseZoneGate(t: string): ZoneGate | null {
     setRaces(filter, jgate[2].replace(/カード|・クリーチャー/g, ''));
     return { label: jgate[1], on: ['turnEnd'], zones: ['hand', 'graveyard'], materials: { filter, total: n(jgate[4]) }, mugetsu: true };
   }
-  const back = t.match(/^(.+?時(?:とき)?)、このクリーチャーを自分の(墓地|手札)から(?:バトルゾーンに)?(タップして)?(?:バトルゾーンに)?出してもよい。?$/);
+  const back = t.match(/^(.+?時(?:とき)?)、このクリーチャーを自分の(墓地|手札|手札または墓地)から(?:バトルゾーンに)?(タップして)?(?:バトルゾーンに)?出してもよい。?$/);
   if (back) {
     const trig = parseGateTrigger(back[1]);
     if (!trig) return null;
-    return { label: '能力', ...trig, zones: [back[2] === '墓地' ? 'graveyard' : 'hand'], ...(back[3] ? { tapped: true } : {}) };
+    return { label: '能力', ...trig, zones: back[2] === '手札または墓地' ? ['hand', 'graveyard'] : [back[2] === '墓地' ? 'graveyard' : 'hand'], ...(back[3] ? { tapped: true } : {}) };
   }
   return null;
 }
@@ -3415,9 +3416,9 @@ export function parseAbilityText(text: string, kind: 'creature' | 'spell' | 'oth
     retry(lines);
     for (let i = 0; i < lines.length && unread(best); i++) {
       const alt = lines[i].split('\n').map((x) => officialRewrite(normalizeText(x))).join('\n');
-      if (alt === lines[i]) continue;
-      const next = lines.map((x, k) => (k === i ? alt : x));
-      if (retry(next)) lines[i] = alt;
+      for (const to of [alt, classicRewrite(alt)]) {
+        if (to !== lines[i] && retry(lines.map((x, k) => (k === i ? to : x)))) lines[i] = to;
+      }
     }
     // 画面に出す文は、言い換える前のもの
     const back = (x: string) => {
@@ -3476,6 +3477,12 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       const tap = pendingTap;
       pendingTap = null;
       const key = [rawLine, ...options.map((o) => `▶${o}`)].join('\n');
+      const own = findLineDef(rawLine, options, kind)?.abilities;
+      if (own) {
+        result.abilities.push(...own.map((a) => (tap.viaEquip ? { ...a, viaEquip: true } : a)));
+        result.parsedLines.push(tap.key, key);
+        continue;
+      }
       const effects = parseOverloadBody(nfkc.replace(/^(?:\{[a-zA-Z]+\}|[a-zA-Z](?![a-zA-Z]))\s*/, ''), options);
       if (effects) {
         result.abilities.push({ when: 'onTapAbility', effects, ...(tap.viaEquip ? { viaEquip: true } : {}) });
@@ -3640,6 +3647,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       const dash = lineDef.dashPerBroken;
       if (dash) result.altPlays = result.altPlays?.map((a) => (a.timing === 'attackEndBreak' ? { ...a, reducePerBroken: dash.amount, min: dash.min } : a));
       if (lineDef.evolveSpec) result.evolveSpec = lineDef.evolveSpec;
+      if (lineDef.neoEvolution) result.neoEvolution = lineDef.neoEvolution;
       if (lineDef.summonFrom) result.summonFrom = lineDef.summonFrom;
       if (lineDef.shieldTriggerIf) result.shieldTriggerIf = lineDef.shieldTriggerIf;
       if (lineDef.foeCostCut) result.foeCostCut = true;

@@ -65,6 +65,7 @@ export function getLegalActions(state: GameState, reg: CardRegistry, player: Pla
       if (canTapAbility(state, reg, player, iid)) out.push({ type: 'TAP_ABILITY', player, iid });
     }
   }
+  for (const iid of P.zones.mana) if (canTapAbility(state, reg, player, iid)) out.push({ type: 'TAP_ABILITY', player, iid });
   // 「可能なら毎ターン攻撃する」クリーチャーが攻撃できるうちは、攻撃フェイズを終われない
   const forced = forcedAttackers(state, reg, player).length > 0;
   if (!(forced && state.phase === 'attack')) out.push({ type: 'NEXT_PHASE', player });

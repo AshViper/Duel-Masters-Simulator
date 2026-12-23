@@ -1086,6 +1086,7 @@ function Inspector({ g, iid, onClose, act, play, canControl }: {
   const hasTapAbility =
     (d.abilities ?? []).some((a) => a.when === 'onTapAbility' && !a.viaEquip) ||
     g.players[owner].zones.battle.some((b) => g.cards[b].equippedTo === iid && (cardDef(g, registry, b).abilities ?? []).some((a) => a.when === 'onTapAbility' && a.viaEquip));
+  if (inst.zone === 'mana' && hasTapAbility) rule.push({ label: 'タップして能力を使う', run: () => act({ type: 'TAP_ABILITY', player: owner, iid }), disabled: !canControl(owner) || !canTapAbility(g, registry, owner, iid) });
   if (inst.zone === 'battle' && hasTapAbility) {
     const usable = canControl(owner) && isIdle(g) && g.activePlayer === owner && ['charge', 'main', 'attack'].includes(g.phase) && canTapAbility(g, registry, owner, iid);
     rule.push({ label: '攻撃するかわりにタップして能力を使う', run: () => act({ type: 'TAP_ABILITY', player: owner, iid }), disabled: !usable });

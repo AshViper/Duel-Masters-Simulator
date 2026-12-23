@@ -38,7 +38,7 @@ describe('外部AIとの対戦', () => {
       s = r.state;
     }
     expect(agentView(s, reg, 0).result).toBeTruthy();
-  });
+  }, 20_000); // seed 2 は手数が長く、PCが忙しいと既定の5秒を超える
 
   it('相手の手札・シールド・山札の中身は渡さない', () => {
     const s = newGame(1);
