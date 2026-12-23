@@ -1310,6 +1310,7 @@ export const TRIGGER_EVENTS = [
   'onOwnUnblocked',
   /** 相手のクリーチャーが（クリーチャーかプレイヤーを）攻撃してブロックされなかった時 */
   'onGachinkoShown', // ガチンコ・ジャッジでこのカードを見せた時
+  'onGachinkoWon', // 自分がこのカードを見せてガチンコ・ジャッジに勝った時
   'onFoeUnblocked',
   /** 自分のマナゾーンにカードが置かれた時（スペース・チャージ。filter は置かれたカード） */
   'onManaPut',
@@ -1602,6 +1603,14 @@ export type StaticAbility = (
   | { type: 'noShieldEntry'; condition?: Condition }
   /** 自分が唱える呪文に、各ターンに1度「ハイパーエナジー」を与える */
   | { type: 'spellHyperEnergy'; /** コスト違いを問わず、タップ1体につきこの数だけ少なくする */ perTap?: number } | { type: 'shieldsOnlyToHand' }
+  /** シールドが墓地か山札に置かれる時、かわりに持ち主の手札に加える */
+  | { type: 'shieldLossToHand' }
+  /** 相手は {xB}（スーパー・S・トリガー）能力を使えない */
+  | { type: 'noSuperTrigger' }
+  /** 自分の、from のいずれかの文明を持つクリーチャーに、文明を追加する */
+  | { type: 'addCiv'; civ: Civilization; from: Civilization[] }
+  /** このゲームで使うカードはすべて文明を失う */
+  | { type: 'allColorless' }
   | { type: 'enterInstead'; who: 'self' | 'opponent' | 'both'; filter?: CardFilter; to: 'graveyard' | 'mana' | 'hand' | 'deck' | 'hyperspatial'; exceptFromHand?: boolean; anyCard?: boolean; thenSelfTo?: 'mana' | 'deckBottom'; nonSummonOnly?: boolean; nonCreatureOnly?: boolean; optional?: boolean; oncePerTurn?: boolean; /** コストを支払わずに出る時だけ */ freeOnly?: boolean }
   /** そのプレイヤーが手札以外から（exceptFromHand）マナゾーンにカードを置く時、かわりに to に置く（《星空に浮かぶニンギョ》。置くプレイヤーはカードの持ち主で見る） */
   | { type: 'manaInstead'; who: 'self' | 'opponent' | 'both'; to: 'graveyard'; exceptFromHand?: boolean }
@@ -2205,6 +2214,8 @@ export interface Keywords {
   castCondition?: Condition;
   /** パワーN以下のクリーチャーとのバトル中、破壊されない */
   battleImmuneVsPowerAtMost?: number;
+  /** 条件に合うクリーチャーとのバトル中、破壊されない */
+  battleImmuneVs?: CardFilter;
   /** クロスギアがクロスされた、タップされていないクリーチャーを攻撃できる */
   attackUntappedCrossed?: boolean;
   /** 条件に合う、タップしていないクリーチャーを攻撃できる */

@@ -46,9 +46,29 @@ function cached<T>(state: GameState, key: string, fn: () => T): T {
   return v;
 }
 
+/** バトルゾーンのカードに印刷された、文明を変える常在能力。なければ undefined */
+function civStatics(state: GameState, reg: CardRegistry): { st: StaticAbility; owner: PlayerId }[] | undefined {
+  let out: { st: StaticAbility; owner: PlayerId }[] | undefined;
+  for (const p of state.players)
+    for (const b of p.zones.battle) {
+      const statics = reg[state.cards[b].cardId]?.statics;
+      if (!statics) continue;
+      for (const st of statics) if (st.type === 'allColorless' || st.type === 'addCiv') (out ??= []).push({ st, owner: state.cards[b].owner });
+    }
+  return out;
+}
+
 export function def(state: GameState, reg: CardRegistry, iid: string): CardDefinition {
   let found = baseDef(state, reg, iid);
   const zone = state.cards[iid].zone;
+  // def は何度も呼ばれるので、文明を変える常在能力を持つカードがある時だけ調べる
+  const civs = civStatics(state, reg);
+  if (civs?.some((x) => x.st.type === 'allColorless')) {
+    const zero: Civilization[] = ['zero'];
+    found = { ...found, civilizations: zero, ...(found.twin ? { twin: { ...found.twin, civilizations: zero } } : {}), ...(found.altPlays ? { altPlays: found.altPlays.map((a) => (a.civilizations ? { ...a, civilizations: [] } : a)) } : {}) };
+  } else if (zone === 'battle' && isCreatureType(found.type)) {
+    for (const { st, owner } of civs ?? []) if (st.type === 'addCiv' && owner === state.cards[iid].owner && !found.civilizations.includes(st.civ) && st.from.some((c) => found.civilizations.includes(c))) found = { ...found, civilizations: [...found.civilizations, st.civ] };
+  }
   if (zone === 'battle' && found.keywords?.alsoName) found = { ...found, extraNames: [found.keywords.alsoName] };
   if (zone === 'battle' && isCreatureType(found.type)) {
     // 与えられた置換能力（セイバーなど）

@@ -1580,7 +1580,8 @@ export class Ctx {
         const instead = casts.find((a) => a.insteadOfOthersIf && holds(a.insteadOfOthersIf));
         const repeat = casts.find((a) => a.repeatOthersIf);
         const main = instead ? [instead] : casts.filter((a) => !a.insteadOfOthersIf && !a.repeatOthersIf);
-        if (!ignBy) for (const ab of main.map((a) => (a.superBack && xb ? { ...a, condition: undefined, optional: true } : a)))
+        const usable = this.superTriggerLocked(task.player) ? main.filter((a) => !a.superBack) : main;
+        if (!ignBy) for (const ab of usable.map((a) => (a.superBack && xb ? { ...a, condition: undefined, optional: true } : a)))
             tasks.push(...(ab.condition && !ab.optional ? this.effectTasks(task.player, task.iid, [{ type: 'conditional', condition: ab.condition, then: ab.effects }]) : this.abilityTasks(ab, task.player, task.iid)));
         if (!ignBy && repeat?.repeatOthersIf) tasks.push(...this.effectTasks(task.player, task.iid, [{ type: 'conditional', condition: repeat.repeatOthersIf, then: [{ type: 'optional', effects: main.flatMap((a) => a.effects) }] }]));
         // 呪文の効果をすべて処理し終えるまで、途中で誘発した能力は解決を待つ
@@ -2528,7 +2529,8 @@ export class Ctx {
         // 「パワー5500以下のクリーチャーとのバトル中、破壊されない」
         for (const [me, opp] of [[attacker, defender], [defender, attacker]] as const) {
           const cap = keywords(s, this.reg, me).battleImmuneVsPowerAtMost;
-          if (cap !== undefined && losers.includes(me) && power(s, this.reg, opp) <= cap) losers.splice(losers.indexOf(me), 1);
+          const vs = keywords(s, this.reg, me).battleImmuneVs;
+          if (losers.includes(me) && ((cap !== undefined && power(s, this.reg, opp) <= cap) || (vs && matchFilter(s, this.reg, opp, vs)))) losers.splice(losers.indexOf(me), 1);
         }
         // 「バトルに負ける時、破壊されるかわりに、2体とも持ち主のマナゾーンに置く」
         if (losers.some((l) => keywords(s, this.reg, l).loseBothToMana)) {
@@ -3461,6 +3463,7 @@ export class Ctx {
       this.log(`${this.name(source)} の置換効果：${this.name(task.iid)} は${task.cause === 'destroy' ? '破壊されるかわりに' : 'かわりに'}${INSTEAD_LABEL[ability.instead]}`, owner);
       switch (ability.instead) {
         case 'stay':
+          if (ability.then) this.insertFront(...this.effectTasks(inst.owner, task.iid, ability.then));
           return false;
         case 'effects':
           this.insertFront(...this.effectTasks(owner, source, ability.effects ?? []));
@@ -4521,7 +4524,11 @@ export class Ctx {
         for (let i = Math.min(times, s.players[controller].zones.deck.length); i > 0; i--) {
           const mine = reveal(controller);
           if (mine < 0) break;
-          if (mine >= reveal(other(controller))) wins++;
+          const shown = s.players[controller].zones.deck[0];
+          if (mine >= reveal(other(controller))) {
+            wins++;
+            this.triggerFrom(shown, 'onGachinkoWon');
+          }
           else if (!e.foeShieldTimes) break;
         }
         this.log(`ガチンコ・ジャッジに${wins}回勝った`, controller);
@@ -7211,6 +7218,7 @@ export class Ctx {
           const d = def(s, this.reg, myCard);
           if (isCreatureType(d.type) || d.type === 'spell') this.insertFront(...this.effectTasks(controller, source, [{ type: 'playRevealed', iid: myCard, as: d.type === 'spell' ? 'spell' : 'creature', confirmed: true }]));
         }
+        if (win && myCard) this.triggerFrom(myCard, 'onGachinkoWon');
         this.log(`ガチンコ・ジャッジに${win ? '勝った' : '負けた'}`, controller);
         this.emit({ type: 'GACHINKO_JUDGE', player: controller, power: e.power, mine: myCard, theirs: theirCard, myValue: mine, theirValue: theirs, win });
         if (win) this.insertFront(...this.effectTasks(controller, source, e.then));
@@ -8403,7 +8411,8 @@ export class Ctx {
     if (e.pickAll) {
       picked = candidates;
       this.emit({ type: 'CARDS_REVEALED', player: controller, source, iids: top, picked, toLabel: LOOK_DEST_LABEL[e.pickTo] });
-    } else if (e.ordered) {
+    } else if (e.ordered && !e.pickFilter && (e.pickTo === 'deckTop' || e.pickTo === 'deckBottom')) {
+      // 見たカードをすべて並べ替える（選んで別の場所へ動かすものは、残りの順番を下で選ぶ）
       const r = this.takeResponse();
       if (!r) {
         s.pending = {
@@ -8926,6 +8935,11 @@ export class Ctx {
     }
   }
 
+  /** 相手の「{xB}能力を使えない」が効いているか */
+  private superTriggerLocked(player: PlayerId): boolean {
+    return activeStatics(this.s, this.reg).some((a) => a.static.type === 'noSuperTrigger' && a.controller !== player);
+  }
+
   private triggerFrom(iid: string, when: TriggeredAbility['when'], extra?: (ab: TriggeredAbility) => boolean, subject?: string, again?: boolean): void {
     if (!again && this.doublesLeave(iid, when)) this.triggerFrom(iid, when, extra, subject, true);
     const s = this.s;
@@ -8952,6 +8966,7 @@ export class Ctx {
       // 「これを装備したクリーチャーが〜時」は、装備先の出来事でだけ誘発する（下で処理）
       if (ab.viaEquip) return;
       if (ab.when !== when || (extra && !extra(ab))) return;
+      if (ab.superBack && this.superTriggerLocked(inst.owner)) return;
       // 「進化ではないクリーチャーの上に置いた時」
       if (ab.evolvedOnNonEvolution && !inst.evolvedOnNonEvolution) return;
       // Dスイッチはゲーム中に一度だけ
@@ -9553,6 +9568,7 @@ export class Ctx {
     }
     if (to === 'shield' && from !== 'shield' && activeStatics(s, this.reg).some((a) => a.static.type === 'noShieldEntry')) return;
     if (from === 'shield' && to !== 'shield' && this.shieldStays(iid)) return;
+    if (from === 'shield' && (to === 'graveyard' || to === 'deck') && activeStatics(s, this.reg).some((a) => a.static.type === 'shieldLossToHand')) to = 'hand';
     if (from === 'shield' && to !== 'shield' && to !== 'hand' && activeStatics(s, this.reg).some((a) => a.static.type === 'shieldsOnlyToHand' && a.controller === inst.owner)) return;
     // 山札から出る・マナに置かれるかわりに山札の下へ
     if (
