@@ -75,7 +75,7 @@ export function def(state: GameState, reg: CardRegistry, iid: string): CardDefin
     if (inGrave.length) return { ...found, races: [...found.races, ...inGrave] };
   }
   if (zone === 'battle' && isCreatureType(found.type)) {
-    const added = state.players[state.cards[iid].owner].zones.battle.flatMap((b) => (baseDef(state, reg, b).statics ?? []).flatMap((st) => (st.type === 'addRace' && (!st.civilization || found.civilizations.includes(st.civilization)) && (!st.ofRace || found.races.includes(st.ofRace)) ? [st.race] : [])));
+    const added = state.players.flatMap((p) => p.zones.battle).flatMap((b) => (baseDef(state, reg, b).statics ?? []).flatMap((st) => (st.type === 'addRace' && (st.both || state.cards[b].owner === state.cards[iid].owner) && (st.maxCost === undefined || found.cost <= st.maxCost) && (!st.civilization || found.civilizations.includes(st.civilization)) && (!st.ofRace || found.races.includes(st.ofRace)) ? [st.race] : [])));
     if (added.length) return { ...found, races: [...found.races, ...added] };
   }
   return found;
@@ -367,7 +367,7 @@ export function manaHasAllCivs(state: GameState, reg: CardRegistry, player: Play
 
 /** コストの支払いに使えるカード（マナゾーンのカードと、「マナゾーンにあるかのようにタップしてもよい」クリーチャー）の文明 */
 function payCivs(state: GameState, reg: CardRegistry, m: string, allCivs: boolean): Civilization[] {
-  if (allCivs || state.cards[m].zone === 'battle' || manaHasAllCivs(state, reg, state.cards[m].owner, undefined, m)) return ALL_CIVS;
+  if (allCivs || (state.cards[m].zone === 'battle' && keywords(state, reg, m).tapAsMana) || manaHasAllCivs(state, reg, state.cards[m].owner, undefined, m)) return ALL_CIVS;
   // 裏向きのマナ（水晶チャージャー）は文明を持たない
   return state.cards[m].faceUp === false ? [] : manaCivilizations(def(state, reg, m));
 }
@@ -818,7 +818,7 @@ function powerImpl(state: GameState, reg: CardRegistry, iid: string): number {
     const s = a.static;
     if (s.type === 'powerMod' && s.addFoeMaxPrinted && a.source === iid) p += Math.max(0, ...battleCards(state, reg, inst.owner === 0 ? 1 : 0).map((x) => def(state, reg, x).power ?? 0));
     if (s.type === 'powerMod' && (!s.attackingOnly || attacking) && (!s.battleOnly || battling) && appliesToCreature(state, reg, a, s.appliesTo, iid))
-      p += s.perCount ? s.amount * countQuantity(state, reg, a.controller, s.perCount, true, a.source) : s.amount;
+      p += s.perCount ? s.amount * countQuantity(state, reg, a.controller, s.perCount, true, a.source) : s.perOwnCiv ? s.amount * d.civilizations.filter((cv) => cv !== 'zero').length : s.amount;
   }
   if (attacking) p += keywords(state, reg, iid).powerAttacker ?? 0;
   // 付いているオーラのパワー
@@ -1302,6 +1302,10 @@ function attackTargetsImpl(state: GameState, reg: CardRegistry, player: PlayerId
     // 「ドラゴンだけが、このクリーチャーを攻撃できる」
     const only = keywords(state, reg, t).attackedOnlyByRace;
     if (only && !hasRace(def(state, reg, iid), only)) continue;
+    if (kw.attackUntappedRace && !state.cards[t].tapped && !machOnly && hasRace(def(state, reg, t), kw.attackUntappedRace)) {
+      out.push({ kind: 'creature', iid: t });
+      continue;
+    }
     // 「これよりコストが小さいクリーチャーに攻撃されない」
     if (keywords(state, reg, t).cannotBeAttackedBySmallerCost && def(state, reg, iid).cost < def(state, reg, t).cost) continue;
     // 「パワー2000以下のクリーチャーに攻撃またはブロックされない」
@@ -1342,6 +1346,7 @@ export function blockersFor(state: GameState, reg: CardRegistry, defender: Playe
   return battleCards(state, reg, defender).filter((b) => {
     const kw = keywords(state, reg, b);
     if (kw.untapGuard && state.cards[b].tapped) return true;
+    if (kw.untapGuardOthers && state.cards[b].tapped && battleCards(state, reg, defender).some((x) => x !== b && state.cards[x].tapped)) return true;
     if (state.cards[b].tapped) return false;
     if (kw.cannotBlock) return false;
     if (akw.immuneToPowerAtMost !== undefined && power(state, reg, b) <= akw.immuneToPowerAtMost) return false;
@@ -1796,7 +1801,7 @@ export function choosePayment(state: GameState, reg: CardRegistry, player: Playe
 
 /** 支払いに使えるアンタップのカード（マナゾーンと《極楽鳥》のようなクリーチャー）と、それぞれの文明。表示用 */
 export function untappedPaySources(state: GameState, reg: CardRegistry, player: PlayerId): { iid: string; civs: Civilization[] }[] {
-  const birds = battleCards(state, reg, player).filter((b) => !state.cards[b].tapped && keywords(state, reg, b).tapAsMana);
+  const birds = battleCards(state, reg, player).filter((b) => !state.cards[b].tapped && (keywords(state, reg, b).tapAsMana || keywords(state, reg, b).tapAsOwnMana));
   const untapped = [...state.players[player].zones.mana.filter((m) => !state.cards[m].tapped), ...birds];
   const allCivs = manaHasAllCivs(state, reg, player);
   return untapped.map((iid) => ({ iid, civs: payCivs(state, reg, iid, allCivs) }));
@@ -1814,14 +1819,16 @@ export function payMana(state: GameState, reg: CardRegistry, player: PlayerId, c
   if (cost === 0) return preferred && preferred.length ? null : [];
   const civs: Civilization[] = needCivs.filter((cv) => cv !== 'zero');
   // 《極楽鳥》：マナゾーンにあり、すべての文明を持つかのようにタップしてもよいクリーチャーも使える
-  const birds = battleCards(state, reg, player).filter((b) => !state.cards[b].tapped && keywords(state, reg, b).tapAsMana);
+  const birds = battleCards(state, reg, player).filter((b) => !state.cards[b].tapped && (keywords(state, reg, b).tapAsMana || keywords(state, reg, b).tapAsOwnMana));
   // マナゾーンから使うカード自身は、支払いに使えない
   const zeroOnly = !!(forIid && def(state, reg, forIid).keywords?.zeroManaOnly);
   const isZero = (m: string) => def(state, reg, m).civilizations.every((cv) => cv === 'zero');
   const untapped = [...state.players[player].zones.mana.filter((m) => !state.cards[m].tapped && m !== forIid && (!zeroOnly || isZero(m))), ...(zeroOnly ? [] : birds)];
-  const zeroDouble = activeStatics(state, reg).some((a) => a.static.type === 'zeroManaDouble' && a.controller === player);
+  const doubles = activeStatics(state, reg).filter((a) => a.static.type === 'zeroManaDouble' && a.controller === player);
+  const zeroDouble = doubles.length > 0;
+  const doubled = (m: string) => doubles.some((a) => (a.static.type === 'zeroManaDouble' && a.static.multicolor ? def(state, reg, m).civilizations.length > 1 : isZero(m)));
   const godDouble = !!(forIid && def(state, reg, forIid).keywords?.godManaDouble);
-  const manaValue = (m: string) => (state.cards[m].zone === 'mana' && ((zeroDouble && isZero(m)) || (godDouble && def(state, reg, m).races.some((r) => r.includes('ゴッド')))) ? 2 : 1);
+  const manaValue = (m: string) => (state.cards[m].zone === 'mana' && (doubled(m) || (godDouble && def(state, reg, m).races.some((r) => r.includes('ゴッド')))) ? 2 : 1);
   const allCivs = manaHasAllCivs(state, reg, player, forIid);
   const mciv = (m: string) => payCivs(state, reg, m, allCivs || manaHasAllCivs(state, reg, player, forIid, m));
   if (preferred) {

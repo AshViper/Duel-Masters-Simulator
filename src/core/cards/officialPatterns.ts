@@ -7,7 +7,7 @@ import { BUILT_IN_LINE_DEFS, type LineDef } from './lineDefs';
 import { REST_B } from './officialRestB';
 import { REST_D } from './officialRestD';
 import { restE } from './officialRestE';
-import { X_LINES, X_SENTENCES } from './officialRestX';
+import { CIV, X_LINES, X_REWRITES, X_SENTENCES } from './officialRestX';
 import { CIVILIZATIONS } from './types';
 import type { CardFilter, Civilization, Condition, EffectDef, TriggerEvent, MoveDest, Quantity, StaticAbility, TargetSpec, TriggeredAbility } from './types';
 
@@ -43,6 +43,7 @@ const FIXES: [RegExp, string][] = [
 
 /** ふつうに読めない行だけにかける言い換え */
 const REWRITES: [RegExp, string][] = [
+  ...X_REWRITES,
   [/(その中から[^。]*?クリーチャーを1体)選んで出す/g, '$1出す'],
   [/名前に《([^》]+)》とある自分のクリーチャーがあれば/g, '自分の名前に《$1》とあるクリーチャーがあれば'],
   [/クリーチャーをすべて持ち主の/g, 'クリーチャーをすべて、持ち主の'],
@@ -1188,6 +1189,8 @@ function body(text: string): Pick<TriggeredAbility, 'effects' | 'optional'> | nu
   const r = sub(`このクリーチャーが攻撃する時、${text.replace(/▶/g, '\n▶')}${text.includes('▶') ? '' : '。'}`, 'creature');
   return r?.abilities.length === 1 && !r.abilities[0].condition ? { effects: r.abilities[0].effects, ...(r.abilities[0].optional ? { optional: true } : {}) } : null;
 }
+/** 後の行の「このようにして出したら」のために、選んだカードを変えない */
+const keepChosen = (e: EffectDef): EffectDef => (e.type === 'move' ? { ...e, keepChosen: true } : e.type === 'optional' ? { ...e, effects: e.effects.map(keepChosen) } : e);
 const statics = (...s: StaticAbility[]): LineDef => ({ statics: s });
 
 type LineRule = [RegExp, (m: M, kind: Kind) => LineDef | null | undefined];
@@ -1339,6 +1342,16 @@ const CIV_JA: Record<string, 'light' | 'water' | 'darkness' | 'fire' | 'nature'>
 const SPELL = (effects: EffectDef[]): LineDef => ({ abilities: [{ when: 'onCast', effects }] });
 const LINES: LineRule[] = [
   ...X_LINES,
+  // 超次元の呪文：「このようにして光のサイキック・クリーチャーを出したら、〜」
+  [
+    /^(?:このように|こう)して(光|水|闇|火|自然)のサイキック・クリーチャーを(?:バトルゾーンに)?出し(?:たら|た場合)、(.+)$/,
+    (m) => {
+      const b = body(m[2]);
+      if (!b) return null;
+      const then: EffectDef[] = b.optional ? [{ type: 'optional', effects: b.effects }] : b.effects;
+      return { abilities: [{ when: 'onCast', effects: [{ type: 'conditional', condition: { type: 'chosenMatches', any: true, filter: { civilization: CIV[m[1]] } }, then: then.map(keepChosen) }] }] };
+    },
+  ],
 // single2
 // 正義全帝
 [/^このクリーチャーを表向きでシールドゾーンに置いた時、カードを(\d+)枚引いてもよい$/,

@@ -657,7 +657,7 @@ export type EffectDef =
   /** endOfTurn: バトルゾーンに出したクリーチャーを、このターンの終わりに破壊する／山札の下に置く／山札の下に置いて1枚引く（「このターンの終わりに、それらを山札の下に置き、〜1体につき、カードを1枚引く」） */
   /** deckPos: to が deckTop の時、持ち主の山札の上から何枚目の位置に置くか。sideways: 横向きに刺す（《Q.Q.QX.》） */
   /** endOfTurn: deckBottomIfAttacked は「そのターン中に攻撃したら、ターンの終わりに山札の下に置く」（《邪幽 ジャガイスト》） */
-  | { type: 'move'; target: TargetSpec; to: MoveDest; tapped?: boolean; faceUp?: boolean; /** マナゾーンに裏向きで置く */ faceDown?: boolean; grant?: { keywords: Keywords; untilNextTurn?: boolean }; withGears?: boolean; endOfTurn?: EndOfTurnLeave; /** バトルゾーンに出す時、効果の発生源の上に重ねる */ ontoSource?: boolean; deckPos?: number; sideways?: boolean; /** バトルゾーンに出すオーラを、効果の発生源（このクリーチャー）に付ける（「〜からこのクリーチャーに付ける」） */ attachToSource?: boolean; /** 発生源のオーラを付けたクリーチャーに付ける（「そのクリーチャーに付ける」） */ attachToHost?: boolean; /** 対象（すべて）の順番を混ぜて置く（「シャッフルして山札の下に置く」） */ shuffled?: boolean; /** シールドを手札に加えた時、その「S・トリガー」を使ってもよい */ shieldTrigger?: boolean; /** 出ることで起こる能力をすべて無視する */ silent?: boolean; /** 出たクリーチャー自身の「出た時」の能力はトリガーしない */ muteOwnEntry?: boolean }
+  | { type: 'move'; /** 「直前に選んだカード」を変えない */ keepChosen?: boolean; target: TargetSpec; to: MoveDest; tapped?: boolean; faceUp?: boolean; /** マナゾーンに裏向きで置く */ faceDown?: boolean; grant?: { keywords: Keywords; untilNextTurn?: boolean }; withGears?: boolean; endOfTurn?: EndOfTurnLeave; /** バトルゾーンに出す時、効果の発生源の上に重ねる */ ontoSource?: boolean; deckPos?: number; sideways?: boolean; /** バトルゾーンに出すオーラを、効果の発生源（このクリーチャー）に付ける（「〜からこのクリーチャーに付ける」） */ attachToSource?: boolean; /** 発生源のオーラを付けたクリーチャーに付ける（「そのクリーチャーに付ける」） */ attachToHost?: boolean; /** 対象（すべて）の順番を混ぜて置く（「シャッフルして山札の下に置く」） */ shuffled?: boolean; /** シールドを手札に加えた時、その「S・トリガー」を使ってもよい */ shieldTrigger?: boolean; /** 出ることで起こる能力をすべて無視する */ silent?: boolean; /** 出たクリーチャー自身の「出た時」の能力はトリガーしない */ muteOwnEntry?: boolean }
   /** 跳次元召喚N：コストN以下で文明がすべて自分のマナゾーンにあるクリーチャーを1体、超次元ゾーンから召喚してもよい */
   | { type: 'warpSummon'; maxCost: number }
   /**
@@ -958,6 +958,8 @@ export type EffectDef =
   /** 自分はゲームに負ける */
   /** コスト maxCost 以下のドラグハート・クリーチャー（裏面）を1体、自分の超次元ゾーンから裏面で出す */
   | { type: 'putDragheartCreature'; maxCost: number; keywords?: Keywords }
+  /** そのプレイヤーは、filter に合うカードが count 枚出るまで、自身の山札の上からカードを墓地に置く */
+  | { type: 'millUntil'; who: 'self' | 'opponent'; count: number; filter: CardFilter }
   | { type: 'announce'; text: string } // ゲームの処理がない文（握手を求める等）をログに出す
   | { type: 'loseGame' }
   /** 手札にあるこのカードをバトルゾーンに出す（フィールド） */
@@ -1213,6 +1215,7 @@ export const TRIGGER_EVENTS = [
   /** 自分のクリーチャー（このクリーチャーも）が相手プレイヤーを攻撃してブロックされなかった時 */
   'onOwnUnblocked',
   /** 相手のクリーチャーが（クリーチャーかプレイヤーを）攻撃してブロックされなかった時 */
+  'onGachinkoShown', // ガチンコ・ジャッジでこのカードを見せた時
   'onFoeUnblocked',
   /** 自分のマナゾーンにカードが置かれた時（スペース・チャージ。filter は置かれたカード） */
   'onManaPut',
@@ -1372,7 +1375,7 @@ export type StaticAbility = (
   /** perCount: amount を「〜1枚につき」の数だけ掛ける */
   | { type: 'drawSecondToMana' } // 相手が引く、そのターン2枚目以降はかわりにマナゾーンへ
   | { type: 'creatureUntapLimit'; who: 'self' | 'opponent' | 'both'; max: number }
-  | { type: 'powerMod'; addFoeMaxPrinted?: boolean; amount: number; appliesTo: Applies; attackingOnly?: boolean; perCount?: Quantity; battleOnly?: boolean; /** この条件を満たす間だけ */ condition?: Condition; /** パワーを2倍にする（amount は使わない） */ double?: boolean }
+  | { type: 'powerMod'; addFoeMaxPrinted?: boolean; /** amount を、そのクリーチャーが持つ文明の数だけ掛ける */ perOwnCiv?: boolean; amount: number; appliesTo: Applies; attackingOnly?: boolean; perCount?: Quantity; battleOnly?: boolean; /** この条件を満たす間だけ */ condition?: Condition; /** パワーを2倍にする（amount は使わない） */ double?: boolean }
   | { type: 'grantKeyword'; keywords: Keywords; appliesTo: Applies }
   /**
    * 手札のカードのコストを増減する。コストは minCost（既定1）未満にならない。
@@ -1472,7 +1475,11 @@ export type StaticAbility = (
   /** クリーチャーはパワーではなくコストを比べてバトルする */
   | { type: 'compareCostInBattle' }
   /** 自分のその文明のクリーチャーすべてに種族を追加する */
-  | { type: 'addRace'; civilization?: Civilization; race: string; ofRace?: string; alsoGrave?: boolean }
+  | { type: 'addRace'; civilization?: Civilization; maxCost?: number; /** 相手のクリーチャーにも */ both?: boolean; race: string; ofRace?: string; alsoGrave?: boolean }
+  /** 自分のシールドがブレイクされる時、手札に加えるかわりに墓地に置いてもよい。置いたカードのどれかと同じコストの filter に合うカードを、超次元ゾーンから1体出す */
+  | { type: 'brokenToGraveSummon'; filter: CardFilter }
+  /** 相手は「Dスイッチ」を使えない */
+  | { type: 'noDSwitch' }
   /** 誰もシールドゾーンにカードを置けない */
   | { type: 'noShieldEntry'; condition?: Condition }
   /** 自分が唱える呪文に、各ターンに1度「ハイパーエナジー」を与える */
@@ -1592,7 +1599,7 @@ export type StaticAbility = (
   /** 自分のマナゾーンにあるカードのマナの数字を amount にする */
   | { type: 'manaNumber'; spellOnly?: boolean; amount: number; /** 各ターン、はじめてマナをタップして呪文を唱える時だけ */ firstSpellOnly?: boolean }
   /** 自分の無色のマナは、マナの数字を2にしてもよい */
-  | { type: 'zeroManaDouble' }
+  | { type: 'zeroManaDouble'; /** 無色ではなく多色のマナ */ multicolor?: boolean }
   /** 相手のターン中、相手がそのターン2枚目以降にマナゾーンに置くカードは、かわりに山札の下に置く */
   | { type: 'secondManaToDeckBottom' }
   /** 自分の墓地にカードが置かれる時、かわりに超次元ゾーンに置く */
@@ -1706,6 +1713,12 @@ export interface Keywords {
   untargetableBySpellNotCiv?: Civilization;
   /** この種族のクリーチャーだけが、このクリーチャーを攻撃できる */
   attackedOnlyByRace?: string;
+  /** アンタップしていても、この種族のクリーチャーは攻撃できる */
+  attackUntappedRace?: string;
+  /** このクリーチャーがバトルする時、バトルするかわりに相手クリーチャーを持ち主の手札に戻し、これをアンタップする */
+  battleBounce?: boolean;
+  /** このクリーチャーがバトルする時、このターン、自身のパワーをこの数だけ上げる */
+  battleTurnUp?: number;
   blocker?: boolean;
   shieldTrigger?: boolean;
   speedAttacker?: boolean;
@@ -1875,6 +1888,8 @@ export interface Keywords {
   manaTapped?: boolean;
   /** 相手のクリーチャーの攻撃先を、アンタップして自分かタップしている自分のクリーチャーに変えられる */
   untapGuard?: boolean;
+  /** untapGuard と同じ。ただし攻撃先は、タップしている自分のほかのクリーチャーだけ */
+  untapGuardOthers?: boolean;
   /** ガードマン：相手のクリーチャーが自分の他のクリーチャーを攻撃する時、攻撃先をこのクリーチャーに変更できる */
   guardman?: boolean;
   /** スーパーガードマン：相手のクリーチャーが攻撃する時、攻撃先をこのクリーチャーに変更できる */
@@ -2044,6 +2059,8 @@ export interface Keywords {
   flying?: boolean;
   /** このクリーチャーを、自分のマナゾーンにあり、すべての文明を持つかのようにタップしてもよい（コストの支払いに使える。《極楽鳥》） */
   tapAsMana?: boolean;
+  /** tapAsMana と同じ。ただし出せるのは自身の文明のマナだけ */
+  tapAsOwnMana?: boolean;
 }
 
 /** 禁断の鼓動の裏側（禁断クリーチャー） */

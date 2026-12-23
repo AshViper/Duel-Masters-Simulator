@@ -1,7 +1,7 @@
 // DMX・DMR（2011〜2017年の商品）で手動が残っていた公式カードの文。
 // REST_X は1枚ずつの文（BUILT_IN_LINE_DEFS に混ぜる）、X_LINES・X_SENTENCES は同じ言い回しをまとめて読む規則（officialPatterns に混ぜる）
 import type { LineDef, LineDefs } from './lineDefs';
-import type { CardFilter, Condition, EffectDef, Quantity, StaticAbility, TargetSpec, TriggeredAbility } from './types';
+import type { CardFilter, Civilization, Condition, EffectDef, MoveDest, Quantity, StaticAbility, TargetSpec, TriggeredAbility } from './types';
 
 const statics = (...s: StaticAbility[]): LineDef => ({ statics: s });
 const on = (...abilities: TriggeredAbility[]): LineDef => ({ abilities });
@@ -14,6 +14,20 @@ const weapon: CardFilter = { typeLabelIncludes: 'ウエポン' };
 const dragheart: CardFilter = { typeLabelIncludes: 'ドラグハート' };
 const self = { owner: 'self' as const, onlySelf: true };
 const foe = (n: number | 'all', filter?: CardFilter): TargetSpec => ({ owner: 'opponent', zone: 'battle', count: n, ...(filter ? { filter } : {}) });
+const mine = (zone: TargetSpec['zone'], n: number | 'all', filter?: CardFilter, more: Partial<TargetSpec> = {}): TargetSpec => ({ owner: 'self', zone, count: n, ...(filter ? { filter } : {}), ...more });
+const mv = (target: TargetSpec, to: MoveDest): EffectDef => ({ type: 'move', target, to });
+/** 直前に選んだ（動かした）カード */
+const that = (zone: TargetSpec['zone'], more: Partial<TargetSpec> = {}): TargetSpec => ({ owner: 'any', zone, count: 'all', ref: 'chosen', ...more });
+const may = (...effects: EffectDef[]): EffectDef => ({ type: 'optional', effects });
+const when = (condition: Condition, then: EffectDef[], other?: EffectDef[]): EffectDef => ({ type: 'conditional', condition, then, ...(other ? { else: other } : {}) });
+const one = (...options: [string, EffectDef[]][]): EffectDef => ({ type: 'chooseOne', options: options.map(([label, effects]) => ({ label, effects })) });
+const summoned: Condition = { type: 'entry', self: true, summoned: true };
+const psychic: CardFilter = { ...creature, typeLabelIncludes: 'サイキック' };
+const both = (a: Civilization, b: Civilization): CardFilter => ({ civilizationsAll: [a, b] });
+const multi: CardFilter = { multicolor: true };
+const field: CardFilter = { typeLabelIncludes: 'フィールド' };
+const dSwitch = (...effects: EffectDef[]): TriggeredAbility => ({ when: 'onTurnStart', who: 'self', optional: true, dSwitch: true, effects: [{ type: 'dSwitchFlip' }, ...effects] });
+const own = (n: number | 'all', filter: CardFilter = creature): TargetSpec => mine('battle', n, filter);
 const selfInGrave: TargetSpec = { owner: 'self', zone: 'graveyard', count: 1, filter: { selfOnly: true } };
 const topToShield: EffectDef = { type: 'deckTopTo', count: 1, to: 'shield' };
 const solve: EffectDef = { type: 'flipSelf', to: 'back', untap: true };
@@ -28,6 +42,11 @@ const nthAttack = (nth: number, filter: CardFilter): Condition => ({
 });
 const untapFirstTap = on({ when: 'onTap', condition: { type: 'selfFirstTap' }, effects: [{ type: 'selfAction', action: 'untap' }] });
 const lastShieldTapAll: EffectDef[] = [{ type: 'tap', target: foe('all', creature) }, { type: 'skipNextUntap', target: foe('all', creature) }];
+
+const victory: CardFilter = { ...creature, anyOf: [{ victoryIcon: true }, { minCost: 10 }] };
+const foeFreeze: EffectDef[] = [{ type: 'turnStatic', static: { type: 'grantKeyword', keywords: { cannotAttack: true, cannotBlock: true }, appliesTo: { owner: 'opponent', filter: creature } } }];
+/** 山札の上を表向きにし（上に残る）、filter に合えば行う */
+const topIs = (filter: CardFilter, ...then: EffectDef[]): EffectDef[] => [{ type: 'lookAtTop', count: 1, pickCount: 1, pickAll: true, pickFilter: filter, pickTo: 'none', restTo: 'top' }, { type: 'ifChosen', then }];
 
 export const REST_X: LineDefs = {
   // ── DMX-26 ──
@@ -177,14 +196,232 @@ export const REST_X: LineDefs = {
     effects: [{ type: 'lookAtTop', count: 5, pickCount: 1, mustPick: true, pickTo: 'deckTop', restTo: 'deckBottom' }, { type: 'draw', count: 1, upTo: true }],
   }),
   '自分のドラゴンが破壊される時、墓地に置くかわりに自分のマナゾーンに置く。': { replacements: [{ event: 'destroyed', subject: 'anyOwn', filter: dragon, instead: 'toMana' }] },
+
+  // ── DMX-25 ──
+  'このクリーチャーが召喚によってバトルゾーンに出た時、カードを３枚引いてもよい。その後、手札を３枚まで裏向きにして、それぞれを新しいシールドとして自分のシールドゾーンに置く。': on({ when: 'onSummon', condition: summoned, effects: [may({ type: 'draw', count: 3 }), mv(mine('hand', 3, undefined, { upTo: true }), 'shield')] }),
+  '各ターン、相手のクリーチャーがはじめて、１つ以上自分のシールドをブレイクした時、それらのシールドの光のカードすべてに「S・トリガー」を与える。': statics({ type: 'firstBreakLightTrigger' }),
+  'このクリーチャーがバトルゾーンに出た時またはバトルゾーンを離れた時、相手とガチンコ・ジャッジする。自分が勝ったら、次のうちいずれか１つを選ぶ。▶{Victory Icon}（ビクトリー）を持つクリーチャーを１体、またはコスト10以上のクリーチャーを１体、自分の手札からバトルゾーンに出す。▶自分の山札を見る。その中から{Victory Icon}（ビクトリー）を持つクリーチャー１体、またはコスト10以上のクリーチャーを１体選び、相手に見せてから自分の手札に加える。その後、山札をシャッフルする。': on(
+    ...(['onSummon', 'onLeave'] as const).map((w): TriggeredAbility => ({
+      when: w,
+      effects: [{ type: 'gachinko', then: [one(['手札から出す', [mv(mine('hand', 1, victory), 'battle')]], ['山札から手札に加える', [{ type: 'lookAtTop', count: 99, pickCount: 1, pickFilter: victory, pickTo: 'hand', restTo: 'shuffle' }]])] }],
+    })),
+  ),
+  '誰も、サイキック・クリーチャーをバトルゾーンに出すことはできない。': statics({ type: 'cannotEnter', who: 'both', filter: psychic }),
+  '進化：自分の、サイキック・クリーチャーではないドラゴン１体の上に置く。': { evolveSpec: { zones: ['battle'], count: 1, filter: { ...dragon, ...creature, typeLabelExcludes: 'サイキック' } } },
+  'G・ゼロ：バトルゾーンに自分の、名前に《リュウセイ》とあるクリーチャーと《プリン》とあるクリーチャーがあれば、このクリーチャーをコストを支払わずに召喚してもよい。': {
+    gZero: { type: 'and', conditions: ['リュウセイ', 'プリン'].map((x) => count({ zone: 'battle', filter: { ...creature, nameIncludes: x } }, '>=', 1)) },
+  },
+  'このクリーチャーがバトルする時、バトルするかわりに、相手クリーチャーを持ち主の手札に戻し、このクリーチャーをアンタップする。': { keywords: { battleBounce: true } },
+  '相手がクリーチャーを召喚した時または呪文を唱えた時、このターン、相手のクリーチャーは、攻撃またはブロックできない。': on(
+    { when: 'onOtherSummon', who: 'opponent', condition: { type: 'entry', summoned: true }, effects: foeFreeze },
+    { when: 'onSpellCast', who: 'opponent', effects: foeFreeze },
+  ),
+  'このクリーチャーが相手プレイヤーを攻撃してブロックされなかった時、バトルゾーンに自分のドリームメイトが７体以上あれば、自分はゲームに勝つ。そうでなければ、その攻撃を中止する。': on({
+    when: 'onUnblocked',
+    effects: [when(count({ zone: 'battle', filter: { ...creature, race: 'ドリームメイト' } }, '>=', 7), [{ type: 'winGame' }], [{ type: 'cancelAttack' }])],
+  }),
+  'カードを５枚まで引く。その後、自分の手札を３枚、相手に見ないで選ばせ、それを相手に見せる。その中から好きな枚数のドラゴンをバトルゾーンに出してもよい。': cast(
+    { type: 'draw', count: 5, upTo: true },
+    { type: 'foePicksMyHand', count: 3 },
+    mv(that('hand', { count: 3, upTo: true, refPick: true, filter: { ...dragon, ...creature } }), 'battle'),
+  ),
+  'このクリーチャーがバトルゾーンに出た時、カードを３枚引いてもよい。そうした場合、自分の手札を２枚、山札の一番上または一番下、もしくはその両方に好きな順序で置く。': on({
+    when: 'onSummon',
+    optional: true,
+    effects: [
+      { type: 'draw', count: 3 },
+      one(['２枚とも山札の上', [mv(mine('hand', 2), 'deckTop')]], ['２枚とも山札の下', [mv(mine('hand', 2), 'deckBottom')]], ['１枚ずつ上と下', [mv(mine('hand', 1), 'deckTop'), mv(mine('hand', 1), 'deckBottom')]]),
+    ],
+  }),
+  'このクリーチャーが覚醒リンクした時、好きな数のハンター・クリーチャーを、自分の超次元ゾーンまたはマナゾーンからバトルゾーンに出す。': on({
+    when: 'onAwaken',
+    effects: [mv(mine('hyperspatial', 99, { ...creature, race: 'ハンター' }, { upTo: true, extraZones: ['mana'] }), 'battle')],
+  }),
+  '自分のクリーチャーはすべて、種族にハンターとエイリアンを追加する。': statics({ type: 'addRace', race: 'ハンター' }, { type: 'addRace', race: 'エイリアン' }),
+  'サイキック・クリーチャー以外のクリーチャーを１体選び、持ち主の手札に戻す。': cast(mv({ owner: 'any', zone: 'battle', count: 1, filter: { ...creature, typeLabelExcludes: 'サイキック' } }, 'hand')),
+  'ガチンコ・ジャッジでこのクリーチャーを見せた時、またはこのクリーチャーがバトルゾーンに出た時、クリーチャーを１体選び、タップまたはアンタップする。': on(
+    ...(['onGachinkoShown', 'onSummon'] as const).map((w): TriggeredAbility => ({ when: w, effects: [{ type: 'tapOrUntap', target: { owner: 'any', zone: 'battle', count: 1, filter: creature } }] })),
+  ),
+  'このクリーチャー、または自分の他のコスト７以上のクリーチャーをバトルゾーンに出した時、相手のパワー4000以下のクリーチャーを１体破壊する。': on(
+    { when: 'onSummon', effects: [{ type: 'destroy', target: foe(1, { ...creature, maxPower: 4000 }) }] },
+    { when: 'onOtherSummon', who: 'self', filter: { ...creature, minCost: 7 }, effects: [{ type: 'destroy', target: foe(1, { ...creature, maxPower: 4000 }) }] },
+  ),
+  '次のうちいずれか１つを選ぶ。▶自分の超次元ゾーンから好きな数のサイキック・クリーチャーをコストの合計が５以下になるように選び、バトルゾーンに出す。▶自然のコスト７以下のサイキック・クリーチャーを１体、自分の超次元ゾーンからバトルゾーンに出す。': cast(
+    one(['コストの合計が５以下のサイキック', [mv(mine('hyperspatial', 99, psychic, { upTo: true, maxTotalCost: 5 }), 'battle')]], ['自然のコスト７以下を１体', [fromHyper({ ...psychic, civilization: 'nature', maxCost: 7 })]]),
+  ),
+  'このクリーチャーが攻撃する時、相手は自身の山札を一番下の２枚を残してすべて墓地に置く。': on({
+    when: 'onAttack',
+    effects: [{ type: 'repeat', per: { who: 'opponent', zone: 'deck' }, plus: -2, unit: 1, effects: [{ type: 'deckTopTo', count: 1, to: 'graveyard', who: 'opponent' }] }],
+  }),
+  'バトルゾーンにある自分の他のクリーチャーのパワーは、そのクリーチャーが持つ文明１つにつき+1000される。': statics({ type: 'powerMod', amount: 1000, perOwnCiv: true, appliesTo: { owner: 'self', excludeSelf: true, filter: creature } }),
+  '自分のターンに自分の手札が７枚以上あれば、各ターンに一度、自分のリキッド・ピープルを１体、コストを支払わずに召喚してもよい。': statics({
+    type: 'grantAltPlay',
+    filter: { ...creature, race: 'リキッド・ピープル' },
+    alt: { name: 'コストを支払わずに召喚', cost: 0, civilizations: [] },
+    oncePerTurn: true,
+    duringTurn: 'self',
+    condition: count({ zone: 'hand' }, '>=', 7),
+  }),
+  'このクリーチャーがバトルする時、バトルの後、このクリーチャーと相手クリーチャーを破壊する。': { keywords: { slayer: true, suicideOnWin: true } },
+  // 聞くかどうかは自由だが、聞いて損はないのでいつも聞く
+  'このクリーチャーがバトルする時、「カレーパンはどこじゃぁぁぁ！」と聞いてもよい。そうしたら、そのターン、このクリーチャーのパワーを+2000する。': { keywords: { battleTurnUp: 2000 } },
+  'コスト６以下のクリーチャーはすべて、種族に「カレーパン」を追加する。': statics({ type: 'addRace', race: 'カレーパン', maxCost: 6, both: true }),
+  '自分のターンのはじめに、「カレーパンを食ってやるぜぇ！」と言ってもよい。そうしたら、そのターン、このクリーチャーはタップしていないカレーパンを攻撃できる。': on({ when: 'onTurnStart', who: 'self', optional: true, effects: [{ type: 'grantKeyword', target: 'self', keywords: { attackUntappedRace: 'カレーパン' } }] }),
+  'このクリーチャーが攻撃する時、相手に「カレーパン、好きだよな？」と聞く。相手が「好き」と言えば、カードを２枚引いてもよい。それ以外なら、このターン、このクリーチャーのパワーは+10000され、シールドをさらに２つブレイクする。': on({
+    when: 'onAttack',
+    effects: [
+      {
+        type: 'chooseOne',
+        chooser: 'opponent',
+        options: [
+          { label: '好き（攻撃側がカードを２枚引く）', effects: [may({ type: 'draw', count: 2 })] },
+          { label: 'それ以外（パワー+10000、シールドをさらに２つブレイク）', effects: [{ type: 'powerMod', target: 'self', amount: 10000 }, { type: 'grantKeyword', target: 'self', keywords: { extraBreak: 2 } }] },
+        ],
+      },
+    ],
+  }),
+  '超無限進化・Ω：自分のガーディアンを１体以上バトルゾーン、墓地、またはマナゾーンから選び、このクリーチャーをその上に重ねつつバトルゾーンに出す。': { evolveSpec: { zones: ['graveyard', 'mana', 'battle'], filter: { ...creature, race: 'ガーディアン' }, count: 1, atLeast: true } },
+  'このクリーチャーが召喚によってバトルゾーンに出た時、相手と３回ガチンコ・ジャッジする。クリーチャーを見せて自分が勝つたび、そのクリーチャーを山札の一番下に置くかわりにバトルゾーンに出す。呪文を見せて自分が勝つたび、その呪文を山札の一番下に置くかわりにコストを支払わずに唱える。': on({ when: 'onSummon', condition: summoned, effects: [{ type: 'gachinkoPlay', times: 3 }] }),
+  'このクリーチャーが召喚によってバトルゾーンに出た時、相手のシールドを数え、その回数相手とガチンコ・ジャッジする。その後、こうして自分がガチンコ・ジャッジに勝った数、ハンターを１体、自分の墓地、マナゾーン、または手札からバトルゾーンに出す。': on({ when: 'onSummon', condition: summoned, effects: [{ type: 'gachinkoRepeat', per: 'huntersOut', foeShieldTimes: true }] }),
+  'このクリーチャーが召喚によってバトルゾーンに出た時、自分の山札の上から１枚目を裏向きのまま、新しいシールドとして自分のシールドゾーンに加える。その後、自分のシールドを１つ、相手に選ばせる。そのシールドを自分の手札に加えてもよい。': on({
+    when: 'onSummon',
+    condition: summoned,
+    effects: [topToShield, { type: 'choose', target: mine('shield', 1, undefined, { chooser: 'opponent' }) }, may({ type: 'move', target: that('shield'), to: 'hand', shieldTrigger: true })],
+  }),
+  'このクリーチャーが召喚によってバトルゾーンに出た時、ドラゴンまたは無色呪文を合計３枚、自分の墓地またはマナゾーンから手札に戻す。自分の山札の上から３枚をマナゾーンに置いてもよい。その後、このクリーチャーをタップしてもよい。': on({
+    when: 'onSummon',
+    condition: summoned,
+    effects: [
+      mv(mine('graveyard', 3, { anyOf: [dragon, { cardType: 'spell', civilization: 'zero' }] }, { extraZones: ['mana'] }), 'hand'),
+      may({ type: 'addManaFromDeck', count: 3 }),
+      may({ type: 'selfAction', action: 'tap' }),
+    ],
+  }),
+  'このクリーチャーがバトルゾーンに出た時、プレイヤーを一人選ぶ。そのプレイヤーは、自身の山札の上から、クリーチャーが２体出るまでカードを墓地に置く。': enter(
+    one(['自分', [{ type: 'millUntil', who: 'self', count: 2, filter: creature }]], ['相手', [{ type: 'millUntil', who: 'opponent', count: 2, filter: creature }]]),
+  ),
+  '自分のシールドがブレイクされる時、そのシールドを見る。それを手札に加えるかわりに自分の墓地に置いてもよい。そうしたら、こうして墓地に置いたカードのいずれかと同じコストのハンター・サイキック・クリーチャーを１体、自分の超次元ゾーンからバトルゾーンに出す。': statics({ type: 'brokenToGraveSummon', filter: { ...psychic, race: 'ハンター' } }),
+  '自分のターン中、水または火のクリーチャーを召喚した時、そのクリーチャーを表向きにして自分の山札の一番上に置いてもよい。そうしたら、そのクリーチャーを山札の上からバトルゾーンに戻す。': on({
+    when: 'onOtherSummon',
+    who: 'self',
+    duringTurn: 'self',
+    filter: { ...creature, civilizations: ['water', 'fire'] },
+    condition: { type: 'entry', summoned: true },
+    optional: true,
+    effects: [mv({ owner: 'self', zone: 'battle', count: 'all', ref: 'event' }, 'deckTop'), mv({ owner: 'self', zone: 'deck', count: 'all', ref: 'event' }, 'battle')],
+  }),
+
+  'このクリーチャーがバトルゾーンに出た時、自分の山札の上から５枚を見る。その中からコスト６以下の呪文を１枚、コストを支払わずに唱えてもよい。残りを自分の墓地に置く。': enter({ type: 'revealTopUse', count: 5, filter: { cardType: 'spell', maxCost: 6 }, restTo: 'graveyard' }),
+
+  // ── DMR-23 ──
+  'このクリーチャーをアンタップして、相手クリーチャーの攻撃先を、自分のタップしているクリーチャーに変更してもよい。': { keywords: { untapGuardOthers: true } },
+  'このクリーチャーがバトルゾーンに出た時、あるいは、相手の呪文の効果またはクリーチャーの能力によってこのクリーチャーが自分の手札から捨てられた時、異なるコストを持つ呪文を好きな数、自分の墓地から手札に戻してもよい。': on(
+    ...(['onSummon', 'onSelfDiscardedByFoe'] as const).map((w): TriggeredAbility => ({ when: w, effects: [mv(mine('graveyard', 99, { cardType: 'spell' }, { upTo: true, distinctCost: true }), 'hand')] })),
+  ),
+  'このクリーチャーがバトルゾーンに出た時、カードを２枚引く。その後、相手はバトルゾーンまたは手札から、自身のカードを合計２枚選び、好きな順序で山札の一番下に置く。': enter({ type: 'draw', count: 2 }, mv({ owner: 'opponent', zone: 'battle', extraZones: ['hand'], count: 2, allCards: true, chooser: 'owner' }, 'deckBottom')),
+  'バトルゾーンにある自分のクリーチャーを、自分のマナゾーンにあるかのようにタップしてもよい。': statics({ type: 'grantKeyword', keywords: { tapAsOwnMana: true }, appliesTo: { owner: 'self', filter: creature } }),
+  'マナゾーンで多色カードをタップする時、そのうちの好きな枚数のカードのマナを２にしてもよい。': statics({ type: 'zeroManaDouble', multicolor: true }),
+  'Dスイッチ：自分のターンのはじめに、このD２フィールドをゲーム中で一度上下逆さまにしてもよい。そうしたら、そのターン、クリーチャーを自分のマナゾーンから召喚してもよい。': on(dSwitch({ type: 'turnStatic', static: { type: 'summonFromZone', zone: 'mana', filter: creature } })),
+  'マナ武装 ４：相手のクリーチャーがバトルゾーンに出た時またはバトルゾーンを離れた時、自分のマナゾーンに多色カードが４枚以上あれば、カードを１枚引いてもよい。': on(
+    ...(['onOtherSummon', 'onOtherLeave'] as const).map((w): TriggeredAbility => ({ when: w, who: 'opponent', filter: creature, condition: count({ zone: 'mana', filter: multi }, '>=', 4), optional: true, effects: [{ type: 'draw', count: 1 }] })),
+  ),
+  'Dスイッチ：自分のターンのはじめに、このD２フィールドをゲーム中で一度上下逆さまにしてもよい。そうしたら、各プレイヤーは自身のクリーチャーをすべて山札の一番下に置き、その後、進化ではないクリーチャーをすべて自身の墓地からバトルゾーンに出す。': on(
+    dSwitch(mv({ owner: 'any', zone: 'battle', count: 'all', filter: creature }, 'deckBottom'), mv({ owner: 'any', zone: 'graveyard', count: 'all', filter: { ...creature, nonEvolution: true } }, 'battle')),
+  ),
+  'バトルゾーンにあるカードを１枚選び、持ち主の手札に戻す。そのカードが自分の水の進化ではないソニック・コマンドなら、それを手札からバトルゾーンに出してもよい。': cast(
+    mv({ owner: 'any', zone: 'battle', count: 1, allCards: true }, 'hand'),
+    when({ type: 'chosenMatches', owner: 'self', filter: { ...creature, race: 'ソニック・コマンド', civilization: 'water', nonEvolution: true } }, [may(mv(that('hand'), 'battle'))]),
+  ),
+  '自分の山札の上から１枚目を表向きにする。それが闇のクリーチャーなら、闇のコスト８以下の進化ではないコマンドを１体、自分の墓地からバトルゾーンに出す。': cast(
+    ...topIs({ ...creature, civilization: 'darkness' }, mv(mine('graveyard', 1, { ...creature, civilization: 'darkness', maxCost: 8, nonEvolution: true, race: 'コマンド' }), 'battle')),
+  ),
+  '自分の山札の上から１枚目を表向きにする。それが火のクリーチャーなら、自分のクリーチャーと相手のクリーチャーを１体ずつ選び、その２体をバトルさせる。': cast(
+    ...topIs({ ...creature, civilization: 'fire' }, { type: 'fightPair', eachSide: true, target: { owner: 'any', zone: 'battle', count: 2, filter: creature } }),
+  ),
+  'バトルゾーンにある自分のカードを２枚選び、墓地に置く。その後、その中から火の進化ではないクリーチャーを１体選び、バトルゾーンに出す。': cast(
+    mv(mine('battle', 2, undefined, { allCards: true }), 'graveyard'),
+    mv(that('graveyard', { count: 1, refPick: true, filter: { ...creature, civilization: 'fire', nonEvolution: true } }), 'battle'),
+  ),
+  'Dスイッチ：自分のターンのはじめに、このD２フィールドをゲーム中で一度上下逆さまにしてもよい。そうしたら、自分の山札の上から１枚目をマナゾーンに置く。そのコストが、相手のマナゾーンにあるカードの枚数より小さいクリーチャーなら、バトルゾーンに出す。': on(
+    dSwitch({ type: 'deckTopTo', count: 1, to: 'mana' }, mv(that('mana', { filter: { ...creature, costBelowCount: { who: 'opponent', zone: 'mana' } } }), 'battle')),
+  ),
+  '次のうちいずれか１つを選ぶ。▶相手は自身の手札から２枚選び、捨てる。▶相手のクリーチャーをパワーの合計が5000以下になるよう好きな数選び、破壊する。': cast(
+    one(['相手は手札を２枚捨てる', [mv({ owner: 'opponent', zone: 'hand', count: 2, chooser: 'owner' }, 'graveyard')]], ['パワーの合計5000以下を破壊', [{ type: 'destroy', target: { ...foe(99, creature), upTo: true, maxTotalPower: 5000 } }]]),
+  ),
+  'このクリーチャーがバトルゾーンに出た時、自分の山札の上から５枚を見る。その中から多色クリーチャーを１体選んで相手に見せ、自分の山札の一番上に置いてもよい。残りを好きな順序で自分の山札の一番下に置く。': enter({ type: 'lookAtTop', count: 5, pickCount: 1, pickFilter: { ...creature, ...multi }, pickTo: 'deckTop', restTo: 'deckBottom' }),
+  'Dスイッチ：いずれかのプレイヤーが自身のターンに最初のカードを引いた時、このD２フィールドをゲーム中で一度上下逆さまにしてもよい。そうしたら、相手のクリーチャーをすべてタップする。': on({ ...dSwitch({ type: 'tap', target: foe('all', creature) }), when: 'onDraw', who: 'any', firstDrawOwnTurn: true }),
+  '自分の水と闇を両方持つクリーチャーがバトルゾーンに出た時、次のうちいずれか１つを選ぶ。▶カードを１枚引く。▶相手は自身の手札を１枚選び、捨てる。': on({
+    when: 'onOtherSummon',
+    who: 'self',
+    filter: { ...creature, ...both('water', 'darkness') },
+    effects: [one(['カードを１枚引く', [{ type: 'draw', count: 1 }]], ['相手は手札を１枚捨てる', [mv({ owner: 'opponent', zone: 'hand', count: 1, chooser: 'owner' }, 'graveyard')]])],
+  }),
+  'このクリーチャーがバトルゾーンに出た時、自分の山札の上から３枚を墓地に置く。その後、闇と火を両方持つクリーチャーをすべて、自分の墓地から手札に戻す。': enter({ type: 'deckTopTo', count: 3, to: 'graveyard' }, mv(mine('graveyard', 'all', { ...creature, ...both('darkness', 'fire') }), 'hand')),
+  '次の自分のターンのはじめまで、相手はDスイッチを使えず、D２フィールドを展開できない。': cast(
+    { type: 'turnStatic', static: { type: 'noDSwitch' }, untilNextTurn: true },
+    { type: 'turnStatic', static: { type: 'cannotUse', who: 'opponent', filter: { typeLabelIncludes: 'D2フィールド' } }, untilNextTurn: true },
+  ),
+  '自分の光と水を両方持つクリーチャーがバトルゾーンに出た時、または光と水を両方持つ呪文を唱えた時、相手のクリーチャーを１体選び、タップする。': on(
+    { when: 'onOtherSummon', who: 'self', filter: { ...creature, ...both('light', 'water') }, effects: [{ type: 'tap', target: foe(1, creature) }] },
+    { when: 'onSpellCast', who: 'self', filter: both('light', 'water'), effects: [{ type: 'tap', target: foe(1, creature) }] },
+  ),
+  'このクリーチャーがバトルゾーンに出た時、バトルゾーンに自分のフィールドがあれば、そのターン、相手のクリーチャーすべてのパワーを_1000し、自分のクリーチャーすべてのパワーを+1000する。': on({
+    when: 'onSummon',
+    condition: count({ zone: 'battle', withPermanents: true, filter: field }, '>=', 1),
+    effects: [{ type: 'powerMod', target: foe('all', creature), amount: -1000 }, { type: 'powerMod', target: own('all'), amount: 1000 }],
+  }),
+  '自分の火と自然を両方持つクリーチャーがバトルゾーンに出た時、相手のクリーチャーを１体選ぶ。その２体をバトルさせる。': on({ when: 'onOtherSummon', who: 'self', filter: { ...creature, ...both('fire', 'nature') }, effects: [{ type: 'fight', fighter: 'event', target: foe(1, creature) }] }),
+  'ターンの終わりに、自分のクリーチャーをすべてアンタップする。': cast({ type: 'atTurnEnd', effects: [{ type: 'untap', target: own('all') }] }),
+  '自分のクリーチャー１体は、次の自分のターンのはじめまでパワーを+5000され、このターン、シールドをもう１つブレイクする。': cast(
+    { type: 'powerMod', target: own(1), amount: 5000, untilNextTurn: true },
+    { type: 'grantKeyword', target: that('battle'), keywords: { extraBreak: 1 } },
+  ),
+  'マナ武装 ２：自分のマナゾーンに多色カードが２枚以上あれば、このターン、自分のクリーチャーすべてのパワーを、バトル中+2000する。': cast(
+    when(count({ zone: 'mana', filter: multi }, '>=', 2), [{ type: 'turnStatic', static: { type: 'powerMod', amount: 2000, battleOnly: true, appliesTo: { owner: 'self', filter: creature } } }]),
+  ),
+  'このターン、自分のクリーチャー１体は「スレイヤー」を得、アンタップしているクリーチャーを攻撃できる。': cast({ type: 'grantKeyword', target: own(1), keywords: { slayer: true, attackUntapped: true } }),
+
+  // ── DMX-24 ──
+  '自分の山札の上から５枚を墓地に置く。その中にゴッドがあり、バトルゾーンにある自分のゴッドとリンクできるなら、そのカードをバトルゾーンに出してリンクしてもよい。': cast({ type: 'linkGods', zone: 'graveyard', max: 1, mill: 5 }),
+  '相手の進化クリーチャーと相手の「スピードアタッカー」を持つクリーチャーはすべて、バトルゾーンにタップして置く。': statics({ type: 'opponentEntersTapped', filter: { anyOf: [{ evolution: true }, { hasKeyword: 'speedAttacker' }] } }),
+  '自分の進化ではないクリーチャーを１体、マナゾーンに置く。そうしたら、自分のマナゾーンにあるカードの枚数以下のコストを持つ進化クリーチャーを１体、自分のマナゾーンからバトルゾーンに出す。': cast(
+    mv(own(1, { ...creature, nonEvolution: true }), 'mana'),
+    { type: 'ifChosen', then: [mv(mine('mana', 1, { evolution: true, maxCostCount: { who: 'self', zone: 'mana' } }), 'battle')] },
+  ),
+  '自分のジャイアントの召喚コストを最大２、少なくしてもよい。ただし、コストは０以下にならない。': statics({ type: 'costMod', amount: -2, appliesTo: { owner: 'self', filter: { ...creature, race: 'ジャイアント' } } }),
+  '次のうちいずれか１つを選ぶ。名前に《ボルメテウス》とある自分のクリーチャーがバトルゾーンにあれば、両方選んでもよい。▶相手のパワー6000以下のクリーチャーを１体破壊する。▶相手のクリーチャーをすべてタップする。': cast({
+    ...(one(['パワー6000以下を１体破壊', [{ type: 'destroy', target: foe(1, { ...creature, maxPower: 6000 }) }]], ['相手のクリーチャーをすべてタップ', [{ type: 'tap', target: foe('all', creature) }]]) as Extract<EffectDef, { type: 'chooseOne' }>),
+    bothIf: count({ zone: 'battle', filter: { ...creature, nameIncludes: 'ボルメテウス' } }, '>=', 1),
+  }),
+  '自分のターンの終わりに、そのターン、このクリーチャーがシールドをブレイクしていたら、このクリーチャーを自分の手札に戻す。': on({ when: 'onTurnEnd', who: 'self', condition: { type: 'brokeShieldThisTurn' }, effects: [{ type: 'selfAction', action: 'toHand' }] }),
+  'メタモーフ（自分のマナゾーンに７枚以上カードがあれば、この呪文は次の m 能力を得る）m 自分の山札の上から、１枚のかわりに、３枚をマナゾーンに置く。': on({ when: 'onCast', insteadOfOthersIf: count({ zone: 'mana' }, '>=', 7), effects: [{ type: 'addManaFromDeck', count: 3 }] }),
+  'このクリーチャーがバトルゾーンに出た時、自分の山札を見る。その中からコスト６以下の、クリーチャーではないカードを１枚選び、相手に見せてから自分の手札に加えてもよい。山札をシャッフルし、その後、そのカードを手札からコストを支払わずに使う。': enter(
+    { type: 'lookAtTop', count: 99, pickCount: 1, pickFilter: { maxCost: 6, not: creature }, pickTo: 'hand', restTo: 'shuffle' },
+    { type: 'ifChosen', then: [{ type: 'playFree', target: that('hand') }] },
+  ),
+  'このクリーチャーが攻撃する時、相手のマナゾーンからカードを１枚選んでもよい。相手はそのカードを自身の墓地に置く。': on({ when: 'onAttack', effects: [mv({ owner: 'opponent', zone: 'mana', count: 1, upTo: true }, 'graveyard')] }),
 };
 
-const CIV: Record<string, 'light' | 'water' | 'darkness' | 'fire' | 'nature'> = { 光: 'light', 水: 'water', 闇: 'darkness', 火: 'fire', 自然: 'nature' };
+export const CIV: Record<string, 'light' | 'water' | 'darkness' | 'fire' | 'nature'> = { 光: 'light', 水: 'water', 闇: 'darkness', 火: 'fire', 自然: 'nature' };
 const civOf = (x?: string): CardFilter => (x ? { civilization: CIV[x] } : {});
 
 type Rule<T> = [RegExp, (m: RegExpMatchArray) => T];
 
+/** 古い言い回しの言い換え（officialPatterns の REWRITES に混ぜる。ふつうに読めない行だけにかかる） */
+export const X_REWRITES: [RegExp, string][] = [
+  [/このクリーチャーを選ぶことはできない/g, 'このクリーチャーは選べない'],
+  [/バトルゾーンにある自分のクリーチャーはブロックされない/g, '自分のクリーチャーはブロックされない'],
+  [/時、(コストの大きいほうに裏返す)/, '時、このクリーチャーを$1'],
+  [/それが([^、。]+)なら、自分の手札に加える。\1以外なら、?山札の(?:一番)?下に置く/g, 'それが$1なら手札に加える。それ以外なら山札の下に置く'],
+  [/タップしていない/g, 'アンタップしている'],
+  [/攻撃する場合、可能なら/g, '攻撃するなら、可能なら'],
+  [/相手に見せてから自分の手札/g, '相手に見せてから手札'],
+  [/を1枚裏向きにして、新しいシールドとして(?:自分の)?シールドゾーンに(?:加え|置い)て/g, 'を1枚シールド化して'],
+  [/(リンク[:：].*?このクリーチャーを)すべて裏返しリンクさせる/, '$1裏返しリンクさせる'],
+];
+
 export const X_LINES: Rule<LineDef>[] = [
+  [/^(?:バトルゾーンに)?出る時、このクリーチャーはタップして(?:置く|出る)$/, () => ({ keywords: { entersTapped: true } })],
   // 「龍解：自分のドラゴンが攻撃する時、そのターン2度目のドラゴンによる攻撃であれば、攻撃の後、〜」（ガイハートは「2度目のクリーチャー攻撃」）
   [
     /^龍解:自分の(ドラゴン|クリーチャー)が攻撃する時、そのターン(\d+)度目の\1(?:による)?攻撃であれば、攻撃の後、このドラグハートをクリーチャー側に裏返し、アンタップする$/,
@@ -196,6 +433,7 @@ export const X_LINES: Rule<LineDef>[] = [
 ];
 
 export const X_SENTENCES: Rule<EffectDef[]>[] = [
+  [/^この呪文を唱えた後、墓地に置くかわりに(?:自分の)?手札に戻す$/, () => [{ type: 'returnThisSpell' }]],
   [/^(?:自分の)?マナゾーンのカードを(\d+)枚までアンタップする$/, (m) => [{ type: 'untap', target: { owner: 'self', zone: 'mana', count: Number(m[1]), upTo: true } }]],
   // 「コスト3以下のドラグハートを1枚、またはコスト5以下の闇のドラグハートを1枚、自分の超次元ゾーンからバトルゾーンに出す」
   [

@@ -800,6 +800,7 @@ function parseMods(mods: string, filter: CardFilter): boolean {
     [/^これを(?:クロス|装備)したクリーチャーと同じ種族の/, () => (filter.sameRaceAsEquipped = true)],
     [/^これを(?:クロス|装備)したクリーチャーと同じ名前の/, () => (filter.sameNameAsEquipped = true)],
     [/^アンタップしている/, () => (filter.untapped = true)],
+    [/^(光|水|闇|火|自然)と(光|水|闇|火|自然)を両方持つ/, (x) => (filter.civilizationsAll = [CIV[x[1]], CIV[x[2]]])],
     [/^(光|水|闇|火|自然)の/, (x) => (filter.civilization = CIV[x[1]])],
     [/^((?:光|水|闇|火|自然)(?:または(?:光|水|闇|火|自然))+)の/, (x) => (filter.civilizations = x[1].split('または').map((c) => CIV[c]))],
     [/^進化(?:クリーチャー)?で(?:は)?ない/, () => (filter.nonEvolution = true)],
@@ -3299,6 +3300,8 @@ function parseGrantFrame(line: string): { condition: Condition; label: string } 
 export function splitAbilityLines(text: string): { line: string; options: string[] }[] {
   // 「（補足説明）**Dスイッチ：〜」「（補足説明）Dスイッチ：〜」：改行がなくても、補足説明の後の能力語は別の行
   const paras = text
+    // 公式データに残ったふりがなの印「覚醒 (ruby:サイキック)リンク」
+    .replace(/\s*[(（]ruby:[^()（）]*[)）]\s*/g, '')
     // 「その後、こうして山札の下に置かれたカードの枚数…」は前の行の続き（分けると枚数が分からない）
     .replace(/。\s*\n+(?=その後、こうして山札の下に)/g, "。")
     .split(/\n+|\*{2,}|(?<=[)）])\s*(?=[^\s、。()（）:：]{1,12}[:：])/)
