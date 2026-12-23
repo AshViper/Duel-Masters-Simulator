@@ -1255,6 +1255,27 @@ const CIV_JA: Record<string, 'light' | 'water' | 'darkness' | 'fire' | 'nature'>
 /** 25ex3 の下書き用 */
 const SPELL = (effects: EffectDef[]): LineDef => ({ abilities: [{ when: 'onCast', effects }] });
 const LINES: LineRule[] = [
+// rp19
+[/^このクリーチャーが出た時、コストが異なるクリーチャーを好きな数、自分の墓地から手札に戻す$/,
+  () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'move', target: { owner: 'self', zone: 'graveyard', count: 99, upTo: true, distinctCost: true, filter: { cardType: 'creature' } }, to: 'hand' }] }] })],
+[/^自分が手札を捨てる時、墓地に置くかわりにマナゾーンに置いてもよい$/,
+  () => ({ replacements: [{ event: 'loseFromHand', subject: 'anyOwn', instead: 'toMana', optional: true }] })],
+[/^相手のクリーチャーを1体選び、表向きにシールド化する$/,
+  () => SPELL([{ type: 'move', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { cardType: 'creature' } }, to: 'shield', faceUp: true }])],
+[/^自分のターンの終わりに、このターン中に破壊された自分の(.+?)をすべて、墓地から出す$/,
+  (m) => ({ abilities: [{ when: 'onTurnEnd', effects: [{ type: 'move', target: { owner: 'self', zone: 'graveyard', count: 'all', filter: { destroyedThisTurn: true, race: m[1], cardType: 'creature' } }, to: 'battle' }] }] })],
+[/^このクリーチャーが出た時、自分と相手のクリーチャーを1体ずつ選び、その2体をバトルさせる$/,
+  () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'fightPair', target: { owner: 'any', zone: 'battle', count: 2, filter: { cardType: 'creature' } }, eachSide: true }] }] })],
+[/^クリーチャーを2体選び、バトルさせる$/,
+  () => SPELL([{ type: 'fightPair', target: { owner: 'any', zone: 'battle', count: 2, filter: { cardType: 'creature' } } }])],
+[/^このクリーチャーが出た時、自分の山札の上から4枚を表向きにする。その中から(光|水|闇|火|自然)、(光|水|闇|火|自然)、(光|水|闇|火|自然)のカードを1枚ずつ手札に加える。残りを好きな順序で山札の下に置く$/,
+  (m) => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'lookAtTop', count: 4, pickCount: 1, pickFilter: { civilization: CIV_JA[m[1]] }, pickTo: 'hand', mustPick: true, more: [m[2], m[3]].map((c) => ({ pickCount: 1, pickFilter: { civilization: CIV_JA[c] }, pickTo: 'hand' as const, mustPick: true })), restTo: 'deckBottom' }] }] })],
+[/^相手が、自身のマナゾーンのカードの枚数よりコストが大きいクリーチャーを出した時、相手はそのクリーチャーを山札の下に置く$/,
+  () => ({ abilities: [{ when: 'onOtherSummon', who: 'opponent', filter: { costAboveOwnerMana: true }, effects: [{ type: 'move', target: EVENT, to: 'deckBottom' }] }] })],
+[/^このクリーチャーを自分の墓地またはマナゾーンから召喚してもよい$/,
+  () => ({ summonFrom: { zones: ['graveyard', 'mana'] } })],
+[/^このクリーチャーが出た時、自分の山札の上から3枚を見てもよい。そうしたら、その中から1枚を墓地に置き、残りをマナゾーンに置く$/,
+  () => ({ abilities: [{ when: 'onSummon', optional: true, effects: [{ type: 'lookAtTop', count: 3, pickCount: 1, mustPick: true, pickTo: 'graveyard', restTo: 'mana' }] }] })],
 // 22rp1
 [/^このクリーチャーが攻撃する時、(相手の、コスト\d+以下のクリーチャー1体またはタマシードを1枚選ぶ。相手はそれをマナゾーンに置く)$/, (m) => {
   const effects = officialSentence(m[1]);
