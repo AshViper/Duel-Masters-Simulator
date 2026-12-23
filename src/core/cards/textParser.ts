@@ -5227,7 +5227,7 @@ const ALT_PLAYS: { re: RegExp; kinds: ('creature' | 'spell')[]; build: (m: RegEx
     kinds: ['creature', 'spell'],
     build: (m) => {
       const zoneOf: Record<string, Quantity['zone']> = { クリーチャー: 'battle', シールド: 'shield', 手札: 'hand', マナゾーンのカード: 'mana', 墓地のカード: 'graveyard' };
-      const items = [...m[1].matchAll(/(クリーチャー|シールド|手札|マナゾーンのカード|墓地のカード)(\d+)/g)].map((x) => ({ zone: zoneOf[x[1]] as Exclude<Quantity['zone'], 'under' | 'deck' | 'seal'>, count: n(x[2]) }));
+      const items = [...m[1].matchAll(/(クリーチャー|シールド|手札|マナゾーンのカード|墓地のカード)(\d+)/g)].map((x) => ({ zone: zoneOf[x[1]] as Exclude<Quantity['zone'], 'under' | 'deck' | 'seal' | 'grZone'>, count: n(x[2]) }));
       const to: MoveDest = m[2] === '下' ? 'deckBottom' : 'deckTop';
       return {
         name: `${m[1]}を山札の${m[2]}に置く`,

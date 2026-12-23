@@ -84,6 +84,7 @@ import {
   zoneSummonSource,
   sasageruCandidates,
   usesHyperEnergy,
+  tapDiscount,
   sClassCards,
   battleCards,
   isIgnored,
@@ -745,6 +746,16 @@ export class Ctx {
     this.run();
   }
 
+  private auraAttached(aura: string): void {
+    const s = this.s;
+    this.triggerFrom(aura, 'onAttached');
+    const host = s.cards[aura].equippedTo;
+    for (const b of [...s.players[s.cards[aura].owner].zones.battle]) {
+      this.triggerFrom(b, 'onOwnAuraAttached', undefined, aura);
+      if (host && s.cards[b].equippedTo === host) this.triggerFrom(b, 'onHostAuraAttached', undefined, host);
+    }
+  }
+
   private playCard(player: PlayerId, iid: string, evolveOn: string | undefined, manaIids: string[] | undefined, side: 'main' | 'twin', sacrifice: string[] = [], evolveFrom?: string[], picked = false): void {
     const s = this.s;
     const inst = s.cards[iid];
@@ -802,7 +813,7 @@ export class Ctx {
       const cands = sasageruCandidates(s, this.reg, player, iid, side);
       const what = hyperEnergy ? 'ハイパーエナジーでタップ' : 'ササゲールで破壊';
       if (new Set(sacrifice).size !== sacrifice.length || sacrifice.some((x) => !cands.includes(x) || x === evolveOn)) throw new IllegalAction(`${what}できないクリーチャーが含まれています`);
-      if (hyperEnergy && new Set(sacrifice.map((x) => def(s, this.reg, x).cost)).size !== sacrifice.length) throw new IllegalAction('ハイパーエナジーでは、コストが異なるクリーチャーをタップします');
+      if (hyperEnergy && !tapDiscount(s, this.reg, iid) && new Set(sacrifice.map((x) => def(s, this.reg, x).cost)).size !== sacrifice.length) throw new IllegalAction('ハイパーエナジーでは、コストが異なるクリーチャーをタップします');
     }
     // NEO進化クリーチャーとして（重ねて）召喚する
     const neo = (!!evolveOn || !!evolveFrom?.length) && face.type !== 'evolution';
@@ -834,7 +845,7 @@ export class Ctx {
     // 「各ターンに一度、〜を使うコストを1少なくしてもよい」：使ったことを記録する
     for (const src of oncePerTurnCostMods(s, this.reg, player, iid, side)) (s.usedThisTurn ??= []).push(`cmod:${src}`);
     if (sacrifice.length && hyperEnergy) {
-      this.log(`ハイパーエナジー：${sacrifice.map((x) => this.name(x)).join('・')} をタップして、${face.name} のコストを${2 * sacrifice.length}少なくする`, player);
+      this.log(`ハイパーエナジー：${sacrifice.map((x) => this.name(x)).join('・')} をタップして、${face.name} のコストを${(tapDiscount(s, this.reg, iid) ?? 2) * sacrifice.length}少なくする`, player);
       for (const x of sacrifice) this.setTapped(x, player);
     } else if (sacrifice.length) {
       const total = sacrifice.reduce((a, b) => a + (keywords(s, this.reg, b).sasageru ?? 0), 0);
@@ -2028,7 +2039,7 @@ export class Ctx {
             inst.equippedTo = task.equipTo;
             this.log(`${enteredDef.name} を ${this.name(task.equipTo)} に${isAura(enteredDef) ? '付けた' : '装備した'}`, task.player);
             // 「これをクリーチャーに付けた時」
-            if (isAura(enteredDef)) this.triggerFrom(task.iid, 'onAttached');
+            if (isAura(enteredDef)) this.auraAttached(task.iid);
           }
           // 「このドラグハートが出た時」「このフィールドが出た時」
           this.triggerFrom(task.iid, 'onSummon');
@@ -4265,7 +4276,9 @@ export class Ctx {
       case 'repeat': {
         const host = s.cards[source]?.equippedTo;
         const total =
-          e.per === 'brokeThisAttack'
+          e.per === 'formerAuras'
+            ? (s.cards[s.cards[source]?.formerHost ?? source]?.formerAuras?.length ?? 0)
+            : e.per === 'brokeThisAttack'
             ? (s.cards[source]?.brokeThisAttack ?? 0)
             : e.per === 'chosen'
             ? (e.n ?? this.chosenCount(e))
@@ -6012,7 +6025,7 @@ export class Ctx {
           const [aura, host] = gather ? [x, source] : [source, x];
           s.cards[aura].equippedTo = host;
           this.log(`${this.name(aura)} を ${this.name(host)} に付けた`, controller);
-          this.triggerFrom(aura, 'onAttached');
+          this.auraAttached(aura);
         }
         return false;
       }
@@ -6549,6 +6562,28 @@ export class Ctx {
         if (host) for (let i = 0; i < e.count && hand.length; i++) this.putUnder(hand[Math.floor(Math.random() * hand.length)], host, foe);
         return false;
       }
+      case 'formerAurasToHand':
+        for (const a of s.cards[source]?.formerAuras ?? []) if (s.cards[a] && s.cards[a].zone !== 'hand') this.moveCard(a, 'hand');
+        return false;
+      case 'grPickSummon': {
+        const gz = s.players[controller].zones.grZone;
+        const top = gz.slice(-e.count).reverse();
+        if (!top.length) return false;
+        const r = this.takeResponse();
+        if (!r) {
+          s.pending = { kind: 'selectCards', player: controller, source, prompt: `${this.name(source)}：コストの合計が${e.budget}以下になるように召喚するクリーチャーを選ぶ`, candidates: top, min: 0, max: top.length };
+          return true;
+        }
+        let left = e.budget;
+        const picked = (r.selected ?? []).filter((x) => top.includes(x) && (left -= def(s, this.reg, x).cost) >= 0);
+        // shortcut: 残りは元の順で下に置く。並べ替えを選ばせる必要が出たら buryOrdered のように問う
+        for (const x of top.filter((x) => !picked.includes(x))) {
+          gz.splice(gz.indexOf(x), 1);
+          gz.unshift(x);
+        }
+        this.insertFront(...picked.map((iid): Task => ({ kind: 'enterBattle', player: controller, iid, summoned: true })));
+        return false;
+      }
       case 'formerUnderToHand':
         for (const u of s.cards[source]?.formerUnder ?? []) if (s.cards[u] && s.cards[u].zone !== 'hand') this.moveCard(u, 'hand');
         return false;
@@ -6810,6 +6845,7 @@ export class Ctx {
         // 「自分の墓地にあるクリーチャー1体につき-1000」：使った時の数で決める
         let base = e.perCount ? e.amount * countQuantity(s, this.reg, controller, e.perCount, true, source) : e.amount;
         if (e.lessChosenPower) base = -(s.lastChosen ?? []).filter((x) => s.cards[x]).reduce((a, x) => a + (def(s, this.reg, x).power ?? 0), 0);
+        if (e.addChosenPower) base = (s.lastChosen ?? []).filter((x) => s.cards[x]).reduce((a, x) => a + power(s, this.reg, x), 0);
         // 「こうして墓地に置いた魔導具カード1枚につき」
         if (e.perChosen) base = e.amount * (s.lastChosen ?? []).filter((x) => s.cards[x] && matchFilter(s, this.reg, x, e.perChosen, source, true)).length;
         const apply = (iid: string) => {
@@ -8864,6 +8900,7 @@ export class Ctx {
     }
     if (to === 'shield' && from !== 'shield' && activeStatics(s, this.reg).some((a) => a.static.type === 'noShieldEntry')) return;
     if (from === 'shield' && to !== 'shield' && this.shieldStays(iid)) return;
+    if (from === 'shield' && to !== 'shield' && to !== 'hand' && activeStatics(s, this.reg).some((a) => a.static.type === 'shieldsOnlyToHand' && a.controller === inst.owner)) return;
     // 山札から出る・マナに置かれるかわりに山札の下へ
     if (
       from === 'deck' &&
@@ -8967,6 +9004,10 @@ export class Ctx {
     const under = (from === 'battle' && to !== 'battle') || (from === 'shield' && to !== 'shield') ? inst.under : [];
     // 「下にあったカード」で指せるように覚える
     if (under.length && from === 'battle') inst.formerUnder = [...under];
+    if (from === 'battle' && to !== 'battle') {
+      inst.formerAuras = owner.zones.battle.filter((b) => s.cards[b].equippedTo === iid && isAura(this.reg[s.cards[b].cardId]));
+      inst.formerHost = inst.equippedTo;
+    }
     if (to === 'graveyard' && from !== 'graveyard') inst.graveTurn = s.turn;
     if (under.length) inst.under = [];
     // バトルゾーンを離れたカードの封印は墓地へ

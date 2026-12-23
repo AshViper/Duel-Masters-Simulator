@@ -127,3 +127,113 @@ describe('rp11', () => {
     expect(power(s, reg, mine)).toBe(9000);
   });
 });
+
+const E = {
+  aura: c('ひかるオーラ', 'このオーラまたは他のオーラを自分のクリーチャーに付けた時、カードを１枚引いてもよい。', { type: 'オレガ・オーラ', cost: '1' }),
+  plus: c('ふえるオーラ', 'このオーラをクリーチャーに付けた時、または、そのクリーチャーに他のオーラを付けた時、このターン、そのクリーチャーのパワーを+4000する。', { type: 'オレガ・オーラ', cost: '1' }),
+  guard: c('とどめ', '自分のシールドが、シールドゾーンから手札以外のゾーンに置かれる時、かわりにシールドゾーンにとどまる。'),
+  tapper: c('かえる', '自分が呪文を唱える時、自分のクリーチャーを好きな数タップしてもよい。こうしてタップしたクリーチャー１体につき、その呪文を唱えるコストを１少なくする。ただし、コストは０以下にならない。'),
+  drawer: spell('みっつ', 'カードを１枚引く。', { cost: '3' }),
+  dl: c('りだつ', 'マナドライブ３（水）：このクリーチャーがバトルゾーンを離れた時、自分のマナゾーンのカードが３枚以上で水文明があれば、これに付いていたオーラをすべて、自分の手札に戻す。'),
+  zero: c('ぜろ', 'このクリーチャーが攻撃する時、相手のクリーチャーを１体選ぶ。そのターン、そのパワーをこのクリーチャーに追加し、選んだクリーチャーのパワーを０にする。'),
+  sword: spell('ほうけん', '相手のクリーチャーを２体選ぶ。相手はその中から１体選んで自身の手札に戻し、もう１体を破壊する。その後、相手のマナゾーンからカードを２枚選ぶ。相手はその中から１枚選んで自身の手札に戻し、もう１枚を墓地に置く。'),
+};
+const reg2 = buildRegistry([...SAMPLE_CARDS, ...Object.values(J), ...Object.values(E)]);
+const ctx = (s: GameState) => new Ctx(s, reg2);
+const add = (s: GameState, player: PlayerId, cardId: string, zone: ZoneName) => {
+  const iid = `e${s.nextIid++}`;
+  s.cards[iid] = { iid, cardId, owner: player, zone: 'deck', tapped: false, enteredTurn: 0, powerModTurn: 0, under: [], faceUp: false };
+  s.players[player].zones.deck.unshift(iid);
+  ctx(s).moveCard(iid, zone);
+  s.cards[iid].enteredTurn = 0;
+  return iid;
+};
+const run = (s: GameState, a: Action, pick?: Pick) => {
+  const step = (s: GameState, a: Action) => {
+    const r = applyAction(s, a, reg2);
+    if (r.error) throw new Error(r.error);
+    return r.state;
+  };
+  s = step(s, a);
+  for (let i = 0; i < 60 && s.pending; i++) {
+    const p = s.pending as P;
+    const got = pick?.(p, s);
+    if (p.kind === 'selectCards') s = step(s, { type: 'RESPOND', player: p.player, selected: Array.isArray(got) ? got : (p.candidates ?? []).slice(0, Math.max(p.min ?? 1, p.max ?? 1)) });
+    else if (p.kind === 'chooseMode') s = step(s, { type: 'RESPOND', player: p.player, selected: ['0'] });
+    else if (p.kind === 'block') s = step(s, { type: 'RESPOND', player: p.player, selected: [] });
+    else s = step(s, { type: 'RESPOND', player: p.player, accept: got !== false });
+  }
+  return s;
+};
+const addMana = (s: GameState, n: number) => Array.from({ length: n }, () => {
+  const x = add(s, 0, J.mana.id, 'mana');
+  s.cards[x].tapped = false;
+});
+
+describe('rp11 エンジンの追加', () => {
+  it('すべて自動処理', () => {
+    expect(Object.values(E).filter((x) => x.support !== 'full').map((x) => x.name)).toEqual([]);
+  });
+  it('オーラを付けるたびに引く・付けた先のパワー+4000', () => {
+    let s = newGame();
+    addMana(s, 4);
+    const body = add(s, 0, J.body.id, 'battle');
+    const first = add(s, 0, E.plus.id, 'hand');
+    s = run(s, { type: 'PLAY_CARD', player: 0, iid: first });
+    expect(power(s, reg2, body)).toBeGreaterThanOrEqual(7000);
+    const before = power(s, reg2, body);
+    const hand = s.players[0].zones.hand.length;
+    s = run(s, { type: 'PLAY_CARD', player: 0, iid: add(s, 0, E.aura.id, 'hand') });
+    // 付けたオーラ自身のパワー1000 + 誘発の4000
+    expect(power(s, reg2, body)).toBe(before + 5000);
+    expect(s.players[0].zones.hand.length).toBe(hand + 1);
+  });
+  it('シールドは手札以外に置かれない', () => {
+    const s = newGame();
+    add(s, 0, E.guard.id, 'battle');
+    const sh = add(s, 0, J.body.id, 'shield');
+    ctx(s).moveCard(sh, 'graveyard');
+    expect(s.cards[sh].zone).toBe('shield');
+    ctx(s).moveCard(sh, 'hand');
+    expect(s.cards[sh].zone).toBe('hand');
+  });
+  it('クリーチャーをタップして呪文を軽くする', () => {
+    let s = newGame();
+    addMana(s, 1);
+    add(s, 0, E.tapper.id, 'battle');
+    const a = add(s, 0, J.body.id, 'battle');
+    const b = add(s, 0, J.body.id, 'battle');
+    s = run(s, { type: 'PLAY_CARD', player: 0, iid: add(s, 0, E.drawer.id, 'hand'), sacrifice: [a, b] });
+    expect(s.cards[a].tapped && s.cards[b].tapped).toBe(true);
+  });
+  it('離れたら付いていたオーラを手札に戻す', () => {
+    let s = newGame();
+    addMana(s, 4);
+    const body = add(s, 0, E.dl.id, 'battle');
+    const au = add(s, 0, E.plus.id, 'hand');
+    s = run(s, { type: 'PLAY_CARD', player: 0, iid: au });
+    expect(s.cards[au].equippedTo).toBe(body);
+    s = run(s, { type: 'PLAY_CARD', player: 0, iid: add(s, 0, J.kill.id, 'hand') }, (p) => (p.candidates?.includes(body) ? [body] : undefined));
+    expect(s.cards[au].zone).toBe('hand');
+  });
+  it('パワーを吸い取る', () => {
+    let s = newGame();
+    const z = add(s, 0, E.zero.id, 'battle');
+    const foe = add(s, 1, J.big.id, 'battle');
+    for (let i = 0; i < 3; i++) add(s, 1, J.body.id, 'shield');
+    s = run(s, { type: 'ATTACK', player: 0, attacker: z, target: { kind: 'player' } } as Action);
+    expect(power(s, reg2, z)).toBe(10000);
+    expect(s.cards[foe].zone === 'graveyard' || power(s, reg2, foe) === 0).toBe(true);
+  });
+  it('英知と追撃の宝剣', () => {
+    let s = newGame();
+    addMana(s, 3);
+    const x = add(s, 1, J.body.id, 'battle');
+    const y = add(s, 1, J.big.id, 'battle');
+    const m = add(s, 1, J.body.id, 'mana');
+    const n = add(s, 1, J.big.id, 'mana');
+    s = run(s, { type: 'PLAY_CARD', player: 0, iid: add(s, 0, E.sword.id, 'hand') });
+    expect([s.cards[x].zone, s.cards[y].zone].sort()).toEqual(['graveyard', 'hand']);
+    expect([s.cards[m].zone, s.cards[n].zone].sort()).toEqual(['graveyard', 'hand']);
+  });
+});

@@ -129,6 +129,10 @@ export interface CardInstance {
   copyShield?: string;
   /** バトルゾーンを離れた時に下にあったカード（「下にあったカード」） */
   formerUnder?: string[];
+  /** バトルゾーンを離れた時に付いていたオーラ */
+  formerAuras?: string[];
+  /** オーラがバトルゾーンを離れた時に付いていたクリーチャー */
+  formerHost?: string;
   /** 破壊されたターン */
   destroyedTurn?: number;
   /** このターンに破壊された時、持ち主が引く枚数 */

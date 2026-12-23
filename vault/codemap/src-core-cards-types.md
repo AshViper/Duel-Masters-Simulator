@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-23
 ---
-# src/core/cards/types.ts（2336行）
+# src/core/cards/types.ts（2340行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -29,24 +29,24 @@ generated: 2026-12-23
 - L490 type `PlayerIndex`
 - L491 **export** type `EffectDef`
 - L1102 **export** const `TRIGGER_EVENTS`
-- L1241 **export** type `TriggerEvent`
-- L1243 **export** interface `TriggeredAbility`
-- L1314 **export** interface `Applies`
-- L1325 **export** type `StaticAbility`
-- L1614 **export** interface `ReplacementAbility`
-- L1673 **export** interface `Keywords`
-- L2019 **export** interface `ForbiddenSide`
-- L2032 **export** interface `TwinSide`
-- L2048 **export** interface `AttackSwap`
-- L2061 **export** interface `AltPlay`
-- L2134 **export** interface `ZoneGate`
-- L2146 **export** interface `HandTrigger`
-- L2190 **export** interface `EvolveSpec`
-- L2212 **export** interface `CardDefinition`
-- L2300 **export** interface `PsychicSide`
-- L2306 **export** fn `isCreatureType`
-- L2311 **export** fn `isNonCreaturePermanent`
-- L2316 **export** fn `manaCivilizations`
-- L2321 **export** interface `PlayFace`
-- L2330 **export** fn `playFace`
+- L1245 **export** type `TriggerEvent`
+- L1247 **export** interface `TriggeredAbility`
+- L1318 **export** interface `Applies`
+- L1329 **export** type `StaticAbility`
+- L1618 **export** interface `ReplacementAbility`
+- L1677 **export** interface `Keywords`
+- L2023 **export** interface `ForbiddenSide`
+- L2036 **export** interface `TwinSide`
+- L2052 **export** interface `AttackSwap`
+- L2065 **export** interface `AltPlay`
+- L2138 **export** interface `ZoneGate`
+- L2150 **export** interface `HandTrigger`
+- L2194 **export** interface `EvolveSpec`
+- L2216 **export** interface `CardDefinition`
+- L2304 **export** interface `PsychicSide`
+- L2310 **export** fn `isCreatureType`
+- L2315 **export** fn `isNonCreaturePermanent`
+- L2320 **export** fn `manaCivilizations`
+- L2325 **export** interface `PlayFace`
+- L2334 **export** fn `playFace`
 

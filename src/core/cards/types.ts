@@ -55,7 +55,7 @@ export interface CardFilter {
   /** 付いているオーラがこの枚数以上 */
   minAuras?: number;
   /** 発生源（クロスギア）をクロスしたクリーチャー以下のパワー */
-  atMostHostPower?: boolean;
+  atMostHostPower?: boolean; /** 付けた先のオーラのコストの合計より小さい */ ltHostAuraCost?: boolean;
   /** このターン、持ち主のクリーチャーで最初に破壊された */
   firstDestroyedOfTurn?: boolean;
   sameNameAsChosen?: boolean;
@@ -301,7 +301,7 @@ export interface Quantity {
   who: 'self' | 'opponent' | 'any';
   /** under: 効果の発生源（このクリーチャー）の下にあるカード */
   /** seal: 封印（そのプレイヤーのカードに付いている封印） */
-  zone: 'battle' | 'mana' | 'shield' | 'graveyard' | 'hand' | 'deck' | 'under' | 'seal' | 'hyperspatial' | 'abyss';
+  zone: 'battle' | 'mana' | 'shield' | 'graveyard' | 'hand' | 'deck' | 'under' | 'seal' | 'hyperspatial' | 'abyss' | 'grZone';
   /** zone の代わりに、このターンに引いた枚数を数える */
   drawnThisTurn?: boolean;
   /** このターン捨てた手札の枚数 */
@@ -802,7 +802,7 @@ export type EffectDef =
   | { type: 'selfAction'; action: 'destroy' | 'tap' | 'untap' | 'toHand' | 'toMana' | Exclude<MoveDest, 'battle' | 'under' | 'shieldTop'>; tapped?: boolean }
   /** ターン終了時まで、パワーを変更する */
   /** perChosen: 直前に選んだ（動かした）カードのうち、これに合う枚数を amount に掛ける。double: 今のパワーの分だけ足す（2倍） */
-  | { type: 'powerMod'; /** 直前に選んだ（捨てた）カードのパワーだけ下げる */ lessChosenPower?: boolean; target: TargetSpec | 'self'; amount: number; untilNextTurn?: boolean; untilLeave?: boolean; perCount?: Quantity; perChosen?: CardFilter; double?: boolean; /** 誘発したクリーチャーのパワーを加える */ addSubjectPower?: boolean; subjectIid?: string }
+  | { type: 'powerMod'; /** 直前に選んだ（捨てた）カードのパワーだけ下げる */ lessChosenPower?: boolean; /** 直前に選んだカードのパワーを加える */ addChosenPower?: boolean; target: TargetSpec | 'self'; amount: number; untilNextTurn?: boolean; untilLeave?: boolean; perCount?: Quantity; perChosen?: CardFilter; double?: boolean; /** 誘発したクリーチャーのパワーを加える */ addSubjectPower?: boolean; subjectIid?: string }
   /** ターン終了時まで、キーワード能力を与える */
   /** untilNextTurn: 次の自分のターンのはじめまで（省略時はこのターン） */
   | { type: 'grantKeyword'; target: TargetSpec | 'self'; keywords: Keywords; untilNextTurn?: boolean; /** その攻撃の終わりまで */ thisAttack?: boolean }
@@ -932,7 +932,7 @@ export type EffectDef =
   /** 相手はバトルゾーン・シールドゾーン・マナゾーンの表向きのカードを合計 count 枚選んで墓地に置く */
   | { type: 'foeBuryFaceUp'; count: number }
   /** 離れる前に下にあったカードをすべて手札に加える */
-  | { type: 'formerUnderToHand' }
+  | { type: 'formerUnderToHand' } | { type: 'formerAurasToHand' } | { type: 'grPickSummon'; count: number; budget: number }
   /** 相手の手札を無作為に count 枚選び、相手のクリーチャー1体の下に置く */
   | { type: 'handUnderCreature'; count: number }
   /** 山札の上から見て、コストの合計が budget 以下・または全部違うコストになるように好きな数選ぶ */
@@ -1041,7 +1041,7 @@ export type EffectDef =
    * per: 'chosen' は直前の効果で選んだ（動かした）カードの数（「こうして破壊したクリーチャー1体につき」）。n: エンジン内部用
    */
   /** per 'hostAuras'：発生源のオーラを付けたクリーチャーに付いているオーラの数（「そのクリーチャーに付いているオーラ1つにつき」） */
-  | { type: 'repeat'; per: Quantity | 'chosen' | 'hostAuras' | 'brokeThisAttack'; /** 回数に足す */ plus?: number; unit: number; effects: EffectDef[]; n?: number; /** per: 'chosen' で数えるカードの条件（「こうして捨てた、名前に《ボルシャック》とあるカード1枚につき」） */ chosenFilter?: CardFilter }
+  | { type: 'repeat'; per: Quantity | 'chosen' | 'hostAuras' | 'formerAuras' | 'brokeThisAttack'; /** 回数に足す */ plus?: number; unit: number; effects: EffectDef[]; n?: number; /** per: 'chosen' で数えるカードの条件（「こうして捨てた、名前に《ボルシャック》とあるカード1枚につき」） */ chosenFilter?: CardFilter }
   /** マナを支払う（タップする）。払えなければ何もしない（「[dd02]支払って」） */
   | { type: 'payMana'; amount: number; civs?: Civilization[]; /** 支払えた時だけ行う */ then?: EffectDef[] }
   /** 「そのクリーチャーは進化元になれる〜の上に置く」：手札にあるこのカードを、条件に合う自分のクリーチャーの上に置いてもよい */
@@ -1207,6 +1207,10 @@ export const TRIGGER_EVENTS = [
   'onGraveLeft',
   /** これ（オーラ）をクリーチャーに付けた時 */
   'onAttached',
+  /** 自分のクリーチャーにオーラが付いた時 */
+  'onOwnAuraAttached',
+  /** このオーラと同じクリーチャーに、このオーラか他のオーラが付いた時（原因はそのクリーチャー） */
+  'onHostAuraAttached',
   /** [P] 能力（キズナで使う。出来事では誘発しない） */
   'onLabelP',
   /** このクリーチャーを別のクリーチャーの上に重ねた時（進化・侵略。バトルゾーンから重ねるS級侵略も含む） */
@@ -1455,7 +1459,7 @@ export type StaticAbility = (
   /** 誰もシールドゾーンにカードを置けない */
   | { type: 'noShieldEntry'; condition?: Condition }
   /** 自分が唱える呪文に、各ターンに1度「ハイパーエナジー」を与える */
-  | { type: 'spellHyperEnergy' }
+  | { type: 'spellHyperEnergy'; /** コスト違いを問わず、タップ1体につきこの数だけ少なくする */ perTap?: number } | { type: 'shieldsOnlyToHand' }
   | { type: 'enterInstead'; who: 'self' | 'opponent' | 'both'; filter?: CardFilter; to: 'graveyard' | 'mana' | 'hand' | 'deck'; exceptFromHand?: boolean; anyCard?: boolean; thenSelfTo?: 'mana' | 'deckBottom'; nonSummonOnly?: boolean; nonCreatureOnly?: boolean; optional?: boolean; oncePerTurn?: boolean; /** コストを支払わずに出る時だけ */ freeOnly?: boolean }
   /** そのプレイヤーが手札以外から（exceptFromHand）マナゾーンにカードを置く時、かわりに to に置く（《星空に浮かぶニンギョ》。置くプレイヤーはカードの持ち主で見る） */
   | { type: 'manaInstead'; who: 'self' | 'opponent' | 'both'; to: 'graveyard'; exceptFromHand?: boolean }

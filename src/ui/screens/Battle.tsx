@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEven
 import { CARD_TYPE_LABEL, CIV_LABEL, CIVILIZATIONS, isCreatureType, isNonCreaturePermanent, ZONE_LABEL, type CardDefinition, type ZoneName } from '../../core/cards/types';
 import { getLegalActions } from '../../core/engine/legal';
 import { cancelableSource, pendingEffectList } from '../../core/engine/engine';
-import { activeStatics, altCost, altPlaysOf, cardLabel, battleCards, canCross, crossCost,canTapAbility, isCrossGear, isGrCard, evolveSourceCandidates, multiEvolveSpec, validEvolveSources, attackTargets, canAttackWith, canPlay, canSummonFromZone, canChargeCard, canPlayAlt, choosePayment, fushigiCandidates, effectiveCost, evolutionBases, hyperizeCandidates, handCards, isIdle, resolvingSpells, isIgnored, keywords as cardKeywords, minimalSacrifice, sasageruCandidates, usesHyperEnergy, sealForQueries, def as cardDef, power, untappedManaCount, untappedPaySources } from '../../core/engine/queries';
+import { activeStatics, altCost, altPlaysOf, cardLabel, battleCards, canCross, crossCost,canTapAbility, isCrossGear, isGrCard, evolveSourceCandidates, multiEvolveSpec, validEvolveSources, attackTargets, canAttackWith, canPlay, canSummonFromZone, canChargeCard, canPlayAlt, choosePayment, fushigiCandidates, effectiveCost, evolutionBases, hyperizeCandidates, handCards, isIdle, resolvingSpells, isIgnored, keywords as cardKeywords, minimalSacrifice, sasageruCandidates, usesHyperEnergy, tapDiscount, sealForQueries, def as cardDef, power, untappedManaCount, untappedPaySources } from '../../core/engine/queries';
 import { other, PHASE_LABEL, type Action, type GameState, type PlayerId } from '../../core/engine/types';
 import { useApp } from '../../store/appStore';
 import { isCpuTurnPlayer, useBattle } from '../../store/battleStore';
@@ -941,13 +941,14 @@ export function BattleScreen() {
         const payable = choosePayment(g, registry, owner, sasa.iid, undefined, 'main', sasa.chosen) !== null;
         const toggle = (b: string) => setSasa({ ...sasa, chosen: sasa.chosen.includes(b) ? sasa.chosen.filter((x) => x !== b) : [...sasa.chosen, b] });
         const hyper = usesHyperEnergy(g, registry, sasa.iid);
-        const dupCost = hyper && new Set(sasa.chosen.map((b) => def(b).cost)).size !== sasa.chosen.length;
+        const perTap = tapDiscount(g, registry, sasa.iid);
+        const dupCost = hyper && !perTap && new Set(sasa.chosen.map((b) => def(b).cost)).size !== sasa.chosen.length;
         return (
           <Modal onClose={() => setSasa(null)}>
             {hyper ? (
               <>
                 <h3>ハイパーエナジー：{def(sasa.iid).name} を使う時にタップするクリーチャー</h3>
-                <p className="muted small">コストが異なるクリーチャーを1体タップするごとにコストが2少なくなります（0以下にはなりません）。選ばずに使うこともできます。</p>
+                <p className="muted small">{perTap ? `クリーチャーを1体タップするごとにコストが${perTap}少なくなります` : 'コストが異なるクリーチャーを1体タップするごとにコストが2少なくなります'}（0以下にはなりません）。選ばずに使うこともできます。</p>
               </>
             ) : (
               <>

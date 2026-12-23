@@ -424,6 +424,11 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.enteredThisTurn && !(inst.zone === 'battle' && inst.enteredTurn === state.turn)) return false;
   if (f.hasOnSummonAbility && !(d.abilities ?? []).some((a) => a.when === 'onSummon')) return false;
   if (f.typeLabelIncludes && !(d.typeLabel ?? '').includes(f.typeLabelIncludes)) return false;
+  if (f.ltHostAuraCost) {
+    const host = source ? state.cards[source]?.equippedTo : undefined;
+    const total = Object.values(state.cards).filter((x) => x.zone === 'battle' && x.equippedTo === host && isAura(reg[x.cardId])).reduce((a, x) => a + def(state, reg, x.iid).cost, 0);
+    if (!host || d.cost >= total) return false;
+  }
   if (f.atMostHostPower) {
     const host = source ? state.cards[source]?.equippedTo : undefined;
     if (!host || power(state, reg, iid) > power(state, reg, host)) return false;
@@ -984,7 +989,8 @@ function effectiveCostImpl(state: GameState, reg: CardRegistry, player: PlayerId
   }
   // ハイパーエナジー：コストが異なるクリーチャーを1体タップするごとに2少なくする（コストは0以下にならない）
   if (sacrifice.length && usesHyperEnergy(state, reg, iid, side)) {
-    cost -= 2 * new Set(sacrifice.map((b) => def(state, reg, b).cost)).size;
+    const per = tapDiscount(state, reg, iid);
+    cost -= per ? per * sacrifice.length : 2 * new Set(sacrifice.map((b) => def(state, reg, b).cost)).size;
     floor = Math.min(face.cost, Math.max(floor, 1));
   } else if (sacrifice.length) {
     // ササゲール：破壊するクリーチャーのササゲールの数だけ少なくする（コストは0以下にならない）
@@ -1011,6 +1017,12 @@ function bestEvolveTotal(state: GameState, reg: CardRegistry, player: PlayerId, 
   return values.slice(0, spec ? (spec.atLeast ? values.length : spec.count) : 1).reduce((a, b) => a + b, 0);
 }
 
+/** 「好きな数タップし、1体につきN少なくする」呪文の軽減（なければ undefined＝通常のハイパーエナジー） */
+export function tapDiscount(state: GameState, reg: CardRegistry, iid: string): number | undefined {
+  if (def(state, reg, iid).type !== 'spell') return undefined;
+  for (const a of activeStatics(state, reg)) if (a.static.type === 'spellHyperEnergy' && a.static.perTap && a.controller === state.cards[iid].owner) return a.static.perTap;
+  return undefined;
+}
 /** ハイパーエナジーを持つカードか（このカードを使う時、コストが異なる自分のクリーチャーをタップしてコストを少なくできる） */
 export function usesHyperEnergy(state: GameState, reg: CardRegistry, iid: string, side: 'main' | 'twin' = 'main'): boolean {
   if (side !== 'main') return false;
