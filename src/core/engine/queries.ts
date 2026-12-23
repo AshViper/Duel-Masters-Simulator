@@ -72,7 +72,7 @@ export function def(state: GameState, reg: CardRegistry, iid: string): CardDefin
   if (zone === 'battle' && found.keywords?.alsoName) found = { ...found, extraNames: [found.keywords.alsoName] };
   if (zone === 'battle' && isCreatureType(found.type)) {
     // 与えられた置換能力（セイバーなど）
-    const given = state.players[state.cards[iid].owner].zones.battle.flatMap((b) => (baseDef(state, reg, b).statics ?? []).flatMap((st) => (st.type === 'grantReplacement' && (!st.excludeSelf || b !== iid) && found.races.some((r) => r.includes(st.race)) ? [st.replacement] : [])));
+    const given = state.players[state.cards[iid].owner].zones.battle.flatMap((b) => (baseDef(state, reg, b).statics ?? []).flatMap((st) => (st.type === 'grantReplacement' && (!st.excludeSelf || b !== iid) && (st.civilization ? found.civilizations.includes(st.civilization) : found.races.some((r) => r.includes(st.race))) ? [st.replacement] : [])));
     if (given.length) found = { ...found, replacements: [...(found.replacements ?? []), ...given] };
     for (const g of turnGrants(state, reg, iid)) {
       found = { ...found, abilities: [...(found.abilities ?? []), ...(g.abilities ?? [])], replacements: [...(found.replacements ?? []), ...(g.replacements ?? [])], races: g.addRace && !found.races.includes(g.addRace) ? [...found.races, g.addRace] : found.races };

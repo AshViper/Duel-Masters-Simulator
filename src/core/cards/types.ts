@@ -862,6 +862,8 @@ export type EffectDef =
   | { type: 'addRaceTurn'; target: TargetSpec | 'self'; race: string }
   /** 自分のドラグハートとサイキック・クリーチャーを好きな数、裏返す */
   | { type: 'flipAnyOwn' }
+  /** 山札の上から count 枚がすべて filter に合えば then（表向きにするだけで動かさない） */
+  | { type: 'ifTopAll'; count: number; filter: CardFilter; then: EffectDef[] }
   /** ターンの残りをとばす（攻撃・ターンの終わりの処理をせず、すぐに次のターンを始める） */
   | { type: 'skipRestOfTurn' }
   /** そのプレイヤー（効果の持ち主）がゲームに勝つ */
@@ -1057,7 +1059,7 @@ export type EffectDef =
   /** 相手の手札を無作為に count 枚選び、相手のクリーチャー1体の下に置く */
   | { type: 'handUnderCreature'; count: number }
   /** 山札の上から見て、コストの合計が budget 以下・または全部違うコストになるように好きな数選ぶ */
-  | { type: 'revealPick'; count: number; filter?: CardFilter; budget?: number; distinctCost?: boolean; to: 'battle' | 'hand'; restTo: 'hand' | 'mana'; restFaceDown?: boolean; picked?: string[] }
+  | { type: 'revealPick'; count: number; filter?: CardFilter; budget?: number; distinctCost?: boolean; to: 'battle' | 'hand'; restTo: 'hand' | 'mana' | 'deckBottom'; restFaceDown?: boolean; picked?: string[] }
   /** 選んだシールド以外の相手のシールドをすべてブレイクする */
   | { type: 'breakAllButChosen' }
   /** このターン中に攻撃したら、ターンの終わりに選んだクリーチャーを山札の下に置く */
@@ -1505,7 +1507,7 @@ export type StaticAbility = (
   | { type: 'doubleLeaveTriggers'; /** 「破壊された時」の能力だけ */ destroyedOnly?: boolean }
   // ── officialRestH の常在 ──
   /** 条件に合う自分のクリーチャーに置換能力を与える（与えられた「セイバー」） */
-  | { type: 'grantReplacement'; race: string; excludeSelf?: boolean; replacement: ReplacementAbility }
+  | { type: 'grantReplacement'; race: string; /** race のかわりに文明で選ぶ（race は ''） */ civilization?: Civilization; excludeSelf?: boolean; replacement: ReplacementAbility }
   /** 自分の進化フェニックスは、墓地のクリーチャーの上にも重ねられる */
   | { type: 'evolveBaseFromGrave'; race: string }
   /** 条件に合うカードを使うコストは cost になる（軽減はその後） */
@@ -1786,6 +1788,8 @@ export type StaticAbility = (
   | { type: 'ownAllCivs' }
   /** 自分が唱える呪文は「チャージャー」を得る */
   | { type: 'spellsCharger' }
+  /** 自分の手札にある呪文はすべて「S・バック-同文明」を得る */
+  | { type: 'sBackSameCiv' }
   /** 名前が name のカードの「パワー from 以下を破壊する」を、パワー to 以下にする（《ボルシャック・大和・ドラゴン》） */
   | { type: 'raiseDestroyPower'; name: string; from: number; to: number }
   /** クリーチャーはシールドゾーンとマナゾーンに置けない */

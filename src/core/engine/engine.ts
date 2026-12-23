@@ -2866,7 +2866,8 @@ export class Ctx {
           for (const h of handCards(s, task.defender)) {
             const kw = h === sh ? undefined : def(s, this.reg, h).keywords;
             if (kw?.sBackIf && !evalCondition(s, this.reg, task.defender, kw.sBackIf, false, h)) continue;
-            const hit = (!!kw?.sBack && ([] as string[]).concat(kw.sBack).some((c) => (d.civilizations as string[]).includes(c))) || (!!kw?.sBackMulti && d.civilizations.length > 1) || !!kw?.sBackRaces?.some((r) => d.races.some((x) => x.includes(r)));
+            const sameCiv = def(s, this.reg, h).type === 'spell' && def(s, this.reg, h).civilizations.some((c) => d.civilizations.includes(c)) && activeStatics(s, this.reg).some((a) => a.static.type === 'sBackSameCiv' && a.controller === task.defender);
+            const hit = (sameCiv && h !== sh) || (!!kw?.sBack && ([] as string[]).concat(kw.sBack).some((c) => (d.civilizations as string[]).includes(c))) || (!!kw?.sBackMulti && d.civilizations.length > 1) || !!kw?.sBackRaces?.some((r) => d.races.some((x) => x.includes(r)));
             if (!hit) continue;
             triggers.push({
               kind: 'confirmOptional',
@@ -5919,6 +5920,12 @@ export class Ctx {
         }
         return this.withTargets(controller, source, e.target, '種族を追加する', false, add);
       }
+      case 'ifTopAll': {
+        const top = s.players[controller].zones.deck.slice(-e.count);
+        this.log(`山札の上を表向きにした：${top.map((x) => this.name(x)).join('、')}`, controller);
+        if (top.length === e.count && top.every((x) => matchFilter(s, this.reg, x, e.filter, source))) this.insertFront(...this.effectTasks(controller, source, e.then));
+        return false;
+      }
       case 'flipAnyOwn': {
         const cands = s.players[controller].zones.battle.filter((x) => (this.reg[s.cards[x].cardId].psychic || def(s, this.reg, x).typeLabel?.includes('ドラグハート')) && !s.cards[x].links?.length);
         if (!cands.length) return false;
@@ -7205,7 +7212,8 @@ export class Ctx {
         }
         for (const x of top)
           if (!picked.includes(x)) {
-            this.moveCard(x, e.restTo);
+            if (e.restTo === 'deckBottom') this.moveCard(x, 'deck', { toTop: false });
+            else this.moveCard(x, e.restTo);
             if (e.restFaceDown) s.cards[x].faceUp = false;
           }
         for (const x of picked) {
