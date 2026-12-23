@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-23
 ---
-# src/core/cards/officialConvert.ts（463行）
+# src/core/cards/officialConvert.ts（464行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -30,9 +30,9 @@ generated: 2026-12-23
 - L244 **export** fn `isCastle`
 - L248 **export** fn `faceKind`
 - L262 **export** fn `applyParsedEffects`
-- L419 **export** fn `unifySameName`
-- L438 type `AbilitySet`
-- L439 fn `hasAny`
-- L443 fn `compact`
-- L453 fn `twinKeywords`
+- L420 **export** fn `unifySameName`
+- L439 type `AbilitySet`
+- L440 fn `hasAny`
+- L444 fn `compact`
+- L454 fn `twinKeywords`
 

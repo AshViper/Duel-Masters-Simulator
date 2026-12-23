@@ -121,7 +121,7 @@ export function convertOfficialCard(d: OfficialCardDetail): CardDefinition {
       }
     : undefined;
   // サイキック・クリーチャー：2面目は覚醒・覚醒リンクした後のクリーチャー
-  const psychicFace = !hyperFace && !forbiddenFace && /サイキック|ドラグハート|デュエルメイト/.test(typeLabel) && d.faces[1] && /クリーチャー|ウエポン/.test(d.faces[1].type) ? d.faces[1] : undefined;
+  const psychicFace = !hyperFace && !forbiddenFace && /サイキック|ドラグハート|デュエルメイト/.test(typeLabel) && d.faces[1] && /クリーチャー|ウエポン|クロスギア/.test(d.faces[1].type) ? d.faces[1] : undefined;
   const psychic: PsychicSide | undefined = psychicFace
     ? {
         back: {
@@ -383,6 +383,7 @@ export function applyParsedEffects(card: CardDefinition): CardDefinition {
     neoEvolution: main.neoEvolution,
     hyper: main.hyper,
     selfCost: main.selfCost,
+    foeCostCut: main.foeCostCut,
     condCost: main.condCost,
     gZero: main.gZero,
     shieldTriggerIf: main.shieldTriggerIf,
