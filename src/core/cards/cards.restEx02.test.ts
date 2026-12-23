@@ -12,7 +12,7 @@ const h = harness({
   small: c('ちび', [], { cost: '2' }),
   large: c('でか', [], { cost: '8' }),
 });
-const { T, put, cast, attack, setup, zone, newGame, bodies } = h;
+const { T, put, cast, attack, setup, zone, bodies } = h;
 
 describe('ex02', () => {
   it('すべて自動処理', () => {
