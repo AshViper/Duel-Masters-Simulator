@@ -136,6 +136,8 @@ export interface CardFilter {
   costAboveOwnerMana?: boolean;
   /** コストが、自分のマナゾーンの枚数＋この値と同じ */
   costIsOwnManaPlus?: number;
+  /** 効果の発生源（オーラ）を付けているクリーチャー */
+  hostOfSource?: boolean;
   /** 直前に選んだ（動かした）カードとコストを比べる：eq 同じ／le 以下（「その捨てたカードと同じコストの」「そのクリーチャー以下のコストの」） */
   refCost?: 'eq' | 'le' | 'lt';
   /** 自分のバトルゾーンのどのクリーチャーともコストが異なる */
@@ -792,6 +794,8 @@ export type EffectDef =
       pickToAlt?: 'hand' | 'mana' | 'shield';
       /** 続けて選ぶ分（「1枚をシールド化し、1枚をマナゾーンに置き、残りを〜」の2つ目以降） */
       more?: { pickCount: number; pickFilter?: CardFilter; pickTo: 'hand' | 'battle' | 'mana' | 'shield' | 'graveyard' | 'deckBottom' | 'under' | 'hyperspatial'; mustPick?: boolean; pickTapped?: boolean }[];
+      /** 異なる種族を持つものだけを選べる */
+      pickDistinctRaces?: boolean;
       /** エンジン内部用：見ているカード（続けて選ぶ時の残り） */
       from?: string[];
       /** エンジン内部用：from のカードをすべて、選んだ順に山札の下へ置く（「残りを好きな順序で山札の下に置く」） */
@@ -1077,7 +1081,7 @@ export type EffectDef =
   /** 相手はバトルゾーン・シールドゾーン・マナゾーンの表向きのカードを合計 count 枚選んで墓地に置く */
   | { type: 'foeBuryFaceUp'; count: number }
   /** 離れる前に下にあったカードをすべて手札に加える */
-  | { type: 'formerUnderToHand'; /** 手札に加えた「S・トリガー」を使ってもよい */ trigger?: boolean } | { type: 'formerAurasToHand' } | { type: 'grPickSummon'; count: number; budget: number }
+  | { type: 'formerUnderToHand'; /** 手札に加えた「S・トリガー」を使ってもよい */ trigger?: boolean } | { type: 'formerAurasToHand'; /** 手札のかわりにマナゾーンへ */ to?: 'mana' } | { type: 'grPickSummon'; count: number; budget: number }
   /** 相手の手札を無作為に count 枚選び、相手のクリーチャー1体の下に置く */
   | { type: 'handUnderCreature'; count: number }
   /** 山札の上から見て、コストの合計が budget 以下・または全部違うコストになるように好きな数選ぶ */
@@ -1203,7 +1207,7 @@ export type EffectDef =
    * per: 'chosen' は直前の効果で選んだ（動かした）カードの数（「こうして破壊したクリーチャー1体につき」）。n: エンジン内部用
    */
   /** per 'hostAuras'：発生源のオーラを付けたクリーチャーに付いているオーラの数（「そのクリーチャーに付いているオーラ1つにつき」） */
-  | { type: 'repeat'; per: Quantity | 'chosen' | 'hostAuras' | 'formerAuras' | 'formerGears' | 'brokeThisAttack'; /** 回数に足す */ plus?: number; unit: number; effects: EffectDef[]; n?: number; /** per: 'chosen' で数えるカードの条件（「こうして捨てた、名前に《ボルシャック》とあるカード1枚につき」） */ chosenFilter?: CardFilter }
+  | { type: 'repeat'; per: Quantity | 'chosen' | 'hostAuras' | 'formerAuras' | 'formerGears' | 'brokeThisAttack' | 'foeBrokenThisTurn'; /** 回数に足す */ plus?: number; unit: number; effects: EffectDef[]; n?: number; /** per: 'chosen' で数えるカードの条件（「こうして捨てた、名前に《ボルシャック》とあるカード1枚につき」） */ chosenFilter?: CardFilter }
   /** マナを支払う（タップする）。払えなければ何もしない（「[dd02]支払って」） */
   | { type: 'payMana'; amount: number; civs?: Civilization[]; /** 支払えた時だけ行う */ then?: EffectDef[]; /** 支払えなかった時に行う */ else?: EffectDef[] }
   /** 「そのクリーチャーは進化元になれる〜の上に置く」：手札にあるこのカードを、条件に合う自分のクリーチャーの上に置いてもよい */
@@ -2052,6 +2056,10 @@ export interface Keywords {
   spellUnderName?: string;
   /** S・バックを持つのは、この条件を満たす間だけ */
   sBackIf?: Condition;
+  /** S・バックで捨てられるのは、このコストのカードを手札に加える時だけ */
+  sBackCost?: number;
+  /** 唱えた後、墓地に置くかわりにバトルゾーンに出す */
+  spellToBattle?: boolean;
   /** 相手が呪文を唱えた時、同じコストのこの種族のカードを捨てて効果を失わせてよい */
   spellCounter?: string;
   /** メテオバーン：呪文が実行される時、下のカードを1枚墓地に置いてその呪文を墓地に置いてもよい */
@@ -2427,7 +2435,7 @@ export interface TwinSide {
   cost: number;
   civilizations: Civilization[];
   text: string;
-  keywords?: Pick<Keywords, 'shieldTrigger' | 'charger' | 'crystalCharger' | 'chargerTapped' | 'manaTapped' | 'spellToHand' | 'spellToHyperspatial' | 'spellToShield' | 'spellToShieldTop' | 'spellUnderName' | 'noSummonFromHand' | 'battleFoeDown' | 'battleDeathBreak' | 'allCivsInBattleAndGrave' | 'untapReveal' | 'attackLureCreature' | 'breakShieldizes' | 'spellToDeck'>;
+  keywords?: Pick<Keywords, 'shieldTrigger' | 'charger' | 'crystalCharger' | 'chargerTapped' | 'manaTapped' | 'spellToHand' | 'spellToHyperspatial' | 'spellToShield' | 'spellToBattle' | 'spellToShieldTop' | 'spellUnderName' | 'noSummonFromHand' | 'battleFoeDown' | 'battleDeathBreak' | 'allCivsInBattleAndGrave' | 'untapReveal' | 'attackLureCreature' | 'breakShieldizes' | 'spellToDeck'>;
   abilities?: TriggeredAbility[];
   /** この呪文を唱えるコストを少なくする（「相手のクリーチャー1体につき、この呪文を唱えるコストを1少なくする」） */
   selfCost?: CardDefinition['selfCost'];

@@ -334,6 +334,7 @@ function bindEvent(effects: EffectDef[], subject: string | undefined): EffectDef
     if (out.type === 'playFromHandFree' && out.sameTypeAsSubject && subject) out = { ...out, subjectIid: subject };
     if (out.type === 'yobinionFor' || out.type === 'ownerSacrifice') out = { ...out, iid: subject };
     if (out.type === 'fight' && out.fighter === 'event') out = { ...out, iid: subject };
+    if (out.type === 'moveAura' && out.aura === 'event') out = { ...out, aura: subject ?? '' };
     if (out.type === 'breakShields' && out.eventBreaker) out = { ...out, breakerIid: subject };
     if (out.type === 'putSelfOnto' && out.event) out = { ...out, iid: subject };
   if (out.type === 'atTurnEnd' && subject) out = { ...out, effects: out.effects.map((x) => ('target' in x && typeof x.target === 'object' && x.target.ref === 'event' ? ({ ...x, target: { ...x.target, ref: undefined, iids: [subject], anyZone: true } } as EffectDef) : x)) };
@@ -1651,6 +1652,10 @@ export class Ctx {
               if (race) this.insertFront(...this.effectTasks(owner, duelist, [{ type: 'duelistLink', race }]));
             },
           });
+        if (kw?.spellToBattle) {
+          this.insertFront({ kind: 'enterBattle', player: owner, iid: task.iid });
+          return false;
+        }
         if (kw?.spellToShieldTop && (task.from ?? 'hand') === 'hand' && s.players[owner].zones.shield.length)
           opts.push({
             label: 'シールドの上に置く',
@@ -2920,7 +2925,7 @@ export class Ctx {
             if (kw?.sBackIf && !evalCondition(s, this.reg, task.defender, kw.sBackIf, false, h)) continue;
             const sameCiv = def(s, this.reg, h).type === 'spell' && def(s, this.reg, h).civilizations.some((c) => d.civilizations.includes(c)) && activeStatics(s, this.reg).some((a) => a.static.type === 'sBackSameCiv' && a.controller === task.defender);
             const hit = (sameCiv && h !== sh) || (!!kw?.sBack && ([] as string[]).concat(kw.sBack).some((c) => (d.civilizations as string[]).includes(c))) || (!!kw?.sBackMulti && d.civilizations.length > 1) || !!kw?.sBackRaces?.some((r) => d.races.some((x) => x.includes(r)));
-            if (!hit) continue;
+            if (!hit || (kw?.sBackCost !== undefined && d.cost !== kw.sBackCost)) continue;
             triggers.push({
               kind: 'confirmOptional',
               controller: task.defender,
@@ -4917,6 +4922,8 @@ export class Ctx {
         const total =
           e.per === 'formerAuras'
             ? (s.cards[s.cards[source]?.formerHost ?? source]?.formerAuras?.length ?? 0)
+            : e.per === 'foeBrokenThisTurn'
+            ? (s.players[other(controller)].shieldsBrokenThisTurn ?? 0)
             : e.per === 'brokeThisAttack'
             ? (s.cards[host ?? source]?.brokeThisAttack ?? 0)
             : e.per === 'formerGears'
@@ -5497,9 +5504,10 @@ export class Ctx {
         return false;
       }
       case 'moveAura':
-        if (s.cards[e.aura]?.zone === 'battle' && s.cards[e.host]?.zone === 'battle') {
-          s.cards[e.aura].equippedTo = e.host;
-          this.log(`${this.name(e.aura)} を ${this.name(e.host)} に付けた`, controller);
+        const host = e.host === 'self' ? source : e.host;
+        if (s.cards[e.aura]?.zone === 'battle' && s.cards[host]?.zone === 'battle') {
+          s.cards[e.aura].equippedTo = host;
+          this.log(`${this.name(e.aura)} を ${this.name(host)} に付けた`, controller);
         }
         return false;
       case 'grPerExcess': {
@@ -7405,7 +7413,7 @@ export class Ctx {
         return false;
       }
       case 'formerAurasToHand':
-        for (const a of s.cards[s.cards[source]?.formerHost ?? source]?.formerAuras ?? []) if (s.cards[a] && s.cards[a].zone !== 'hand') this.moveCard(a, 'hand');
+        for (const a of s.cards[s.cards[source]?.formerHost ?? source]?.formerAuras ?? []) if (s.cards[a] && s.cards[a].zone !== (e.to ?? 'hand')) this.moveCard(a, e.to ?? 'hand');
         return false;
       case 'grPickSummon': {
         const gz = s.players[controller].zones.grZone;
@@ -8823,6 +8831,15 @@ export class Ctx {
         const c = def(s, this.reg, iid).cost;
         if (sum + c > e.pickMaxTotalCost!) return false;
         sum += c;
+        return true;
+      });
+    }
+    if (e.pickDistinctRaces) {
+      const seen = new Set<string>();
+      picked = picked.filter((iid) => {
+        const races = def(s, this.reg, iid).races;
+        if (races.some((r) => seen.has(r))) return false;
+        races.forEach((r) => seen.add(r));
         return true;
       });
     }
