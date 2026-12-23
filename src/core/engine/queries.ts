@@ -621,6 +621,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.nameInOwnMana && !state.players[inst.owner].zones.mana.some((x) => isCreatureType(def(state, reg, x).type) && def(state, reg, x).name === d.name)) return false;
   if (f.sameCostAsSourceSide && !(source && state.players[state.cards[source].owner].zones.battle.some((x) => isCreatureType(def(state, reg, x).type) && def(state, reg, x).cost === d.cost))) return false;
   if (f.costNotInOwnBattle && state.players[inst.owner].zones.battle.some((x) => x !== iid && def(state, reg, x).cost === d.cost)) return false;
+  if (f.costIsOwnManaPlus !== undefined && d.cost !== state.players[inst.owner].zones.mana.length + f.costIsOwnManaPlus) return false;
   if (f.costAboveOwnerMana && !(d.cost > state.players[inst.owner].zones.mana.length)) return false;
   // 「その捨てたカードと同じコストの」：直前に選んだ（動かした）カードと比べる。なければ合うものはない
   if (f.refCost || f.refCivs || f.refCostPlus !== undefined) {
@@ -1236,6 +1237,12 @@ export function cannotLeaveNow(state: GameState, reg: CardRegistry, iid: string,
   return !!kw.cannotLeave || (!!kw.indestructible && destroy) || (!!kw.cannotLeaveExceptDestroy && !destroy);
 }
 
+/** カワイさ */
+export function cuteness(state: GameState, reg: CardRegistry, iid: string): number {
+  const kw = keywords(state, reg, iid);
+  return (kw.cute ?? 0) + (kw.cutePerUnder ? state.cards[iid].under.length : 0);
+}
+
 /** 「自分はゲームに負けない」：そのプレイヤーがいま負けないか（deckOut: 山札切れで負ける時） */
 export function cannotLose(state: GameState, reg: CardRegistry, player: PlayerId, deckOut: boolean, byAttack = false): string | null {
   for (const a of activeStatics(state, reg)) {
@@ -1841,6 +1848,7 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       return !!state.usedThisTurn?.includes(`${controller}:${c.key}`);
     case 'chosenMatches': {
       const chosen = (state.lastChosen ?? []).filter((x) => state.cards[x]);
+      if (c.count !== undefined && chosen.length !== c.count) return false;
       return chosen.length > 0 && chosen[c.any ? 'some' : 'every']((x) => (!c.owner || state.cards[x].owner === controller) && matchFilter(state, reg, x, c.filter, source, noPower));
     }
     case 'selfEnteredByAlt':
@@ -2198,7 +2206,7 @@ function canPlayImpl(state: GameState, reg: CardRegistry, player: PlayerId, iid:
   if (side === 'twin' && !d.twin) return false;
   const mspec = side === 'main' ? multiEvolveSpec(d) : undefined;
   if (mspec && !mspec.optional) {
-    if (mspec.deckTop ? state.players[player].zones.deck.length < mspec.deckTop.count : defaultEvolveSources(state, reg, player, iid) === null) return false;
+    if (mspec.deckTop ? state.players[player].zones[mspec.deckTop.gr ? 'grZone' : 'deck'].length < mspec.deckTop.count : defaultEvolveSources(state, reg, player, iid) === null) return false;
   } else if (side === 'main' && d.type === 'evolution' && !mspec && evolutionBases(state, reg, player, iid).length === 0) return false;
   if (playRestriction(state, reg, player, iid, side)) return false;
   if (choosePayment(state, reg, player, iid, undefined, side) !== null) return true;

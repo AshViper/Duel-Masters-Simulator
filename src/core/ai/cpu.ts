@@ -62,7 +62,7 @@ function respond(state: GameState, reg: CardRegistry, me: PlayerId, level: Diffi
     // 「プレイヤーを1人選ぶ（墓地を山札の下へ）」：墓地の多いほう（同じなら相手）。置いた枚数がその後の効果の数になる
     const graves = p.prompt.includes('プレイヤーを1人選ぶ') ? p.options.map((o) => Number(o.match(/墓地(\d+)枚/)?.[1] ?? 0)) : null;
     const i =
-      level === 'easy' ? Math.floor(rand() * p.options.length) : p.prompt.includes('バズレンダ') ? p.options.length - 1 : graves?.length === 2 ? (graves[1] >= graves[0] ? 1 : 0) : 0;
+      level === 'easy' || p.prompt.includes('ジャンケン') ? Math.floor(rand() * p.options.length) : p.prompt.includes('バズレンダ') ? p.options.length - 1 : graves?.length === 2 ? (graves[1] >= graves[0] ? 1 : 0) : 0;
     return { type: 'RESPOND', player: me, selected: [String(i)] };
   }
 
