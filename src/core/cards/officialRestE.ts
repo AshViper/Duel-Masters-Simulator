@@ -1,7 +1,7 @@
 // 手動が残っていた公式カードの文（新しい仕組みが要ったもの）。キーは lineDefKey(文)
 import type { LineDef } from './lineDefs';
 import { lineDefKey, parseAbilityText } from './textParser';
-import type { CardFilter, EffectDef, Keywords, StaticAbility, TriggeredAbility } from './types';
+import type { Condition, CardFilter, EffectDef, Keywords, StaticAbility, TriggeredAbility } from './types';
 
 type Def = LineDef | (() => LineDef);
 const SPELL = (...effects: EffectDef[]): LineDef => ({ abilities: [{ when: 'onCast', effects }] });
@@ -213,6 +213,10 @@ const RAW: [string, Def][] = [
   ['零龍カードはバトルゾーンを離れない。', statics({ type: 'grantKeyword', keywords: { cannotLeave: true }, appliesTo: { owner: 'self', filter: { typeLabelIncludes: '零龍' } } })],
   ['零龍卍誕:自分の4枚目の零龍星雲をこのカードとリンクした時、5枚全部を裏返して、1体のリンクしたクリーチャーにする。', MERGED],
   ['このクリーチャーが零龍卍誕した時、そのターン、相手のクリーチャーすべてのパワーを0にする。', { abilities: [{ when: 'onZeronBirth', effects: [{ type: 'zeroFoePower' }] }] }],
+  [
+    '自分のターンの終わりに、手札が1枚もないプレイヤーがいれば、この零龍星雲を自分の《滅亡の起源 零無》にリンクしてもよい。そうしたら、GR召喚する。',
+    nebula('onTurnEnd', { who: 'self', condition: { type: 'or', conditions: (['self', 'opponent'] as const).map((who): Condition => ({ type: 'compare', left: { who, zone: 'hand' }, op: '==', right: 0 })) } }, { type: 'grSummon', count: 1 }),
+  ],
   [
     'カードを自分の墓地からバトルゾーンに出した時、この零龍星雲を自分の《滅亡の起源 零無》にリンクしてもよい。そうしたら、自分の山札の上から2枚を墓地に置く。',
     nebula('onGraveLeft', { who: 'self', movedTo: 'battle' }, { type: 'deckTopTo', count: 2, to: 'graveyard' }),
