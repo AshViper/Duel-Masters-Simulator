@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-23
 ---
-# src/core/cards/textParser.ts（5637行）
+# src/core/cards/textParser.ts（5646行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -77,14 +77,14 @@ generated: 2026-12-23
 - L3962 fn `parseAwakenLink`
 - L3973 fn `splitCondition`
 - L4288 fn `parseLine`
-- L5159 fn `isUnsafe`
-- L5164 fn `selfKeywordStatic`
-- L5178 **export** fn `parseMark`
-- L5271 fn `parseAltPlay`
-- L5346 fn `evolveFilter`
-- L5375 fn `parseEvolveSpec`
-- L5423 fn `sClassZones`
-- L5439 fn `parseSwapCondition`
-- L5486 fn `parseReplacement`
-- L5620 **export** fn `explainManual`
+- L5168 fn `isUnsafe`
+- L5173 fn `selfKeywordStatic`
+- L5187 **export** fn `parseMark`
+- L5280 fn `parseAltPlay`
+- L5355 fn `evolveFilter`
+- L5384 fn `parseEvolveSpec`
+- L5432 fn `sClassZones`
+- L5448 fn `parseSwapCondition`
+- L5495 fn `parseReplacement`
+- L5629 **export** fn `explainManual`
 

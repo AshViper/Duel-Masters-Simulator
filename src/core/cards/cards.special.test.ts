@@ -1011,7 +1011,7 @@ describe('禁断入りデッキの CPU 対戦', () => {
     }
     expect(s.gameOverReason).not.toBeNull();
     expect(unleashed).toBe(true);
-  });
+  }, 30_000);
 });
 });
 

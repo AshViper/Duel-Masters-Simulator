@@ -3523,7 +3523,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       continue;
     }
     // ダイナモ：「攻撃できる時、このクリーチャーをタップしてもよい。そうしたら、そのターンの終わりまで、このクリーチャーのパワーと能力を自分の他のダイナモ1体に加える」
-    if (kind === 'creature' && /^ダイナモ\s*[（(].*パワーと能力を、?自分の他のダイナモ[1１]体に加える/.test(nfkc)) {
+    if (kind === 'creature' && (!useOfficial && rawLine.trim() === 'ダイナモ' || /^ダイナモ\s*[（(].*パワーと能力を、?自分の他のダイナモ[1１]体に加える/.test(nfkc))) {
       result.keywords.dynamo = true;
       result.abilities.push({ when: 'onTapAbility', effects: [{ type: 'dynamo' }] });
       result.parsedLines.push(rawLine);

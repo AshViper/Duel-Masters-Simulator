@@ -50,6 +50,12 @@ export interface CardInstance {
   under: string[];
   /** 出ることで起こる能力をすべて無視して出る（出た時に消える） */
   silentEntry?: boolean;
+  /** 自身の「出た時」の能力はトリガーしない */
+  muteOwnEntry?: boolean;
+  /** この発生源がバトルゾーンにある間アンタップしない */
+  heldBy?: string;
+  /** このターン「S・トリガー」を得ている */
+  breakTrigger?: number;
   /** シールドが表向きかどうか（公開情報） */
   faceUp: boolean;
   /** 山札に横向きに刺したカード（《Q.Q.QX.》。山札を離れたら消える） */
@@ -204,6 +210,8 @@ export interface PlayerState {
   shieldsAddedThisTurn?: number;
   /** このターンに墓地に置かれたカードの数 */
   gravePutThisTurn?: number;
+  /** このターンに使った「ダイナモ」の回数 */
+  dynamoUsedThisTurn?: number;
   /** このターンに超次元ゾーンから出たカードの数 */
   fromHyperThisTurn?: number;
 }

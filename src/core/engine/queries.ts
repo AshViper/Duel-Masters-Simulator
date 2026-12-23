@@ -47,8 +47,19 @@ function cached<T>(state: GameState, key: string, fn: () => T): T {
 }
 
 export function def(state: GameState, reg: CardRegistry, iid: string): CardDefinition {
-  const found = baseDef(state, reg, iid);
+  let found = baseDef(state, reg, iid);
   const zone = state.cards[iid].zone;
+  if (zone === 'battle' && found.keywords?.alsoName) found = { ...found, extraNames: [found.keywords.alsoName] };
+  if (zone === 'battle' && isCreatureType(found.type)) {
+    // 与えられた置換能力（セイバーなど）
+    const given = state.players[state.cards[iid].owner].zones.battle.flatMap((b) => (baseDef(state, reg, b).statics ?? []).flatMap((st) => (st.type === 'grantReplacement' && (!st.excludeSelf || b !== iid) && found.races.some((r) => r.includes(st.race)) ? [st.replacement] : [])));
+    if (given.length) found = { ...found, replacements: [...(found.replacements ?? []), ...given] };
+  }
+  // 墓地のクリーチャーも進化元にできる
+  if (zone === 'hand' && found.type === 'evolution' && state.players[state.cards[iid].owner].zones.battle.some((b) => (baseDef(state, reg, b).statics ?? []).some((st) => st.type === 'evolveBaseFromGrave' && found.races.some((r) => r.includes(st.race))))) {
+    const spec = found.evolveSpec ?? (found.evolvesFrom ? { zones: ['battle' as const], count: 1, filter: { ...found.evolvesFrom, cardType: 'creature' as const } } : undefined);
+    if (spec && !spec.zones.includes('graveyard')) found = { ...found, evolveSpec: { ...spec, zones: [...spec.zones, 'graveyard'] } };
+  }
   if (found.keywords?.allCivsInBattleAndGrave && (zone === 'battle' || zone === 'graveyard')) return { ...found, civilizations: ALL_CIVS };
   if (found.keywords?.allCivsInBattle && zone === 'battle') return { ...found, civilizations: ALL_CIVS };
   if (found.races.includes('サバイバー') && isCreatureType(found.type)) {
@@ -185,8 +196,10 @@ function withSouls(d: CardDefinition, souls: CardDefinition[]): CardDefinition {
 
 /** サバイバー：自分の他のサバイバーの {S} 能力も持つ */
 function withSurvivors(state: GameState, reg: CardRegistry, iid: string, d: CardDefinition): CardDefinition {
-  if (!d.races.some((r) => r.includes('サバイバー'))) return d;
   const inst = state.cards[iid];
+  // 「種族にサバイバーを追加する」で加わったサバイバーも受け取る
+  const added = () => inst.zone === 'battle' && state.players[inst.owner].zones.battle.some((b) => (reg[state.cards[b].cardId]?.statics ?? []).some((st) => st.type === 'addRace' && st.race === 'サバイバー' && (!st.civilization || d.civilizations.includes(st.civilization))));
+  if (!d.races.some((r) => r.includes('サバイバー')) && !added()) return d;
   const givers: CardDefinition[] = [];
   for (const o of state.players[inst.owner].zones.battle) {
     if (o === iid || state.cards[o].seals?.length) continue;
@@ -494,8 +507,9 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.multicolor && civs.length < 2) return false;
   // NEO進化・G-NEO進化で重ねたクリーチャーも進化クリーチャー
   if (f.evolution && d.type !== 'evolution' && !(inst.zone === 'battle' && inst.under.length > 0)) return false;
-  if (f.nameIncludes && !d.name.replace(/\s/g, '').includes(f.nameIncludes.replace(/\s/g, ''))) return false;
-  if (f.nameEquals !== undefined && d.name.replace(/\s/g, '') !== f.nameEquals.replace(/\s/g, '')) return false;
+  if (f.nameIncludes && ![d.name, ...(d.extraNames ?? [])].some((x) => x.replace(/\s/g, '').includes(f.nameIncludes!.replace(/\s/g, '')))) return false;
+  if (f.nameEquals !== undefined && ![d.name, ...(d.extraNames ?? [])].some((x) => x.replace(/\s/g, '') === f.nameEquals!.replace(/\s/g, ''))) return false;
+  if (f.creatureCostGeSpell && !(d.twin && d.cost >= d.twin.cost)) return false;
   if (f.civsInOwnerMana && !d.civilizations.every((c) => c === 'zero' || state.players[inst.owner].zones.mana.some((m) => payCivs(state, reg, m, false).includes(c)))) return false;
   // 「このクリーチャーよりパワーが小さい」：効果の発生源と比べる
   if (f.relativeToSource && source && state.cards[source]) {
@@ -745,7 +759,8 @@ function keywordsImpl(state: GameState, reg: CardRegistry, iid: string): Keyword
   // 「相手のカードによる攻撃できない効果を無視して攻撃できる」：相手が与えた攻撃の制限を外す
   const free = inst.zone === 'battle' && ignoresAttackLocks(state, reg, iid);
   const until = inst.keywordsUntil;
-  const printed = abilitiesIgnored(state, reg, iid) ? {} : (def(state, reg, iid).keywords ?? {});
+  const held = inst.zone === 'battle' && !!inst.heldBy && state.cards[inst.heldBy]?.zone === 'battle';
+  const printed = { ...(abilitiesIgnored(state, reg, iid) ? {} : def(state, reg, iid).keywords), ...(held ? { noUntap: true } : {}) };
   let kw = mergeKeywords(mergeKeywords({ ...printed }, inst.keywordsTurn), until && free && until.player !== inst.owner ? withoutAttackLocks(until.keywords) : until?.keywords);
   if (inst.zone !== 'battle') return kw;
   for (const a of activeStatics(state, reg)) {
@@ -892,6 +907,7 @@ function effectiveCostImpl(state: GameState, reg: CardRegistry, player: PlayerId
   }
   let cost = face.cost;
   let floor = Math.min(face.cost, 1);
+  for (const a of activeStatics(state, reg)) if (a.static.type === 'costSet' && ownerMatches(a.static.appliesTo.owner, a.controller, player) && matchFace(face, d, a.static.appliesTo.filter)) cost = a.static.cost;
   for (const a of activeStatics(state, reg)) {
     const s = a.static;
     if (s.type !== 'costMod' || !ownerMatches(s.appliesTo.owner, a.controller, player)) continue;
@@ -1425,7 +1441,9 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
     case 'turnTally': {
       const p = state.players[c.who === 'self' ? controller : other(controller)];
       const n =
-        c.what === 'summons'
+        c.what === 'spells'
+          ? (p.spellsThisTurn ?? 0)
+          : c.what === 'summons'
           ? (p.summonsThisTurn ?? 0)
           : c.what === 'attacks'
           ? (p.attacksThisTurn ?? 0)
@@ -1447,7 +1465,7 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
     case 'shieldLeftThisTurn':
       return (c.who ? [state.players[c.who === 'self' ? controller : other(controller)]] : state.players).some((p) => (p.shieldsLeftThisTurn ?? 0) >= (c.min ?? 1));
     case 'gravePutThisTurn':
-      return (c.who === 'any' ? state.players : [state.players[c.who === 'self' ? controller : other(controller)]]).some((p) => (p.gravePutThisTurn ?? 0) > 0);
+      return (c.who === 'any' ? state.players : [state.players[c.who === 'self' ? controller : other(controller)]]).some((p) => (p.gravePutThisTurn ?? 0) >= (c.min ?? 1));
     case 'enteredFreeThisTurn':
       return (state.players[c.who === 'self' ? controller : other(controller)].freeEntriesThisTurn ?? 0) > 0;
     case 'nthAttackThisTurn':
@@ -1579,7 +1597,7 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
     case 'firstAttackOnMe':
       return (state.usedThisTurn ?? []).filter((k) => k.startsWith(`atme:${controller}:`)).length === 1;
     case 'shieldsBrokenThisTurn':
-      return (state.players[c.who === 'self' ? controller : other(controller)].shieldsBrokenThisTurn ?? 0) >= c.min;
+      return (c.who === 'any' ? state.players : [state.players[c.who === 'self' ? controller : other(controller)]]).reduce((a, p) => a + (p.shieldsBrokenThisTurn ?? 0), 0) >= c.min;
     case 'playedFreeThisTurn': {
       const P = state.players[c.who === 'self' ? controller : other(controller)];
       return (P.freeEntriesThisTurn ?? 0) + (P.freeSpellsThisTurn ?? 0) > 0;
@@ -1599,7 +1617,7 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
     case 'selfSealed':
       return !!source && !!state.cards[source]?.seals?.length;
     case 'manaPutThisTurn':
-      return (state.players[controller].manaPutThisTurn ?? 0) >= c.min;
+      return (state.players[c.who ? other(controller) : controller].manaPutThisTurn ?? 0) >= c.min;
     case 'selfUntappedAtStart':
       return !!source && !!state.untappedAtStart?.includes(source);
     case 'firstTapThisTurn': {
@@ -1712,7 +1730,7 @@ const anyRaceBase = (state: GameState, reg: CardRegistry, b: string, d: CardDefi
 
 function matchesEvolvesFrom(bd: CardDefinition, d: CardDefinition): boolean {
   const cond = d.evolvesFrom ?? {};
-  if (cond.race && !bd.races.includes(cond.race)) return false;
+  if (cond.race && !hasRace(bd, cond.race)) return false;
   if (cond.civilization && !bd.civilizations.includes(cond.civilization)) return false;
   if (cond.civilizations && !cond.civilizations.some((c) => bd.civilizations.includes(c))) return false;
   return true;
@@ -1751,7 +1769,7 @@ export function untappedPaySources(state: GameState, reg: CardRegistry, player: 
 /** 「自分のマナゾーンにあるカードのマナの数字を2にする」：マナゾーンのカード1枚が出すマナ */
 export function manaNumber(state: GameState, reg: CardRegistry, player: PlayerId, forIid?: string): number {
   if (state.manaZero?.some((z) => z.player === player)) return 0;
-  return activeStatics(state, reg).reduce((n, a) => (a.static.type === 'manaNumber' && a.controller === player && (!a.static.spellOnly || (forIid && def(state, reg, forIid).type === 'spell')) ? Math.max(n, a.static.amount) : n), 1);
+  return activeStatics(state, reg).reduce((n, a) => (a.static.type === 'manaNumber' && a.controller === player && !(a.static.firstSpellOnly && state.usedThisTurn?.includes(`paidspell:${player}`)) && (!a.static.spellOnly || (forIid && def(state, reg, forIid).type === 'spell')) ? Math.max(n, a.static.amount) : n), 1);
 }
 
 /** コストと必要な文明から、支払うマナを決める（払えなければ null） */
