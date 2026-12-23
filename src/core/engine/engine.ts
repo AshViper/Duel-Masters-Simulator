@@ -8433,11 +8433,16 @@ export class Ctx {
         return false;
       }
       case 'revealTopCard': {
-        const top = this.topOfDeck(controller);
+        const top = this.topOfDeck(e.foe ? other(controller) : controller);
         if (!top) return false;
         const d = def(s, this.reg, top);
         s.cards[top].faceUp = true;
         this.log(`山札の上から ${d.name} を公開`, controller);
+        if (e.foe) {
+          if (d.type === 'spell') this.playFree(controller, top, 'spell');
+          else this.moveCard(top, 'deck');
+          return false;
+        }
         if (e.elseHand) {
           if (isCreatureType(d.type) && !(e.nonEvolutionOnly && d.type === 'evolution')) {
             this.playFree(controller, top, 'creature');
