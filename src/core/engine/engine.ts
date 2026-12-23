@@ -171,6 +171,7 @@ const INSTEAD_LABEL: Record<ReplacementAbility['instead'], string> = {
   gearBack: 'クロスギアに裏返す',
   toDeckShuffle: '山札に加えてシャッフルする',
   flipSource: 'フィールドを裏返す',
+  underSource: '下に置く',
   tapSelf: 'タップする',
   tapSource: 'このクリーチャーをタップする',
   escape: '自分のシールドを1つ手札に加える',
@@ -3579,6 +3580,9 @@ export class Ctx {
           return false;
         case 'tapSelf':
           s.cards[task.iid].tapped = true;
+          return false;
+        case 'underSource':
+          this.putUnder(task.iid, source, owner);
           return false;
         case 'millCheck': {
           // 山札の上から1枚を墓地に置く。それが条件に合えばとどまり、合わなければそのまま離れる
