@@ -509,7 +509,11 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
     if (!a || !state.cards[a] || d.cost >= def(state, reg, a).cost) return false;
   }
   // 常在効果の中からは元の能力で判定する（循環防止）
-  if (f.hasKeyword && !(inst.zone === 'battle' && !noPower ? keywords(state, reg, iid) : (d.keywords ?? {}))[f.hasKeyword]) return false;
+  if (f.hasKeyword) {
+    const kw = inst.zone === 'battle' && !noPower ? keywords(state, reg, iid) : (d.keywords ?? {});
+    // 「火・自然ブロッカー」も「ブロッカー」、「光スレイヤー」も「スレイヤー」
+    if (!kw[f.hasKeyword] && !(f.hasKeyword === 'blocker' && kw.blockerVs) && !(f.hasKeyword === 'slayer' && kw.slayerVs)) return false;
+  }
   if (f.victoryIcon && d.rarity !== 'VIC' && d.rarity !== 'WVC') return false;
   if (f.multicolor && civs.length < 2) return false;
   // NEO進化・G-NEO進化で重ねたクリーチャーも進化クリーチャー
@@ -751,6 +755,8 @@ function mergeKeywords(base: Keywords, add: Keywords | undefined): Keywords {
     else if (k === 'powerAttacker') out.powerAttacker = (out.powerAttacker ?? 0) + (v as number);
     // 「シールドをブレイクできない」（0）や「1枚しかブレイクできない」は値0でも有効。きびしい方を使う
     else if (k === 'maxBreakPerAttack' && typeof v === 'number') out.maxBreakPerAttack = Math.min(out.maxBreakPerAttack ?? Infinity, v);
+    // 「〜に攻撃・ブロックされない」などの条件は、2つあればどちらかに合えばよい
+    else if (k === 'unblockableBy' || k === 'notAttackedBy' || k === 'slayerVs' || k === 'blockerVs') out[k] = out[k] ? { anyOf: [out[k], v as CardFilter] } : (v as CardFilter);
     else if (v) (out as Record<string, unknown>)[k] = v;
   }
   return out;
@@ -1211,6 +1217,8 @@ export function playRestriction(state: GameState, reg: CardRegistry, player: Pla
   if (side === 'main' && isAura(d) && !battleCards(state, reg, player).length && !state.players[player].zones.grZone.length) return 'オーラを付ける自分のクリーチャーがいません';
   // 城（G城）は呪文として数えない（呪文の回数制限・「呪文を唱えられない」に当たらない）
   const spell = face.type === 'spell' && !isCastleDef(d);
+  const need = side === 'main' ? d.keywords?.castRequires : undefined;
+  if (need && !battleCards(state, reg, player).some((x) => matchFilter(state, reg, x, need))) return 'この呪文を唱えるために破壊するクリーチャーがいません';
   if (spell || isCreatureType(face.type)) {
     const limit = playLimitReached(state, reg, player, spell ? 'spell' : 'creature') ?? playLimitReached(state, reg, player, 'play');
     if (limit) return limit;
@@ -1257,7 +1265,7 @@ function canAttackWithImpl(state: GameState, reg: CardRegistry, player: PlayerId
   if (!inst || inst.owner !== player || inst.zone !== 'battle' || inst.tapped) return false;
   if (!battleCards(state, reg, player).includes(iid)) return false;
   const kw = keywords(state, reg, iid);
-  if (kw.cannotAttack) return false;
+  if (kw.cannotAttack && !kw.attackPlayersAnyway) return false;
   if (kw.tapOthersToAttack && battleCards(state, reg, player).filter((b) => b !== iid && !state.cards[b].tapped).length < kw.tapOthersToAttack) return false;
   // 裏返る前の最終禁断フィールド：自分はコマンド・イニシャルズ・名前に《禁断》とあるクリーチャーでしか攻撃できない
   if (state.players[player].zones.battle.some((b) => !state.cards[b].flipped && !!reg[state.cards[b].cardId]?.forbidden?.final)) {
@@ -1267,9 +1275,9 @@ function canAttackWithImpl(state: GameState, reg: CardRegistry, player: PlayerId
   // 「相手は各ターン1度しか、クリーチャーで攻撃できない」
   if (playLimitReached(state, reg, player, 'attack')) return false;
   // 「出たターンに攻撃できない」：スピードアタッカー・マッハファイターがあっても
-  if (kw.noAttackOnEnterTurn && inst.enteredTurn >= state.turn) return false;
+  if (kw.noAttackOnEnterTurn && inst.enteredTurn >= state.turn && !kw.attackPlayersAnyway) return false;
   // マッハファイターは出たターンでもクリーチャーを攻撃できる（「出したターン、アンタップしているクリーチャーを攻撃できる」「出たターン、相手プレイヤーを攻撃できる」も）
-  return !isSummoningSick(state, reg, iid) || ((!!kw.machFighter || !!kw.untappedTargetsOnEnterTurn || !!kw.attackPlayersOnEnterTurn || !!kw.attackEvenOnEnterTurn) && inst.enteredTurn === state.turn);
+  return !isSummoningSick(state, reg, iid) || !!kw.attackPlayersAnyway || ((!!kw.machFighter || !!kw.untappedTargetsOnEnterTurn || !!kw.attackPlayersOnEnterTurn || !!kw.attackEvenOnEnterTurn) && inst.enteredTurn === state.turn);
 }
 
 export function attackTargets(state: GameState, reg: CardRegistry, player: PlayerId, iid: string): AttackTarget[] {
@@ -1292,8 +1300,10 @@ function attackTargetsImpl(state: GameState, reg: CardRegistry, player: PlayerId
   const out: AttackTarget[] = [];
   // 「自分は、このクリーチャーよりパワーが小さいクリーチャーに攻撃されない」
   const shielded = activeStatics(state, reg).some((a) => a.static.type === 'protectFromWeaker' && a.controller === other(player) && (a.static.below !== undefined ? power(state, reg, iid) < a.static.below : state.cards[a.source]?.zone === 'battle' && power(state, reg, iid) < power(state, reg, a.source)));
-  if (!kw.cannotAttackPlayers && (!machOnly || kw.attackPlayersOnEnterTurn) && !shielded) out.push({ kind: 'player' });
+  if ((kw.attackPlayersAnyway || (!kw.cannotAttackPlayers && (!machOnly || kw.attackPlayersOnEnterTurn))) && !shielded) out.push({ kind: 'player' });
   if (kw.cannotAttackCreatures) return out;
+  // attackPlayersAnyway だけで攻撃できるなら、クリーチャーは攻撃できない
+  if (kw.attackPlayersAnyway && (kw.cannotAttack || (kw.noAttackOnEnterTurn && state.cards[iid].enteredTurn >= state.turn))) return out;
   // 「出たターン、相手プレイヤーを攻撃できる」だけなら、出たターンはクリーチャーを攻撃できない
   if (machOnly && !kw.machFighter && !kw.untappedTargetsOnEnterTurn) return out;
   for (const t of battleCards(state, reg, other(player))) {
@@ -1303,6 +1313,8 @@ function attackTargetsImpl(state: GameState, reg: CardRegistry, player: PlayerId
     // 「パワー2000以下のクリーチャーに攻撃またはブロックされない」
     const immune = keywords(state, reg, t).immuneToPowerAtMost;
     if (immune !== undefined && power(state, reg, iid) <= immune) continue;
+    const notBy = keywords(state, reg, t).notAttackedBy;
+    if (notBy && matchFilter(state, reg, iid, notBy)) continue;
     // 飛行：「飛行」を持たないクリーチャーから攻撃されない
     if (keywords(state, reg, t).flying && !kw.flying) continue;
     // 「出したターン、アンタップしているクリーチャーを攻撃できる」：出たターンはアンタップのクリーチャーだけ
@@ -1311,7 +1323,7 @@ function attackTargetsImpl(state: GameState, reg: CardRegistry, player: PlayerId
       continue;
     }
     // マッハファイター：出たターンはアンタップのクリーチャーも攻撃できる（スピードアタッカーを持っていても）
-    if (state.cards[t].tapped || kw.attackUntapped || (kw.attackUntappedMinPower !== undefined && power(state, reg, t) >= kw.attackUntappedMinPower) || kw.attackUntappedCivs?.some((civ) => def(state, reg, t).civilizations.includes(civ)) || machOnly || (kw.machFighter && state.cards[iid].enteredTurn === state.turn) || (kw.attackUntappedCrossed && gearsOn(state, reg, t).length)) out.push({ kind: 'creature', iid: t });
+    if (state.cards[t].tapped || kw.attackUntapped || keywords(state, reg, t).attackableUntapped || (kw.attackUntappedMinPower !== undefined && power(state, reg, t) >= kw.attackUntappedMinPower) || kw.attackUntappedCivs?.some((civ) => def(state, reg, t).civilizations.includes(civ)) || machOnly || (kw.machFighter && state.cards[iid].enteredTurn === state.turn) || (kw.attackUntappedCrossed && gearsOn(state, reg, t).length)) out.push({ kind: 'creature', iid: t });
   }
   // 「相手のクリーチャーが攻撃するなら、可能ならこのクリーチャーを攻撃する」：攻撃できるなら攻撃先はそれに限られる
   const firstAttack = (state.players[player].attacksThisTurn ?? 0) === 0;
@@ -1350,10 +1362,11 @@ export function blockersFor(state: GameState, reg: CardRegistry, defender: Playe
     if (akw.unblockableByPowerAtMost !== undefined && !kw.superGuardman && !kw.guardman && power(state, reg, b) <= akw.unblockableByPowerAtMost) return false;
     // 「このクリーチャーよりパワーが小さいクリーチャーにブロックされない」
     if (akw.unblockableBySmaller && !kw.superGuardman && !kw.guardman && power(state, reg, b) < power(state, reg, attacker)) return false;
+    if (akw.unblockableBy && !kw.superGuardman && !kw.guardman && matchFilter(state, reg, b, akw.unblockableBy)) return false;
     // ガードマンは「ブロック」ではなく攻撃先の変更なので、ブロックされないクリーチャーにも使える
     if (kw.superGuardman) return true;
     if (kw.guardman && target?.kind === 'creature' && target.iid !== b) return true;
-    return (!!kw.blocker || b === forced) && !unblockable && !blockLimited;
+    return (!!kw.blocker || b === forced || (!!kw.blockerVs && matchFilter(state, reg, attacker, kw.blockerVs))) && !unblockable && !blockLimited;
   });
 }
 
@@ -1412,6 +1425,7 @@ export function countQuantity(state: GameState, reg: CardRegistry, controller: P
   if (q.discardedThisTurn) return players.reduce<number>((a, p) => a + (state.players[p].discardedThisTurn ?? 0), 0);
   // 「このターンに使った自分の呪文またはタマシード1枚につき」
   if (q.playedThisTurn) return players.reduce<number>((a, p) => a + (state.players[p].playedThisTurn ?? []).filter((x) => state.cards[x] && matchFilter(state, reg, x, q.filter)).length, 0);
+  if (q.shieldsBrokenThisTurn) return players.reduce<number>((a, p) => a + (state.players[p].shieldsBrokenThisTurn ?? 0), 0);
   if (q.drawnThisTurn) return players.reduce<number>((a, p) => a + (state.players[p].drawnThisTurn ?? 0), 0);
   if (q.zone === 'under') {
     const inst = source ? state.cards[source] : undefined;

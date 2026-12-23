@@ -319,9 +319,9 @@ export type Task =
   | { kind: 'breakShields'; preBreak?: boolean; triedMarked?: boolean; breaker: PlayerId; source: string; defender: PlayerId; count: number; byAttack?: boolean; split?: boolean; chosen?: string[]; saverAsked?: boolean; keeperAsked?: boolean; upTo?: boolean; castleAsked?: boolean; tapAsked?: boolean; discardAsked?: boolean; /** このシールド以外 */ exclude?: string; /** どのシールドかは持ち主が選ぶ */ ownerPicks?: boolean }
   /** 「各ブレイクの前に」の能力を誘発させる */
   | { kind: 'beforeBreak'; source: string; defender: PlayerId }
-  | { kind: 'shieldTrigger'; player: PlayerId; iid: string }
+  | { kind: 'shieldTrigger'; player: PlayerId; iid: string; /** そのシールドをブレイクしたクリーチャー */ by?: string }
   /** ブレイクされたシールドのS・トリガーが2枚以上ある時、使う順番をそのプレイヤーが選ぶ（1枚選ぶごとに使うかを聞く） */
-  | { kind: 'orderShieldTriggers'; player: PlayerId; iids: string[] }
+  | { kind: 'orderShieldTriggers'; player: PlayerId; iids: string[]; by?: string }
   /** subChecked: 「かわりにこのクリーチャーにバトルさせてもよい」をもう確かめた */
   | { kind: 'battle'; attacker: string; defender: string; subChecked?: boolean }
   | { kind: 'battleWon'; winner: string; loser: string }

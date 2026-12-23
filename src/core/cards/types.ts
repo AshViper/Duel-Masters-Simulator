@@ -308,6 +308,8 @@ export interface Quantity {
   drawnThisTurn?: boolean;
   /** このターン捨てた手札の枚数 */
   discardedThisTurn?: boolean;
+  /** このターンにブレイクされたシールドの数 */
+  shieldsBrokenThisTurn?: boolean;
   /** zone のほかに合わせて数えるゾーン（「バトルゾーンまたはマナゾーンに自分のジョーカーズが4枚以上」「ジョーカーズとマナゾーンにあるジョーカーズ・カードが合計7つ以上」） */
   extraZones?: Array<'battle' | 'mana' | 'shield' | 'graveyard' | 'hand' | 'deck'>;
   filter?: CardFilter;
@@ -901,7 +903,10 @@ export type EffectDef =
   /** 攻撃を中止する（ブロック・バトル・ブレイクをしない。攻撃の終わりは行う） */
   | { type: 'cancelAttack' }
   /** このクリーチャーの一番上のカードを破壊する（下のカードがクリーチャーとして残る） */
-  | { type: 'destroyTopCard' }
+  /** target があれば、選んだクリーチャーの一番上のカードを to に置く（to がなければ破壊） */
+  | { type: 'destroyTopCard'; target?: TargetSpec; iid?: string; to?: 'mana' }
+  /** 手札をすべて山札に加えてシャッフルし、同じ枚数を引く */
+  | { type: 'redrawHand'; who: 'self' | 'both' }
   /**
    * 選んだカードの中から、持ち主が1枚選んで手札に戻し、残りを破壊する（マナゾーンのカードは墓地に置く）。
    * picked: エンジン内部用（選んだカード）
@@ -1256,6 +1261,10 @@ export const TRIGGER_EVENTS = [
   'onBattleDestroyed',
   /** このクリーチャーが零龍卍誕した時 */
   'onZeronBirth', 'onGodLinked',
+  /** 相手によって、自分のマナゾーンのカードが墓地に置かれた時（event はそのカード） */
+  'onManaBuriedByFoe',
+  /** このクリーチャーがブレイクしたシールドの「S・トリガー」を相手が使った時 */
+  'onBrokenTriggerUsed',
 ] as const;
 export type TriggerEvent = (typeof TRIGGER_EVENTS)[number];
 
@@ -1993,6 +2002,22 @@ export interface Keywords {
   immuneToPowerAtMost?: number;
   /** このパワー以下のクリーチャーにはブロックされない（攻撃はされる） */
   unblockableByPowerAtMost?: number;
+  /** 条件に合うクリーチャーにブロックされない（「闇のクリーチャーにブロックされない」「パワー4000以上のクリーチャーにブロックされない」） */
+  unblockableBy?: CardFilter;
+  /** 条件に合うクリーチャーに攻撃されない */
+  notAttackedBy?: CardFilter;
+  /** 「自然・光スレイヤー」：条件に合うクリーチャーとバトルした時だけスレイヤーになる */
+  slayerVs?: CardFilter;
+  /** 「火・自然ブロッカー」：条件に合うクリーチャーの攻撃だけブロックできる */
+  blockerVs?: CardFilter;
+  /** 攻撃をブロックしたクリーチャーに対してだけスレイヤーになる */
+  slayerVsBlocker?: boolean;
+  /** アンタップしていても攻撃される */
+  attackableUntapped?: boolean;
+  /** 召喚酔いや「攻撃できない」があっても、相手プレイヤーは攻撃できる */
+  attackPlayersAnyway?: boolean;
+  /** 条件に合う自分のクリーチャーがいなければ、この呪文を唱えられない */
+  castRequires?: CardFilter;
   /** パワーN以下のクリーチャーとのバトル中、破壊されない */
   battleImmuneVsPowerAtMost?: number;
   /** クロスギアがクロスされた、タップされていないクリーチャーを攻撃できる */

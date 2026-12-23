@@ -26,6 +26,7 @@ import { readLabelFrame } from './labelFrames';
 import { asMove, move } from './effects';
 import { allLineDefs, type LineDef } from './lineDefs';
 import { patternLineDef } from './linePatterns';
+import { classicLineDef, classicRewrite } from './officialClassic';
 import { fixWording, officialCondition, officialLineDef, officialRewrite, officialSentence } from './officialPatterns';
 import { diagnoseFirstSentence, parseByGrammar, parseSentenceByGrammar, probeGrammar, setSentenceFallback } from './grammar';
 
@@ -368,7 +369,7 @@ function findLineDef(line: string, options: string[], kind: 'creature' | 'spell'
     lineDefTable = { revision, map: new Map(Object.entries(defs).map(([k, v]) => [lineDefKey(k), v])) };
   }
   const key = lineDefKey(line, options);
-  return lineDefTable.map.get(key) ?? patternLineDef(key, kind) ?? officialLineDef(key, kind, useOfficial);
+  return lineDefTable.map.get(key) ?? patternLineDef(key, kind) ?? officialLineDef(key, kind, useOfficial) ?? (useOfficial ? classicLineDef(key) : undefined);
 }
 
 /** 能力の頭に付くアイコン（{2W} W・ブレイカーなど、キーワードの名前と同じ意味のもの） */
@@ -3412,9 +3413,9 @@ export function parseAbilityText(text: string, kind: 'creature' | 'spell' | 'oth
     retry(lines);
     for (let i = 0; i < lines.length && unread(best); i++) {
       const alt = lines[i].split('\n').map((x) => officialRewrite(normalizeText(x))).join('\n');
-      if (alt === lines[i]) continue;
-      const next = lines.map((x, k) => (k === i ? alt : x));
-      if (retry(next)) lines[i] = alt;
+      for (const to of [alt, classicRewrite(alt)]) {
+        if (to !== lines[i] && retry(lines.map((x, k) => (k === i ? to : x)))) lines[i] = to;
+      }
     }
     // 画面に出す文は、言い換える前のもの
     const back = (x: string) => {
