@@ -343,6 +343,7 @@ function bindEvent(effects: EffectDef[], subject: string | undefined): EffectDef
       };
     if (out.type === 'optional') out = { ...out, effects: bindEvent(out.effects, subject), ...(out.otherwise ? { otherwise: bindEvent(out.otherwise, subject) } : {}) };
     if (out.type === 'chooseOne') out = { ...out, options: out.options.map((o) => ({ ...o, effects: bindEvent(o.effects, subject) })) };
+    if (out.type === 'janken') out = { ...out, win: bindEvent(out.win, subject), ...(out.lose ? { lose: bindEvent(out.lose, subject) } : {}) };
     if (out.type === 'gachinko') out = { ...out, then: bindEvent(out.then, subject) };
     if (out.type === 'afterAttack') out = { ...out, effects: bindEvent(out.effects, subject) };
     return out;
@@ -2025,7 +2026,7 @@ export class Ctx {
           // 「このクリーチャーを別のクリーチャーの上に重ねた時」（バトルゾーンのクリーチャーの上に重ねた時だけ）
           if (evolvedDefs.length) {
             this.gearFromUnder(task.iid);
-            this.triggerFrom(task.iid, 'onStacked');
+            this.stacked(task.iid);
           }
           for (const ed of evolvedDefs) for (const ab of ed.abilities ?? []) if (ab.when === 'onEvolved') this.addTrigger(inst.owner, task.iid, this.abilityTasks(ab, inst.owner, task.iid));
         } else if (task.evolveOn) {
@@ -2050,7 +2051,7 @@ export class Ctx {
           this.log(`${this.name(task.evolveOn)} が ${this.name(task.iid)} に進化`, task.player);
           // 「このクリーチャーを別のクリーチャーの上に重ねた時」
           this.gearFromUnder(task.iid);
-          this.triggerFrom(task.iid, 'onStacked');
+          this.stacked(task.iid);
           // 装備していたウエポンは、進化したクリーチャーが引き継ぐ
           for (const w of s.players[inst.owner].zones.battle) if (s.cards[w].equippedTo === task.evolveOn) s.cards[w].equippedTo = task.iid;
           // シンカパワー：「このクリーチャーが進化する時」。進化した後のクリーチャーが使う
@@ -2451,6 +2452,13 @@ export class Ctx {
           this.insertFront({ kind: 'leave', iid: bouncer === attacker ? defender : attacker, to: 'hand', cause: 'effect', by: bouncer, byPlayer: s.cards[bouncer].owner });
           return false;
         }
+        // 「このクリーチャーがバトルする時、かわりに〜」
+        const swap = [attacker, defender].find((x) => keywords(s, this.reg, x).battleInstead);
+        if (swap) {
+          this.log(`${this.name(swap)}：バトルするかわりに効果を行う`, s.cards[swap].owner);
+          this.insertFront(...this.effectTasks(s.cards[swap].owner, swap, bindEvent(keywords(s, this.reg, swap).battleInstead!, swap === attacker ? defender : attacker)));
+          return false;
+        }
         // 「自分のドラゴンがバトルする時、このターン、そのクリーチャーのパワーを2倍にする」
         for (const a of activeStatics(s, this.reg)) {
           if (a.static.type !== 'doubleOnBattle') continue;
@@ -2845,7 +2853,7 @@ export class Ctx {
           for (const h of handCards(s, task.defender)) {
             const kw = h === sh ? undefined : def(s, this.reg, h).keywords;
             if (kw?.sBackIf && !evalCondition(s, this.reg, task.defender, kw.sBackIf, false, h)) continue;
-            const hit = (!!kw?.sBack && ([] as string[]).concat(kw.sBack).some((c) => (d.civilizations as string[]).includes(c))) || !!kw?.sBackRaces?.some((r) => d.races.some((x) => x.includes(r)));
+            const hit = (!!kw?.sBack && ([] as string[]).concat(kw.sBack).some((c) => (d.civilizations as string[]).includes(c))) || (!!kw?.sBackMulti && d.civilizations.length > 1) || !!kw?.sBackRaces?.some((r) => d.races.some((x) => x.includes(r)));
             if (!hit) continue;
             triggers.push({
               kind: 'confirmOptional',
@@ -3067,7 +3075,7 @@ export class Ctx {
       this.stackFromBattle(pick, old, !!d.attackSwap?.battleCardOnly);
       this.carryAttackCount(old, pick);
       // 「このクリーチャーを別のクリーチャーの上に重ねた時」（新たに出たことにはならないが、重ねたことにはなる）
-      this.triggerFrom(pick, 'onStacked');
+      this.stacked(pick);
       this.insertFront({ kind: 'attackSwap', player });
     } else {
       // 侵略：攻撃中のクリーチャーの上に重ねて進化し、攻撃を続ける
@@ -5884,6 +5892,60 @@ export class Ctx {
         this.log(`${this.name(source)} を上下逆さまにした（Dスイッチ）`, controller);
         return false;
       }
+      case 'janken': {
+        const hands = ['グー', 'チョキ', 'パー'];
+        const r = this.takeResponse();
+        const asks = e.mine === undefined ? controller : opp;
+        if (!r) {
+          s.pending = { kind: 'chooseMode', player: asks, source, prompt: `ジャンケン：出す手を選んでください${e.ties ? '（あいこ）' : ''}`, options: hands };
+          return true;
+        }
+        const pick = Number(r.selected?.[0] ?? 0) % 3;
+        if (e.mine === undefined) {
+          this.insertFront(...this.effectTasks(controller, source, [{ ...e, mine: pick }]));
+          return false;
+        }
+        this.log(`ジャンケン：${s.players[controller].name}は${hands[e.mine]}、${s.players[opp].name}は${hands[pick]}`, controller);
+        for (const [p, h] of [[controller, e.mine], [opp, pick]] as [PlayerId, number][]) if (h === 0) for (const b of [...s.players[other(p)].zones.battle]) this.triggerFrom(b, 'onFoeRock');
+        // あいこが5回続いたら、くじで決める（CPU同士で終わらなくなるのを防ぐ）
+        let diff = (pick - e.mine + 3) % 3;
+        if (diff === 0 && (e.ties ?? 0) >= 4) diff = this.random() < 0.5 ? 2 : 1;
+        const next: EffectDef[] = diff === 0 ? [{ ...e, mine: undefined, ties: (e.ties ?? 0) + 1 }] : diff === 1 ? e.win : (e.lose ?? []);
+        if (diff) this.log(`ジャンケンに${diff === 1 ? '勝った' : '負けた'}`, controller);
+        this.insertFront(...this.effectTasks(controller, source, next));
+        return false;
+      }
+      case 'evolvePerOwn': {
+        const hosts = (e.hosts ?? battleCards(s, this.reg, controller)).filter((x) => s.cards[x]?.zone === 'battle');
+        if (!hosts.length) return false;
+        const cands = s.players[controller].zones.mana.filter((x) => def(s, this.reg, x).type === 'evolution' && matchFilter(s, this.reg, x, e.filter, source) && evolutionBases(s, this.reg, controller, x).includes(hosts[0]));
+        if (cands.length) {
+          const r = this.takeResponse();
+          if (!r) {
+            s.pending = { kind: 'selectCards', player: controller, source, prompt: `${this.name(hosts[0])} の上に置く進化クリーチャーを選んでください（置かないなら選ばずに決定）`, candidates: cands, min: 0, max: 1, harmful: false };
+            return true;
+          }
+          const x = r.selected?.[0];
+          this.insertFront(...(x ? [{ kind: 'enterBattle' as const, player: controller, iid: x, evolveOn: hosts[0], tapped: true }] : []), ...this.effectTasks(controller, source, [{ ...e, hosts: hosts.slice(1) }]));
+          return false;
+        }
+        this.insertFront(...this.effectTasks(controller, source, [{ ...e, hosts: hosts.slice(1) }]));
+        return false;
+      }
+      case 'drawByIllustrator': {
+        const mine = battleCards(s, this.reg, controller).map((x) => def(s, this.reg, x).illustrator || '（不明）');
+        const names = [...new Set(mine)];
+        if (!names.length) return false;
+        const r = names.length > 1 ? this.takeResponse() : { selected: ['0'] };
+        if (!r) {
+          s.pending = { kind: 'chooseMode', player: controller, source, prompt: 'イラストレーターを1人選んでください', options: names.map((x) => `${x}（${mine.filter((y) => y === x).length}体）`) };
+          return true;
+        }
+        const name = names[Number(r.selected?.[0] ?? 0)];
+        this.log(`イラストレーター：${name}`, controller);
+        this.insertFront(...this.effectTasks(controller, source, [{ type: 'draw', count: e.draw * mine.filter((y) => y === name).length, upTo: true }]));
+        return false;
+      }
       case 'putPerOwnCost': {
         const costs = battleCards(s, this.reg, controller).map((x) => def(s, this.reg, x).cost);
         this.insertFront(
@@ -7399,7 +7461,10 @@ export class Ctx {
         const apply = (iid: string) => {
           const inst = s.cards[iid];
           if (e.thisAttack) inst.attackGrant = Object.keys(e.keywords) as (keyof typeof e.keywords)[];
-          if (e.untilNextTurn) {
+          if (e.untilLeave) {
+            inst.keywordsLasting = { ...inst.keywordsLasting, ...e.keywords };
+            this.log(`${this.name(iid)} は能力を得た`, controller);
+          } else if (e.untilNextTurn) {
             const prev = inst.keywordsUntil?.player === controller ? inst.keywordsUntil.keywords : {};
             inst.keywordsUntil = { keywords: { ...prev, ...e.keywords }, player: controller };
             this.log(`${this.name(iid)} は次の${s.players[controller].name}のターンのはじめまで能力を得た`, controller);
@@ -7458,7 +7523,9 @@ export class Ctx {
         return false;
       case 'destroy': {
         const prev = s.lastChosen;
-        const waiting = this.withTargets(controller, source, e.target, '破壊する', true, (iid) =>
+        const up = e.target.filter?.maxPower === undefined ? undefined : activeStatics(s, this.reg).find((a) => a.static.type === 'raiseDestroyPower' && a.controller === controller && a.static.from === e.target.filter!.maxPower && def(s, this.reg, source).name === a.static.name);
+        const target = up?.static.type === 'raiseDestroyPower' ? { ...e.target, filter: { ...e.target.filter, maxPower: up.static.to } } : e.target;
+        const waiting = this.withTargets(controller, source, target, '破壊する', true, (iid) =>
           s.cards[iid].zone === 'battle' ? { kind: 'leave', iid, to: 'graveyard', cause: 'destroy', by: source } : this.moveCard(iid, 'graveyard'),
         );
         if (!waiting && e.keepChosen) s.lastChosen = prev;
@@ -8587,7 +8654,7 @@ export class Ctx {
       s.combat.attacker = source;
       for (const t of s.queue) if (t.kind === 'blockStep' || t.kind === 'attackResolve' || t.kind === 'attackEnd') t.attacker = source;
     }
-    this.triggerFrom(source, 'onStacked');
+    this.stacked(source);
   }
 
   /** リンク解除：リンクしているセルをすべてバトルゾーンに戻して表に返す（keep 以外は残る）。戻したセルの一覧を返す */
@@ -8680,6 +8747,14 @@ export class Ctx {
     return false;
   }
 
+  /** クリーチャーを別のクリーチャーの上に重ねた時 */
+  private stacked(iid: string): void {
+    const s = this.s;
+    this.triggerFrom(iid, 'onStacked');
+    if (def(s, this.reg, iid).type !== 'evolution') return;
+    for (const b of [...s.players[s.cards[iid].owner].zones.battle]) if (b !== iid) this.triggerFrom(b, 'onOwnStacked', undefined, iid);
+  }
+
   /** 対象を選んで fn を適用する。選択が必要なら pending を立てて true を返す */
   private withTargets(controller: PlayerId, source: string, spec: TargetSpec, verb: string, harmful: boolean, fn: (iid: string) => Task | void): boolean {
     const s = this.s;
@@ -8692,6 +8767,7 @@ export class Ctx {
     if (spec.totalPowerBelowSource) spec = { ...spec, totalPowerBelowSource: undefined, maxTotalPower: s.cards[source]?.zone === 'battle' ? power(s, this.reg, source) - 1 : 0 };
     if (spec.maxTotalPowerOfSource) spec = { ...spec, maxTotalPowerOfSource: undefined, maxTotalPower: s.cards[source]?.zone === 'battle' ? power(s, this.reg, source) : 0 };
     if (spec.countOfChosen) spec = { ...spec, countOfChosen: undefined, count: (s.lastChosen ?? []).length + (spec.countPlus ?? 0), upTo: !spec.countExact };
+    if (spec.maxTotalPowerOfChosen) spec = { ...spec, maxTotalPowerOfChosen: undefined, maxTotalPower: Math.max(0, ...(s.lastChosen ?? []).filter((x) => s.cards[x]?.zone === 'battle').map((x) => power(s, this.reg, x))) };
     if (spec.maxTotalPowerBelowEvent) {
       const x = spec.powerBelowIid ?? source;
       spec = { ...spec, maxTotalPowerBelowEvent: undefined, maxTotalPower: s.cards[x] ? power(s, this.reg, x) - 1 : 0 };
@@ -9682,6 +9758,7 @@ export class Ctx {
     delete inst.borrowed;
     delete inst.powerModUntil;
     delete inst.powerModLasting;
+    delete inst.keywordsLasting;
     delete inst.hyper;
     delete inst.king;
     delete inst.exLifeShield;
@@ -9862,6 +9939,11 @@ export class Ctx {
     // 「自分のマナゾーンまたは墓地に、同じ名前を持つカードが2枚以上あれば、このクリーチャーを破壊する」
     const twinNamed = (p: PlayerId) => (['mana', 'graveyard'] as const).some((z) => { const names = s.players[p].zones[z].map((x) => def(s, this.reg, x).name); return new Set(names).size < names.length; });
     const doomed = ([0, 1] as PlayerId[]).flatMap((p) => battleCards(s, this.reg, p).filter((iid) => !queued.has(iid) && !dead.includes(iid) && keywords(s, this.reg, iid).suicideOnTwins && !cannotLeaveNow(s, this.reg, iid, true) && twinNamed(p)));
+    for (const p of [0, 1] as PlayerId[])
+      for (const iid of battleCards(s, this.reg, p)) {
+        const cond = keywords(s, this.reg, iid).destroyIf;
+        if (cond && !queued.has(iid) && !dead.includes(iid) && !cannotLeaveNow(s, this.reg, iid, true) && evalCondition(s, this.reg, p, cond, false, iid)) doomed.push(iid);
+      }
     if (doomed.length) this.insertFront(...doomed.map((iid): Task => ({ kind: 'leave', iid, to: 'graveyard', cause: 'destroy' })));
     // S-MAX進化：自分のS-MAX進化クリーチャーが2体以上あれば、最後に出た1体を残し、残りを手札に戻す
     for (const p of [0, 1] as PlayerId[]) {

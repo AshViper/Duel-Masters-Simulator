@@ -241,6 +241,10 @@ export interface CardFilter {
   noFaceUpShield?: boolean;
   /** 使う面のテキストにこの言葉がある（「「ナイト・マジック」を持つ呪文」） */
   textIncludes?: string;
+  /** レアリティ（「ベリーレアとスーパーレアのカード」） */
+  rarities?: string[];
+  /** 持ち主の墓地にある呪文のどれかと同じ文明を持つ（《超電磁マクスウェル Z》） */
+  sharesCivOwnerGraveSpell?: boolean;
   /** カードに能力が書かれていない */
   vanilla?: boolean;
   /** コストが、発生源の呪文を唱える時にタップしたマナの枚数以下 */
@@ -255,6 +259,8 @@ export interface TargetSpec {
   maxPowerOfChosen?: boolean;
   /** パワーの合計が、効果の発生源（このクリーチャー）のパワー以下になるように選ぶ */
   maxTotalPowerOfSource?: boolean;
+  /** 合計パワーが、直前に選んだクリーチャーのパワー以下 */
+  maxTotalPowerOfChosen?: boolean;
   owner: 'self' | 'opponent' | 'any';
   zone: 'battle' | 'mana' | 'shield' | 'graveyard' | 'hand' | 'deck' | 'hyperspatial' | 'abyss';
   /** 「自身のカードをすべて」：そのゾーンのカードを例外なく（バトルゾーンの禁断の鼓動・封印されたクリーチャー・フィールドも。付いている封印も一緒に動かす） */
@@ -445,7 +451,7 @@ export type Condition =
   /** このターン、破壊されたエレメントの数が min 以上 */
   | { type: 'destroyedThisTurn'; min: number }
   /** このクリーチャーが攻撃中 */
-  | { type: 'attackingCreature'; filter: CardFilter }
+  | { type: 'attackingCreature'; /** どのクリーチャーの攻撃でも（手札にある間の誘発など） */ anyAttacker?: boolean; filter: CardFilter }
   /** アバレチェーンの攻撃（このターン最初の攻撃。《剛力羅王 ゴリオ・ブゴリ》がいれば2度目も） */
   | { type: 'abareAttack' }
   /** このターン、自分のクリーチャーが破壊されたのがこれで1体目 */
@@ -845,6 +851,12 @@ export type EffectDef =
   | { type: 'winGame' }
   /** 自分のクリーチャー1体につき、同じコストのクリーチャーを1体、手札から出す（《Dの悪意 ワルスラー研究所》） */
   | { type: 'putPerOwnCost' }
+  /** 相手とジャンケンをする。あいこはやり直す */
+  | { type: 'janken'; win: EffectDef[]; lose?: EffectDef[]; mine?: number; ties?: number }
+  /** 自分のクリーチャー1体につき、filter に合う進化クリーチャーを1体、マナゾーンからその上にタップして置いてもよい */
+  | { type: 'evolvePerOwn'; filter: CardFilter; hosts?: string[] }
+  /** イラストレーターを1人選び、その人が描いた自分のクリーチャー1体につき draw 枚まで引く */
+  | { type: 'drawByIllustrator'; draw: number }
   /** Dスイッチ：このD2フィールドを上下逆さまにする（ゲーム中に一度） */
   | { type: 'dSwitchFlip' }
   /** シールドの表向き・裏向きを入れ替える（「そのシールドに含まれるカードを1枚、表向きまたは裏向きにしてもよい」は optional で包む） */
@@ -874,7 +886,7 @@ export type EffectDef =
   | { type: 'powerMod'; /** いまのバトルの終わりまで */ thisBattle?: boolean; /** 直前に選んだ（捨てた）カードのパワーだけ下げる */ lessChosenPower?: boolean; /** 直前に選んだカードのパワーを加える */ addChosenPower?: boolean; target: TargetSpec | 'self'; amount: number; untilNextTurn?: boolean; untilLeave?: boolean; perCount?: Quantity; perChosen?: CardFilter; double?: boolean; /** 誘発したクリーチャーのパワーを加える */ addSubjectPower?: boolean; subjectIid?: string }
   /** ターン終了時まで、キーワード能力を与える */
   /** untilNextTurn: 次の自分のターンのはじめまで（省略時はこのターン） */
-  | { type: 'grantKeyword'; target: TargetSpec | 'self'; keywords: Keywords; untilNextTurn?: boolean; /** その攻撃の終わりまで */ thisAttack?: boolean }
+  | { type: 'grantKeyword'; target: TargetSpec | 'self'; keywords: Keywords; untilNextTurn?: boolean; /** バトルゾーンを離れるまで */ untilLeave?: boolean; /** その攻撃の終わりまで */ thisAttack?: boolean }
   /** ターン終了時まで有効な常在効果（例：このターン、相手のクリーチャーは攻撃できない） */
   /** onlyOpponentTurn: 相手のターンの間だけ有効（「次の相手のターン中、」） */
   /** untilNextTurnEnd: 次の自分のターンの終わりまで */
@@ -1339,6 +1351,10 @@ export const TRIGGER_EVENTS = [
   'onOwnBlocked',
   /** 自分のクリーチャーがバトルする時（このクリーチャー自身も。バトルの前） */
   'onOwnBattle',
+  /** 自分の他の進化クリーチャーを、クリーチャーの上に置いた時（侵略なども含む） */
+  'onOwnStacked',
+  /** 相手がジャンケンでグーを出した時 */
+  'onFoeRock',
   /** このクリーチャーがシールドを1つ以上ブレイクする前（1回のブレイクにつき1度） */
   'onBeforeShieldBreak',
   /** カードが自分のマナゾーンを離れた時 */
@@ -1579,7 +1595,7 @@ export type StaticAbility = (
   /** クリーチャーはパワーではなくコストを比べてバトルする */
   | { type: 'compareCostInBattle' }
   /** 自分のその文明のクリーチャーすべてに種族を追加する */
-  | { type: 'addRace'; /** このクリーチャー自身にだけ */ onlySelf?: boolean; /** バトルゾーンに自分のこのカードがある間だけ */ ifOwn?: { civilization?: Civilization; typeLabelIncludes?: string }; /** これを装備したクリーチャーにだけ */ equipped?: boolean; civilization?: Civilization; maxCost?: number; /** 相手のクリーチャーにも */ both?: boolean; race: string; ofRace?: string; alsoGrave?: boolean; /** すべてのゾーンの自分のクリーチャー */ allZones?: boolean }
+  | { type: 'addRace'; /** 相手のシールドがこの数以下の間だけ */ foeShieldsMax?: number; /** このクリーチャー自身にだけ */ onlySelf?: boolean; /** バトルゾーンに自分のこのカードがある間だけ */ ifOwn?: { civilization?: Civilization; typeLabelIncludes?: string }; /** これを装備したクリーチャーにだけ */ equipped?: boolean; civilization?: Civilization; maxCost?: number; /** 相手のクリーチャーにも */ both?: boolean; race: string; ofRace?: string; alsoGrave?: boolean; /** すべてのゾーンの自分のクリーチャー */ allZones?: boolean }
   /** 自分のシールドがブレイクされる時、手札に加えるかわりに墓地に置いてもよい。置いたカードのどれかと同じコストの filter に合うカードを、超次元ゾーンから1体出す */
   | { type: 'brokenToGraveSummon'; filter: CardFilter }
   /** 相手は「Dスイッチ」を使えない */
@@ -1722,6 +1738,8 @@ export type StaticAbility = (
   | { type: 'peekTop' }
   /** バトルゾーンにある自分のカードは、すべての文明を持つ */
   | { type: 'ownAllCivs' }
+  /** 名前が name のカードの「パワー from 以下を破壊する」を、パワー to 以下にする（《ボルシャック・大和・ドラゴン》） */
+  | { type: 'raiseDestroyPower'; name: string; from: number; to: number }
   /** クリーチャーはシールドゾーンとマナゾーンに置けない */
   | { type: 'creaturesStayOutOfShieldMana' }
   /** 各ターンはじめて自分のシールドがブレイクされる時、かわりに相手のシールドを1つブレイクする */
@@ -1962,6 +1980,14 @@ export interface Keywords {
   winsAllBattles?: boolean;
   /** ブレイクするシールドを表向きにし、その中の呪文を1枚、自分がコストを支払わずに唱えてもよい（残りは手札に加わる） */
   breakOpenSpell?: boolean;
+  /** このクリーチャーがバトルする時、バトルするかわりに行う効果（ref: event は相手のクリーチャー） */
+  battleInstead?: EffectDef[];
+  /** この条件を満たしたら、このクリーチャーを破壊する（「自分のマナゾーンに水のカードがなければ」） */
+  destroyIf?: Condition;
+  /** 自分のエグザイル・クリーチャーの「エグザイル・クリーチャーを出せない」能力を無視する（手札かバトルゾーンにある間） */
+  ignoreExileLock?: boolean;
+  /** S・バック：多色 */
+  sBackMulti?: boolean;
   /** バトル中だけパワーに加える */
   battlePower?: number;
   /** ハンティング：バトル中、自分のハンター1体につきパワー+1000 */
@@ -2462,6 +2488,7 @@ export interface CardDefinition {
   text: string;
   set?: string;
   rarity?: string;
+  illustrator?: string;
   keywords?: Keywords;
   abilities?: TriggeredAbility[];
   statics?: StaticAbility[];

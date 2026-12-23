@@ -174,6 +174,7 @@ export function convertOfficialCard(d: OfficialCardDetail): CardDefinition {
     text: faceText(main),
     set: set ? OFFICIAL_SET_PREFIX + set : `${OFFICIAL_SET_PREFIX}その他`,
     rarity: main.rarity || undefined,
+    ...(main.illustrator ? { illustrator: main.illustrator } : {}),
     twin,
     ...(hyperText !== undefined ? { hyperText } : {}),
     ...(forbidden ? { forbidden } : {}),

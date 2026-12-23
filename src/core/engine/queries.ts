@@ -84,7 +84,7 @@ export function def(state: GameState, reg: CardRegistry, iid: string): CardDefin
     if (inGrave.length) return { ...found, races: [...found.races, ...inGrave] };
   }
   if (zone === 'battle' && isCreatureType(found.type)) {
-    const added = state.players.flatMap((p) => p.zones.battle).flatMap((b) => (baseDef(state, reg, b).statics ?? []).flatMap((st) => (st.type === 'addRace' && (!st.onlySelf || b === iid) && (!st.ifOwn || ownHas(state, reg, state.cards[b].owner, st.ifOwn)) && (!st.equipped || state.cards[b].equippedTo === iid) && (st.both || state.cards[b].owner === state.cards[iid].owner) && (st.maxCost === undefined || found.cost <= st.maxCost) && (!st.civilization || found.civilizations.includes(st.civilization)) && (!st.ofRace || found.races.includes(st.ofRace)) ? [st.race] : [])));
+    const added = state.players.flatMap((p) => p.zones.battle).flatMap((b) => (baseDef(state, reg, b).statics ?? []).flatMap((st) => (st.type === 'addRace' && (!st.onlySelf || b === iid) && (st.foeShieldsMax === undefined || state.players[other(state.cards[b].owner)].zones.shield.length <= st.foeShieldsMax) && (!st.ifOwn || ownHas(state, reg, state.cards[b].owner, st.ifOwn)) && (!st.equipped || state.cards[b].equippedTo === iid) && (st.both || state.cards[b].owner === state.cards[iid].owner) && (st.maxCost === undefined || found.cost <= st.maxCost) && (!st.civilization || found.civilizations.includes(st.civilization)) && (!st.ofRace || found.races.includes(st.ofRace)) ? [st.race] : [])));
     if (added.length) return { ...found, races: [...found.races, ...added] };
   }
   return found;
@@ -497,6 +497,8 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.destroyedThisTurn && inst.destroyedTurn !== state.turn) return false;
   if (f.notIids?.includes(iid)) return false;
   if (f.putToGraveThisTurn && (inst.zone !== 'graveyard' || inst.graveTurn !== state.turn)) return false;
+  if (f.rarities && !f.rarities.includes(d.rarity ?? '')) return false;
+  if (f.sharesCivOwnerGraveSpell && !sharesGraveSpellCiv(state, reg, inst.owner, d.civilizations)) return false;
   if (f.sharesCivOwnerMana && !state.players[inst.owner].zones.mana.some((m) => state.cards[m].faceUp !== false && def(state, reg, m).civilizations.some((c) => c !== 'zero' && def(state, reg, iid).civilizations.includes(c)))) return false;
   // 「自分の山札からクリーチャーが出た時」：そのゾーンからバトルゾーンに出たカード
   if (f.enteredFrom && (inst.zone !== 'battle' || inst.enteredFrom !== f.enteredFrom)) return false;
@@ -834,7 +836,7 @@ function keywordsImpl(state: GameState, reg: CardRegistry, iid: string): Keyword
   const until = inst.keywordsUntil;
   const held = inst.zone === 'battle' && !!inst.heldBy && state.cards[inst.heldBy]?.zone === 'battle';
   const printed = { ...(abilitiesIgnored(state, reg, iid) ? {} : def(state, reg, iid).keywords), ...(held ? { noUntap: true } : {}) };
-  let kw = mergeKeywords(mergeKeywords({ ...printed }, inst.keywordsTurn), until && free && until.player !== inst.owner ? withoutAttackLocks(until.keywords) : until?.keywords);
+  let kw = mergeKeywords(mergeKeywords(mergeKeywords({ ...printed }, inst.keywordsLasting), inst.keywordsTurn), until && free && until.player !== inst.owner ? withoutAttackLocks(until.keywords) : until?.keywords);
   if (inst.zone !== 'battle') return kw;
   for (const a of activeStatics(state, reg)) {
     if (a.static.type === 'grantKeyword' && appliesToCreature(state, reg, a, a.static.appliesTo, iid))
@@ -1201,6 +1203,14 @@ export function forcedAttackers(state: GameState, reg: CardRegistry, player: Pla
   return battleCards(state, reg, player).filter((iid) => (once || keywords(state, reg, iid).mustAttack) && attackTargets(state, reg, player, iid).length > 0);
 }
 
+/** 持ち主の墓地にある呪文のどれかと、同じ文明を持つか */
+export const sharesGraveSpellCiv = (state: GameState, reg: CardRegistry, owner: PlayerId, civs: CardDefinition['civilizations']): boolean =>
+  state.players[owner].zones.graveyard.some((x) => {
+    const d = baseDef(state, reg, x);
+    const face = d.type === 'spell' ? d : d.twin;
+    return !!face && face.civilizations.some((c) => c !== 'zero' && civs.includes(c));
+  });
+
 /** 「〜を出せない」：このクリーチャーをバトルゾーンに出せない理由（出せるなら null） */
 export function entryBlocked(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, summoned = false, free = false): string | null {
   for (const a of activeStatics(state, reg)) {
@@ -1214,7 +1224,9 @@ export function entryBlocked(state: GameState, reg: CardRegistry, player: Player
     if ((s.ownTurnOnly && state.activePlayer !== player) || (s.exceptSummon && summoned) || (s.freeOnly && !free)) continue;
     if (s.fromZones && !s.fromZones.includes(state.cards[iid].zone)) continue;
     const hit = s.who === 'both' || (s.who === 'self') === (a.controller === player);
-    if (hit && a.source !== iid && matchFilter(state, reg, iid, s.filter, a.source, true)) return `${def(state, reg, a.source).name} の効果で出せません`;
+    // 「自分のエグザイル・クリーチャーの持つ、エグザイル・クリーチャーを出せないようにする能力を無視する」
+    const exile = s.filter?.typeLabelIncludes === 'エグザイル' && a.controller === player && [...state.players[player].zones.hand, ...state.players[player].zones.battle].some((x) => baseDef(state, reg, x).keywords?.ignoreExileLock);
+    if (hit && !exile && a.source !== iid && matchFilter(state, reg, iid, s.filter, a.source, true)) return `${def(state, reg, a.source).name} の効果で出せません`;
   }
   return null;
 }
@@ -1307,6 +1319,7 @@ export function playRestriction(state: GameState, reg: CardRegistry, player: Pla
     const hit = s.who === 'both' || (s.who === 'self') === (a.controller === player);
     if (s.filter?.maxCostCount && face.cost > countQuantity(state, reg, a.controller, s.filter.maxCostCount, true, a.source)) continue;
     if (s.filter?.costBelowCount && face.cost >= countQuantity(state, reg, a.controller, s.filter.costBelowCount, true, a.source)) continue;
+    if (s.filter?.sharesCivOwnerGraveSpell && !sharesGraveSpellCiv(state, reg, player, face.civilizations)) continue;
     if (hit && matchFace(face, d, s.filter)) return `${def(state, reg, a.source).name} の効果で${s.type === 'cannotSummon' ? '召喚' : '呪文を唱えることが'}できません`;
   }
   return null;
@@ -1647,7 +1660,7 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
     case 'destroyedThisTurn':
       return (state.destroyedCount ?? 0) >= c.min;
     case 'attackingCreature':
-      return state.combat?.attacker === source && state.combat?.target.kind === 'creature' && matchFilter(state, reg, (state.combat.target as { iid: string }).iid, c.filter, source, noPower);
+      return (c.anyAttacker || state.combat?.attacker === source) && state.combat?.target.kind === 'creature' && matchFilter(state, reg, (state.combat.target as { iid: string }).iid, c.filter, source, noPower);
     case 'abareAttack': {
       const k = state.players[state.activePlayer].attacksThisTurn ?? 0;
       return k === 1 || (k === 2 && activeStatics(state, reg).some((a) => a.static.type === 'abareSecondAttack' && a.controller === controller));
@@ -1728,7 +1741,10 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       return (state.usedThisTurn ?? []).some((k) => k.startsWith(`atkpow:${p}:`) && Number(k.split(':')[2]) >= c.min);
     }
     case 'subjectEnteredFree':
-      return !!c.iid && state.cards[c.iid]?.zone === 'battle' && !!state.cards[c.iid].enteredFree;
+      {
+      const x = c.iid ?? source;
+      return !!x && state.cards[x]?.zone === 'battle' && !!state.cards[x].enteredFree;
+    }
     case 'enteredThisTurn': {
       const ps: PlayerId[] = c.who === 'self' ? [controller] : c.who === 'opponent' ? [other(controller)] : [controller, other(controller)];
       return ps.reduce<number>((a, p) => a + (state.players[p].creaturesThisTurn ?? 0), 0) >= c.min;

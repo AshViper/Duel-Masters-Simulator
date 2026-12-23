@@ -136,6 +136,8 @@ export function normalizeText(s: string): string {
   t = t.replace(/。?\(その「S・トリガー」を使ってもよい\)。?/g, (m: string, off: number, str: string) => `。その「S・トリガー」を使ってもよい${off + m.length < str.length ? '。' : ''}`);
   // 入れ子のカッコにも対応して内側から消す
   for (let i = 0; i < 3; i++) t = t.replace(/\([^()]*\)/g, '');
+  // 「G・ゼロ―」「S・バック-」「龍解?」：能力語の見出しの後の記号は「：」と同じ
+  t = t.replace(/^(G・ゼロ|S・バック|セイバー|ウルトラ・セイバー|城|龍解|革命0トリガー)[-?]/, '$1:');
   return fixWording(t
     // 「罪・無月の大罪3」：能力語の前の「罪・」は分類の印
     .replace(/^罪・(?=無月の)/, '')
@@ -354,7 +356,7 @@ export function normalizeText(s: string): string {
 }
 
 /** 能力の文ごとの効果定義（lineDefs.ts）を、照合用にそろえたキーで引く表。定義が変わったら作り直す */
-let lineDefTable: { revision: number; map: Map<string, LineDef> } | null = null;
+let lineDefTable: { revision: number; map: Map<string, LineDef>; loose: Map<string, LineDef> } | null = null;
 
 /** 照合用のキー：全角・半角、空白、カッコの補足説明の違いをなくす。選択肢は「▶」でつなぐ */
 export function lineDefKey(line: string, options: string[] = []): string {
@@ -364,13 +366,22 @@ export function lineDefKey(line: string, options: string[] = []): string {
     .join('▶');
 }
 
+/** 意味の変わらない書き方の違い（見出しの記号・ひとつ／1つ・▼／▶など）をならした照合用の文 */
+const looseKey = (key: string): string =>
+  key
+    .replace(/▼/g, '▶')
+    .replace(/。?▶/g, '▶')
+    .replace(/^((?:革命|マナ武装)\d+|メテオバーン)[-:：]/, '$1:')
+    .replace(/ひとつ/g, '1つ')
+    .replace(/そうした場合/g, 'そうしたら');
+
 function findLineDef(line: string, options: string[], kind: 'creature' | 'spell' | 'other'): LineDef | undefined {
   const { defs, revision } = allLineDefs();
   if (!lineDefTable || lineDefTable.revision !== revision) {
-    lineDefTable = { revision, map: new Map(Object.entries(defs).map(([k, v]) => [lineDefKey(k), v])) };
+    lineDefTable = { revision, map: new Map(Object.entries(defs).map(([k, v]) => [lineDefKey(k), v])), loose: new Map(Object.entries(defs).map(([k, v]) => [looseKey(lineDefKey(k)), v])) };
   }
   const key = lineDefKey(line, options);
-  return lineDefTable.map.get(key) ?? patternLineDef(key, kind) ?? officialLineDef(key, kind, useOfficial) ?? (useOfficial ? classicLineDef(key) : undefined);
+  return lineDefTable.map.get(key) ?? lineDefTable.loose.get(looseKey(key)) ?? patternLineDef(key, kind) ?? officialLineDef(key, kind, useOfficial) ?? (useOfficial ? classicLineDef(key) : undefined);
 }
 
 /** 1行まるごとの言い換え（officialRestate.ts）。なければ undefined */
@@ -406,7 +417,7 @@ const KEYWORD_LINES: [string | string[] | RegExp, Keywords | ((m: RegExpMatchArr
   // 「このクリーチャーは、出たターン、相手プレイヤーを攻撃できる」
   [/^このクリーチャーは出たターン、?相手プレイヤーを攻撃できる$/, { attackPlayersOnEnterTurn: true }],
   // S・バック：闇（闇のカードを自分のシールドゾーンから手札に加える時、そのカードを捨ててもよい。そうしたら、コストを支払わずにこの呪文を唱える）
-  [/^S・バック[:：](光|水|闇|火|自然)(?:[（(].*[）)])?$/, (m) => ({ sBack: CIV[m[1]] })],
+  [/^S・バック[:：](光|水|闇|火|自然)(?:[（(].*)?$/, (m) => ({ sBack: CIV[m[1]] })],
   ['パワード・ブレイカー', { poweredBreaker: true }],
   ['チャージャー', { charger: true }],
   ['EXライフ', { exLife: true }],

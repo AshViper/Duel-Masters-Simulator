@@ -50,6 +50,8 @@ export interface CardInstance {
   battleMod?: number;
   /** バトルゾーンを離れるまで続くパワーの増減（プラチナ・ドライブ） */
   powerModLasting?: number;
+  /** バトルゾーンを離れるまで続く能力 */
+  keywordsLasting?: Keywords;
   /** ターン終了時に消えるキーワード能力 */
   keywordsTurn?: Keywords;
   /** 進化クリーチャーの下にあるカード */
