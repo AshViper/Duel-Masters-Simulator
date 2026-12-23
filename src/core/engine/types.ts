@@ -141,6 +141,8 @@ export interface CardInstance {
   formerUnder?: string[];
   /** バトルゾーンを離れた時に付いていたオーラ */
   formerAuras?: string[];
+  /** バトルゾーンを離れた時にクロスされていたクロスギア */
+  formerGears?: string[];
   /** オーラがバトルゾーンを離れた時に付いていたクリーチャー */
   formerHost?: string;
   /** 破壊されたターン */
@@ -321,7 +323,7 @@ export interface TriggerGroup {
 }
 
 export type Task =
-  | { kind: 'effect'; controller: PlayerId; source: string; effect: EffectDef }
+  | { kind: 'effect'; controller: PlayerId; source: string; effect: EffectDef; /** discardShield を使うかもう聞いた */ shieldAsked?: boolean }
   /** 《消王ケシカス》：source を破壊して、subject（出た相手のクリーチャー）の誘発した能力 groups をトリガーさせないか聞く。使わなければ groups は解決を待つ */
   | { kind: 'denyTriggers'; player: PlayerId; source: string; subject: string; groups: TriggerGroup[] }
   /** 任意効果の実行確認（承認されたら effects をキュー先頭に積む） */

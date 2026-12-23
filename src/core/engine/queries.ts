@@ -104,7 +104,7 @@ export function def(state: GameState, reg: CardRegistry, iid: string): CardDefin
     if (inGrave.length) return { ...found, races: [...found.races, ...inGrave] };
   }
   if (zone === 'battle' && isCreatureType(found.type)) {
-    const added = state.players.flatMap((p) => p.zones.battle).flatMap((b) => (baseDef(state, reg, b).statics ?? []).flatMap((st) => (st.type === 'addRace' && (!st.onlySelf || b === iid) && (!st.ifCount || raceCount(state, reg, b, st.ifCount) >= st.ifCount.min) && (st.foeShieldsMax === undefined || state.players[other(state.cards[b].owner)].zones.shield.length <= st.foeShieldsMax) && (!st.ifOwn || ownHas(state, reg, state.cards[b].owner, st.ifOwn)) && (!st.equipped || state.cards[b].equippedTo === iid) && (st.both || state.cards[b].owner === state.cards[iid].owner) && (st.maxCost === undefined || found.cost <= st.maxCost) && (!st.civilization || found.civilizations.includes(st.civilization)) && (!st.ofRace || found.races.includes(st.ofRace)) ? [st.race] : [])));
+    const added = state.players.flatMap((p) => p.zones.battle).flatMap((b) => (baseDef(state, reg, b).statics ?? []).flatMap((st) => (st.type === 'addRace' && (!st.onlySelf || b === iid) && (st.condition?.type !== 'crossed' || gearsOn(state, reg, b).length > 0) && (!st.ifCount || raceCount(state, reg, b, st.ifCount) >= st.ifCount.min) && (st.foeShieldsMax === undefined || state.players[other(state.cards[b].owner)].zones.shield.length <= st.foeShieldsMax) && (!st.ifOwn || ownHas(state, reg, state.cards[b].owner, st.ifOwn)) && (!st.equipped || state.cards[b].equippedTo === iid) && (st.both || state.cards[b].owner === state.cards[iid].owner) && (st.maxCost === undefined || found.cost <= st.maxCost) && (!st.civilization || found.civilizations.includes(st.civilization)) && (!st.ofRace || found.races.includes(st.ofRace)) ? [st.race] : [])));
     added.push(...(state.cards[iid].racesTurn ?? []));
     if (added.length) return { ...found, races: [...found.races, ...added] };
   }
@@ -341,7 +341,7 @@ export function canSummonFromZone(state: GameState, reg: CardRegistry, player: P
 export function canChargeCard(state: GameState, reg: CardRegistry, player: PlayerId, iid: string): boolean {
   const inst = state.cards[iid];
   if (!inst || inst.owner !== player) return false;
-  if (inst.zone === 'hand') return true;
+  if (inst.zone === 'hand') return !activeStatics(state, reg).some((a) => a.static.type === 'noHandToMana' && (a.controller === player) === (a.static.who === 'self'));
   return inst.zone === 'graveyard' && !graveManaLocked(state, reg, iid) && activeStatics(state, reg).some((a) => a.static.type === 'chargeFromGrave' && a.controller === player);
 }
 
@@ -576,6 +576,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.race && !hasRace(d, f.race)) return false;
   if (f.races && !f.races.some((x) => d.races.some((r) => r.includes(x)))) return false;
   if (f.evolvesFromRace && !(d.type === 'evolution' && d.evolvesFrom?.race?.includes(f.evolvesFromRace))) return false;
+  if (f.crossedToSource && !(source && inst.equippedTo === source)) return false;
   if (f.nonEvolution && (d.type === 'evolution' || (inst.zone === 'battle' && inst.under.length > 0))) return false;
   if (f.hyperForm && !d.hyperForm) return false;
   if (f.hyperMode && !inst.hyper) return false;
@@ -968,6 +969,7 @@ export function isUntargetable(state: GameState, reg: CardRegistry, iid: string,
   if (creatureCost !== undefined && kw.untargetableByCreatureCost !== undefined && creatureCost <= kw.untargetableByCreatureCost) return true;
   // 「各ターン、はじめて相手が使ったカードの効果で選べない」。shortcut: 同じカードが離れて使わずに出直しても同じカード扱い
   if (kw.untargetableByFirstUsed && bySource && state.usedThisTurn?.includes(`first:${other(inst.owner)}:${bySource}`)) return true;
+  if (inst.equippedTo && keywords(state, reg, inst.equippedTo).gearsUntargetable) return true;
   return !!kw.untargetable || (!!kw.justDiver && justDiving(state, inst));
 }
 
@@ -1292,7 +1294,8 @@ export function freeCross(state: GameState, reg: CardRegistry, gear: string, tar
 /** クロスするのに支払うコスト */
 export function crossCost(state: GameState, reg: CardRegistry, player: PlayerId, gear: string, target: string): number {
   if (freeCross(state, reg, gear, target)) return 0;
-  const cost = effectiveCost(state, reg, player, gear);
+  // 使うコストの増減（costMod）はジェネレートだけ。クロスは crossDiscount で下げる
+  const cost = def(state, reg, gear).cost;
   let less = 0;
   for (const a of activeStatics(state, reg)) {
     const s = a.static;

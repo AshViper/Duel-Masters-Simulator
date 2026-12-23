@@ -1423,6 +1423,14 @@ export class Ctx {
         return false;
 
       case 'effect': {
+        const loser = task.shieldAsked ? null : this.discardingPlayer(task.controller, task.effect);
+        if (loser !== null && loser !== s.activePlayer && handCards(s, loser).length) {
+          const guard = activeStatics(s, this.reg).find((a) => a.static.type === 'discardShield' && a.controller === loser);
+          if (guard) {
+            this.insertFront({ kind: 'effect', controller: loser, source: guard.source, effect: { type: 'askDiscardShield', effect: task.effect, by: { controller: task.controller, source: task.source } } });
+            return false;
+          }
+        }
         const before = new Set(s.queue);
         this.acting = task.controller;
         const waiting = this.execEffect(task.controller, task.source, task.effect);
@@ -3898,6 +3906,13 @@ export class Ctx {
   // ───────────────────────── 効果 ─────────────────────────
   /** 今、効果を処理しているプレイヤー */
   private acting?: PlayerId;
+
+  /** この効果で手札を捨てるプレイヤー（捨てる効果でなければ null） */
+  private discardingPlayer(controller: PlayerId, e: EffectDef): PlayerId | null {
+    if (e.type === 'discardRandom') return e.to === 'deckBottom' ? null : e.self ? controller : other(controller);
+    if (e.type !== 'move' || e.to !== 'graveyard' || e.target.zone !== 'hand' || e.target.owner === 'any') return null;
+    return e.target.owner === 'self' ? controller : other(controller);
+  }
 
   private execEffect(controller: PlayerId, source: string, e: EffectDef): boolean {
     const s = this.s;
@@ -7377,6 +7392,22 @@ export class Ctx {
           s.cards[iid].faceUp = !s.cards[iid].faceUp;
           this.log(`${ZONE_LABEL[s.cards[iid].zone]}のカードを${s.cards[iid].faceUp ? '表向き' : '裏向き'}にした`, controller);
         });
+      case 'crossFormerGears': {
+        const gears = (s.cards[source]?.formerGears ?? []).filter((g) => s.cards[g]?.zone === 'battle');
+        if (!gears.length) return false;
+        return this.withTargets(controller, source, { owner: 'self', zone: 'battle', count: 1, upTo: true }, 'クロスする', false, (iid) => {
+          for (const g of gears) this.crossGear(g, iid, controller);
+        });
+      }
+      case 'askDiscardShield': {
+        const r = this.takeResponse();
+        if (!r) {
+          s.pending = { kind: 'confirm', player: controller, source, prompt: `${this.name(source)}：手札を捨てるかわりに、このクリーチャーを破壊しますか？` };
+          return true;
+        }
+        this.insertFront(r.accept && s.cards[source]?.zone === 'battle' ? { kind: 'leave', iid: source, to: 'graveyard', cause: 'destroy' } : { kind: 'effect', controller: e.by.controller, source: e.by.source, effect: e.effect, shieldAsked: true });
+        return false;
+      }
       case 'swapBlocker': {
         const b = s.lastChosen?.find((x) => s.cards[x]?.zone === 'battle' && s.cards[x].owner === controller);
         if (!s.combat || !b) return false;
@@ -7391,8 +7422,7 @@ export class Ctx {
         return this.withTargets(controller, source, target, e.to === 'hand' ? '手札に戻す' : '墓地に置く', e.to === 'graveyard', (iid) => {
           host = s.cards[iid].equippedTo;
           const hit = host && s.cards[host]?.zone === 'battle' && (e.maxPower === undefined || power(s, this.reg, host) <= e.maxPower) ? host : undefined;
-          this.moveCard(iid, e.to);
-          this.log(`${this.name(iid)} を${ZONE_LABEL[e.to]}へ`, controller);
+          this.insertFront({ kind: 'leave', iid, to: e.to, cause: 'effect' });
           return hit ? { kind: 'leave', iid: hit, to: e.to, cause: e.to === 'hand' ? 'effect' : 'destroy' } : undefined;
         });
       }
@@ -9166,8 +9196,8 @@ export class Ctx {
     });
     // 装備しているドラグハート・ウエポンの「これを装備したクリーチャーが〜時」
     // 付けていたクリーチャーが離れると、オーラも先に離れている：付いていたオーラの分も見る
-    const gone = when === 'onDestroyed' || when === 'onLeave' ? (inst.formerAuras ?? []).filter((w) => s.cards[w]?.formerHost === iid) : [];
-    for (const w of [...s.players[inst.owner].zones.battle, ...gone]) {
+    const gone = when === 'onDestroyed' || when === 'onLeave' ? [...(inst.formerAuras ?? []).filter((w) => s.cards[w]?.formerHost === iid), ...(inst.zone === 'battle' ? [] : (inst.formerGears ?? []).filter((w) => s.cards[w]?.zone === 'battle'))] : [];
+    for (const w of new Set([...s.players[inst.owner].zones.battle, ...gone])) {
       if (s.cards[w].equippedTo !== iid && !gone.includes(w)) continue;
       for (const ab of def(s, this.reg, w).abilities ?? []) {
         if (ab.viaEquip && ab.when === when) this.addTrigger(s.cards[w].owner, w, this.abilityTasks(ab, s.cards[w].owner, w, ab.subjectFromEvent ? subject : iid));
@@ -9849,6 +9879,7 @@ export class Ctx {
     if (under.length && from === 'battle') inst.formerUnder = [...under];
     if (from === 'battle' && to !== 'battle') {
       inst.formerAuras = owner.zones.battle.filter((b) => s.cards[b].equippedTo === iid && isAura(this.reg[s.cards[b].cardId]));
+      inst.formerGears = gearsOn(s, this.reg, iid);
       inst.formerHost = inst.equippedTo;
     }
     if (to === 'graveyard' && from !== 'graveyard') inst.graveTurn = s.turn;

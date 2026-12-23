@@ -233,6 +233,8 @@ export interface CardFilter {
   nameIsChosen?: boolean;
   /** この種族（部分一致）のクリーチャーから進化する進化クリーチャー */
   evolvesFromRace?: string;
+  /** 発生源のクリーチャーにクロスしているクロスギア */
+  crossedToSource?: boolean;
   /** 発生源が選んだ種族を持つ */
   raceIsChosen?: boolean;
   /** 種族の名前がちょうどこれ（エンジン内部用：raceIsChosen を、選んだ種族に決めたもの） */
@@ -920,6 +922,10 @@ export type EffectDef =
   | { type: 'forceBlock'; chosen?: boolean }
   /** 直前に選んだ（出した）クリーチャーが、このクリーチャーのかわりにブロックしてバトルする */
   | { type: 'swapBlocker' }
+  /** このクリーチャーにクロスしてあったクロスギアをすべて、自分のクリーチャー1体にクロスする */
+  | { type: 'crossFormerGears' }
+  /** discardShield を使うか聞く（使わなければ effect を行う） */
+  | { type: 'askDiscardShield'; effect: EffectDef; by: { controller: 0 | 1; source: string } }
   /** クロスギアを1枚選んで動かし、それをクロスしていた（パワー maxPower 以下の）クリーチャーも動かす */
   | { type: 'gearAndHost'; owner: 'opponent' | 'any'; to: 'graveyard' | 'hand'; maxPower?: number }
   /** モード選択（「次の中から1つ選ぶ」） */
@@ -1671,6 +1677,10 @@ export type StaticAbility = (
   | { type: 'onPlayThisTurn'; filter: CardFilter; effects: EffectDef[] }
   /** 自分の墓地に置かれるカード（発生源以外）は、かわりにタップしてマナゾーンに置く */
   | { type: 'graveToMana' }
+  /** 手札をマナゾーンに置けない */
+  | { type: 'noHandToMana'; who: 'self' | 'opponent' }
+  /** 相手のターン中、自分の手札を捨てる時、かわりにこのクリーチャーを破壊してもよい */
+  | { type: 'discardShield' }
   /** 自分のクリーチャーがブレイクしたシールドを、相手は見せる */
   | { type: 'revealBroken' }
   | { type: 'onBreakThisTurn'; effects: EffectDef[]; chosenOnly?: boolean; iids?: string[]; /** 相手のクリーチャーが自分のシールドをブレイクした時 */ foe?: boolean }
@@ -2279,6 +2289,8 @@ export interface Keywords {
   attackUntappedFilter?: CardFilter;
   /** このクリーチャーがブレイクしたシールドの「S・トリガー」は、誰も使えない */
   breakNoTrigger?: boolean;
+  /** このクリーチャーにクロスしてあるクロスギアを、相手は選べない */
+  gearsUntargetable?: boolean;
   /** 「このクリーチャーは攻撃できない」を無効にする */
   ignoreCannotAttack?: boolean;
   /** パワーが0以下の間、破壊されず、すべてのバトルに勝つ */

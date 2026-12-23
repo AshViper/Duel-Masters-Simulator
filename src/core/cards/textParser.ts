@@ -3321,6 +3321,7 @@ function parseGrantFrame(line: string): { condition: Condition; label: string } 
   const raw = line.normalize('NFKC').replace(/[\s　]+/g, '');
   const m = raw.match(/^([^()。、:]{2,20})\((.+?)、?(?:(?:このクリーチャー|この呪文)(?:は次の.?能力を得る|に次の.?能力を与える)|以下の能力が与えられる)\)$/);
   if (!m) return null;
+  if (m[1] === 'アクセル') return { condition: { type: 'crossed' }, label: m[1] };
   if (m[1] === 'ターボラッシュ') return { condition: { type: 'otherBrokeThisTurn' }, label: m[1] };
   const c = splitCondition(`${normalizeText(m[2])}、x`);
   return c.condition && c.body === 'x' ? { condition: c.condition, label: m[1] } : null;
@@ -3706,8 +3707,8 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
     const frame = kind !== 'other' ? parseGrantFrame(rawLine) : null;
     if (frame) {
       if (frame.label === 'ウェーブストライカー') result.keywords.waveStriker = true;
-      // メタモーフで得る能力は、その後の行すべて
-      pendingFrame = { condition: frame.condition, line: rawLine, sticky: frame.label === 'メタモーフ' };
+      // メタモーフ・アクセルで得る能力は、その後の行すべて
+      pendingFrame = { condition: frame.condition, line: rawLine, sticky: frame.label === 'メタモーフ' || frame.label === 'アクセル' };
       continue;
     }
     // 能力の文ごとの効果定義があれば、読み取りより優先して使う

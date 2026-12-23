@@ -12,7 +12,7 @@ export function getLegalActions(state: GameState, reg: CardRegistry, player: Pla
   const out: Action[] = [];
   const P = state.players[player];
   if (state.phase === 'charge' && !P.chargedThisTurn) {
-    for (const iid of [...P.zones.hand, ...P.zones.graveyard.filter((x) => canChargeCard(state, reg, player, x))]) out.push({ type: 'CHARGE_MANA', player, iid });
+    for (const iid of [...P.zones.hand, ...P.zones.graveyard].filter((x) => canChargeCard(state, reg, player, x))) out.push({ type: 'CHARGE_MANA', player, iid });
   }
   if (state.phase === 'charge' || state.phase === 'main') {
     // 手札と、墓地などから召喚できるカード（「このクリーチャーを自分の墓地から召喚してもよい」）
