@@ -2,7 +2,7 @@
 import type { CardRegistry } from '../cards/registry';
 import type { ZoneName } from '../cards/types';
 import { getLegalActions } from '../engine/legal';
-import { def, power } from '../engine/queries';
+import { def, openDeckTop, power } from '../engine/queries';
 import { other, type Action, type GameState, type PlayerId } from '../engine/types';
 import { pickError } from './agentPick';
 
@@ -129,6 +129,7 @@ export function agentView(state: GameState, reg: CardRegistry, me: PlayerId): Ag
   const l = (iid: string) => label(state, reg, me, iid);
   const side = (id: PlayerId) => {
     const z = state.players[id].zones;
+    const openTop = openDeckTop(state, reg, id);
     return {
       battle: z.battle.map(l),
       mana: z.mana.map(l),
@@ -138,6 +139,7 @@ export function agentView(state: GameState, reg: CardRegistry, me: PlayerId): Ag
       hyperspatial: z.hyperspatial.map(l),
       hand: id === me ? z.hand.map(l) : z.hand.length,
       deckCount: z.deck.length,
+      ...(openTop ? { deckTop: def(state, reg, openTop).name } : {}),
     };
   };
   const cards: Record<string, string> = {};

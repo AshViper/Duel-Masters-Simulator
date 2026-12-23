@@ -344,7 +344,7 @@ export type Task =
   /** after: 唱えた後、墓地のかわりに置く場所 */
   /** paid: マナゾーンのカードをタップして唱えた */
   /** from: 唱える前にカードがあったゾーン（「自分の手札から呪文を唱えた時」「自分の墓地から呪文を唱えた時」） */
-  | { kind: 'castSpell'; byAlt?: string; player: PlayerId; iid: string; side: 'main' | 'twin'; after?: 'deckBottom' | 'hand' | 'hyperspatial' | 'mana' | 'shield'; paid?: boolean; from?: ZoneName; counterAsked?: boolean; eaterAsked?: boolean; guardAsked?: boolean }
+  | { kind: 'castSpell'; byAlt?: string; player: PlayerId; iid: string; side: 'main' | 'twin'; after?: 'deckBottom' | 'hand' | 'hyperspatial' | 'mana' | 'shield'; paid?: boolean; from?: ZoneName; counterAsked?: boolean; /** 「呪文の効果が実行される時」を聞いたクリーチャー */ meteorAsked?: string[]; eaterAsked?: boolean; guardAsked?: boolean }
   /** summoned: 召喚で出る（効果で「出す」のではない） */
   /** godLinkTo: G・リンクするゴッド（'' はリンクしない。未定なら出る前に選ぶ） */
   | { kind: 'enterBattle'; /** 両面カードを裏面で出す */ asBack?: boolean; godLinkTo?: string; player: PlayerId; iid: string; evolveFrom?: string[]; evolveDeck?: { count: number; creatureOnly?: boolean; pickCreature?: boolean; shuffle?: boolean }; evolveOn?: string; tapped?: boolean; replaceAttacker?: boolean; summoned?: boolean; paid?: boolean; byAlt?: string; byRevolution?: boolean; byInvasionZero?: boolean; insteadAsked?: boolean; equipTo?: string; auraGrAsked?: boolean; endOfTurn?: EndOfTurnLeave; grant?: { keywords: Keywords; untilNextTurn?: boolean; by: PlayerId } }
@@ -403,7 +403,7 @@ export type Pending =
       ordered?: boolean;
     }
   /** side: 'twin' は発生源のツインパクトの呪文側について聞いている（判断パネルで呪文側を見せる） */
-  | { kind: 'confirm'; player: PlayerId; prompt: string; source?: string; side?: 'twin' }
+  | { kind: 'confirm'; player: PlayerId; prompt: string; /** 自分が損をする使い方（CPU は使わない） */ avoid?: boolean; source?: string; side?: 'twin' }
   | { kind: 'chooseMode'; player: PlayerId; prompt: string; options: string[]; source?: string }
   | { kind: 'block'; player: PlayerId; attacker: string; blockers: string[] }
   /** 自動処理できない能力。プレイヤーが手動で処理して「処理完了」を押すまで止まる */

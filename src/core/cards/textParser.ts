@@ -3386,7 +3386,7 @@ export function splitAbilityLines(text: string): { line: string; options: string
  * @param kind creature: クリーチャー（誘発・常在） / spell: 呪文（誘発のない文は唱えた時の効果） / other: その他（キーワードのみ）
  */
 /** 種族ではない語を種族として読んでしまった能力（読めていないのに自動と表示しないため、手動に戻す） */
-const BOGUS_RACE = /"races?":\[?"(?:それら?|[^"]*カードタイプ|[^"]*文明と[^"]*|[^"]*クリーチャー[^"]*|[^"]*[ァ-ヶー・][^"+]*と[ァ-ヶー・][^"]*|[^"]*いずれか|進化[^"]*|無色|エレメント|クロスギア|闇|光|火|水|自然|[^"]*モード状態|ゴッドクリエイター[^"]*|封印|シールドカード|残り|\d枚選び|(?:光|水|闇|火|自然)の|[^"]*以外|多色[^"]*|タップし[^"]*)"/;
+const BOGUS_RACE = /"races?":\[?"(?:それら?|メテオバーン[^"]*|《[^"]*|[^"]*カードタイプ|[^"]*文明と[^"]*|[^"]*クリーチャー[^"]*|[^"]*[ァ-ヶー・][^"+]*と[ァ-ヶー・][^"]*|[^"]*いずれか|進化[^"]*|無色|エレメント|クロスギア|闇|光|火|水|自然|[^"]*モード状態|ゴッドクリエイター[^"]*|封印|シールドカード|残り|\d枚選び|(?:光|水|闇|火|自然)の|[^"]*以外|多色[^"]*|タップし[^"]*)"/;
 
 const FIELD_RACE = /^(?:D2|禁断)フィールド$/;
 /** 種族として読んだ語のうち、カードの種類・色などを正しい条件に直す（「D2フィールドを1枚」「多色ドラゴンを1体」など） */
@@ -3595,9 +3595,11 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       continue;
     }
     // ダイナモ：「攻撃できる時、このクリーチャーをタップしてもよい。そうしたら、そのターンの終わりまで、このクリーチャーのパワーと能力を自分の他のダイナモ1体に加える」
-    if (kind === 'creature' && (rawLine.trim() === 'ダイナモ' || /^ダイナモ\s*[（(].*パワーと能力を、?自分の他のダイナモ[1１]体に加える/.test(nfkc))) {
+    if (kind === 'creature' && (rawLine.trim() === 'ダイナモ' || /^ダイナモ\s*[（(].*パワーと能力を、?(?:バトルゾーンにある)?自分の他のダイナモ[1１]体に加える/.test(nfkc))) {
       result.keywords.dynamo = true;
       result.abilities.push({ when: 'onTapAbility', effects: [{ type: 'dynamo' }] });
+      // 古い文面は「バトルが始まる時」にも使える
+      if (/バトルが始まる時/.test(nfkc)) result.abilities.push({ when: 'onOwnBattle', condition: { type: 'not', condition: { type: 'selfTapped' } }, optional: true, effects: [{ type: 'selfAction', action: 'tap' }, { type: 'dynamo' }] });
       result.parsedLines.push(rawLine);
       continue;
     }
