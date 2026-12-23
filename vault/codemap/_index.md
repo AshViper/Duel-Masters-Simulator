@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-23
 ---
-# コード地図（223ファイル）
+# コード地図（225ファイル）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -43,6 +43,7 @@ generated: 2026-12-23
 | `src/core/cards/cards.restEx16.test.ts` | 256 | ex16 | [[codemap/src-core-cards-cards.restEx16.test\|地図]] |
 | `src/core/cards/cards.restEx17.test.ts` | 367 | ex17 | [[codemap/src-core-cards-cards.restEx17.test\|地図]] |
 | `src/core/cards/cards.restEx18.test.ts` | 462 | ex18 | [[codemap/src-core-cards-cards.restEx18.test\|地図]] |
+| `src/core/cards/cards.restExMisc.test.ts` | 18 | EX の残り |  |
 | `src/core/cards/cards.restF.test.ts` | 314 | 残りの公式の文（F） / 残りの公式の文（F）その2 | [[codemap/src-core-cards-cards.restF.test\|地図]] |
 | `src/core/cards/cards.restG.test.ts` | 309 | 残りの公式の文（G） | [[codemap/src-core-cards-cards.restG.test\|地図]] |
 | `src/core/cards/cards.restH.test.ts` | 279 | 残りの公式の文（H） | [[codemap/src-core-cards-cards.restH.test\|地図]] |
@@ -105,7 +106,7 @@ generated: 2026-12-23
 | `src/core/cards/grammar.ts` | 2626 | 能力テキストの構文解析：字句解析（lexer.ts）で分けた語の並びを、誘発・条件・目的語・動詞の部品として読み、効果定義を組み立てる。 | [[codemap/src-core-cards-grammar\|地図]] |
 | `src/core/cards/labelFrames.ts` | 649 | 能力語の行と、その本文の行（または同じ行の続き）を組にして読む。 | [[codemap/src-core-cards-labelFrames\|地図]] |
 | `src/core/cards/lexer.ts` | 503 | 能力テキストの字句解析：カードの能力の文を「語」に分け、語ごとに品詞（種類）と意味を付ける。 | [[codemap/src-core-cards-lexer\|地図]] |
-| `src/core/cards/lineDefs.ts` | 1425 | 能力の文ごとの効果定義。 | [[codemap/src-core-cards-lineDefs\|地図]] |
+| `src/core/cards/lineDefs.ts` | 1428 | 能力の文ごとの効果定義。 | [[codemap/src-core-cards-lineDefs\|地図]] |
 | `src/core/cards/linePatterns.ts` | 1264 | 能力の文の「形」ごとの効果定義。lineDefs が1文ずつの定義なのに対し、こちらは枚数・コスト・文明・種族を文から取る。 | [[codemap/src-core-cards-linePatterns\|地図]] |
 | `src/core/cards/officialClassic.ts` | 994 | 初期の商品（DM-01〜）の古い言い回し。ほかの読み方で読めない行だけに使う（textParser の parseAbilityText・findLineDef）。 | [[codemap/src-core-cards-officialClassic\|地図]] |
 | `src/core/cards/officialConvert.ts` | 489 | 公式カード検索の詳細（OfficialCardDetail）を、デッキ構築・対戦で使うカード定義に変換する。 | [[codemap/src-core-cards-officialConvert\|地図]] |
@@ -128,6 +129,7 @@ generated: 2026-12-23
 | `src/core/cards/officialRestEx16.ts` | 180 | 手動が残っていた公式カードの文（ex16）。BUILT_IN_LINE_DEFS に混ぜる |  |
 | `src/core/cards/officialRestEx17.ts` | 350 | 手動が残っていた公式カードの文（ex17）。BUILT_IN_LINE_DEFS に混ぜる | [[codemap/src-core-cards-officialRestEx17\|地図]] |
 | `src/core/cards/officialRestEx18.ts` | 255 | 手動が残っていた公式カードの文（ex18）。BUILT_IN_LINE_DEFS に混ぜる | [[codemap/src-core-cards-officialRestEx18\|地図]] |
+| `src/core/cards/officialRestExMisc.ts` | 30 | 手動が残っていた公式カードの文（EX の残り）。BUILT_IN_LINE_DEFS に混ぜる |  |
 | `src/core/cards/officialRestF.ts` | 235 | 手動が残っていた公式カードの文（残り分F）。BUILT_IN_LINE_DEFS に混ぜる（キーは lineDefKey で正規化される） |  |
 | `src/core/cards/officialRestG.ts` | 158 | 手動が残っていた公式カードの文（残り分G）。BUILT_IN_LINE_DEFS に混ぜる（キーは lineDefKey で正規化される） |  |
 | `src/core/cards/officialRestH.ts` | 183 | 手動が残っていた公式カードの文（残り分H）。BUILT_IN_LINE_DEFS に混ぜる（キーは lineDefKey で正規化される） |  |
@@ -143,7 +145,7 @@ generated: 2026-12-23
 | `src/core/cards/officialRestY.ts` | 795 | 公式カードの1文ごとの定義（DMX-22・DMR-19 より古い商品）。共通の部品は officialRestX.ts | [[codemap/src-core-cards-officialRestY\|地図]] |
 | `src/core/cards/officialRestate.ts` | 94 | 公式の文のうち、言い回しだけが違うものを、すでに読める文に言い換える表（1行まるごと。textParser の parseAbilityText が、読めない行だけに使う） |  |
 | `src/core/cards/registry.ts` | 93 | カードIDからカード定義を引く辞書。エンジン・UI 共通で使う。 |  |
-| `src/core/cards/textParser.ts` | 5774 | 公式カードの能力テキスト（日本語）を、エンジンが処理できる効果定義に変換する。 | [[codemap/src-core-cards-textParser\|地図]] |
+| `src/core/cards/textParser.ts` | 5775 | 公式カードの能力テキスト（日本語）を、エンジンが処理できる効果定義に変換する。 | [[codemap/src-core-cards-textParser\|地図]] |
 | `src/core/cards/types.ts` | 2834 | カードの基本情報（カードデータ）の型定義。 | [[codemap/src-core-cards-types\|地図]] |
 | `src/core/deck/deckShare.test.ts` | 35 | デッキの URL 共有 |  |
 | `src/core/deck/deckShare.ts` | 75 | デッキ構成を URL で共有する。deckToText のテキストを URL のハッシュ（#deck=…）に入れる。 |  |
