@@ -5,6 +5,8 @@ export const other = (p: PlayerId): PlayerId => (p === 0 ? 1 : 0);
 
 /** 対戦中のカード個体。同名カードでも iid で個別に識別する。 */
 export interface CardInstance {
+  olUses?: { turn: number; before: number; after: number };
+  destroyOrder?: number;
   /** 唱えた呪文が、墓地のかわりに手札に戻る */
   returnSpell?: boolean;
   /** バトルゾーンを離れた時にタップしていたか・下にあったカード */
@@ -122,6 +124,7 @@ export interface CardInstance {
 }
 
 export interface PlayerState {
+  ownDestroyedThisTurn?: number;
   id: PlayerId;
   name: string;
   isCpu: boolean;
@@ -141,8 +144,6 @@ export interface PlayerState {
   manaPutThisTurn?: number;
   /** このターンに捨てた手札の枚数 */
   discardedThisTurn?: number;
-  /** このターンに破壊された自分のクリーチャーの数 */
-  ownDestroyedThisTurn?: number;
   /** このターンに唱えた呪文の数 */
   spellsThisTurn?: number;
   /** このターンに出したクリーチャーの数 */

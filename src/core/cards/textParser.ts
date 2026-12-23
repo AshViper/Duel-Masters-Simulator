@@ -4744,6 +4744,7 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
       condition: { type: 'compare', left: { who: 'self', zone: 'battle', filter: { untapped: true } }, op: '>=', right: k },
       payFirst: [{ type: 'tap', mugen: true, target: { owner: 'self', zone: 'battle', count: k, filter: { untapped: true } } }],
     };
+    out.keywords.mugenCrime = true;
     (out.altPlays ??= []).push(base, { ...base, name: `ムゲンクライム${k}（墓地から）`, from: 'graveyard' });
     return true;
   }

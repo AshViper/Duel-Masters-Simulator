@@ -1,0 +1,7 @@
+
+> card-duel-simulator@0.1.0 build
+> tsc -p tsconfig.json && vite build
+
+src/__scratch__/b4probe.test.ts(10,315): error TS2339: Property 'statics' does not exist on type 'TwinSide'.
+src/__scratch__/b6probe.test.ts(9,62): error TS2339: Property 'cardType' does not exist on type 'CardDefinition'.
+src/__scratch__/jenny.test.ts(12,29): error TS6133: 'x' is declared but its value is never read.

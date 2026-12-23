@@ -1,0 +1,41 @@
+{
+ "games": 1469,
+ "finished": 1459,
+ "cards": 939,
+ "pool": 909,
+ "manual": 40,
+ "played": 894,
+ "bad": [],
+ "problems": [
+  {
+   "k": "zone mismatch hand!=graveyard ルナ・エクリプス",
+   "n": 29,
+   "ex": "game 377 step 67: NEXT_PHASE | CHARGE_MANA:八重の精霊パーフェクト・エイティー | PLAY_CARD:北武の炎 ボルメテウス・ブラック | ATTACK"
+  },
+  {
+   "k": "illegal PLAY_CARD: マナが足りません（コスト9・光/水/自然）",
+   "n": 3,
+   "ex": "game 115 step 44: ATTACK | END_TURN | CHARGE_MANA:ダイヤモンド・ブリザードP’S | PLAY_CARD:轟䡛合体 ゴルギーオージャー"
+  },
+  {
+   "k": "illegal PLAY_CARD: マナが足りません（コスト11・闇）",
+   "n": 3,
+   "ex": "game 625 step 89: PLAY_CARD:鬼札アバクと鬼札王国 | END_TURN | CHARGE_MANA:終断γ ドルブロ | PLAY_CARD:超神星DOOM・ドラゲリオン"
+  },
+  {
+   "k": "illegal PLAY_CARD: マナが足りません（コスト8・光/水/自然）",
+   "n": 2,
+   "ex": "game 856 step 83: RESPOND | END_TURN | CHARGE_MANA:轟䡛合体 ゴルギーオージャー | PLAY_CARD:轟䡛合体 ゴルギーオージャー"
+  },
+  {
+   "k": "illegal PLAY_CARD: マナが足りません（コスト10・闇）",
+   "n": 1,
+   "ex": "game 346 step 77: RESPOND | END_TURN | CHARGE_MANA:超神星DOOM・ドラゲリオン | PLAY_CARD:超神星DOOM・ドラゲリオン"
+  },
+  {
+   "k": "no end (1500 steps)",
+   "n": 1,
+   "ex": "game 655 step 1500: RESPOND | RESPOND | RESPOND | RESPOND"
+  }
+ ]
+}
