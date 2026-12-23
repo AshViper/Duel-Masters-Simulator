@@ -353,6 +353,8 @@ export interface Quantity {
   attacksThisTurn?: boolean;
   /** 枚数ではなく、文明の種類を「カードごと」でなく全体で数える（「相手のエレメントの文明1つにつき」） */
   distinctCivs?: boolean;
+  /** 種族の種類の数（exceptRace は数えない） */
+  distinctRaces?: { exceptRace?: string };
   /** zone が under の時、発生源自身も1枚として数える（「このクリーチャーに含まれるカード」＝このクリーチャーと下のカード） */
   includeSource?: boolean;
   /** 直前に選んだクリーチャーに含まれるカードの枚数（クリーチャー自身も数える） */
@@ -891,6 +893,10 @@ export type EffectDef =
   /** 今の攻撃を、このクリーチャーでブロックする（「ブロッカー」がなくてもよい） */
   /** chosen: 直前に選んだクリーチャーがこの攻撃をブロックし、ほかのクリーチャーはブロックできない */
   | { type: 'forceBlock'; chosen?: boolean }
+  /** 直前に選んだ（出した）クリーチャーが、このクリーチャーのかわりにブロックしてバトルする */
+  | { type: 'swapBlocker' }
+  /** クロスギアを1枚選んで動かし、それをクロスしていた（パワー maxPower 以下の）クリーチャーも動かす */
+  | { type: 'gearAndHost'; owner: 'opponent' | 'any'; to: 'graveyard' | 'hand'; maxPower?: number }
   /** モード選択（「次の中から1つ選ぶ」） */
   /** times: 選ぶ回数（「次の中から2回選ぶ」）。distinct: 同じものは選べない */
   /** bothIf: この条件を満たしていれば、すべての選択肢を選んでもよい（「〜があれば、両方選んでもよい」） */
@@ -1518,7 +1524,7 @@ export type StaticAbility = (
   /** below: このパワー未満（省略時は発生源のパワー） */
   | { type: 'protectFromWeaker'; below?: number }
   | { type: 'cannotSummon'; who: 'self' | 'opponent' | 'both'; filter?: CardFilter }
-  | { type: 'cannotCast'; who: 'self' | 'opponent' | 'both'; filter?: CardFilter }
+  | { type: 'cannotCast'; who: 'self' | 'opponent' | 'both'; filter?: CardFilter; /** 唱える人の墓地にある、この条件に合うカードと同じ名前の呪文だけ */ namedInGrave?: CardFilter }
   /** カードをマナゾーンにタップして置く（「相手はカードをマナゾーンに置く時、タップして置く」） */
   | { type: 'manaEntersTapped'; who: 'self' | 'opponent' | 'both' }
   /** 各ターンに使える（出せる）数の上限（「相手は各ターン1回までしか呪文を唱えられない」「各ターン1体までしかクリーチャーを出せない」） */
@@ -2146,7 +2152,7 @@ export interface Keywords {
   zeroManaOnly?: boolean;
   /** 出たターン、シールドが偶数のプレイヤーか偶数コストのクリーチャーを攻撃できる */
   attackEvenOnEnterTurn?: boolean;
-  battlePowerVs?: { race: string; /** race の代わりに、この文明のクリーチャー */ civilization?: Civilization; races?: string[]; amount: number; hasKeyword?: 'blocker'; notMulticolor?: boolean };
+  battlePowerVs?: { race: string; /** race の代わりに、この文明のどれかのクリーチャー */ civilizations?: Civilization[]; races?: string[]; amount: number; hasKeyword?: 'blocker'; notMulticolor?: boolean };
   /** バトルゾーンを離れない（破壊・手札に戻すなど、どの方法でも。パワー0以下でも破壊されない） */
   cannotLeave?: boolean;
   /** このクリーチャーから進化する civ のクリーチャーの召喚コストを amount 少なくする */
@@ -2201,6 +2207,12 @@ export interface Keywords {
   battleImmuneVsPowerAtMost?: number;
   /** クロスギアがクロスされた、タップされていないクリーチャーを攻撃できる */
   attackUntappedCrossed?: boolean;
+  /** 条件に合う、タップしていないクリーチャーを攻撃できる */
+  attackUntappedFilter?: CardFilter;
+  /** このクリーチャーがブレイクしたシールドの「S・トリガー」は、誰も使えない */
+  breakNoTrigger?: boolean;
+  /** 「このクリーチャーは攻撃できない」を無効にする */
+  ignoreCannotAttack?: boolean;
   /** パワーが0以下の間、破壊されず、すべてのバトルに勝つ */
   immortalAtZeroPower?: boolean;
   /** パワーが0以下の間、バトルゾーンを離れない */

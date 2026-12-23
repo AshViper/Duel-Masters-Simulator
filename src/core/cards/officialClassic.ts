@@ -164,6 +164,16 @@ const RULES: [RegExp, string][] = [
   [/相手は自身のクリーチャーを(\d+)体破壊する/g, '相手は自身のクリーチャーを$1体選んで破壊する'],
   [/相手の進化クリーチャーで(?:は)?ないクリーチャーを/g, '進化ではない相手のクリーチャーを'],
   [/持主の/g, '持ち主の'],
+  // ── DM-14〜 ──
+  [/^自分のシールドが1枚もない時、/, '自分のシールドが1つもなければ、'],
+  [/^相手クリーチャーはタップされた状態でバトルゾーンに出る/, '相手のクリーチャーはタップしてバトルゾーンに出る'],
+  [/^このクリーチャーは、?タップされた状態でバトルゾーンに出る/, 'このクリーチャーはタップして出る'],
+  [/^ターンのはじめにアンタップする時、このクリーチャーはアンタップしない/, '自分のターンのはじめに、このクリーチャーはアンタップしない'],
+  [/^相手のクリーチャーが攻撃した時、/, '相手のクリーチャーが攻撃する時、'],
+  [/^タップしている相手のクリーチャー/, '相手のタップしているクリーチャー'],
+  [/^このクリーチャーが攻撃する時、パワーがこのクリーチャーより小さい相手のクリーチャーを/, 'このクリーチャーが攻撃する時、このクリーチャーよりパワーが小さい相手のクリーチャーを'],
+  [/^バトルゾーンにクリーチャーが(\d+)体以上あれば、それら?をすべて破壊する/, 'バトルゾーンにクリーチャーが$1体以上あれば、クリーチャーをすべて破壊する'],
+  [/^このターン、次に召喚するクリーチャー1体は支払うコストが(\d+)少なくなる。ただし、コストは1より少なくならない/, 'このターン、次に召喚する自分のクリーチャーのコストを$1少なくする'],
   // ── DM-13〜 ──
   [/^その後、その相手クリーチャーとバトルする[)）]/, ''],
   [/^種族に([ァ-ヶー]+)または([ァ-ヶー]+)とある自分のクリーチャーはすべて、タップされていないクリーチャーを攻撃できる/, '自分の$1または$2は「タップされていないクリーチャーを攻撃できる」'],
@@ -447,6 +457,76 @@ const LINES: [RegExp, (m: RegExpMatchArray) => LineDef][] = [
   [/^このクリーチャーが出た時、相手の山札の上から1枚(?:目)?を見る$/, () => on({ when: 'onSummon', effects: [{ type: 'lookAtTop', count: 1, pickCount: 0, pickTo: 'none', restTo: 'top', deckOf: 'opponent' }] })],
   [/^このクリーチャーがクリーチャーを攻撃する時、このターン、このクリーチャーのパワーを\+(\d+)する$/, (m) =>
     on({ when: 'onAttack', condition: { type: 'attackingCreature', filter: {} }, effects: [{ type: 'powerMod', target: 'self', amount: +m[1] }] })],
+  // ── DM-14 ──
+  // 補足説明が途中で改行された残り
+  [/^(?:タップして、その攻撃を阻止してもよい。その後、両クリーチャーはバトルする[)）]|バトルゾーンを離れても、このカードはバトルゾーンに残る)$/, () => ({})],
+  [/^このクリーチャーはブロックされない。T・ブレイカー$/, () => ({ keywords: { unblockable: true, breaker: 3 } })],
+  [/^このクリーチャーが出た時、闇以外のクリーチャーをすべて破壊する。その後、各プレイヤーは闇以外のカードをすべて、(?:自身の|自分の)?マナゾーンから(?:持ち主の)?墓地に置く$/, () =>
+    on({ when: 'onSummon', effects: [{ type: 'destroy', target: { owner: 'any', zone: 'battle', count: 'all', filter: { cardType: 'creature', not: { civilization: 'darkness' } } } }, { type: 'move', target: { owner: 'any', zone: 'mana', count: 'all', filter: { not: { civilization: 'darkness' } } }, to: 'graveyard' }] })],
+  [/^これをクロスしたクリーチャーは「パワーアタッカー\+(\d+)」を得、シールドをもう1枚ブレイクし、種族に([ァ-ヶー・]+)を追加する$/, (m) =>
+    statics({ type: 'grantKeyword', keywords: { powerAttacker: +m[1], extraBreak: 1 }, appliesTo: { owner: 'self', equipped: true } }, { type: 'addRace', race: m[2], equipped: true })],
+  [/^誰も、このクリーチャーがブレイクしたシールドの「S・トリガー」を使うことはできない$/, () => ({ keywords: { breakNoTrigger: true } })],
+  [/^これをクロスしたクリーチャーのパワーは2倍になる$/, () => statics({ type: 'powerMod', amount: 0, double: true, appliesTo: { owner: 'self', equipped: true } })],
+  [/^これをクロスしたクリーチャーのパワーは\+(\d+)され、ブロックされない$/, (m) =>
+    statics({ type: 'powerMod', amount: +m[1], appliesTo: { owner: 'self', equipped: true } }, { type: 'grantKeyword', keywords: { unblockable: true }, appliesTo: { owner: 'self', equipped: true } })],
+  [/^これをクロスしたクリーチャーがブロックされた時、相手のシールドを(\d+)枚ブレイクする$/, (m) => on({ when: 'onBlocked', viaEquip: true, effects: [{ type: 'breakShields', count: +m[1] }] })],
+  [/^自分のターンの終わりに、これをクロスしたクリー(?:チャ|ャ)ーをアンタップしてもよい$/, () => on({ when: 'onTurnEnd', who: 'self', viaEquip: true, optional: true, effects: [{ type: 'untap', target: { ...own('all'), ref: 'event' } }] })],
+  [/^このクリーチャーが出た時、相手は自身のクリーチャーを1体選び、(?:持ち主の)?手札に戻してもよい。そうしたら、このクリーチャーを(?:自分の)?手札に戻す$/, () =>
+    on({ when: 'onSummon', effects: [{ type: 'move', target: { owner: 'opponent', zone: 'battle', count: 1, upTo: true, chooser: 'opponent' }, to: 'hand' }, { type: 'repeat', per: 'chosen', unit: 1, effects: [{ type: 'selfAction', action: 'toHand' }] }] })],
+  [/^「スピードアタッカー」を持つクリーチャーは、バトルゾーンに出たターン、攻撃できない$/, () =>
+    statics({ type: 'grantKeyword', keywords: { cannotAttack: true }, appliesTo: { owner: 'any', filter: { enteredThisTurn: true, hasKeyword: 'speedAttacker' } } })],
+  [/^相手が自身の手札を捨てた時、その捨てられたカードと同じ枚数のカードを引いてもよい$/, () => on({ when: 'onDiscard', who: 'opponent', optional: true, effects: [{ type: 'draw', count: 1 }] })],
+  [/^このクリーチャーが出た時、自分の、([ァ-ヶー・]+)以外の種族1種類につき1枚、カードを引いてもよい$/, (m) =>
+    on({ when: 'onSummon', optional: true, effects: [{ type: 'repeat', per: { who: 'self', zone: 'battle', distinctRaces: { exceptRace: m[1] } }, unit: 1, effects: [{ type: 'draw', count: 1 }] }] })],
+  [/^このクリーチャーまたは自分の他のクリーチャーをバトルゾーンに出した時、相手のクリーチャーを1体選び、タップする$/, () => {
+    const effects: EffectDef[] = [{ type: 'tap', target: { owner: 'opponent', zone: 'battle', count: 1 } }];
+    return on({ when: 'onSummon', effects }, { when: 'onOtherSummon', who: 'self', filter: { excludeSelf: true }, effects });
+  }],
+  [new RegExp(`^このクリーチャーが出た時、相手の手札を見て、その中から(${C})と(${C})の呪文をすべて捨てさせる$`), (m) =>
+    on({ when: 'onSummon', effects: [{ type: 'lookAtHand' }, { type: 'move', target: { ...all('opponent', 'hand'), filter: { cardType: 'spell', civilizations: [CIV[m[1]], CIV[m[2]]] } }, to: 'graveyard' }] })],
+  [/^誰も山札を見ることはできない$/, () => statics({ type: 'deckLocked', who: 'self' }, { type: 'deckLocked', who: 'opponent' })],
+  [/^相手の手札が自分の手札より多ければ、相手の手札と同じ枚数になるまでカードを引く$/, () =>
+    cast({ type: 'repeat', per: { who: 'opponent', zone: 'hand' }, unit: 1, effects: [{ type: 'conditional', condition: { type: 'compare', left: { who: 'opponent', zone: 'hand' }, op: '>', right: { who: 'self', zone: 'hand' } }, then: [{ type: 'draw', count: 1 }] }] })],
+  [/^ターンのはじめにカードを引く時、2枚まで余分に引く$/, () => on({ when: 'onTurnStart', who: 'self', effects: [{ type: 'draw', count: 2, upTo: true }] })],
+  [/^このクリーチャーがブロックした時、進化クリーチャーではない、「ブロッカー」を持つクリーチャーを1体、自分の手札からバトルゾーンにタップして置いてもよい。そうしたら、このクリーチャーを(?:自分の)?手札に戻し、かわりに、タップして置いたクリーチャーが攻撃クリーチャーとバトルする$/, () =>
+    on({ when: 'onBlock', effects: [{ type: 'move', target: { owner: 'self', zone: 'hand', count: 1, upTo: true, filter: { cardType: 'creature', nonEvolution: true, hasKeyword: 'blocker' } }, to: 'battle', tapped: true }, { type: 'swapBlocker' }, { type: 'repeat', per: 'chosen', unit: 1, effects: [{ type: 'selfAction', action: 'toHand' }] }] })],
+  [new RegExp(`^相手は、自身の墓地にある(${C})または(${C})の呪文と同じ名前の呪文を唱えることはできない$`), (m) =>
+    statics({ type: 'cannotCast', who: 'opponent', namedInGrave: { cardType: 'spell', civilizations: [CIV[m[1]], CIV[m[2]]] } })],
+  [/^相手のカードは、?タップされた状態でマナゾーンに置かれる$/, () => statics({ type: 'manaEntersTapped', who: 'opponent' })],
+  [/^このクリーチャーがタップしている時、自分のクリーチャーすべてに「パワーアタッカー\+(\d+)」と「W・ブレイカー」を与える$/, (m) =>
+    statics({ type: 'grantKeyword', keywords: { powerAttacker: +m[1], breaker: 2 }, appliesTo: { owner: 'self' }, condition: { type: 'selfTapped' } })],
+  [/^クリーチャー(?:すべて)?はすべて、タップされていない多色クリーチャーを攻撃できる$/, () =>
+    statics({ type: 'grantKeyword', keywords: { attackUntappedFilter: { multicolor: true } }, appliesTo: { owner: 'any' } })],
+  [/^ドラゴン・クリーチャーはすべて、タップされていないクリーチャーを攻撃できる$/, () => statics({ type: 'grantKeyword', keywords: { attackUntapped: true }, appliesTo: { owner: 'any', filter: { race: 'ドラゴン' } } })],
+  [new RegExp(`^(${C})または(${C})の呪文を唱える時、支払うコストは(\\d+)多くなる$`), (m) =>
+    statics({ type: 'costMod', amount: +m[3], appliesTo: { owner: 'any', filter: { cardType: 'spell', civilizations: [CIV[m[1]], CIV[m[2]]] } } })],
+  [/^パワーがこのクリーチャーより大きい他のクリーチャーがバトルゾーンに出た時、このクリーチャーを(?:自分の)?マナゾーンに置く$/, () =>
+    on({ when: 'onOtherSummon', who: 'any', filter: { excludeSelf: true, relativeToSource: { stat: 'power', cmp: 'greater' } }, effects: [{ type: 'selfAction', action: 'toMana' }] })],
+  [/^プレイヤーがターンのはじめにカードを引いた時、そのプレイヤーは自身の手札を1枚、(?:持ち主の)?マナゾーンに置いてもよい$/, () => {
+    const put: EffectDef = { type: 'move', target: { owner: 'self', zone: 'hand', count: 1 }, to: 'mana' };
+    return on({ when: 'onDraw', who: 'self', firstDrawOwnTurn: true, optional: true, effects: [put] }, { when: 'onDraw', who: 'opponent', firstDrawOwnTurn: true, effects: [{ type: 'opponentMay', effects: [put] }] });
+  }],
+  [/^相手のマナゾーンのカードが自分のマナゾーンのカードより多ければ、自分の山札の上から1枚を自分のマナゾーンに置く$/, () =>
+    cast({ type: 'conditional', condition: foeHasMore('mana'), then: [{ type: 'deckTopTo', count: 1, to: 'mana' }] })],
+  [/^このクリーチャーの「このクリーチャーは攻撃できない」という効果を無効にする$/, () => ({ keywords: { ignoreCannotAttack: true } })],
+  [/^自分の山札の上から1枚目のかわりに、上から(\d+)枚を自分のマナゾーンに置く$/, (m) => cast({ type: 'deckTopTo', count: +m[1], to: 'mana' })],
+  [/^パワー\d+以下のクリーチャーのかわりに、相手のパワー(\d+)以下のクリーチャーを1体破壊する$/, (m) => cast({ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { maxPower: +m[1] } } })],
+  [/^相手の手札を相手自身が選んで捨てるかわりに、自分が相手の手札を見て1枚選び、捨てさせる$/, () =>
+    cast({ type: 'lookAtHand' }, { type: 'move', target: { owner: 'opponent', zone: 'hand', count: 1 }, to: 'graveyard' })],
+  [/^相手のクロスギアを1枚選び、(?:持ち主の)?墓地に置く。その後、選んだクロスギアをクロスしていたクリーチャーのパワーが(\d+)以下なら、そのクリーチャーも破壊する$/, (m) =>
+    cast({ type: 'gearAndHost', owner: 'opponent', to: 'graveyard', maxPower: +m[1] })],
+  [/^(?:バトルゾーンにある)?クロスギアを1枚選び、(?:持ち主の)?手札に戻す。そのクロスギアをクロスしていたクリーチャーも(?:持ち主の)?手札に戻す$/, () => cast({ type: 'gearAndHost', owner: 'any', to: 'hand' })],
+  [/^自分のマナゾーンに自然以外のカードがなければ、このクリーチャーのパワーを\+(\d+)し、「W・ブレイカー」を得、パワー(\d+)以下のクリーチャーにブロックされない$/, (m) => {
+    const condition: Condition = { type: 'compare', left: { who: 'self', zone: 'mana', filter: { not: { civilization: 'nature' } } }, op: '<=', right: 0 };
+    const appliesTo: Applies = { owner: 'self', onlySelf: true };
+    return statics({ type: 'powerMod', amount: +m[1], appliesTo, condition }, { type: 'grantKeyword', keywords: { breaker: 2, unblockableByPowerAtMost: +m[2] }, appliesTo, condition });
+  }],
+  [/^このターン、自分のクリーチャーが攻撃する時、相手のアンタップしている「ブロッカー」を持つクリーチャーを1体選んでもよい。そのクリーチャーは可能であればブロックし、自分のクリーチャーは他のクリーチャーにブロックされない$/, () =>
+    cast(grantTurn({ owner: 'self', filter: { cardType: 'creature' } }, { abilities: [{ when: 'onAttack', effects: [{ type: 'choose', target: { owner: 'opponent', zone: 'battle', count: 1, upTo: true, filter: { hasKeyword: 'blocker', untapped: true } } }, { type: 'forceBlock', chosen: true }] }] }))],
+  [/^このクリーチャーが出た時、プレイヤー1人のシールドをすべて見てもよい$/, () =>
+    on({ when: 'onSummon', optional: true, effects: [{ type: 'chooseOne', options: (['opponent', 'self'] as const).map((owner) => ({ label: owner === 'self' ? '自分のシールド' : '相手のシールド', effects: [{ type: 'choose', target: all(owner, 'shield'), reveal: true }] })) }] })],
+  [new RegExp(`^このクリーチャーは、?(${C})または(${C})のクリーチャーから攻撃されない$`), (m) => ({ keywords: { notAttackedBy: { civilizations: [CIV[m[1]], CIV[m[2]]] } } })],
+  [/^自分のクリーチャー1体は、このターン「スピードアタッカー」と「パワーアタッカー\+(\d+)」を得る$/, (m) => cast({ type: 'grantKeyword', target: own(1), keywords: { speedAttacker: true, powerAttacker: +m[1] } })],
   // ── DM-13 ──
   [/^自分の([ァ-ヶー]+)または([ァ-ヶー]+)は「タップされていないクリーチャーを攻撃できる」$/, (m) =>
     statics({ type: 'grantKeyword', keywords: { attackUntapped: true }, appliesTo: { owner: 'self', filter: { races: [m[1], m[2]] } } })],

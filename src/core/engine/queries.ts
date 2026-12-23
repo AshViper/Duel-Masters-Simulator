@@ -873,6 +873,7 @@ function powerImpl(state: GameState, reg: CardRegistry, iid: string): number {
   const inst = state.cards[iid];
   const d = def(state, reg, iid);
   const zeroed = inst.zone === 'battle' && state.players[inst.owner].powerZeroTurn === state.turn;
+  let times = 1;
   let p = (zeroed ? 0 : (d.power ?? 0)) + inst.powerModTurn + (inst.powerModUntil?.[0] ?? 0) + (inst.powerModUntil?.[1] ?? 0) + (inst.powerModLasting ?? 0);
   if (inst.zone !== 'battle') return Math.max(0, p);
   const attacking = state.combat?.attacker === iid;
@@ -882,13 +883,15 @@ function powerImpl(state: GameState, reg: CardRegistry, iid: string): number {
   for (const a of activeStatics(state, reg)) {
     const s = a.static;
     if (s.type === 'powerMod' && s.addFoeMaxPrinted && a.source === iid) p += Math.max(0, ...battleCards(state, reg, inst.owner === 0 ? 1 : 0).map((x) => def(state, reg, x).power ?? 0));
-    if (s.type === 'powerMod' && (!s.attackingOnly || attacking) && (!s.battleOnly || battling) && appliesToCreature(state, reg, a, s.appliesTo, iid))
+    if (s.type === 'powerMod' && (!s.attackingOnly || attacking) && (!s.battleOnly || battling) && appliesToCreature(state, reg, a, s.appliesTo, iid)) {
+      if (s.double) times *= 2;
       p += s.perCount ? s.amount * countQuantity(state, reg, a.controller, s.perCount, true, a.source) : s.perOwnCiv ? s.amount * d.civilizations.filter((cv) => cv !== 'zero').length : s.amount;
+    }
   }
   if (attacking) p += keywords(state, reg, iid).powerAttacker ?? 0;
   // 付いているオーラのパワー
   for (const pl of state.players) for (const b of pl.zones.battle) if (state.cards[b].equippedTo === iid && isAura(reg[state.cards[b].cardId])) p += reg[state.cards[b].cardId]?.power ?? 0;
-  return Math.max(0, p);
+  return Math.max(0, p * times);
 }
 
 /** foeCostCut の呪文で選べる相手のクリーチャー */
@@ -1308,6 +1311,7 @@ export function playRestriction(state: GameState, reg: CardRegistry, player: Pla
     const hit = s.who === 'both' || (s.who === 'self') === (a.controller === player);
     if (s.filter?.maxCostCount && face.cost > countQuantity(state, reg, a.controller, s.filter.maxCostCount, true, a.source)) continue;
     if (s.filter?.costBelowCount && face.cost >= countQuantity(state, reg, a.controller, s.filter.costBelowCount, true, a.source)) continue;
+    if (s.type === 'cannotCast' && s.namedInGrave && !state.players[player].zones.graveyard.some((g) => def(state, reg, g).name === face.name && matchFilter(state, reg, g, s.namedInGrave))) continue;
     if (hit && matchFace(face, d, s.filter)) return `${def(state, reg, a.source).name} の効果で${s.type === 'cannotSummon' ? '召喚' : '呪文を唱えることが'}できません`;
   }
   return null;
@@ -1333,7 +1337,7 @@ function canAttackWithImpl(state: GameState, reg: CardRegistry, player: PlayerId
   if (!inst || inst.owner !== player || inst.zone !== 'battle' || inst.tapped) return false;
   if (!battleCards(state, reg, player).includes(iid)) return false;
   const kw = keywords(state, reg, iid);
-  if (kw.cannotAttack && !kw.attackPlayersAnyway) return false;
+  if (kw.cannotAttack && !kw.attackPlayersAnyway && !kw.ignoreCannotAttack) return false;
   if (kw.discardToAttack && state.players[player].zones.hand.length < kw.discardToAttack) return false;
   if (kw.destroyOthersToAttack && battleCards(state, reg, player).filter((b) => b !== iid && isCreatureType(def(state, reg, b).type)).length < kw.destroyOthersToAttack) return false;
   if (kw.tapOthersToAttack && battleCards(state, reg, player).filter((b) => b !== iid && !state.cards[b].tapped).length < kw.tapOthersToAttack) return false;
@@ -1403,7 +1407,7 @@ function attackTargetsImpl(state: GameState, reg: CardRegistry, player: PlayerId
       continue;
     }
     // マッハファイター：出たターンはアンタップのクリーチャーも攻撃できる（スピードアタッカーを持っていても）
-    if (state.cards[t].tapped || kw.attackUntapped || keywords(state, reg, t).attackableUntapped || (kw.attackUntappedMinPower !== undefined && power(state, reg, t) >= kw.attackUntappedMinPower) || kw.attackUntappedCivs?.some((civ) => def(state, reg, t).civilizations.includes(civ)) || machOnly || (kw.machFighter && state.cards[iid].enteredTurn === state.turn) || (kw.attackUntappedCrossed && gearsOn(state, reg, t).length)) out.push({ kind: 'creature', iid: t });
+    if (state.cards[t].tapped || kw.attackUntapped || (kw.attackUntappedFilter && matchFilter(state, reg, t, kw.attackUntappedFilter, iid)) || keywords(state, reg, t).attackableUntapped || (kw.attackUntappedMinPower !== undefined && power(state, reg, t) >= kw.attackUntappedMinPower) || kw.attackUntappedCivs?.some((civ) => def(state, reg, t).civilizations.includes(civ)) || machOnly || (kw.machFighter && state.cards[iid].enteredTurn === state.turn) || (kw.attackUntappedCrossed && gearsOn(state, reg, t).length)) out.push({ kind: 'creature', iid: t });
   }
   // 「相手のクリーチャーが攻撃するなら、可能ならこのクリーチャーを攻撃する」：攻撃できるなら攻撃先はそれに限られる
   const firstAttack = (state.players[player].attacksThisTurn ?? 0) === 0;
@@ -1526,6 +1530,7 @@ export function countQuantity(state: GameState, reg: CardRegistry, controller: P
   const zones = [q.zone, ...(q.extraZones ?? [])].filter((z, i, a) => a.indexOf(z) === i) as Exclude<Quantity['zone'], 'under'>[];
   const hits = players.flatMap((p) => zones.flatMap((zone) => (zone === 'battle' ? [...inBattle(p), ...finalFields(p)] : zone === 'shield' && q.filter?.faceUp ? faceUpShieldCards(state, p) : zoneList(state, p, zone)).filter((iid) => matchFilter(state, reg, iid, q.filter, source, noPower))));
   // 「コストが異なる〜1体につき」：コストの種類の数
+  if (q.distinctRaces) return new Set(hits.flatMap((iid) => def(state, reg, iid).races).filter((r) => r !== q.distinctRaces!.exceptRace)).size;
   if (q.distinctCivs) return new Set(hits.flatMap((iid) => def(state, reg, iid).civilizations).filter((c) => c !== 'zero')).size;
   if (q.sumCost) return players.flatMap((p) => (q.zone === 'battle' ? inBattle(p) : state.players[p].zones[q.zone as 'mana'])).filter((x) => matchFilter(state, reg, x, q.filter, source)).reduce((a, x) => a + def(state, reg, x).cost, 0);
   if (q.distinctTypes)

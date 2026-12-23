@@ -1028,8 +1028,8 @@ export class Ctx {
     if (kw.battlePowerVs?.hasKeyword && keywords(this.s, this.reg, opp)[kw.battlePowerVs.hasKeyword]) bonus += kw.battlePowerVs.amount;
     else if (kw.battlePowerVs?.notMulticolor) {
       if (def(this.s, this.reg, opp).civilizations.length < 2) bonus += kw.battlePowerVs.amount;
-    } else if (kw.battlePowerVs?.civilization) {
-      if (def(this.s, this.reg, opp).civilizations.includes(kw.battlePowerVs.civilization)) bonus += kw.battlePowerVs.amount;
+    } else if (kw.battlePowerVs?.civilizations) {
+      if (def(this.s, this.reg, opp).civilizations.some((c) => kw.battlePowerVs!.civilizations!.includes(c))) bonus += kw.battlePowerVs.amount;
     } else if (kw.battlePowerVs && !kw.battlePowerVs.hasKeyword && def(this.s, this.reg, opp).races.some((r) => (kw.battlePowerVs!.races ?? [kw.battlePowerVs!.race]).some((x) => r.includes(x)))) bonus += kw.battlePowerVs.amount;
     if (kw.hunting) {
       const owner = this.s.cards[iid].owner;
@@ -2847,7 +2847,7 @@ export class Ctx {
           // 表向きの城は手札に加わらず墓地に置かれる
           if (burn || s.cards[sh].zone !== 'hand') continue;
           const d = def(s, this.reg, sh);
-          if (this.hasShieldTrigger(task.defender, sh)) triggers.push({ kind: 'shieldTrigger', player: task.defender, iid: sh, by: task.source });
+          if (this.hasShieldTrigger(task.defender, sh) && !srcKw?.breakNoTrigger) triggers.push({ kind: 'shieldTrigger', player: task.defender, iid: sh, by: task.source });
           // S・バック：「（その文明の）カードを自分のシールドゾーンから手札に加える時、そのカードを捨ててもよい。そうしたら、コストを支払わずにこの呪文を唱える」
           for (const h of handCards(s, task.defender)) {
             const kw = h === sh ? undefined : def(s, this.reg, h).keywords;
@@ -7223,6 +7223,25 @@ export class Ctx {
           s.cards[iid].faceUp = !s.cards[iid].faceUp;
           this.log(`${ZONE_LABEL[s.cards[iid].zone]}のカードを${s.cards[iid].faceUp ? '表向き' : '裏向き'}にした`, controller);
         });
+      case 'swapBlocker': {
+        const b = s.lastChosen?.find((x) => s.cards[x]?.zone === 'battle' && s.cards[x].owner === controller);
+        if (!s.combat || !b) return false;
+        s.combat.target = { kind: 'creature', iid: b };
+        s.combat.blocker = b;
+        this.log(`${this.name(b)} がかわりにバトルする`, controller);
+        return false;
+      }
+      case 'gearAndHost': {
+        let host: string | undefined;
+        const target: TargetSpec = { owner: e.owner, zone: 'battle', count: 1, element: true, filter: { typeLabelIncludes: 'クロスギア' } };
+        return this.withTargets(controller, source, target, e.to === 'hand' ? '手札に戻す' : '墓地に置く', e.to === 'graveyard', (iid) => {
+          host = s.cards[iid].equippedTo;
+          const hit = host && s.cards[host]?.zone === 'battle' && (e.maxPower === undefined || power(s, this.reg, host) <= e.maxPower) ? host : undefined;
+          this.moveCard(iid, e.to);
+          this.log(`${this.name(iid)} を${ZONE_LABEL[e.to]}へ`, controller);
+          return hit ? { kind: 'leave', iid: hit, to: e.to, cause: e.to === 'hand' ? 'effect' : 'destroy' } : undefined;
+        });
+      }
       case 'forceBlock': {
         if (e.chosen) {
           const b = s.lastChosen?.[0];
@@ -9121,7 +9140,7 @@ export class Ctx {
         s.players[e.player].creaturesThisTurn = (s.players[e.player].creaturesThisTurn ?? 0) + 1;
         for (const other_ of [...battleAll(), ...this.graveWatchers()]) {
           if (other_ === e.iid || (suppressed && s.cards[other_].owner === e.player)) continue;
-          this.triggerFrom(other_, 'onOtherSummon', (ab) => this.awake(other_, ab) && this.whoMatches(ab.who, s.cards[other_].owner, e.player) && (!ab.byEffect || !e.summoned) && (!ab.freeEntryOnly || !!s.cards[e.iid]?.enteredFree) && matchFilter(s, this.reg, e.iid, ab.filter), e.iid);
+          this.triggerFrom(other_, 'onOtherSummon', (ab) => this.awake(other_, ab) && this.whoMatches(ab.who, s.cards[other_].owner, e.player) && (!ab.byEffect || !e.summoned) && (!ab.freeEntryOnly || !!s.cards[e.iid]?.enteredFree) && matchFilter(s, this.reg, e.iid, ab.filter, other_), e.iid);
         }
         this.turnTriggers('onOtherSummon', e.iid);
         (s.players[e.player].enteredNamesThisTurn ??= []).push(def(s, this.reg, e.iid).name);
