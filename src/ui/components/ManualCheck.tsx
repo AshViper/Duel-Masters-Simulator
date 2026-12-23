@@ -15,9 +15,24 @@ export function manualInfo(card: CardDefinition): Required<ManualInfo> {
   return { card, lines: manualLines(card) };
 }
 
-// 一度「自動」と分かったカードは次から取得せずに飛ばす（手動のカードは読み取りが良くなり得るので毎回調べる）
+// 一度「自動」と分かったカードは ID だけ覚える。手動のカードは取得した中身を覚えて、取り直さずに今の読み取りで判定し直す
 const AUTO_KEY = 'dm-sim:official-auto';
-const loadAuto = () => new Set<string>(JSON.parse(localStorage.getItem(AUTO_KEY) ?? '[]'));
+const MANUAL_KEY = 'dm-sim:official-manual';
+const load = <T,>(key: string, empty: string): T => JSON.parse(localStorage.getItem(key) ?? empty) as T;
+
+export async function judgeCard(id: string, fetchDetail: () => Promise<OfficialCardDetail>): Promise<ManualInfo> {
+  if (load<string[]>(AUTO_KEY, '[]').includes(id)) return { lines: [] };
+  const cache = load<Record<string, OfficialCardDetail>>(MANUAL_KEY, '{}');
+  const detail = cache[id] ?? (await fetchDetail());
+  const info = manualInfo(convertOfficialCard(detail));
+  const isAuto = info.lines.length === 0;
+  if (isAuto) localStorage.setItem(AUTO_KEY, JSON.stringify([...load<string[]>(AUTO_KEY, '[]'), id]));
+  if (isAuto !== id in cache) return info; // 覚えている内容は変わらない
+  if (isAuto) delete cache[id];
+  else cache[id] = detail;
+  localStorage.setItem(MANUAL_KEY, JSON.stringify(cache));
+  return info;
+}
 
 /** 表示中のページを1枚ずつ調べる。詳細は中継が間隔をあけて取得し、しばらく覚えている */
 export function useManualCheck(result: OfficialSearchResult | null) {
@@ -29,20 +44,13 @@ export function useManualCheck(result: OfficialSearchResult | null) {
     if (!check || !result) return;
     let stop = false;
     void (async () => {
-      const auto = loadAuto();
       for (const c of result.cards) {
         try {
+          // 保存済みは手元の定義で調べる
           const saved = useApp.getState().registry[officialCardId(c.id)];
-          // 保存済みは手元の定義で調べる（通信しないので覚えた結果より優先）
-          if (!saved && auto.has(c.id)) {
-            setManual((m) => ({ ...m, [c.id]: { lines: [] } }));
-          } else {
-            const card = saved ?? convertOfficialCard(await api<OfficialCardDetail>(`/dm-api/detail?id=${encodeURIComponent(c.id)}`));
-            if (stop) return;
-            const info = manualInfo(card);
-            setManual((m) => ({ ...m, [c.id]: info }));
-            if (!saved && info.lines.length === 0) localStorage.setItem(AUTO_KEY, JSON.stringify([...auto.add(c.id)]));
-          }
+          const info = saved ? manualInfo(saved) : await judgeCard(c.id, () => api<OfficialCardDetail>(`/dm-api/detail?id=${encodeURIComponent(c.id)}`));
+          if (stop) return;
+          setManual((m) => ({ ...m, [c.id]: info }));
         } catch {
           // 取得できないカードは印なしのまま
         }
