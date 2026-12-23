@@ -1,1 +1,0 @@
-import {createServer} from 'vite';const s=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom',logLevel:'silent'});const g=await s.ssrLoadModule('/src/core/cards/textParser.ts');for(const x of process.argv.slice(2))console.log(g.lineDefKey(x));await s.close()
