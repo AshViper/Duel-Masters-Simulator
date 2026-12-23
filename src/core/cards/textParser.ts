@@ -3450,7 +3450,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
   let buzz: { cost: number; key: string } | null = null;
   let drive = false;
   // 「（このクリーチャー／これをクロスしたクリーチャー）で攻撃するかわりに、タップして次の能力を使ってもよい」：次の行がその能力
-  let pendingTap: { viaEquip: boolean; key: string } | null = null;
+  let pendingTap: { viaEquip: boolean; key: string; lendTo?: CardFilter } | null = null;
   // シールド・フォース：{l} で始まる行は、選んだシールドがある間だけ働く
   const labelConds: Record<string, Condition> = {};
   const lines = splitAbilityLines(text);
@@ -3485,7 +3485,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       }
       const effects = parseOverloadBody(nfkc.replace(/^(?:\{[a-zA-Z]+\}|[a-zA-Z](?![a-zA-Z]))\s*/, ''), options);
       if (effects) {
-        result.abilities.push({ when: 'onTapAbility', effects, ...(tap.viaEquip ? { viaEquip: true } : {}) });
+        result.abilities.push(tap.lendTo ? { when: 'onTapLent', filter: tap.lendTo, effects } : { when: 'onTapAbility', effects, ...(tap.viaEquip ? { viaEquip: true } : {}) });
         result.parsedLines.push(tap.key, key);
       } else result.manualLines.push(tap.key, key);
       continue;
@@ -3555,9 +3555,15 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       } else result.manualLines.push(rawLine);
       continue;
     }
-    const tapM = kind === 'creature' && !options.length ? modernWording(nfkc).replace(/\s+/g, '').match(/^(この|これをクロスした|これを装備した)クリーチャーで攻撃するかわりに、?タップして(?:次の|その)(?:[a-zA-Z]|\{[a-zA-Z]+\})?能力を使ってもよい。?$/) : null;
+    const tapM = kind === 'creature' && !options.length ? modernWording(nfkc).replace(/\s+/g, '').match(/^(この|これをクロスした|これを装備した)クリーチャーで攻撃する[代か]わりに、?タップして(?:次の|その)(?:[a-zA-Z]|\{[a-zA-Z]+\})?能力を使ってもよい。?$/) : null;
     if (tapM) {
       pendingTap = { viaEquip: tapM[1] !== 'この', key: rawLine };
+      continue;
+    }
+    // 「自分の闇のクリーチャーをタップし、攻撃する代わりに次の能力を使ってもよい」：次の行が、他のクリーチャーにも使わせる能力
+    const lendM = kind === 'creature' && !options.length ? nfkc.replace(/\s+/g, '').match(/^(?:このクリーチャーがバトルゾーンにある間、)?(?:バトルゾーンにある)?自分の([光水闇火自])然?のクリーチャーをタップし、攻撃する[代か]わりに次の能力を使ってもよい。?$/) : null;
+    if (lendM) {
+      pendingTap = { viaEquip: false, key: rawLine, lendTo: { civilization: CIV[lendM[1] === '自' ? '自然' : lendM[1]] } };
       continue;
     }
     // O・ドライブ：「{o} [ll01] このクリーチャーが出た時、〜」の能力は、そのコストを追加で支払った時に得る

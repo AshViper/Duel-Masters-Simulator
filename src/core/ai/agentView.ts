@@ -82,7 +82,7 @@ function describeAction(state: GameState, reg: CardRegistry, me: PlayerId, a: Ac
     case 'ATTACK':
       return `攻撃：${l(a.attacker)} → ${a.target.kind === 'player' ? '相手プレイヤー' : l(a.target.iid)}`;
     case 'TAP_ABILITY':
-      return `タップして能力を使う：${l(a.iid)}`;
+      return `タップして能力を使う：${l(a.iid)}${a.via ? `（${l(a.via)} の能力）` : ''}`;
     case 'NEXT_PHASE':
       return '次のフェイズへ進む';
     case 'END_TURN':

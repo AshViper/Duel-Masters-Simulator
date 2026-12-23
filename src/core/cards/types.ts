@@ -944,6 +944,8 @@ export type EffectDef =
   | { type: 'destroyTopCard'; target?: TargetSpec; iid?: string; to?: 'mana' }
   /** 手札をすべて山札に加えてシャッフルし、同じ枚数を引く */
   | { type: 'redrawHand'; who: 'self' | 'both' }
+  /** この攻撃では、ブロックしてもバトルをしない（両方タップしたまま） */
+  | { type: 'skipBattle' }
   /**
    * 選んだカードの中から、持ち主が1枚選んで手札に戻し、残りを破壊する（マナゾーンのカードは墓地に置く）。
    * picked: エンジン内部用（選んだカード）
@@ -1249,6 +1251,8 @@ export const TRIGGER_EVENTS = [
   'onCrossed',
   /** 「（このクリーチャーで）攻撃するかわりに、タップして次の能力を使ってもよい」の能力（TAP_ABILITY で使う） */
   'onTapAbility',
+  /** 「自分の（filter の）クリーチャーをタップし、攻撃するかわりに次の能力を使ってもよい」：他のクリーチャーにも使わせる能力（TAP_ABILITY の via で使う） */
+  'onTapLent',
   /** このクリーチャーの各ブレイクの前に（攻撃によるブレイクを1つずつに分け、その前に誘発する） */
   'onBeforeBreak',
   /** このクリーチャーの「EXライフ」シールドが離れた時 */
@@ -1829,6 +1833,10 @@ export interface Keywords {
   battleWinBreak?: boolean;
   /** 自分の他のアンタップしているクリーチャーをこの数タップしなければ、攻撃できない */
   tapOthersToAttack?: number;
+  /** 自分の他のクリーチャーをこの数破壊しなければ、攻撃できない */
+  destroyOthersToAttack?: number;
+  /** 条件に合うクリーチャーだけを攻撃できる（プレイヤーは攻撃できない） */
+  attackOnly?: CardFilter;
   /** 可能なら、パワーがこの数以下のクリーチャーを攻撃する */
   attackPowerAtMostIfAble?: number;
   /** バトルゾーンか墓地にある間、すべての文明を持つ */
@@ -2008,6 +2016,8 @@ export interface Keywords {
   shieldSaveByUnder?: boolean;
   /** このターン、クリーチャーではないカードを実行していなければ召喚できない */
   summonNeedsNonCreaturePlayed?: boolean;
+  /** このターン、呪文を唱えていなければ召喚できない */
+  summonNeedsSpellCast?: boolean;
   /** このカードをデッキに入れるなら、デッキの枚数を増やす */
   deckPlus?: number;
   /** 【B・ソウル】（それ自体は効果のない目印。ほかのカードが参照する） */

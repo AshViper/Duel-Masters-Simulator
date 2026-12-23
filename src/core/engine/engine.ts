@@ -35,6 +35,7 @@ import {
   isCastleDef,
   isFortified,
   canTapAbility,
+  tapAbilitySources,
   godLinkKinds,
   handProtected,
   altPlaysOf,
@@ -461,6 +462,9 @@ export class Ctx {
           this.triggerFrom(a.iid, 'onTapAbility');
           return this.run();
         }
+        const sources = tapAbilitySources(s, this.reg, a.player, a.iid);
+        const via = a.via ?? sources[0];
+        if (!sources.includes(via)) throw new IllegalAction('この能力は使えません');
         if (s.phase !== 'attack') {
           s.phase = 'attack';
           this.emit({ type: 'PHASE_CHANGED', phase: 'attack' });
@@ -468,7 +472,8 @@ export class Ctx {
         s.cards[a.iid].tapped = true;
         this.emit({ type: 'CREATURE_TAPPED', iid: a.iid });
         this.log(`${this.name(a.iid)} は攻撃するかわりにタップして能力を使う`, a.player);
-        this.triggerFrom(a.iid, 'onTapAbility');
+        if (via === a.iid) this.triggerFrom(a.iid, 'onTapAbility');
+        this.triggerFrom(via, 'onTapLent', (ab) => matchFilter(s, this.reg, a.iid, ab.filter), a.iid);
         return this.run();
       }
     }
@@ -1039,6 +1044,8 @@ export class Ctx {
     // 「自分の他のアンタップしているクリーチャーを2体タップしなければ、攻撃できない」
     const tapCost = keywords(s, this.reg, attacker).tapOthersToAttack;
     if (tapCost) s.queue.push(...this.effectTasks(player, attacker, [{ type: 'tap', target: { owner: 'self', zone: 'battle', count: tapCost, filter: { cardType: 'creature', excludeSelf: true, untapped: true } } }]));
+    const killCost = keywords(s, this.reg, attacker).destroyOthersToAttack;
+    if (killCost) s.queue.push(...this.effectTasks(player, attacker, [{ type: 'destroy', target: { owner: 'self', zone: 'battle', count: killCost, filter: { cardType: 'creature', excludeSelf: true } } }]));
     s.combat = { attacker, attackingPlayer: player, target, ...(sClass.length ? { sClassEligible: sClass } : {}) };
     const tname = target.kind === 'player' ? s.players[other(player)].name : this.name(target.iid);
     this.log(`${this.name(attacker)} が ${tname} を攻撃`, player);
@@ -2319,6 +2326,10 @@ export class Ctx {
         return false;
 
       case 'battle': {
+        if (s.combat?.noBattle) {
+          s.combat = null;
+          return false;
+        }
         if ([task.attacker, task.defender].some((x) => s.cards[x]?.zone === 'battle' && keywords(s, this.reg, x).noBattle)) return false;
         const alive = (i: string) => s.cards[i]?.zone === 'battle';
         if (!alive(task.attacker) || !alive(task.defender)) {
@@ -4556,7 +4567,7 @@ export class Ctx {
       case 'optional': {
         // 「〜を1体選び、〜に戻してもよい」：選ぶ画面で0体（戻さない）も選べるようにする（確認を挟むと「はい」の後に取り消せない）
         const only = e.effects.length === 1 && !e.otherwise ? e.effects[0] : undefined;
-        if (only?.type === 'move' && only.target.zone === 'battle' && typeof only.target.count === 'number' && !only.target.iids && !only.target.ref && only.target.chooser !== 'owner') {
+        if (only?.type === 'move' && only.target.zone === 'battle' && typeof only.target.count === 'number' && !only.target.iids && !only.target.countExact && !only.target.ref && only.target.chooser !== 'owner') {
           this.insertFront(...this.effectTasks(controller, source, [{ ...only, target: { ...only.target, upTo: true } }]));
           return false;
         }
@@ -5921,6 +5932,9 @@ export class Ctx {
         this.emit({ type: 'CREATURE_LEFT', player: inst.owner, iid: top, to });
         return false;
       }
+      case 'skipBattle':
+        if (s.combat) s.combat.noBattle = true;
+        return false;
       case 'redrawHand': {
         for (const p of e.who === 'both' ? [controller, opp] : [controller]) {
           const hand = handCards(s, p).filter((x) => x !== source);

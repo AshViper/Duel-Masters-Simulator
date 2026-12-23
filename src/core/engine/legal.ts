@@ -1,6 +1,6 @@
 import { applyAction } from './engine';
 import type { CardRegistry } from '../cards/registry';
-import { attackTargets, canPlay, canTapAbility, forcedAttackers, canPlayAlt, altPlaysOf, choosePayment, def, defaultEvolveSources, evolveSourceCandidates, multiEvolveSpec, evolutionBases, fushigiCandidates, isIdle, minimalSacrifice, canChargeCard } from './queries';
+import { attackTargets, canPlay, canTapAbility, tapAbilitySources, forcedAttackers, canPlayAlt, altPlaysOf, choosePayment, def, defaultEvolveSources, evolveSourceCandidates, multiEvolveSpec, evolutionBases, fushigiCandidates, isIdle, minimalSacrifice, canChargeCard } from './queries';
 import type { Action, GameState, PlayerId } from './types';
 
 /**
@@ -62,7 +62,8 @@ export function getLegalActions(state: GameState, reg: CardRegistry, player: Pla
   if (state.phase === 'charge' || state.phase === 'main' || state.phase === 'attack') {
     for (const iid of P.zones.battle) {
       for (const target of attackTargets(state, reg, player, iid)) out.push({ type: 'ATTACK', player, attacker: iid, target });
-      if (canTapAbility(state, reg, player, iid)) out.push({ type: 'TAP_ABILITY', player, iid });
+      if (canTapAbility(state, reg, player, iid))
+        for (const via of tapAbilitySources(state, reg, player, iid)) out.push({ type: 'TAP_ABILITY', player, iid, ...(via === iid ? {} : { via }) });
     }
   }
   for (const iid of P.zones.mana) if (canTapAbility(state, reg, player, iid)) out.push({ type: 'TAP_ABILITY', player, iid });

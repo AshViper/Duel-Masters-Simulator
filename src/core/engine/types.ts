@@ -424,6 +424,8 @@ export interface CombatState {
   target: AttackTarget;
   /** ブロックしたクリーチャー */
   blocker?: string;
+  /** ブロックしてもバトルをしない（skipBattle） */
+  noBattle?: boolean;
   /** 必ずこのクリーチャーがブロックする */
   forcedBlocker?: string;
   /** S級侵略：攻撃する時に墓地・マナゾーン・バトルゾーンにあったS級侵略のカード */
@@ -536,7 +538,7 @@ export type Action =
   /** クロスギアを、コストを支払って自分のクリーチャーにクロスする（付け替える） */
   | { type: 'CROSS'; player: PlayerId; iid: string; target: string; manaIids?: string[] }
   /** 「攻撃するかわりに、タップして次の能力を使ってもよい」：このクリーチャー（またはクロスしたクロスギア）の能力を使う */
-  | { type: 'TAP_ABILITY'; player: PlayerId; iid: string }
+  | { type: 'TAP_ABILITY'; player: PlayerId; iid: string; /** 能力を使わせるカード（省略：自分かクロスギアの能力。なければ使わせてくれる最初のカード） */ via?: string }
   /** ループ証明（loop.ts）：記録開始 → 1周分を操作 → 証明 → 相手の承認 → 勝敗がつくまでくり返す */
   | { type: 'LOOP_START'; player: PlayerId }
   | { type: 'LOOP_PROVE'; player: PlayerId }

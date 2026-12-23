@@ -580,9 +580,15 @@ export function canTapAbility(state: GameState, reg: CardRegistry, player: Playe
   // マナゾーンにあるカードの「攻撃の前に、このカードをタップしてもよい」（土地）
   if (inst?.zone === 'mana')
     return inst.owner === player && state.activePlayer === player && isIdle(state) && !inst.tapped && inst.faceUp !== false && (state.phase === 'charge' || state.phase === 'main') && (def(state, reg, iid).abilities ?? []).some((a) => a.when === 'onTapAbility' && a.fromMana && (!a.condition || evalCondition(state, reg, player, a.condition, false, iid)));
-  if (!canAttackWith(state, reg, player, iid)) return false;
-  if ((def(state, reg, iid).abilities ?? []).some((a) => a.when === 'onTapAbility' && !a.viaEquip)) return true;
-  return state.players[player].zones.battle.some((b) => state.cards[b].equippedTo === iid && (def(state, reg, b).abilities ?? []).some((a) => a.when === 'onTapAbility' && a.viaEquip));
+  return canAttackWith(state, reg, player, iid) && tapAbilitySources(state, reg, player, iid).length > 0;
+}
+
+/** このクリーチャーがタップして使える能力の出どころ：自分自身（クロスしたギアの能力を含む）と、能力を使わせてくれる自分のクリーチャー */
+export function tapAbilitySources(state: GameState, reg: CardRegistry, player: PlayerId, iid: string): string[] {
+  const has = (b: string, viaEquip: boolean) => (def(state, reg, b).abilities ?? []).some((a) => a.when === 'onTapAbility' && !!a.viaEquip === viaEquip);
+  const own = has(iid, false) || state.players[player].zones.battle.some((b) => state.cards[b].equippedTo === iid && has(b, true));
+  const lent = battleCards(state, reg, player).filter((b) => (def(state, reg, b).abilities ?? []).some((a) => a.when === 'onTapLent' && matchFilter(state, reg, iid, a.filter)));
+  return own ? [iid, ...lent.filter((b) => b !== iid)] : lent;
 }
 
 /** このクリーチャーにクロスされているクロスギア */
@@ -1243,6 +1249,7 @@ export function playRestriction(state: GameState, reg: CardRegistry, player: Pla
     const limit = playLimitReached(state, reg, player, spell ? 'spell' : 'creature') ?? playLimitReached(state, reg, player, 'play');
     if (limit) return limit;
   }
+  if (isCreatureType(face.type) && d.keywords?.summonNeedsSpellCast && !state.players[player].spellsThisTurn) return 'このターン、呪文を唱えていないので召喚できません';
   if (isCreatureType(face.type) && d.keywords?.summonNeedsNonCreaturePlayed && !(state.players[player].playedThisTurn ?? []).some((x) => state.cards[x] && !isCreatureType(def(state, reg, x).type)))
     return 'このターン、クリーチャーではないカードを実行していないので召喚できません';
   if (isCreatureType(face.type)) {
@@ -1287,6 +1294,7 @@ function canAttackWithImpl(state: GameState, reg: CardRegistry, player: PlayerId
   if (!battleCards(state, reg, player).includes(iid)) return false;
   const kw = keywords(state, reg, iid);
   if (kw.cannotAttack && !kw.attackPlayersAnyway) return false;
+  if (kw.destroyOthersToAttack && battleCards(state, reg, player).filter((b) => b !== iid && isCreatureType(def(state, reg, b).type)).length < kw.destroyOthersToAttack) return false;
   if (kw.tapOthersToAttack && battleCards(state, reg, player).filter((b) => b !== iid && !state.cards[b].tapped).length < kw.tapOthersToAttack) return false;
   // 裏返る前の最終禁断フィールド：自分はコマンド・イニシャルズ・名前に《禁断》とあるクリーチャーでしか攻撃できない
   if (state.players[player].zones.battle.some((b) => !state.cards[b].flipped && !!reg[state.cards[b].cardId]?.forbidden?.final)) {
@@ -1303,7 +1311,8 @@ function canAttackWithImpl(state: GameState, reg: CardRegistry, player: PlayerId
 
 export function attackTargets(state: GameState, reg: CardRegistry, player: PlayerId, iid: string): AttackTarget[] {
   return cached(state, `at:${player}:${iid}`, () => {
-    const out = attackTargetsImpl(state, reg, player, iid);
+    const only = keywords(state, reg, iid).attackOnly;
+    const out = attackTargetsImpl(state, reg, player, iid).filter((t) => !only || (t.kind === 'player' ? !!keywords(state, reg, iid).attackPlayersAnyway : matchFilter(state, reg, t.iid, only)));
     const face = out.filter((t) => t.kind === 'player');
     return face.length && keywords(state, reg, iid).mustTargetPlayer ? face : out;
   });
