@@ -385,7 +385,8 @@ function findLineDef(line: string, options: string[], kind: 'creature' | 'spell'
     lineDefTable = { revision, map: new Map(Object.entries(defs).map(([k, v]) => [lineDefKey(k), v])), loose: new Map(Object.entries(defs).map(([k, v]) => [looseKey(lineDefKey(k)), v])) };
   }
   const key = lineDefKey(line, options);
-  return lineDefTable.map.get(key) ?? lineDefTable.loose.get(looseKey(key)) ?? patternLineDef(key, kind) ?? officialLineDef(key, kind, useOfficial) ?? (useOfficial ? classicLineDef(key) : undefined);
+  // 表記ゆれの引き当ては、ほかの読み方で読めない時だけ（先にすると、正しく読める行を古い定義で上書きする）
+  return lineDefTable.map.get(key) ?? patternLineDef(key, kind) ?? officialLineDef(key, kind, useOfficial) ?? (useOfficial ? (classicLineDef(key) ?? lineDefTable.loose.get(looseKey(key))) : undefined);
 }
 
 /** 1行まるごとの言い換え（officialRestate.ts）。なければ undefined */
