@@ -137,7 +137,7 @@ export function normalizeText(s: string): string {
   // 入れ子のカッコにも対応して内側から消す
   for (let i = 0; i < 3; i++) t = t.replace(/\([^()]*\)/g, '');
   // 「G・ゼロ―」「S・バック-」「龍解?」：能力語の見出しの後の記号は「：」と同じ
-  t = t.replace(/^(G・ゼロ|S・バック|セイバー|ウルトラ・セイバー|城|龍解|革命0トリガー)[-?]/, '$1:');
+  t = t.replace(/^(G・ゼロ|S・バック|セイバー|ウルトラ・セイバー|城|龍解|革命0トリガー)[-?]/, '$1:').replace(/^進化\?/, '進化-');
   return fixWording(t
     // 「罪・無月の大罪3」：能力語の前の「罪・」は分類の印
     .replace(/^罪・(?=無月の)/, '')
@@ -3473,6 +3473,8 @@ const unread = (r: ParsedAbilities) => r.manualLines.length + (JSON.stringify([r
  *（先に言い換えると、すでに読めている文の読み方まで変わってしまうため）。
  */
 export function parseAbilityText(text: string, kind: 'creature' | 'spell' | 'other'): ParsedAbilities {
+  // 古い公式データ：シールド・フォースの能力が改行で分かれ、「・」が無いものは1行にまとめる
+  text = text.replace(/(シールド・フォース（[^）]*?能力を得る）)\s*\n\s*(このクリーチャーは「ブロッカー」を得る。)\s*\n\s*(このクリーチャーがバトルゾーンを離れる時、バトルゾーンから離れるかわりにとどまる。)/, (_m, a: string, b: string, c: string) => `${a.replace(/次の +能力/, '次の能力')}  ・${b}  ・${c}`);
   // ◇能力：「このクリーチャーの◇能力を使う」の所に、◇の行の本文を入れて読む
   const diamond = text.match(/^◇(.+)$/m);
   if (diamond && text.includes('このクリーチャーの◇能力を使う')) {
