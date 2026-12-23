@@ -5972,6 +5972,7 @@ export class Ctx {
         const top = s.players[controller].zones.deck.slice(-e.count);
         this.log(`山札の上を表向きにした：${top.map((x) => this.name(x)).join('、')}`, controller);
         if (top.length === e.count && top.every((x) => matchFilter(s, this.reg, x, e.filter, source))) this.insertFront(...this.effectTasks(controller, source, e.then));
+        else if (e.else) this.insertFront(...this.effectTasks(controller, source, e.else));
         return false;
       }
       case 'flipAnyOwn': {

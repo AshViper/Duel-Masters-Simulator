@@ -526,6 +526,11 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.notIids?.includes(iid)) return false;
   if (f.putToGraveThisTurn && (inst.zone !== 'graveyard' || inst.graveTurn !== state.turn)) return false;
   if (f.willUntap && inst.skipUntap) return false;
+  if (f.notLastChosen && state.lastChosen?.includes(iid)) return false;
+  if (f.lowestPower) {
+    const all = [...battleCards(state, reg, 0), ...battleCards(state, reg, 1)];
+    if (power(state, reg, iid) > Math.min(...all.map((x) => power(state, reg, x)))) return false;
+  }
   if (f.rarities && !f.rarities.includes(d.rarity ?? '')) return false;
   if (f.sharesCivOwnerGraveSpell && !sharesGraveSpellCiv(state, reg, inst.owner, d.civilizations)) return false;
   if (f.sharesCivOwnerMana && !state.players[inst.owner].zones.mana.some((m) => state.cards[m].faceUp !== false && def(state, reg, m).civilizations.some((c) => c !== 'zero' && def(state, reg, iid).civilizations.includes(c)))) return false;

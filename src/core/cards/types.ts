@@ -247,6 +247,10 @@ export interface CardFilter {
   textIncludes?: string;
   /** 「次にアンタップしない」がまだ付いていない */
   willUntap?: boolean;
+  /** バトルゾーンのクリーチャーの中で、パワーが一番小さい */
+  lowestPower?: boolean;
+  /** 直前に選んだカードではない */
+  notLastChosen?: boolean;
   /** レアリティ（「ベリーレアとスーパーレアのカード」） */
   rarities?: string[];
   /** 持ち主の墓地にある呪文のどれかと同じ文明を持つ（《超電磁マクスウェル Z》） */
@@ -865,7 +869,7 @@ export type EffectDef =
   /** 自分のドラグハートとサイキック・クリーチャーを好きな数、裏返す */
   | { type: 'flipAnyOwn' }
   /** 山札の上から count 枚がすべて filter に合えば then（表向きにするだけで動かさない） */
-  | { type: 'ifTopAll'; count: number; filter: CardFilter; then: EffectDef[] }
+  | { type: 'ifTopAll'; count: number; filter: CardFilter; then: EffectDef[]; else?: EffectDef[] }
   /** ターンの残りをとばす（攻撃・ターンの終わりの処理をせず、すぐに次のターンを始める） */
   | { type: 'skipRestOfTurn' }
   /** そのプレイヤー（効果の持ち主）がゲームに勝つ */
