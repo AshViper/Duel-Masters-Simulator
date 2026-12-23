@@ -4,7 +4,7 @@
 // 照合する文は normalizeText の後の形（空白・カッコの補足なし、半角）。
 import { parseAbilityText, parseMark, parseSubject } from './textParser';
 import { BUILT_IN_LINE_DEFS, type LineDef } from './lineDefs';
-import type { CardFilter, Civilization, Condition, EffectDef, MoveDest, Quantity, StaticAbility, TargetSpec, TriggeredAbility } from './types';
+import type { CardFilter, Civilization, Condition, EffectDef, TriggerEvent, MoveDest, Quantity, StaticAbility, TargetSpec, TriggeredAbility } from './types';
 
 type Kind = 'creature' | 'spell' | 'other';
 type M = RegExpMatchArray;
@@ -38,6 +38,9 @@ const FIXES: [RegExp, string][] = [
 
 /** ふつうに読めない行だけにかける言い換え */
 const REWRITES: [RegExp, string][] = [
+  [/(その中から[^。]*?クリーチャーを1体)選んで出す/g, '$1出す'],
+  [/名前に《([^》]+)》とある自分のクリーチャーがあれば/g, '自分の名前に《$1》とあるクリーチャーがあれば'],
+  [/クリーチャーをすべて持ち主の/g, 'クリーチャーをすべて、持ち主の'],
   [/コストが次に大きいほうに裏返す/g, 'コストが大きいほうに裏返す'],
   [/自分の、フレイム・コマンド・クリーチャーまたは名前に/g, '自分のフレイム・コマンドまたは名前に'],
   [/(メカまたはシノビ)のクリーチャーを1体、出して/g, '$1を1体出して'],
@@ -159,7 +162,7 @@ const REWRITES: [RegExp, string][] = [
   [/重ねつつに出す/g, '重ねつつ出す'],
   [/超次元ゾーンに、置く/g, '超次元ゾーンに置く'],
   [/プレイヤーを1人選んでもよい。そのプレイヤーは、?自身の墓地にあるカードをすべて山札に加えてシャッフルする/g, 'プレイヤー1人の墓地にあるカードをすべて山札に加えてシャッフルしてもよい'],
-  [/プレイヤーを1人選ぶ。そのプレイヤーはカードを(\d+)枚引き、自身の手札を(\d+)枚選んで捨てる/g, 'プレイヤー1人はカードを$1枚引き、手札を$2枚選んで捨てる'],
+  [/プレイヤーを1人選ぶ。そのプレイヤーはカードを(\d+)枚引き、自身の手札を(\d+)枚(?:選んで|選び、)捨てる/g, 'プレイヤー1人はカードを$1枚引き、手札を$2枚選んで捨てる'],
   [
     /(次に召喚する自分の.*?クリーチャーのコストを\d+少なくする)。ただし、?コストは0以下に(?:は)?ならない(?:。そのクリーチャーが出た時、(?:そのターン|このターンの終わりまで|このターン)、そのクリーチャーに(「[^」]+」)を与える)?/g,
     '$1$2',
@@ -462,9 +465,64 @@ const FOE: TargetSpec = { owner: 'opponent', zone: 'battle', count: 1 };
 const DEST: Record<string, MoveDest> = { 出す: 'battle', 手札に戻す: 'hand', 手札に加える: 'hand', マナゾーンに置く: 'mana' };
 
 const SENTENCES: [RegExp, (m: M) => EffectDef[] | null][] = [
+// S04 漆黒の深淵 ジャシン帝
+[/^(?:その後、)?【自分墓地枚数以下】の相手のクリーチャー1体またはタマシードを1枚、破壊する$/,
+  () => [{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { anyOf: [{ cardType: 'creature' }, { cardType: 'tamaseed' }], maxCostCount: { who: 'self', zone: 'graveyard' } } } }]],
+// S06 アポロデス（直前の discardUnder が lastChosen を残す）
+[/^このターン、こうして墓地に置いたカード1枚につき、相手のクリーチャーすべてのパワーを-4000する$/,
+  () => [{ type: 'repeat', per: 'chosen', unit: 1, effects: [{ type: 'powerMod', target: { owner: 'opponent', zone: 'battle', count: 'all', filter: { cardType: 'creature' } }, amount: -4000 }] }]],
+// 042 アウゼスの天黒筺
+[/^そのクリーチャーの持ち主は、自身の山札の上から1枚目をシールド化する$/,
+  () => [{ type: 'deckTopTo', count: 1, to: 'shield', who: 'chosenOwner' }]],
+// 輝跡の大地（直前の「マナゾーンから出す」が lastChosen を残す）
+[/^(?:その後、)?このようにして出したのがクリーチャーなら、選んだクリーチャーと相手のクリーチャー1体をバトルさせてもよい$/,
+  () => [{ type: 'conditional', condition: { type: 'chosenMatches', filter: { cardType: 'creature' } }, then: [
+    { type: 'optional', effects: [{ type: 'fight', fighter: 'chosen', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { cardType: 'creature' } } }] }] }]],
+// 039 喜望
+[/^こうしてタップしたクリーチャー1体につき1回、GR召喚する$/, () => [{ type: 'repeat', per: 'chosen', unit: 1, effects: [{ type: 'grSummon', count: 1 }] }]],
+// 050 ガンナー=パトローラー（前の文で動かしたシールドが chosen に残るか要確認）
+[/^(?:その後、)?こうして墓地に置いたシールドと同じ数、自分の山札の上からシールド化する$/, () => [{ type: 'repeat', per: 'chosen', unit: 1, effects: [{ type: 'addShieldFromDeck', count: 1 }] }]],
+// 033 グレンモルト剣（裏面がクロスギア。to の向きは要確認）
+[/^それがドラゴンなら、このクリーチャーをクロスギア側に裏返す$/, () => [{ type: 'conditional', condition: { type: 'chosenMatches', filter: { race: 'ドラゴン' } }, then: [{ type: 'flipSelf', to: 'back' }] }]],
+// 054 ミステリー・キューブ
+// 084 デモンズ・ライト
+[/^自分の手札(?:にあるカード)?1枚につき、このターン、そのクリーチャーのパワーを-1000する$/, () => [{ type: 'powerMod', target: CHOSEN, amount: -1000, perCount: { who: 'self', zone: 'hand' } }]],
+// 099 オンソク童子
+[/^このクリーチャーがタマシードから進化していれば、カードを1枚引く$/, () => [{ type: 'conditional', condition: { type: 'underHas', filter: { typeLabelIncludes: 'タマシード' } }, then: [{ type: 'draw', count: 1 }] }]],
+
+// 45 タブラサ（Dスイッチ一般形 textParser 4775行が受ける）
+[/^自分のマナゾーンにある裏向きのカードをすべてアンタップする$/, () => [{ type: 'untap', target: { owner: 'self', zone: 'mana', count: 'all', filter: { faceDown: true } } }]],
+// 47 ブリティッシュ・パビリオン
+[/^このターン破壊された自分のクリーチャーをすべて、自分の墓地から手札に戻す$/, () => [{ type: 'move', target: { owner: 'self', zone: 'graveyard', count: 'all', filter: { destroyedThisTurn: true, cardType: 'creature' } }, to: 'hand' }]],
+// 34 アルケミスト・ヒルズ
+[/^自分の墓地と手札を山札に加えてシャッフルし、カードを5枚引く$/, () => [{ type: 'move', target: { owner: 'self', zone: 'hand', count: 'all' }, to: 'deckBottom' }, { type: 'graveyardToDeck' }, { type: 'draw', count: 5 }]],
+// 057 選択肢2の後半（前半の「1枚を手札に加えるかマナゾーンに置く」は読める）
+[/^このクリーチャーから進化できる、【自分マナゾーン枚数以下】のクリーチャーを1体、自分の手札またはマナゾーンから選び、このクリーチャーの上に置く$/,
+  () => [{ type: 'move', target: { owner: 'self', zone: 'hand', extraZones: ['mana'], count: 1, filter: { cardType: 'creature', evolvesOntoSource: true, maxCostCount: { who: 'self', zone: 'mana' } } }, to: 'battle', ontoSource: true }]],
+// 086（直前の lookAtTop が lastChosen を残すことは未確認）
+[/^このようにして表向きにしたカードが多色なら、クリーチャーを1体選び、持ち主の手札に戻してもよい$/,
+  () => [{ type: 'conditional', condition: { type: 'chosenMatches', filter: { multicolor: true } }, then: [{ type: 'optional', effects: [{ type: 'bounce', target: { owner: 'any', zone: 'battle', count: 1, filter: { cardType: 'creature' } } }] }] }]],
+// 023（前半のマナ送りは既存。perCount が turnStatic で効くか未確認）
+[/^このターン、無色ではないクリーチャーすべてのパワーを、自分のマナゾーンにある裏向きのカード1枚につき-2000する$/,
+  () => [{ type: 'turnStatic', static: { type: 'powerMod', amount: -2000, perCount: { who: 'self', zone: 'mana', filter: { faceDown: true } }, appliesTo: { owner: 'any', filter: { not: { civilization: 'zero' } } } } }]],
+  [/^このターン中に攻撃したら、ターンの終わりにそのクリーチャーを山札の下に置く$/, () => [{ type: 'markLeaveIfAttacked' }]],
+  [/^自分は、?その中でコストが一番大きいクリーチャー以上のコストを持つクリーチャーを1体、?自分の手札からコストを支払わずに召喚(?:してもよい|する)$/, () => [{ type: 'move', target: { owner: 'self', zone: 'hand', count: 1, upTo: true, filter: { cardType: 'creature', geMaxCostOfChosen: true } }, to: 'battle' }]],
+// 052 魔誕の死神ベル・ヘル・デ・スカル：SENTENCES に追加。
+// 1文目は choose（upTo・element・maxTotalCost:6）として読めていて、残るのは2文目だけ
+[/^それらをすべて、持ち主のマナゾーンに置くか破壊する$/, () => [{ type: 'chooseOne', options: [
+  { label: 'マナゾーンに置く', effects: [{ type: 'move', target: CHOSEN, to: 'mana' }] },
+  { label: '破壊する', effects: [{ type: 'destroy', target: CHOSEN }] } ] }]],
+  [/^このクリーチャーから進化できるコスト(\d+)以下のクリーチャーを1体、自分の墓地からこのクリーチャーの上に(?:置いてもよい|置く)$/, (m) => [{ type: 'evolveOntoSelf', count: 1, nameIncludes: '', fromHandMaxCost: n(m[1]), fromZone: 'graveyard' }]],
+  [/^それがこのクリーチャーの下にあった最後の1枚でフェニックス・カードなら、自分はゲームに勝つ$/, () => [{ type: 'winIfLastUnder', race: 'フェニックス' }]],
+  [/^次の自分のターンのはじめまで、その捨てたカードと同じコストの相手のクリーチャーはすべて、攻撃もブロックもできない$/, () => [{ type: 'lockCostOfChosen', attackBlock: true }]],
+  [/^自分のマナゾーンにある.{0,4}ドラゴン.{0,8}の枚数以下のコストを持つエレメントを1つ、自分の超次元ゾーンから(?:出してもよい|出す)$/, () => [{ type: 'move', target: { owner: 'self', zone: 'hyperspatial', count: 1, upTo: true, element: true, filter: { maxCostCount: { who: 'self', zone: 'mana', filter: { race: 'ドラゴン' } } } }, to: 'battle' }]],
+  // ウエポンの装備はエンジンが自動で行う
+  [/^それがウエポンなら、このクリーチャーに装備する$/, () => []],
+// T06 ボスカツ（SENTENCES。discardRandom は捨てたカードを lastChosen に残す）
+[/^その捨てた(?:手札|カード)と同じ文明を持つ、コスト8以下の多色クリーチャーを1体、自分の手札から出(?:す|してもよい)$/, () => [{ type: 'move', target: { owner: 'self', zone: 'hand', count: 1, upTo: true, filter: { cardType: 'creature', maxCost: 8, multicolor: true, refCivs: true } }, to: 'battle' }]],
+  [/^引いた枚数より1枚少ない枚数、自分の手札を捨てる$/, () => [{ type: 'repeat', per: { who: 'opponent', zone: 'hand' }, unit: 1, plus: -1, effects: [{ type: 'move', target: { owner: 'self', zone: 'hand', count: 1 }, to: 'graveyard' }] }]],
 [/^こうして手札に加えたカードが火で、自分のマナゾーンに水文明があれば、相手のエレメントを1つ選び、持ち主の手札に戻す$/, () => [{ type: 'conditional', condition: { type: 'and', conditions: [{ type: 'chosenMatches', filter: { civilization: 'fire' } }, { type: 'compare', left: { who: 'self', zone: 'mana', filter: { civilization: 'water' } }, op: '>=', right: 1 }] }, then: [{ type: 'move', target: { owner: 'opponent', zone: 'battle', count: 1, element: true }, to: 'hand' }] }]],
-[/^自分のマナゾーンにあるドラゴン・カードの枚数以下のコストを持つエレメントを1つ、自分の超次元ゾーンから出してもよい。それがウエポンなら、このクリーチャーに装備する$/, () => [{ type: 'move', target: { owner: 'self', zone: 'hyperspatial', count: 1, upTo: true, element: true, filter: { maxCostCount: { who: 'self', zone: 'mana', filter: { race: 'ドラゴン' } } } }, to: 'battle' }, { type: 'equipChosenWeapon', to: 'self' }]],
-[/^こうして破壊したエレメントのコストの合計以下のコストを持つクリーチャーを1体、自分の手札からコストを支払わずに召喚してもよい$/, () => [{ type: 'move', target: { owner: 'self', zone: 'hand', count: 1, upTo: true, filter: { cardType: 'creature', maxCostSumOfChosen: true } }, to: 'battle' }]],
+[/^こうして破壊したエレメントのコストの合計以下のコストを持つクリーチャーを1体、自分の手札からコストを支払わずに召喚(?:してもよい|する)$/, () => [{ type: 'move', target: { owner: 'self', zone: 'hand', count: 1, upTo: true, filter: { cardType: 'creature', maxCostSumOfChosen: true } }, to: 'battle' }]],
   [/^それがドラゴン・カードなら、この呪文を、唱えた後で墓地に置くかわりに手札に(?:加える|戻す)$/, () => [{ type: 'conditional', condition: { type: 'chosenMatches', filter: { race: 'ドラゴン' } }, then: [{ type: 'returnThisSpell' }] }]],
   [/^その選んだクリーチャーとこれを装備したクリーチャーをバトルさせる$/, () => [{ type: 'fight', target: CHOSEN, fighter: 'equipHost' }]],
   [/^自分の墓地にあるクリーチャーを1体、その下に(?:置く|置いてもよい)$/, () => [{ type: 'tuckUnder', from: 'graveyard', host: 'event' }]],
@@ -479,7 +537,7 @@ const SENTENCES: [RegExp, (m: M) => EffectDef[] | null][] = [
   [/^こうして墓地に置いたカード1枚につき、そのカードのコスト以下のサイキック・クリーチャーを1体、自分の超次元ゾーンから出(?:す|してもよい)$/, () => [{ type: 'hyperPerChosenCost' }]],
   [/^こうして捨てたカードのいずれかと同じコストを持つ相手のクリーチャーを1体選び、持ち主の手札に戻す$/, () => [{ type: 'move', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { cardType: 'creature', costInChosen: true } }, to: 'hand' }]],
   [/^相手の、?クリーチャー1体またはシールドを1つ選び、持ち主のマナゾーンに置く$/, () => [{ type: 'move', target: { owner: 'opponent', zone: 'battle', extraZones: ['shield'], count: 1, filter: { anyOf: [{ cardType: 'creature' }, { not: { cardType: 'creature' } }] } }, to: 'mana' }]],
-  [/^コスト(\d+)以下の闇の、?クリーチャーまたはオーラを1つ、自分の墓地から出す$/, (m) => [{ type: 'move', target: { owner: 'self', zone: 'graveyard', count: 1, filter: { civilization: 'darkness', maxCost: n(m[1]), anyOf: [{ cardType: 'creature' }, { typeLabelIncludes: 'オーラ' }] } }, to: 'battle' }]],
+  [/^コスト(\d+)以下の闇の、?クリーチャー(?:1体)?または(?:コスト\d+以下の)?(?:闇の)?オーラを1[つ枚]、自分の墓地から出す$/, (m) => [{ type: 'move', target: { owner: 'self', zone: 'graveyard', count: 1, filter: { civilization: 'darkness', maxCost: n(m[1]), anyOf: [{ cardType: 'creature' }, { typeLabelIncludes: 'オーラ' }] } }, to: 'battle' }]],
   [/^自分の山札の上から1枚を表向きでシールド化する$/, () => [{ type: 'deckTopTo', count: 1, to: 'shield', faceUp: true }]],
   [/^(?:このターン、)?次に召喚する自分のクリーチャーのコストを(\d+)少なくし、出たら「スピードアタッカー」を与える$/, (m) => [{ type: 'nextSummonDiscount', amount: n(m[1]), min: 1, grant: { speedAttacker: true } }]],
   [/^《[^》]+》以外のクリーチャーの名前を1つ選ぶ$/, () => [{ type: 'chooseName' }]],
@@ -493,7 +551,7 @@ const SENTENCES: [RegExp, (m: M) => EffectDef[] | null][] = [
   [/^このターンの攻撃中、そのクリーチャーのパワーは\+(\d+)される$/, (m) => [{ type: 'powerMod', target: CHOSEN, amount: n(m[1]) }]],
   [/^自分の山札からカードを1枚さがして表向きにし、自分のマナゾーンに置く$/, () => [{ type: 'lookAtTop', count: 99, pickCount: 1, pickTo: 'mana', restTo: 'shuffle' }]],
   [/^このクリーチャーと相手のクリーチャー(?:を)?1体を?バトルさせる$/, () => [{ type: 'fight', target: FOE }]],
-  [/^(?:その)?選んだクリーチャーとこのクリーチャーをバトルさせる$/, () => [{ type: 'fight', target: CHOSEN }]],
+  [/^(?:進化の後、)?(?:その)?選んだクリーチャーとこのクリーチャーをバトルさせる$/, () => [{ type: 'fight', target: CHOSEN }]],
   [/^このクリーチャーと(?:その)?選んだクリーチャーをバトルさせる$/, () => [{ type: 'fight', target: CHOSEN }]],
   [/^(?:その後、)?山札をシャッフルする$/, () => [{ type: 'shuffleDeck' }]],
   [/^自分のシールドが1(?:枚|つ)でもあれば、裏向きのまま1(?:枚|つ)選び、自分の墓地に置く$/, () => [{ type: 'move', target: { owner: 'self', zone: 'shield', count: 1 }, to: 'graveyard' }]],
@@ -505,7 +563,7 @@ const SENTENCES: [RegExp, (m: M) => EffectDef[] | null][] = [
       return f && Object.keys(f).length ? [{ type: 'move', target: { owner: 'self', zone: 'mana', extraZones: ['graveyard'], count: 99, upTo: true, filter: { ...f, cardType: 'creature' } }, to: 'battle' }] : null;
     },
   ],
-  [/^次の相手のターン、?相手はクリーチャーを(\d+)体しか出せない$/, (m) => [{ type: 'turnStatic', static: { type: 'playLimit', who: 'opponent', what: 'creature', max: n(m[1]) }, untilNextTurn: true, onlyOpponentTurn: true }]],
+  [/^次の相手のターン(?:中)?、?相手はクリーチャーを(\d+)体しか出せない$/, (m) => [{ type: 'turnStatic', static: { type: 'playLimit', who: 'opponent', what: 'creature', max: n(m[1]) }, untilNextTurn: true, onlyOpponentTurn: true }]],
   [/^(?:その後、)?各プレイヤーはカードを(\d+)枚まで引く$/, (m) => [{ type: 'draw', count: n(m[1]), upTo: true, who: 'both' }]],
   [/^(?:その後、)?裁きの紋章を1枚、?自分の手札からコストを支払わずに唱える$/, () => [{ type: 'playFromHandFree', filter: { race: '裁きの紋章', cardType: 'spell' } }]],
   [
@@ -770,7 +828,7 @@ const SENTENCES: [RegExp, (m: M) => EffectDef[] | null][] = [
   [/^自分の山札の上から(\d+)枚のうち1枚をシールド化し、残りを手札に加える$/, (m) => [{ type: 'lookAtTop', count: n(m[1]), pickCount: 1, pickTo: 'shield', mustPick: true, restTo: 'hand' }]],
   [/^プレイヤー1人の墓地にあるカードをすべて山札に加えてシャッフルする$/, () => [{ type: 'graveyardToDeck', who: 'choose' }]],
   [
-    /^プレイヤー1人はカードを(\d+)枚引き、手札を(\d+)枚選んで捨てる$/,
+    /^プレイヤー1人はカードを(\d+)枚引き、手札を(\d+)枚(?:選んで|選び、)捨てる$/,
     (m) => [{ type: 'chooseOne', options: (['self', 'opponent'] as const).map((o) => ({ label: o === 'self' ? '自分' : '相手', effects: [{ type: 'draw' as const, count: n(m[1]), ...(o === 'opponent' ? { who: o } : {}) }, { type: 'move' as const, target: { owner: o, zone: 'hand' as const, count: n(m[2]), ...(o === 'opponent' ? { chooser: 'owner' as const } : {}) }, to: 'graveyard' as const }] })) }],
   ],
   [/^相手は(?:それ|そのクリーチャー)を山札の上か下に置く$/, () => [{ type: 'ownerTopOrBottom' }]],
@@ -994,7 +1052,7 @@ const SENTENCES: [RegExp, (m: M) => EffectDef[] | null][] = [
     (m) => [{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: n(m[2]), filter: { ...(m[1] ? np(`${m[1]}クリーチャー`) : {}), cardType: undefined, anyOf: [{ cardType: 'creature' }, { cardType: 'tamaseed' }] } } }],
   ],
   [
-    /^次の自分のターンのはじめまで、そのシールドカードに「S・トリガー」を与える$/,
+    /^次の自分のターンのはじめまで、そのシールド(?:カード)?に「S・トリガー」を与える$/,
     () => [{ type: 'turnStatic', static: { type: 'shieldTriggerGrant', filter: {}, allSides: true, chosenOnly: true }, untilNextTurn: true }],
   ],
   [
@@ -1176,6 +1234,914 @@ const CIV_JA: Record<string, 'light' | 'water' | 'darkness' | 'fire' | 'nature'>
 /** 25ex3 の下書き用 */
 const SPELL = (effects: EffectDef[]): LineDef => ({ abilities: [{ when: 'onCast', effects }] });
 const LINES: LineRule[] = [
+// S06 アポロデス
+[/^(?:相手がこのクリーチャーを選んだ|このクリーチャーが相手に選ばれた)時、相手のシールドを2つ選び、相手はそれを墓地に置く$/,
+  () => ({ abilities: [{ when: 'onTargeted', effects: [{ type: 'move', target: { owner: 'opponent', zone: 'shield', count: 2 }, to: 'graveyard' }] }] })],
+// S12 ヴィルジャベリン（3か所を順に選んで置く。本来の「同時」ではない）
+[/^このクリーチャーが出た時、相手のカードをバトルゾーンから1枚、マナゾーンから1枚、さらに相手の手札から見ないで1枚、?選ぶ。相手はそれらを自身の墓地に置く$/,
+  () => ({ abilities: [{ when: 'onSummon', effects: [
+    { type: 'move', target: { owner: 'opponent', zone: 'battle', count: 1, element: true }, to: 'graveyard' },
+    { type: 'move', target: { owner: 'opponent', zone: 'mana', count: 1 }, to: 'graveyard' },
+    { type: 'discardRandom', count: 1 }] }] })],
+[/^自分のターンの終わりに、プレイヤーを1人選ぶ。そのプレイヤーはカードを2枚引く$/,
+  () => ({ abilities: [{ when: 'onTurnEnd', effects: [{ type: 'chooseOne', options: [
+    { label: '自分が2枚引く', effects: [{ type: 'draw', count: 2 }] },
+    { label: '相手が2枚引く', effects: [{ type: 'draw', count: 2, who: 'opponent' }] }] }] }] })],
+// S14 ヴィルヘルム
+[/^相手のカードがどこからでも墓地(?:へ|に)置かれた時、自分の山札の上から1枚目をマナゾーンに置いてもよい$/,
+  () => ({ abilities: [{ when: 'onGravePut', who: 'opponent', optional: true, effects: [{ type: 'addManaFromDeck', count: 1 }] }] })],
+// S15 ロマティックダム
+[/^「EXライフ」シールドが自分のシールドゾーンを離れた時、このクリーチャーの下にあるカードを1枚、?墓地に置く。それが進化ではないクリーチャーなら、自分の墓地から出す$/,
+  () => ({ abilities: [{ when: 'onShieldLeft', who: 'self', exShieldOnly: true, effects: [
+    { type: 'discardUnder', count: 1 },
+    { type: 'conditional', condition: { type: 'chosenMatches', filter: { cardType: 'creature', nonEvolution: true } }, then: [
+      { type: 'move', target: { owner: 'self', zone: 'graveyard', count: 'all', ref: 'chosen' }, to: 'battle' }] }] }] })],
+// 007 グランド・アルカディアス
+[/^このクリーチャーが攻撃する時、または、?相手のターンのはじめに、相手のクリーチャーを1体選んでもよい。そうしたら、(?:そのターン|このターン)、そのクリーチャーの能力を無視する$/,
+  () => {
+    const effects: EffectDef[] = [
+      { type: 'choose', target: { owner: 'opponent', zone: 'battle', count: 1, upTo: true, filter: { cardType: 'creature' } } },
+      { type: 'ifChosen', then: [{ type: 'turnStatic', static: { type: 'ignoreAbilities', who: 'opponent', chosenOnly: true } }] }];
+    return { abilities: [{ when: 'onAttack', effects }, { when: 'onTurnStart', who: 'opponent', effects }] };
+  }],
+// 011 パーフェクト・ワールド（1つ目で出なければ墓地に残るので2つ目で手札へ。手札・山札へ行った場合は両方不発）
+[/^カードが自分のシールドゾーンから墓地に置かれた時、それが(?:自分のマナゾーンの枚数以下のコストを持つ|【自分マナゾーン枚数以下】の)ディスタスまたはディスペクターなら、出す。そうでなければ、手札に加える$/,
+  () => ({ abilities: [{ when: 'onShieldLeft', who: 'self', effects: [
+    { type: 'move', target: { owner: 'self', zone: 'graveyard', count: 1, ref: 'event', filter: { races: ['ディスタス', 'ディスペクター'], maxCostCount: { who: 'self', zone: 'mana' } } }, to: 'battle' },
+    { type: 'move', target: { owner: 'self', zone: 'graveyard', count: 1, ref: 'event' }, to: 'hand' }] }] })],
+// 012 ジュラ=デッドマン（攻撃必須＋クリーチャー攻撃不可で「自分を攻撃」を表す）
+[/^相手のターンのはじめに、相手のクリーチャーを1体選ぶ。このターン、そのクリーチャーは可能なら自分を攻撃する$/,
+  () => ({ abilities: [{ when: 'onTurnStart', who: 'opponent', effects: [
+    { type: 'choose', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { cardType: 'creature' } } },
+    { type: 'grantKeyword', target: { owner: 'opponent', zone: 'battle', count: 'all', ref: 'chosen' }, keywords: { mustAttack: true, cannotAttackCreatures: true } }] }] })],
+// 015 トリノ・アトム（選ばなければ残り＝そのカードがマナへ）
+[/^自分のターンのはじめに、自分の山札の上から1枚目を表向きにする。そのカードのコストが、?自分のマナゾーンの枚数以下なら、コストを支払わずに使ってもよい。そのカードのコストが自分のマナゾーンの枚数より大きい場合、または、?使わない場合、そのカードをマナゾーンに置く$/,
+  () => ({ abilities: [{ when: 'onTurnStart', effects: [
+    { type: 'lookAtTop', count: 1, pickCount: 1, pickFilter: { maxCostCount: { who: 'self', zone: 'mana' } }, pickTo: 'none', restTo: 'mana' },
+    { type: 'playFree', target: { owner: 'self', zone: 'deck', count: 'all', ref: 'chosen', anyZone: true } }] }] })],
+// 022 ヨミとイズモの計画
+[/^クリーチャー1体、自分の墓地から出してもよい。その後、それにリンクできる好きな数のゴッドを、自分の墓地からリンクして出してもよい$/,
+  () => ({ abilities: [{ when: 'onCast', effects: [
+    { type: 'move', target: { owner: 'self', zone: 'graveyard', count: 1, upTo: true, filter: { cardType: 'creature' } }, to: 'battle' },
+    { type: 'ifChosen', then: [{ type: 'linkGods', zone: 'graveyard', max: 99, toChosen: true }] }] }] })],
+// 026 ダーク・鎌・ルピア
+[/^各ターンに一度、自分の墓地からドラゴンを1体召喚してもよい$/,
+  () => ({ statics: [{ type: 'summonFromZone', zone: 'graveyard', oncePerTurn: true, filter: { cardType: 'creature', race: 'ドラゴン' }, duringTurn: 'self' }] })],
+// 027 キラー・ザ・キルの黒像
+[/^このタマシードが出た時、相手のクリーチャー1体またはタマシードを1枚、?破壊する$/,
+  () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { anyOf: [{ cardType: 'creature' }, { cardType: 'tamaseed' }] } } }] }] })],
+// 029 百鬼の邪王門（refPick は lastChosen=墓地に置いた4枚を保つので、その中で場に出た1体が fighter になる）
+[/^自分の山札の上から4枚を墓地に置く。(?:こうして墓地に置いたカードの中から|その中から)、闇または火のコスト6以下の進化ではないクリーチャーを1体選び、出す。(?:その後、)?相手のクリーチャーを1体選んでもよい。その2体をバトルさせる$/,
+  () => ({ abilities: [{ when: 'onCast', effects: [
+    { type: 'deckTopTo', count: 4, to: 'graveyard' },
+    { type: 'move', target: { owner: 'self', zone: 'graveyard', count: 1, ref: 'chosen', refPick: true, filter: { cardType: 'creature', nonEvolution: true, maxCost: 6, anyOf: [{ civilization: 'darkness' }, { civilization: 'fire' }] } }, to: 'battle' },
+    { type: 'fight', fighter: 'chosen', target: { owner: 'opponent', zone: 'battle', count: 1, upTo: true, filter: { cardType: 'creature' } } }] }] })],
+// 034 Disジルコン
+[/^このクリーチャーを、自分のマナゾーンまたは墓地から召喚してもよい$/, () => ({ summonFrom: { zones: ['mana', 'graveyard'] } })],
+// 035 天災秘伝デッド・ディザスター
+[/^(?:バトルゾーンにある)?相手のカードを1枚選び、相手の手札を1枚見ないで選ぶ。相手はそれらを墓地に置く$/,
+  () => ({ abilities: [{ when: 'onCast', effects: [
+    { type: 'move', target: { owner: 'opponent', zone: 'battle', count: 1, element: true }, to: 'graveyard' },
+    { type: 'discardRandom', count: 1 }] }] })],
+// 039 ドレッド・ブラッド（ifChosen の n は閾値ではないので、2体いるかは先に判定）
+[/^自分のターンのはじめに、このクリーチャーが自分の墓地にあれば、自分のクリーチャーを2体破壊してもよい。そうしたら、このクリーチャーを自分の墓地から出す$/,
+  () => ({ abilities: [{ when: 'onTurnStart', fromGrave: true, condition: { type: 'compare', left: { who: 'self', zone: 'battle', filter: { cardType: 'creature' } }, op: '>=', right: 2 }, effects: [
+    { type: 'optional', effects: [
+      { type: 'destroy', target: { owner: 'self', zone: 'battle', count: 2, filter: { cardType: 'creature' } } },
+      { type: 'putSelfIntoBattle' }] }] }] })],
+// 056 闇鍋男
+[/^このクリーチャーと同じ種族を1つでも持つ自分のクリーチャー1体につき、このクリーチャーの召喚コストを1少なくする。ただし、コストは0以下にはならない$/,
+  () => ({ selfCost: { amount: 1, per: { who: 'self', zone: 'battle', filter: { cardType: 'creature', raceOfSource: true } }, unit: 1, min: 1 } })],
+// 068 ギガゲドー
+[/^このクリーチャーは、?プレイヤーを攻撃できない$/, () => ({ keywords: { cannotAttackPlayers: true } })],
+// 069 ダックス奮闘（呪文側）
+[/^自分のクリーチャーを1体選ぶ[、。]次の自分のターンのはじめまで、そのクリーチャーは攻撃されず、相手に選ばれない$/,
+  () => ({ abilities: [{ when: 'onCast', effects: [
+    { type: 'choose', target: { owner: 'self', zone: 'battle', count: 1, filter: { cardType: 'creature' } } },
+    { type: 'grantKeyword', target: { owner: 'self', zone: 'battle', count: 'all', ref: 'chosen' }, keywords: { cannotBeAttacked: true, untargetable: true }, untilNextTurn: true }] }] })],
+// ラゼル＝ズバイラル（自分が2つ＝6通りから1つ、その中から相手が1つ）
+[/^このクリーチャーが出た時、またはタップした時、もしくは離れた時、自分は次の中から2つ選び、その後、相手は選ばれた2つのうちの1つを選び、自分がそれを使う▶(相手は自身の手札をすべて捨てる)▶(相手は自身のクリーチャーをすべて破壊する)▶(次の相手のターンのはじめに、相手は自身のマナゾーンのカードを3枚までしかアンタップできない)▶(相手のシールドを2つブレイクする)$/,
+  (m) => {
+    const opts = [1, 2, 3, 4].map((i) => ({ label: m[i], effects: i === 3
+      ? [{ type: 'turnStatic', static: { type: 'manaUntapLimit', who: 'opponent', max: 3 }, untilNextTurn: true, onlyOpponentTurn: true }] as EffectDef[]
+      : body(m[i])?.effects }));
+    if (opts.some((o) => !o.effects)) return null;
+    const pairs = opts.flatMap((a, i) => opts.slice(i + 1).map((b) => ({ label: `${a.label}／${b.label}`,
+      effects: [{ type: 'chooseOne', chooser: 'opponent', options: [a, b].map((o) => ({ label: o.label, effects: o.effects! })) }] as EffectDef[] })));
+    const effects: EffectDef[] = [{ type: 'chooseOne', options: pairs }];
+    return { abilities: (['onSummon', 'onTap', 'onLeave'] as const).map((when) => ({ when, effects })) };
+  }],
+// D-Jealousy-灰撫
+[/^このクリーチャーが攻撃する時、自分のクリーチャー1体の呪文側を、バトルゾーンに置いたままコストを支払わずに唱えてもよい$/,
+  () => ({ abilities: [{ when: 'onAttack', optional: true, effects: [{ type: 'castOwnTwin', target: { owner: 'self', zone: 'battle', count: 1, filter: { twinpact: true } } }] }] })],
+// 極輪の妖精
+[/^このクリーチャーが攻撃する時、次のうちいずれか1つを選ぶ▶自分のクリーチャーを1体選び、このターン、そのパワーを2倍にし、「パワード・ブレイカー」を与える▶(自分の山札の上から1枚目をマナゾーンに置く)▶(コスト3以下のクリーチャーを1体、自分のマナゾーンから出す)$/,
+  (m) => {
+    const double = officialSentence('このターン、そのクリーチャーのパワーを2倍にし、「パワード・ブレイカー」を与える');
+    const mana = body(m[1]); const put = body(m[2]);
+    if (!double || !mana || !put) return null;
+    return { abilities: [{ when: 'onAttack', effects: [{ type: 'chooseOne', options: [
+      { label: 'パワー2倍', effects: [{ type: 'choose', target: { owner: 'self', zone: 'battle', count: 1, filter: { cardType: 'creature' } } }, ...double] },
+      { label: m[1], effects: mana.effects }, { label: m[2], effects: put.effects }] }] }] };
+  }],
+// 20thSP じーさん（「孫」はゲーム上に存在しないので何もしない）
+[/^自分の孫がゲームに負ける時、かわりにこのクリーチャーを破壊する$/, () => ({})],
+// T・T・T
+[/^次のうちいずれか1つを選ぶ▶相手のクリーチャーを3体まで選んでタップする▶カードを3枚引く▶このターン、次に召喚する自分のクリーチャーのコストを最大3少なくする。ただし、コストは0以下にはならない。そのクリーチャーが出た時、このターン、そのクリーチャーに「スピードアタッカー」を与える$/,
+  () => ({ abilities: [{ when: 'onCast', effects: [{ type: 'chooseOne', options: [
+    { label: '3体までタップ', effects: [{ type: 'tap', target: { owner: 'opponent', zone: 'battle', count: 3, upTo: true, filter: { cardType: 'creature' } } }] },
+    { label: '3枚引く', effects: [{ type: 'draw', count: 3 }] },
+    { label: '次の召喚コスト-3', effects: [{ type: 'nextSummonDiscount', amount: 3, min: 1, grant: { speedAttacker: true } }] }] }] }] })],
+// グ:ルナグーシ
+[/^このクリーチャーが出た時または自分のターンのはじめに、自分の墓地のカードが4枚以下なら、5枚になるよう、自分の山札の上から墓地にカードを置いてもよい$/,
+  () => {
+    // 枚数の式がないので、墓地 k 枚（0〜4）ごとに分ける。上の枝で枚数が増えても下の枝に入らないよう多い順に並べる
+    const effects: EffectDef[] = [4, 3, 2, 1, 0].map((k) => ({ type: 'conditional', condition: { type: 'compare', left: { who: 'self', zone: 'graveyard' }, op: '==', right: k }, then: [{ type: 'deckTopTo', count: 5 - k, to: 'graveyard' }] }));
+    return { abilities: [{ when: 'onSummon', optional: true, effects }, { when: 'onTurnStart', who: 'self', optional: true, effects }] };
+  }],
+// クック・轟・ブルッチ（非クリーチャーのアーマードには効かない）
+[/^このクリーチャーが出た時、このターン次に使うアーマードのコストを6少なくする。ただし、?コストは0以下にはならない$/,
+  () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'nextSummonDiscount', amount: 6, min: 1, filter: { race: 'アーマード' } }] }] })],
+// タイダル＆バーン
+[/^プレイヤーが呪文を唱えた時、次のうちいずれか1つを選ぶ▶カードを1枚引く▶相手のシールドを1つブレイクする$/,
+  () => ({ abilities: [{ when: 'onSpellCast', who: 'any', effects: [{ type: 'chooseOne', options: [
+    { label: '1枚引く', effects: [{ type: 'draw', count: 1 }] },
+    { label: 'ブレイク', effects: [{ type: 'breakShields', count: 1 }] }] }] }] })],
+// 柳生・ドラゴン
+[/^自分の《ボルメテウス・武者・ドラゴン》または名前に《NEX》とあるドラゴンがあれば、このクリーチャー以外の自分のドラゴンはすべて「パワーアタッカー\+4000」を得、シールドをさらに1つブレイクする$/,
+  () => statics({ type: 'grantKeyword', keywords: { powerAttacker: 4000, extraBreak: 1 }, appliesTo: { owner: 'self', excludeSelf: true, filter: { race: 'ドラゴン' } },
+    condition: { type: 'compare', left: { who: 'self', zone: 'battle', filter: { anyOf: [{ nameEquals: 'ボルメテウス・武者・ドラゴン' }, { nameIncludes: 'NEX', race: 'ドラゴン' }] } }, op: '>=', right: 1 } })],
+// 星姫械 リゲート
+[/^このクリーチャーが出た時、バトルゾーンのメカを3つタップしてもよい。そうしたら、メカ・メクレイド8する$/,
+  () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'conditional', condition: { type: 'compare', left: { who: 'any', zone: 'battle', filter: { race: 'メカ', untapped: true } }, op: '>=', right: 3 }, then: [{ type: 'optional', effects: [
+    { type: 'tap', target: { owner: 'any', zone: 'battle', count: 3, filter: { race: 'メカ', untapped: true } } },
+    { type: 'lookAtTop', count: 3, pickCount: 1, pickFilter: { race: 'メカ', maxCost: 8 }, pickTo: 'none', restTo: 'deckBottom', mekuraid: true },
+    { type: 'playFree', target: { owner: 'self', zone: 'deck', count: 'all', ref: 'chosen', anyZone: true } },
+    { type: 'mekuraidDone' }] }] }] }] })],
+// ヴァイナル＝ヴィランド（「どこからでも」は言い換えで消える）
+[/^このカードが(?:どこからでも)?墓地に置かれた時、自分のアビスがあれば、自分の山札の上から1枚目を墓地に置いてもよい$/,
+  () => ({ abilities: [{ when: 'onSelfMoved', movedTo: 'graveyard', optional: true, condition: { type: 'compare', left: { who: 'self', zone: 'battle', filter: { race: 'アビス' } }, op: '>=', right: 1 }, effects: [{ type: 'deckTopTo', count: 1, to: 'graveyard' }] }] })],
+[/^(?:その後、)?相手のマナゾーンから進化ではないクリーチャーを1体選び、相手はそれを出す$/,
+  () => [{ type: 'move', target: { owner: 'opponent', zone: 'mana', count: 1, filter: { cardType: 'creature', nonEvolution: true } }, to: 'battle' }]],
+[/^(?:その後、)?バトルゾーンから自分と相手のクリーチャーを1体ずつ選び、持ち主のマナゾーンに置く$/,
+  () => [
+    { type: 'move', target: { owner: 'self', zone: 'battle', count: 1, filter: { cardType: 'creature' } }, to: 'mana' },
+    { type: 'move', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { cardType: 'creature' } }, to: 'mana' }]],
+// 直前の「山札の上から2枚を墓地に置く」(deckTopTo は lastChosen を残す)
+[/^こうして置いたカードが2枚ともアビスなら、アビスを1枚、自分の墓地から手札に戻してもよい$/,
+  () => [{ type: 'conditional', condition: { type: 'chosenMatches', filter: { race: 'アビス' } }, then: [
+    { type: 'move', target: { owner: 'self', zone: 'graveyard', count: 1, upTo: true, filter: { race: 'アビス' } }, to: 'hand' }] }]],
+
+// シキソクゼック（2行目）
+[/^自分のシールドが10(?:つ)?以上(?:あれば|なら)、自分のメカはすべてのバトルに勝ち、相手に選ばれない$/,
+  () => ({ statics: [{ type: 'grantKeyword', keywords: { winsAllBattles: true, untargetable: true }, appliesTo: { owner: 'self', filter: { race: 'メカ' } },
+    condition: { type: 'compare', left: { who: 'self', zone: 'shield' }, op: '>=', right: 10 } }] })],
+// アンブレラ＝イザベラ
+[/^このクリーチャーが出た時または攻撃する時、次の中から1回選ぶ▶相手のエレメントを1つ選び、破壊する。その後、そのエレメントのコストと同じ枚数のカードを自分の山札の上から墓地に置いてもよい▶自分の墓地にあるカードを13枚、シャッフルして山札の下に置いてもよい。そうしたら、相手は手札とバトルゾーンから自身のカードを13枚選び、シャッフルして山札の下に置く$/,
+  () => {
+    const effects: EffectDef[] = [{ type: 'chooseOne', options: [
+      { label: 'エレメントを破壊', effects: [
+        { type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, element: true } },
+        { type: 'optional', effects: [{ type: 'deckTopTo', count: 0, chosenCost: true, to: 'graveyard' }] }] },
+      { label: '墓地13枚を山札の下へ', effects: [{ type: 'conditional', condition: { type: 'compare', left: { who: 'self', zone: 'graveyard' }, op: '>=', right: 13 }, then: [
+        { type: 'optional', effects: [
+          { type: 'move', target: { owner: 'self', zone: 'graveyard', count: 13 }, to: 'deckBottom', shuffled: true },
+          { type: 'ifChosen', then: [{ type: 'move', target: { owner: 'opponent', zone: 'battle', extraZones: ['hand'], count: 13, chooser: 'owner', allCards: true }, to: 'deckBottom', shuffled: true }] }] }] }] }] }];
+    return { abilities: [{ when: 'onSummon', effects }, { when: 'onAttack', effects }] };
+  }],
+// 「敬虔なる警官」
+[/^このクリーチャーが表向きで自分のシールドゾーンに置かれた時、相手のコスト2以下のクリーチャーを1体選び、持ち主の手札に戻す。次の相手のターン中、相手はコスト2以下のクリーチャーを召喚できない$/,
+  () => ({ abilities: [{ when: 'onSelfMoved', movedTo: 'shield', faceUp: true, effects: [
+    { type: 'move', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { cardType: 'creature', maxCost: 2 } }, to: 'hand' },
+    { type: 'turnStatic', static: { type: 'cannotSummon', who: 'opponent', filter: { maxCost: 2 } }, untilNextTurn: true, onlyOpponentTurn: true }] }] })],
+// ミントジュバ（呪文側）
+[/^自分のクリーチャー1体につき、次の中から1回選ぶ▶相手のクリーチャーを1体選び、タップする▶カードを1枚引く$/,
+  () => ({ abilities: [{ when: 'onCast', effects: [{ type: 'repeat', per: { who: 'self', zone: 'battle' }, unit: 1, effects: [{ type: 'chooseOne', options: [
+    { label: 'タップ', effects: [{ type: 'tap', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { cardType: 'creature' } } }] },
+    { label: '1枚引く', effects: [{ type: 'draw', count: 1 }] }] }] }] }] })],
+// エルナリク
+[/^各ターンの終わりに、このターン自分のシールドゾーンにカードが2枚以上置かれていたら、メカ・メクレイド8する$/,
+  () => ({ abilities: [{ when: 'onTurnEnd', who: 'any', condition: { type: 'shieldAddedThisTurn', who: 'self', min: 2 }, effects: [
+    { type: 'lookAtTop', count: 3, pickCount: 1, pickFilter: { race: 'メカ', maxCost: 8 }, pickTo: 'none', restTo: 'deckBottom', mekuraid: true },
+    { type: 'playFree', target: { owner: 'self', zone: 'deck', count: 'all', ref: 'chosen', anyZone: true } },
+    { type: 'mekuraidDone' }] }] })],
+// 推出の超人（同時に2枚以上置くと3枚目扱いになり誘発しない可能性。要テスト）
+[/^各ターン2枚目のカードを自分のマナゾーンに置いた時、ジャイアント・メクレイド5する$/,
+  () => ({ abilities: [{ when: 'onManaPut', condition: { type: 'and', conditions: [{ type: 'manaPutThisTurn', min: 2 }, { type: 'not', condition: { type: 'manaPutThisTurn', min: 3 } }] }, effects: [
+    { type: 'lookAtTop', count: 3, pickCount: 1, pickFilter: { race: 'ジャイアント', maxCost: 5 }, pickTo: 'none', restTo: 'deckBottom', mekuraid: true },
+    { type: 'playFree', target: { owner: 'self', zone: 'deck', count: 'all', ref: 'chosen', anyZone: true } },
+    { type: 'mekuraidDone' }] }] })],
+// 罰打の妖精
+[/^相手の、このターン2体目以降のクリーチャーが出た時、このクリーチャーをマナゾーンに置いてもよい。そうしたら、相手のそのクリーチャーを持ち主のマナゾーンに置く$/,
+  () => ({ abilities: [{ when: 'onOtherSummon', who: 'opponent', condition: { type: 'enteredThisTurn', who: 'opponent', min: 2 }, optional: true, effects: [
+    { type: 'move', target: { owner: 'self', zone: 'battle', count: 1, filter: { selfOnly: true } }, to: 'mana' },
+    { type: 'move', target: { owner: 'any', zone: 'battle', count: 'all', ref: 'event' }, to: 'mana' }] }] })],
+// ゲンジ・天・パワッチ（呪文側。言い換え後は「それ以外なら」「1枚を見る」）
+[/^自分のファイアー・バードがあれば、自分の山札の上から4枚を見る。それ以外なら自分の山札の上から1枚を見る。その中からアーマードを1枚、手札に加えてもよい。残りを好きな順序で山札の下に置く$/,
+  () => {
+    const look = (count: number): EffectDef => ({ type: 'lookAtTop', count, pickCount: 1, pickFilter: { race: 'アーマード' }, pickTo: 'hand', restTo: 'deckBottom' });
+    return { abilities: [{ when: 'onCast', effects: [{ type: 'conditional', condition: { type: 'compare', left: { who: 'self', zone: 'battle', filter: { race: 'ファイアー・バード' } }, op: '>=', right: 1 }, then: [look(4)], else: [look(1)] }] }] };
+  }],
+// 33 マロク（既存の dm26sd1-r008 は「出したら」。同じ定義を「出したなら」でも引く）
+[/^自分のターンのはじめに、このクリーチャーにクロスギアがクロスされていれば、サムライ・メクレイド5する。こうしてクロスギアを出したなら、それを自分のクリーチャー1体にコストを支払わずにクロスしてもよい$/,
+  () => ({ abilities: [{ when: 'onTurnStart', condition: { type: 'crossed' }, effects: [
+    { type: 'lookAtTop', count: 3, mekuraid: true, pickCount: 1, pickFilter: { maxCost: 5, race: 'サムライ' }, pickTo: 'battle', restTo: 'deckBottom' },
+    { type: 'conditional', condition: { type: 'chosenMatches', filter: { typeLabelIncludes: 'クロスギア' } }, then: [{ type: 'optional', effects: [{ type: 'attachGear', target: { owner: 'self', zone: 'battle', count: 'all', ref: 'chosen' }, to: 'choose' }] }] },
+    { type: 'mekuraidDone' }] }] })],
+// 34 アリス（1枚ずつ上か下かを選ぶので分けて置ける）
+[/^このクリーチャーが出た時、カードを3枚引いてもよい。そうしたら、自分の手札を2枚、?山札の上または下に好きな順序で置く$/,
+  () => {
+    const put: EffectDef = { type: 'chooseOne', options: (['deckTop', 'deckBottom'] as const).map((to) => ({ label: to === 'deckTop' ? '山札の上' : '山札の下', effects: [{ type: 'move' as const, target: { owner: 'self' as const, zone: 'hand' as const, count: 1 }, to }] })) };
+    return { abilities: [{ when: 'onSummon', effects: [{ type: 'optional', effects: [{ type: 'draw', count: 3 }, put, put] }] }] };
+  }],
+// 43 ジャッキー呪文面（出したクリーチャーと選んだ相手をバトル）
+[/^コスト8以下のアウトレイジ・クリーチャーを1体、自分の手札から出してもよい。その後、相手のクリーチャーを1体選んでもよい。そうしたら、この2体をバトルさせる$/,
+  () => ({ abilities: [{ when: 'onCast', effects: [
+    { type: 'move', target: { owner: 'self', zone: 'hand', count: 1, upTo: true, filter: { cardType: 'creature', race: 'アウトレイジ', maxCost: 8 } }, to: 'battle' },
+    { type: 'fight', fighter: 'chosen', target: { owner: 'opponent', zone: 'battle', count: 1, upTo: true, filter: { cardType: 'creature' } } }] }] })],
+// 53 プロジェクト・ゴッド（既存の linkGods+mill）
+[/^自分の山札の上から5枚を墓地に置く。その中にゴッドがあり、自分のゴッドとリンクできるなら、そのカードを出してリンクしてもよい$/,
+  () => ({ abilities: [{ when: 'onCast', effects: [{ type: 'linkGods', zone: 'graveyard', max: 1, mill: 5 }] }] })],
+// 60 エル・セミファイナルのマスク
+[/^自分のターン中、自分の手札が1枚もなければ、クリーチャーを1体、自分の墓地から召喚してもよい$/,
+  () => ({ statics: [{ type: 'summonFromZone', zone: 'graveyard', duringTurn: 'self', filter: { cardType: 'creature' }, condition: { type: 'compare', left: { who: 'self', zone: 'hand' }, op: '==', right: 0 } }] })],
+// 61 世露詞駆 キャロル
+[/^このクリーチャーが自分の手札から捨てられた時、自分のマナゾーンに水と火の文明があり、バトルゾーンに自分の《世露詞駆\s*キャロル》がいなければ、このクリーチャーを出してもよい$/,
+  () => ({ abilities: [{ when: 'onSelfMoved', movedFrom: 'hand', movedTo: 'graveyard', optional: true, condition: { type: 'and', conditions: [
+    { type: 'compare', left: { who: 'self', zone: 'mana', filter: { civilization: 'water' } }, op: '>=', right: 1 },
+    { type: 'compare', left: { who: 'self', zone: 'mana', filter: { civilization: 'fire' } }, op: '>=', right: 1 },
+    { type: 'compare', left: { who: 'self', zone: 'battle', filter: { nameIncludes: '世露詞駆 キャロル' } }, op: '==', right: 0 }] },
+    effects: [{ type: 'move', target: { owner: 'self', zone: 'graveyard', count: 1, filter: { selfOnly: true } }, to: 'battle' }] }] })],
+// 65 アシガ・ルピア
+[/^カードが自分のシールドゾーンから墓地に置かれた時、自分の山札の上から1枚目をシールド化する$/,
+  () => ({ abilities: [{ when: 'onGravePut', who: 'self', movedFrom: 'shield', effects: [{ type: 'addShieldFromDeck', count: 1 }] }] })],
+// 77 ヨイチ（ジェネレートのみ。クロスは下げない。「ジェネレートする」は言い換え後「バトルゾーンに出す」）
+[/^自分のクロスギアを(?:ジェネレートする|バトルゾーンに出す)コストを1少なくする。ただし、?コストは0以下にはならない$/,
+  () => ({ statics: [{ type: 'costMod', amount: -1, appliesTo: { owner: 'self', filter: { typeLabelIncludes: 'クロスギア' } }, minCost: 1 }] })],
+// 84 テスタ・ロッサ（引く枚数 0〜2 の選択で表す）
+[/^このクリーチャーが出た時、カードを2枚まで引く。その後、こうして引いた枚数と同じ数、自分の手札を捨てる$/,
+  () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'chooseOne', options: [0, 1, 2].map((c) => ({ label: `${c}枚引いて${c}枚捨てる`, effects: c ? [{ type: 'draw' as const, count: c }, { type: 'move' as const, target: { owner: 'self' as const, zone: 'hand' as const, count: c }, to: 'graveyard' as const }] : [] })) }] }] })],
+  [/^自分の(.)のクリーチャーはすべて、種族にサバイバーを追加する。?$/, (m) => CIV_JA[m[1]] ? statics({ type: 'addRace', civilization: CIV_JA[m[1]], race: 'サバイバー' }) : null],
+  [/^多色ではないクリーチャーとバトルする間、このクリーチャーのパワーを\+(\d+)する。?$/, (m) => ({ keywords: { battlePowerVs: { race: '', notMulticolor: true, amount: n(m[1]) } } })],
+  [/^自分の手札の数と同じ枚数のカードを引き、その後、こうして引いた枚数と同じ数、手札を捨てる。?$/, () => SPELL([{ type: 'repeat', per: { who: 'self', zone: 'hand' }, unit: 1, effects: [{ type: 'draw', count: 1 }] }, { type: 'repeat', per: { who: 'self', zone: 'hand' }, unit: 2, effects: [{ type: 'move', target: { owner: 'self', zone: 'hand', count: 1 }, to: 'graveyard' }] }])],
+  [/^自分のターンの終わりに、相手は次のうち、このゲーム中、このカードの効果でまだ選んでいないものを1つ選び、自分がそれを使う▶GR召喚を3回する▶サイキック・クリーチャーを1体、自分の超次元ゾーンから出す▶自分の山札を見る。その中からクリーチャーを1体出す。その後、山札をシャッフルする▶クリーチャーを1体、自分の墓地から出す。?$/, () => ({ abilities: [{ when: 'onTurnEnd', who: 'self', effects: [{ type: 'chooseOne', chooser: 'opponent', unchosenThisGame: true, options: [
+    { label: 'GR召喚を3回', effects: [{ type: 'grSummon', count: 3 }] },
+    { label: '超次元からサイキックを出す', effects: [{ type: 'move', target: { owner: 'self', zone: 'hyperspatial', count: 1, filter: { cardType: 'creature', typeLabelIncludes: 'サイキック' } }, to: 'battle' }] },
+    { label: '山札からクリーチャーを出す', effects: [{ type: 'move', target: { owner: 'self', zone: 'deck', count: 1, upTo: true, filter: { cardType: 'creature' } }, to: 'battle' }, { type: 'shuffleDeck' }] },
+    { label: '墓地からクリーチャーを出す', effects: [{ type: 'move', target: { owner: 'self', zone: 'graveyard', count: 1, filter: { cardType: 'creature' } }, to: 'battle' }] },
+  ] }] }] })],
+  [/^相手がクリーチャーまたは呪文を実行した時、相手は自身の手札を2枚選び、捨てる。そうしなければ、相手は自身のエレメント1つまたは自身のマナゾーンにあるカード1枚を選び、墓地に置く。?$/, () => {
+    const effects: EffectDef[] = [{ type: 'conditional', condition: { type: 'compare', left: { who: 'opponent', zone: 'hand' }, op: '>=', right: 2 },
+      then: [{ type: 'move', target: { owner: 'opponent', zone: 'hand', count: 2, chooser: 'owner' }, to: 'graveyard' }],
+      else: [{ type: 'chooseOne', chooser: 'opponent', options: [
+        { label: 'エレメントを墓地に置く', effects: [{ type: 'move', target: { owner: 'opponent', zone: 'battle', count: 1, element: true, chooser: 'owner' }, to: 'graveyard' }] },
+        { label: 'マナのカードを墓地に置く', effects: [{ type: 'move', target: { owner: 'opponent', zone: 'mana', count: 1, chooser: 'owner' }, to: 'graveyard' }] },
+      ] }] }];
+    return { abilities: [{ when: 'onOtherSummon', who: 'opponent', condition: { type: 'entry', summoned: true }, effects }, { when: 'onSpellCast', who: 'opponent', effects }] };
+  }],
+  [/^このクリーチャーが攻撃する時、このクリーチャーは次の自分のターンのはじめにアンタップしない。?$/, () => ({ abilities: [{ when: 'onAttack', effects: [{ type: 'skipNextUntap' }] }] })],
+  [/^自分は呪文をコストを支払わずに唱えてもよい。?$/, () => statics({ type: 'grantAltPlay', filter: { cardType: 'spell' }, alt: { name: 'コストを支払わない', cost: 0, civilizations: [] } })],
+  [/^相手のクリーチャーを1体選ぶ。自分の手札にあるカード1枚につき、このターン、そのクリーチャーのパワーを-1000する。?$/, () => SPELL([{ type: 'choose', target: { owner: 'opponent', zone: 'battle', count: 1 } }, { type: 'powerMod', amount: -1000, target: CHOSEN, perCount: { who: 'self', zone: 'hand' } }])],
+  [/^クリーチャーを1体選ぶ。自分のシールドが0つ以下なら、クリーチャーを好きな数選ぶ。次の自分のターンのはじめまで、選ばれたクリーチャーのパワーは\+(\d+)され、プレイヤーを攻撃できない。?$/, (m) => SPELL([{ type: 'conditional', condition: { type: 'compare', left: { who: 'self', zone: 'shield' }, op: '<=', right: 0 },
+    then: [{ type: 'choose', target: { owner: 'any', zone: 'battle', count: 99, upTo: true } }],
+    else: [{ type: 'choose', target: { owner: 'any', zone: 'battle', count: 1 } }] },
+    { type: 'powerMod', amount: n(m[1]), target: CHOSEN, untilNextTurn: true }, { type: 'grantKeyword', target: CHOSEN, keywords: { cannotAttackPlayers: true }, untilNextTurn: true }])],
+// 054
+[/^自分の山札をシャッフルする。自分の山札の上から1枚を表向きにする。そのカードがクリーチャーなら、出してもよい。クリーチャーでなければマナゾーンに置く$/,
+  () => ({ abilities: [{ when: 'onCast', effects: [{ type: 'shuffleDeck' }, { type: 'revealTopCard', ifCreature: 'battle', otherwise: 'mana' }] }] })],
+// 014 龍解（コスト合計20以上）
+[/^龍解:自分のターンの終わりに、自分のすべてのドラグハートのコストの合計が20以上であれば、このドラグハートをクリーチャー側に裏返してもよい$/,
+  () => ({ abilities: [{ when: 'onTurnEnd', optional: true, condition: { type: 'compare', left: { who: 'self', zone: 'battle', sumCost: true, withPermanents: true, filter: { typeLabelIncludes: 'ドラグハート' } }, op: '>=', right: 20 }, effects: [{ type: 'flipSelf', to: 'back' }] }] })],
+// 018 多色呪文を回収（oncePerTurn の置き場所は types.ts 1054 行を確認）
+[/^各ターンに1度、自分が多色の呪文を唱えた時、それを墓地から手札に戻してもよい$/,
+  () => ({ abilities: [{ when: 'onSpellCast', who: 'self', filter: { multicolor: true }, oncePerTurn: true, optional: true, effects: [{ type: 'move', target: { owner: 'self', zone: 'graveyard', count: 1, ref: 'event' }, to: 'hand' }] }] })],
+// 018 ファイナル革命
+[/^ファイナル革命:このクリーチャーが「革命チェンジ」によって出た時、そのターン中に他の「ファイナル革命」をまだ使っていなければ、コスト6以下の多色の呪文を1枚、自分の手札またはマナゾーンからコストを支払わずに唱えてもよい$/,
+  () => ({ abilities: [{ when: 'onSummon', condition: { type: 'and', conditions: [{ type: 'enteredByRevolution' }, { type: 'not', condition: { type: 'usedThisTurn', key: 'ファイナル革命' } }] }, effects: [
+    { type: 'markUsed', key: 'ファイナル革命' },
+    { type: 'playFree', target: { owner: 'self', zone: 'hand', extraZones: ['mana'], count: 1, upTo: true, filter: { cardType: 'spell', multicolor: true, maxCost: 6 } }, as: 'spell' }] }] })],
+// 020 ジョルト
+[/^各ターン、このクリーチャーがはじめてタップした時、自分のマナゾーンにドラゴンまたはジョーカーズが合計5枚以上あれば、このクリーチャーをアンタップする$/,
+  () => ({ abilities: [{ when: 'onTap', condition: { type: 'and', conditions: [{ type: 'firstTapThisTurn' }, { type: 'compare', left: { who: 'self', zone: 'mana', filter: { anyOf: [{ race: 'ドラゴン' }, { race: 'ジョーカーズ' }] } }, op: '>=', right: 5 }] }, effects: [{ type: 'untap', target: { owner: 'self', zone: 'battle', count: 'all', filter: { selfOnly: true } } }] }] })],
+// 024 シンパシー
+[/^シンパシー:自分のシールドゾーンにある表向きのカード$/,
+  () => ({ selfCost: { amount: 1, per: { who: 'self', zone: 'shield', filter: { faceUp: true } }, unit: 1, min: 1 } })],
+// 028 デス・マリッジ
+[/^このクリーチャーが出た時、デーモン・コマンドでもエンジェル・コマンドでもないクリーチャーをすべて破壊する。その後、各プレイヤーはマナゾーンにある呪文をすべて手札に戻す$/,
+  () => ({ abilities: [{ when: 'onSummon', effects: [
+    { type: 'destroy', target: { owner: 'any', zone: 'battle', count: 'all', filter: { cardType: 'creature', not: { anyOf: [{ race: 'デーモン・コマンド' }, { race: 'エンジェル・コマンド' }] } } } },
+    { type: 'move', target: { owner: 'any', zone: 'mana', count: 'all', filter: { cardType: 'spell' } }, to: 'hand' }] }] })],
+// 029 ネロ・グリフィスⅡ世
+[/^このクリーチャーが出た時、自分の山札の上から5枚を表向きにしてもよい。そうしたら、その中から呪文をすべて手札に加え、残りを墓地に置く$/,
+  () => ({ abilities: [{ when: 'onSummon', optional: true, effects: [{ type: 'lookAtTop', count: 5, pickCount: 5, pickAll: true, pickFilter: { cardType: 'spell' }, pickTo: 'hand', restTo: 'graveyard' }] }] })],
+[/^自分のナイトが破壊された時、自分の手札からナイト呪文または「S・トリガー」を持つ呪文を1枚、(?:自分の手札から)?コストを支払わずに唱えてもよい$/,
+  () => ({ abilities: [{ when: 'onOtherDestroyed', who: 'self', filter: { race: 'ナイト' }, effects: [{ type: 'playFree', target: { owner: 'self', zone: 'hand', count: 1, upTo: true, filter: { cardType: 'spell', anyOf: [{ race: 'ナイト' }, { hasKeyword: 'shieldTrigger' }] } }, as: 'spell' }] }] })], // 自身もナイトなら onDestroyed も要る
+// 030 マイヤー
+[/^自分が呪文を唱えた時、その呪文のコスト以下のナイトを1枚、自分の墓地から出してもよい$/,
+  () => ({ abilities: [{ when: 'onSpellCast', who: 'self', effects: [{ type: 'move', target: { owner: 'self', zone: 'graveyard', count: 1, upTo: true, filter: { race: 'ナイト', subjectRel: { stat: 'cost', cmp: 'le' } } }, to: 'battle' }] }] })],
+// 033
+[/^自分のドラグハートまたはクロスギアがなければ、このクリーチャーは攻撃できない$/,
+  () => statics({ type: 'grantKeyword', keywords: { cannotAttack: true }, appliesTo: { owner: 'self', onlySelf: true }, condition: not(cmp('self', 'battle', '>=', 1, { anyOf: [{ typeLabelIncludes: 'ドラグハート' }, { typeLabelIncludes: 'クロスギア' }] })) })], // ギア・ウエポンも数える（withPermanents が要るか確認）
+// 036 ロイヤル・エイリアン（ブレイクが1枚ずつになる近似。同時ブレイクにするなら B）
+[/^このクリーチャーが攻撃する時、自分の手札から好きな数のエイリアンを超次元ゾーンに置いてもよい。こうして置かれたエイリアンの数、カードを引き、その後、相手のシールドを同じ数ブレイクする$/,
+  () => ({ abilities: [{ when: 'onAttack', effects: [
+    { type: 'move', target: { owner: 'self', zone: 'hand', count: 99, upTo: true, filter: { race: 'エイリアン' } }, to: 'hyperspatial' },
+    { type: 'repeat', per: 'chosen', unit: 1, effects: [{ type: 'draw', count: 1 }] },
+    { type: 'repeat', per: 'chosen', unit: 1, effects: [{ type: 'breakShields', count: 1 }] }] }] })],
+// 038 密愛流（呪文面）
+[/^相手のクリーチャーを2体まで選ぶ。または自分の墓地に呪文が4枚以上あれば相手のクリーチャーを4体まで選ぶ。選ばれたクリーチャーを相手の手札に戻す$/,
+  () => ({ abilities: [{ when: 'onCast', effects: [{ type: 'conditional', condition: { type: 'compare', left: { who: 'self', zone: 'graveyard', filter: { cardType: 'spell' } }, op: '>=', right: 4 },
+    then: [{ type: 'move', target: { owner: 'opponent', zone: 'battle', count: 4, upTo: true, filter: { cardType: 'creature' } }, to: 'hand' }],
+    else: [{ type: 'move', target: { owner: 'opponent', zone: 'battle', count: 2, upTo: true, filter: { cardType: 'creature' } }, to: 'hand' }] }] }] })], // conditional の else の有無を確認
+// 047 アマテラス（3行に分かれる場合は normalize 後の1行キーを lineDefKey で再確認）
+[/^このクリーチャーが出た時、次のうちいずれか1つを選んでもよい。? ?▶コスト4以下のエレメントを1枚、自分の超次元ゾーンから出す。? ?▶コスト4以下の呪文を1枚、自分の超次元ゾーンからコストを支払わずに唱える$/,
+  () => ({ abilities: [{ when: 'onSummon', optional: true, effects: [{ type: 'chooseOne', options: [
+    { label: 'エレメントを出す', effects: [{ type: 'move', target: { owner: 'self', zone: 'hyperspatial', count: 1, element: true, filter: { maxCost: 4 } }, to: 'battle' }, { type: 'equipChosenWeapon', to: 'self' }] },
+    { label: '呪文を唱える', effects: [{ type: 'playFree', target: { owner: 'self', zone: 'hyperspatial', count: 1, filter: { cardType: 'spell', maxCost: 4 } }, as: 'spell' }] }] }] }] })],
+// 065 クロコギア
+[/^このクリーチャーを出す時、自分のクロスギアを好きな(?:枚)?数これにクロスする$/,
+  () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'attachGear', target: { owner: 'self', zone: 'battle', count: 99, upTo: true, filter: { typeLabelIncludes: 'クロスギア' } }, to: 'self' }] }] })],
+// 070 魔導プログラム
+[/^自分のクロスギアを1つ破壊してもよい。そうしたら、自分の山札の上から、進化ではないクロスギアが出るまで、カードを表向きにする。そのクロスギアを出し、こうして表向きにした残りのカードをすべてシャッフルし、山札の下に置く$/,
+  () => ({ abilities: [{ when: 'onCast', effects: [
+    { type: 'destroy', target: { owner: 'self', zone: 'battle', count: 1, upTo: true, filter: { typeLabelIncludes: 'クロスギア' } } },
+    { type: 'ifChosen', then: [{ type: 'revealUntil', filter: { typeLabelIncludes: 'クロスギア', nonEvolution: true }, count: 1, to: 'battle', restTo: 'deckBottom' }] }] }] })],
+// 073 ラビリピト（onPlay は召喚・詠唱のどちらでも1回）
+[/^自分のターン中に、コスト8以上のクリーチャーを召喚した時またはコスト8以上の呪文を唱えた時、相手は自身の手札をすべて捨てる$/,
+  () => ({ abilities: [{ when: 'onPlay', who: 'self', filter: { minCost: 8, anyOf: [{ cardType: 'creature' }, { cardType: 'spell' }] }, condition: { type: 'not', condition: { type: 'opponentTurn' } }, effects: [{ type: 'discardRandom', count: 99 }] }] })],
+// 076 メルゲイト
+[/^自分のターン中に、自分の他のアビスが出た時、自分の手札からカードを1枚捨ててもよい。そうしたら、自分の墓地からアビスを1枚手札に戻してもよい$/,
+  () => ({ abilities: [{ when: 'onOtherSummon', who: 'self', filter: { race: 'アビス' }, condition: { type: 'not', condition: { type: 'opponentTurn' } }, effects: [
+    { type: 'move', target: { owner: 'self', zone: 'hand', count: 1, upTo: true }, to: 'graveyard' },
+    { type: 'ifChosen', then: [{ type: 'move', target: { owner: 'self', zone: 'graveyard', count: 1, upTo: true, filter: { race: 'アビス' } }, to: 'hand' }] }] }] })], // 手札から墓地への move が「捨てた」扱いか要確認
+// 091 ジゲンガエシ
+[/^このクリーチャーが出た時、自分の手札または超次元ゾーンにあるクロスギアを1枚、出してもよい$/,
+  () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'move', target: { owner: 'self', zone: 'hand', extraZones: ['hyperspatial'], count: 1, upTo: true, filter: { typeLabelIncludes: 'クロスギア' } }, to: 'battle' }] }] })],
+// 096 爆撃男（「どこからでも」）
+[/^このクリーチャーが墓地に置かれた時、相手のクリーチャーを1体選び、このターン、そのパワーを-2000する$/,
+  () => ({ abilities: [{ when: 'onSelfMoved', movedTo: 'graveyard', effects: [{ type: 'powerMod', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { cardType: 'creature' } }, amount: -2000 }] }] })],
+  [/^終極宣言:自分のターンのはじめに、次の能力を使ってもよい.*?▶このターン、自分のマジックを使うコストを(\d+)少なくする。ただし、コストは0以下にはならない。.*?マジックを使った時、(?:カードを)?1枚引いてもよい。?$/s, (m) => ({ abilities: [{ when: 'onTurnStart', optional: true, oncePerGame: true, onceName: '終極宣言', effects: [{ type: 'useOnce', name: '終極宣言' },
+    { type: 'turnStatic', static: { type: 'costMod', amount: -n(m[1]), minCost: 1, appliesTo: { owner: 'self', filter: { race: 'マジック' } } } },
+    { type: 'turnStatic', static: { type: 'onPlayThisTurn', filter: { race: 'マジック' }, effects: [{ type: 'optional', effects: [{ type: 'draw', count: 1 }] }] } }] }] })],
+  [/^各ターン、はじめて自分の水またはマジックの呪文を唱えた時、このクリーチャーを自分の手札から出してもよい。?$/, () => ({ handTriggers: [{ when: 'ownSpellCast', filter: { cardType: 'spell', anyOf: [{ civilization: 'water' }, { race: 'マジック' }] }, firstThisTurn: true }] })],
+  [/^自分の山札をシャッフルする。自分の山札の上から1枚を表向きにする。そのカードがクリーチャーでなければ手札に加える。クリーチャーなら出し.*?「スピードアタッカー」.*?次の相手のターンのはじめに.*?手札に戻す。?$/s, () => SPELL([{ type: 'shuffleDeck' }, { type: 'revealTopCard', elseHand: true },
+    { type: 'grantKeyword', target: { owner: 'self', zone: 'battle', count: 1, ref: 'chosen' }, keywords: { speedAttacker: true } },
+    { type: 'atNextTurnStart', who: 'opponent', effects: [{ type: 'move', target: { owner: 'self', zone: 'battle', count: 1, ref: 'chosen' }, to: 'hand' }] }])],
+// SP1 「絶対の楯騎士」。「1枚を手札・もう1枚をシールド」は、シールドにする1枚を選んで残りを手札にするのと同じ
+[/^このクリーチャーが表向きでシールドゾーンに置かれた時、あるいは出た時または攻撃する時、自分の山札の上から2枚を見る。その中から1枚を手札に加え、残りを表向きにシールド化する$/,
+  () => {
+    const effects: EffectDef[] = [{ type: 'lookAtTop', count: 2, pickCount: 1, mustPick: true, pickTo: 'shield', pickFaceUp: true, restTo: 'hand' }];
+    return { abilities: [{ when: 'onSelfMoved', movedTo: 'shield', faceUp: true, effects }, { when: 'onSummon', effects }, { when: 'onAttack', effects }] };
+  }],
+// 026 ボルシャックの古代神殿
+[/^このタマシードが破壊された時、相手のクリーチャーを1体選び、タップする。その後、このターン、自分のクリーチャー1体に「スピードアタッカー」を与え、バトル中のパワーを\+1000000する$/,
+  () => ({ abilities: [{ when: 'onDestroyed', effects: [
+    { type: 'tap', target: { owner: 'opponent', zone: 'battle', count: 1 } },
+    { type: 'grantKeyword', target: { owner: 'self', zone: 'battle', count: 1 }, keywords: { speedAttacker: true, battlePower: 1000000 } },
+  ] }] })],
+  [/^終極宣言:自分のターンのはじめに、アビス・クリーチャーを好きな数、自分の墓地またはマナゾーンからコストを支払わずに召喚してもよい。ただし、それらが出た時にトリガーする能力は、トリガーしない。このターン、それらのクリーチャーは相手プレイヤーを攻撃できる。?$/, () => ({ abilities: [{ when: 'onTurnStart', optional: true, oncePerGame: true, onceName: '終極宣言', effects: [{ type: 'useOnce', name: '終極宣言' }, { type: 'move', target: { owner: 'self', zone: 'graveyard', extraZones: ['mana'], count: 99, upTo: true, filter: { race: 'アビス', cardType: 'creature' } }, to: 'battle', silent: true, grant: { keywords: { speedAttacker: true }, untilNextTurn: false } }] }] })],
+  [/^このクリーチャーのコストを支払う時、自分のマナゾーンにある無色カードのみタップできる。?$/, () => ({ keywords: { zeroManaOnly: true } })],
+  [/^自分のマナゾーンにある無色カードをタップする時、そのうちのカードのマナの数字を好きな数2にしてもよい。?$/, () => ({ statics: [{ type: 'zeroManaDouble' }] })],
+  [/^このクリーチャーが出たターン、このクリーチャーはシールドの数が偶数のプレイヤーまたは偶数のコストを持つクリーチャーを攻撃できる。?$/, () => ({ keywords: { attackEvenOnEnterTurn: true } })],
+  [/^このクリーチャーが召喚によって出た時、自分の山札を見る。その中からコスト(\d+)以下の呪文を2枚まで、表向きにしてもよい。その後、山札をシャッフルする。表向きにした呪文のうち1枚を相手に選ばせて墓地に置く。もう1枚をコストを支払わずに唱える。?$/, (m) => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'deckSpellDuel', maxCost: n(m[1]) }] }] })],
+  [/^このクリーチャーが召喚によって出た時、相手のシールドゾーンまたは手札からカードを(\d+)枚見ないで選ぶ。相手はそれを見せる。その中の呪文を、自分がコストを支払わずに唱え、持ち主の墓地に置いてもよい。その後、相手は見せたカードの残りを墓地に置く。?$/, (m) => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'stealSpells', count: n(m[1]) }] }] })],
+  [/^自分の、アンノウンとゼニス両方を種族に持つクリーチャーを1体、自分の手札からコストを支払わずに召喚してもよい。、このターンの終わりに、そのクリーチャーを手札に戻す。?$/, () => SPELL([{ type: 'move', target: { owner: 'self', zone: 'hand', count: 1, upTo: true, filter: { race: 'アンノウン', anyOf: [{ race: 'ゼニス' }], cardType: 'creature' } }, to: 'battle', endOfTurn: 'hand' }])],
+  [/^水晶武装(\d+):自分のマナゾーンに裏向きのカードが\d+枚以上あれば、このターン、この呪文の効果によって選ばなかった相手のクリーチャーすべてのパワーを-(\d+)する。?$/, (m) => SPELL([{ type: 'conditional', condition: count('self', 'mana', n(m[1]), { faceDown: true }), then: [{ type: 'powerMod', amount: -n(m[2]), target: { owner: 'opponent', zone: 'battle', count: 'all', exceptChosen: true } }] }])],
+  [/^水晶武装(\d+):自分のマナゾーンに裏向きのカードが\d+枚以上あれば、このターン自分の墓地に置かれた(.)のクリーチャーを好きな数墓地から選び、出す。?$/, (m) => CIV_JA[m[2]] ? SPELL([{ type: 'conditional', condition: count('self', 'mana', n(m[1]), { faceDown: true }), then: [{ type: 'move', target: { owner: 'self', zone: 'graveyard', count: 99, upTo: true, filter: { cardType: 'creature', civilization: CIV_JA[m[2]], putToGraveThisTurn: true } }, to: 'battle' }] }]) : null],
+  [/^水晶武装(\d+):自分が(.)の呪文を唱えた時、自分のマナゾーンに裏向きのカードが\d+枚以上あれば、このクリーチャーをコストを支払わずに召喚してもよい。?$/, (m) => CIV_JA[m[2]] ? { handTriggers: [{ when: 'ownSpellCast', filter: { civilization: CIV_JA[m[2]] }, condition: count('self', 'mana', n(m[1]), { faceDown: true }) }] } : null],
+  [/^このクリーチャーが攻撃する時、相手は自身の手札を表向きにし、その後、自分は数字を1つ選ぶ。その後、相手は次の中から1つ選び、自分がそれを使う。▶相手は、選ばれた数のコストを持つ手札をすべて捨てる。その後、選ばれた数のコストを持つ相手のクリーチャーをすべて破壊する。▶相手は、選ばれた数ではないコストを持つ手札をすべて捨てる。その後、選ばれた数以外のコストを持つ相手のクリーチャーをすべて破壊する。?$/, () => {
+    const wipe = (label: string, filter: CardFilter) => ({ label, effects: [{ type: 'move' as const, target: { owner: 'opponent' as const, zone: 'hand' as const, count: 'all' as const, filter }, to: 'graveyard' as const }, { type: 'destroy' as const, target: { owner: 'opponent' as const, zone: 'battle' as const, count: 'all' as const, filter } }] });
+    return { abilities: [{ when: 'onAttack', effects: [{ type: 'lookAtHand' }, { type: 'chooseNumber' }, { type: 'chooseOne', chooser: 'opponent', options: [wipe('選ばれた数のコストを捨てて破壊', { costIsChosenNumber: true }), wipe('選ばれた数以外のコストを捨てて破壊', { not: { costIsChosenNumber: true } })] }] }] };
+  }],
+  [/^エレメントを1つ選ぶ。その持ち主はそれを山札に加えてシャッフルし、その後、自身の山札の上から1枚を表向きにする。それがエレメントなら出し、それ以外なら山札の下に置く。?$/, () => SPELL([{ type: 'shuffleElement' }])],
+  [/^自分の山札をシャッフルする。自分の山札の上から1枚を表向きにする。そのカードがゼニス・クリーチャーなら、コストを支払わずに召喚してもよい。ゼニス・クリーチャーでなければ、手札に加える。?$/, () => SPELL([{ type: 'shuffleDeck' }, { type: 'revealTopCard', ifRace: 'ゼニス', ifRaceElse: 'hand' }])],
+  [/^各ターンに1度、自分のマナゾーンにカードを置いた時、それを裏向きにしてもよい。?$/, () => ({ abilities: [{ when: 'onManaPut', oncePerTurn: true, optional: true, effects: [{ type: 'turnFaceDown', target: { owner: 'self', zone: 'mana', count: 1, ref: 'event' } }] }] })],
+  [/^プレイヤーがクリーチャーを召喚した時または呪文を唱えた時、そのプレイヤーにカードを1枚引かせてもよい。?$/, () => ({ abilities: (['self', 'opponent'] as const).flatMap((who): TriggeredAbility[] => {
+    const effects: EffectDef[] = [{ type: 'optional', effects: [{ type: 'draw', count: 1, ...(who === 'opponent' ? { who } : {}) }] }];
+    return [{ when: 'onOtherSummon', who, condition: { type: 'entry', summoned: true }, effects }, { when: 'onSpellCast', who, effects }];
+  }) })],
+  [/^水晶武装(\d+):自分のマナゾーンに裏向きのカードが\d+枚以上あれば、自分の呪文を唱える時、自分のマナゾーンにある無色カードをすべての文明のカードとして扱い、自分の呪文を唱えるコストを(\d+)少なくする。ただし、コストは0以下にはならない。?$/, (m) => {
+    const condition = count('self', 'mana', n(m[1]), { faceDown: true });
+    return { statics: [{ type: 'manaAllCivs', filter: { cardType: 'spell' }, which: { civilization: 'zero' }, condition }, { type: 'costMod', amount: -n(m[2]), minCost: 1, appliesTo: { owner: 'self', filter: { cardType: 'spell' } }, condition }] };
+  }],
+  [/^超無限進化・Ω:バトルゾーン、墓地、またはマナゾーンから、自分の(.+?)を1体以上選び、このクリーチャーをその上に重ねつつ出す。?$/, (m) => {
+    const filter = np(m[1]);
+    return filter && { evolveSpec: { zones: ['graveyard', 'mana', 'battle'], filter, count: 1, atLeast: true } };
+  }],
+  [/^このクリーチャーが召喚によって出た時、相手と3回ガチンコ・ジャッジする。クリーチャーを見せて自分が勝つたび、そのクリーチャーを山札の下に置くかわりに出す。呪文を見せて自分が勝つたび、その呪文を山札の下に置くかわりにコストを支払わずに唱える。?$/, () => ({ abilities: [{ when: 'onSummon', effects: [1, 2, 3].map(() => ({ type: 'gachinko' as const, then: [], winUse: true })) }] })],
+  [/^各ターンの終わりに、すべてのクリーチャーの中で自分のクリーチャーのパワーが一番大きければ、自分のマナゾーンのカードを1枚、裏向きにしてもよい。?$/, () => ({ abilities: [{ when: 'onTurnEnd', who: 'any', condition: { type: 'ownPowerLargest' }, effects: [{ type: 'turnFaceDown', target: { owner: 'self', zone: 'mana', count: 1, upTo: true, filter: { not: { faceDown: true } } } }] }] })],
+  [/^水晶武装(\d+):自分のマナゾーンに裏向きのカードが\d+枚以上あれば、ブロック中のこのクリーチャーのパワーを\+(\d+)する。?$/, (m) => ({ statics: [{ type: 'grantKeyword', keywords: { blockPower: n(m[2]) }, appliesTo: { owner: 'self', filter: { selfOnly: true } }, condition: count('self', 'mana', n(m[1]), { faceDown: true }) }] })],
+  [/^このクリーチャーが攻撃する時、相手はバトルゾーン、シールドゾーン、マナゾーンにある自身の表向きのカードを合計(\d+)枚選び、墓地に置く。?$/, (m) => ({ abilities: [{ when: 'onAttack', effects: [{ type: 'foeBuryFaceUp', count: n(m[1]) }] }] })],
+  [/^自分の他のクリーチャーが相手のクリーチャーとバトルする時、かわりにこのクリーチャーがバトルする。?$/, () => ({ statics: [{ type: 'battleSubstitute', forced: true, filter: { cardType: 'creature' } }] })],
+  [/^自分のクリーチャーが離れる時、かわりに自分のシールドを2つ、手札に戻してもよい。ただし、その「S・トリガー」は使えない。?$/, () => ({ replacements: [{ event: 'leaveBattle', subject: 'anyOwn', filter: { cardType: 'creature' }, instead: 'payCards', pay: { from: 'shield', count: 2, to: 'hand' }, optional: true }] })],
+  [/^水晶武装(\d+):このクリーチャーがタップした時、自分のマナゾーンに裏向きのカードが\d+枚以上あれば、自分のシールドを2つまでブレイクし、その後、自分の手札を2枚までシールド化する。?$/, (m) => ({ abilities: [{ when: 'onTap', condition: count('self', 'mana', n(m[1]), { faceDown: true }), effects: [{ type: 'breakShields', count: 2, upTo: true, self: true }, { type: 'move', target: { owner: 'self', zone: 'hand', count: 2, upTo: true }, to: 'shield' }] }] })],
+  [/^クリーチャーは、パワーではなくコストの大きさを比べてバトルする。?$/, () => ({ statics: [{ type: 'compareCostInBattle' }] })],
+  [/^このクリーチャーがシールドをブレイクする時またはバトルに勝つ時、かわりに相手の山札の上から(\d+)枚を墓地に置く。?$/, (m) => ({ keywords: { breakMills: n(m[1]) }, abilities: [{ when: 'onBattleWin', effects: [{ type: 'deckTopTo', count: n(m[1]), to: 'graveyard', who: 'opponent' }] }] })],
+  [/^相手のマナゾーンにあるカードの枚数より大きいコストを持つ相手のエレメントを1つ選ぶ。相手はそれを山札の下に置く。?$/, () => SPELL([{ type: 'move', target: { owner: 'opponent', zone: 'battle', count: 1, element: true, filter: { costAboveOwnerMana: true } }, to: 'deckBottom' }])],
+  [/^相手が、自身の手札以外からマナゾーンにカードを置いた時、相手は自身の手札を1枚選び、捨てる。?$/, () => ({ abilities: [{ when: 'onManaPut', foeNonHand: true, effects: [{ type: 'move', target: { owner: 'opponent', zone: 'hand', count: 1, chooser: 'owner' }, to: 'graveyard' }] }] })],
+  [/^水晶武装(\d+):このクリーチャーがシールドをブレイクする時、自分のマナゾーンに裏向きのカードが\d+枚以上あれば、相手はそのシールドをかわりに墓地に置く。?$/, (m) => ({ statics: [{ type: 'grantKeyword', keywords: { shieldBurn: true }, appliesTo: { owner: 'self', filter: { selfOnly: true } }, condition: count('self', 'mana', n(m[1]), { faceDown: true }) }] })],
+  [/^このクリーチャーが破壊される時、墓地に置くかわりに裏向きにしてマナゾーンに置く。?$/, () => ({ replacements: [{ event: 'destroyed', subject: 'self', instead: 'toMana', faceDown: true }] })],
+  [/^「ブロッカー」を持つクリーチャーとのバトル中、このクリーチャーのパワーを\+(\d+)する。?$/, (m) => ({ keywords: { battlePowerVs: { race: '', hasKeyword: 'blocker', amount: n(m[1]) } } })],
+  [/^このクリーチャーが召喚によって出た時、自分の山札の上から3枚を見る。その中から、好きな数のクリーチャーを相手に見せ、手札に加えてもよい。残りを裏向きにして、マナゾーンに置く。?$/, () => ({ abilities: [{ when: 'onSummon', condition: { type: 'entry', self: true, summoned: true } as Condition, effects: [{ type: 'revealPick', count: 3, filter: { cardType: 'creature' }, to: 'hand', restTo: 'mana', restFaceDown: true }] }] })],
+  [/^水晶武装(\d+):自分のマナゾーンに裏向きのカードが\d+枚以上あれば、自分のクリーチャーはバトルに負けた時以外、離れない。?$/, (m) => ({ statics: [{ type: 'grantKeyword', keywords: { leaveOnlyByBattle: true }, appliesTo: { owner: 'self' }, condition: count('self', 'mana', n(m[1]), { faceDown: true }) }] })],
+  [/^水晶武装(\d+):自分のマナゾーンに裏向きのカードが\d+枚以上あれば、相手のクリーチャーの「このクリーチャーが出た時」で始まる能力がトリガーする時、かわりにトリガーしない。?$/, (m) => ({ statics: [{ type: 'suppressEnterTriggers', condition: count('self', 'mana', n(m[1]), { faceDown: true }) }] })],
+  [/^アタック・チャンス:《(.+?)》$/, (m) => ({ handTriggers: [{ when: 'ownAttack', filter: { nameIncludes: m[1], cardType: 'creature' } }] })],
+  [/^自分の、アンノウンとゼニス両方を種族に持つクリーチャー1体につき、この呪文を唱えるコストを最大(\d+)少なくする。ただし、コストは0以下にはならない。?$/, (m) => ({ selfCost: { amount: n(m[1]), per: { who: 'self', zone: 'battle', filter: { race: 'アンノウン', anyOf: [{ race: 'ゼニス' }] } }, unit: 1, min: 1 } })],
+  [/^このクリーチャーが出た時、自分の山札の上から4枚を見る。その中からオラクル、アンノウン、またはゼニスを最大1枚ずつ表向きにし、手札に加えてもよい。残りを好きな順序で山札の下に置く。その後、自分のマナゾーンにあるカードを1枚、裏向きにしてもよい。?$/, () => ({ abilities: [{ when: 'onSummon', effects: [
+    { type: 'lookAtTop', count: 4, pickCount: 1, pickTo: 'hand', pickFilter: { race: 'オラクル' }, more: [{ pickCount: 1, pickTo: 'hand', pickFilter: { race: 'アンノウン' } }, { pickCount: 1, pickTo: 'hand', pickFilter: { race: 'ゼニス' } }], restTo: 'deckBottom' },
+    { type: 'turnFaceDown', target: { owner: 'self', zone: 'mana', count: 1, upTo: true, filter: { not: { faceDown: true } } } },
+  ] }] })],
+  [/^水晶武装(\d+):自分のマナゾーンに裏向きのカードが\d+枚以上あれば、自分の山札の上から3枚を見る。その中からアンノウンまたはゼニスを1枚出してもよい。それをタップしてもよい。残りを好きな順序で山札の下に置く。?$/, (m) => ({ abilities: [{ when: 'onCast', effects: [{ type: 'conditional', condition: count('self', 'mana', n(m[1]), { faceDown: true }), then: [{ type: 'lookAtTop', count: 3, pickCount: 1, pickTo: 'battle', pickFilter: { races: ['アンノウン', 'ゼニス'], cardType: 'creature' }, restTo: 'deckBottom' }] }] }] })],
+// OR1 終極宣言（同じものを選べるので distinct なし）
+[/^終極宣言:自分のターンのはじめに、次の中から4回選んでもよい▶相手のクリーチャーを1体選び、破壊する。その後、カードを1枚引く▶自分の山札の上から1枚目?をシールド化する。その後、カードを1枚、自分の墓地から手札に戻す$/,
+  () => ({ abilities: [{ when: 'onTurnStart', optional: true, oncePerGame: true, onceName: '終極宣言', effects: [{ type: 'useOnce', name: '終極宣言' }, { type: 'chooseOne', times: 4, options: [
+    { label: '破壊して1枚引く', effects: [{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1 } }, { type: 'draw', count: 1 }] },
+    { label: 'シールド化して墓地回収', effects: [{ type: 'deckTopTo', count: 1, to: 'shield' }, { type: 'move', target: { owner: 'self', zone: 'graveyard', count: 1 }, to: 'hand' }] },
+  ] }] }] })],
+// S04 ア:ニーオ:マクア。oncePerTurn は使った時だけ数える
+[/^各ターンに(?:一|1)度、相手の「このクリーチャーが出た時」で始まる能力を持つクリーチャーが出る時、かわりに、そのクリーチャーを持ち主のマナゾーンに置かせてもよい$/,
+  () => statics({ type: 'enterInstead', who: 'opponent', filter: { hasOnSummonAbility: true }, to: 'mana', optional: true, oncePerTurn: true })],
+// 007 表。「いずれかのプレイヤー」は先に墓地の持ち主を選ぶ
+[/^このクリーチャーが出た時、いずれかのプレイヤーの墓地からカードを3枚選び、そのプレイヤーはそれらを好きな順序で山札の下に置く。その後、コスト3以下の相手のエレメントを1つ選び、破壊する$/,
+  () => ({ abilities: [{ when: 'onSummon', effects: [
+    { type: 'chooseOne', options: (['self', 'opponent'] as const).map((owner) => ({ label: owner === 'self' ? '自分の墓地' : '相手の墓地', effects: [{ type: 'move' as const, target: { owner, zone: 'graveyard' as const, count: 3 }, to: 'deckBottom' as const }] })) },
+    { type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { maxCost: 3 }, element: true } } ] }] })],
+// 007 裏。2文目は単独なら読めるが、行全体では手動になる
+[/^自分のクリーチャーを1体選ぶ。次の自分のターンのはじめまで、そのクリーチャーは攻撃もブロックもされず、相手の呪文によって選ばれない$/,
+  () => SPELL([{ type: 'choose', target: { owner: 'self', zone: 'battle', count: 1 } }, { type: 'grantKeyword', target: CHOSEN, keywords: { cannotBeAttacked: true, unblockable: true, untargetableBySpellCost: 999 }, untilNextTurn: true }])],
+// 036 ピッピ・修・ピヨッコ（duringTurn は全 static 共通）
+[/^相手のターン中に、相手が自身のシールドゾーンにカードを置く時、かわりに墓地に置く$/,
+  () => statics({ type: 'shieldInstead', who: 'opponent', duringTurn: 'opponent' })],
+// 040 ルベル・ゴル・ゲルス
+[/^このクリーチャーが出た時、相手のエレメント1つと、相手のマナゾーンにあるカードを1枚選ぶ。次の相手のターンのはじめに、それらのカードはアンタップしない$/,
+  () => ({ abilities: [{ when: 'onSummon', effects: [
+    { type: 'grantKeyword', target: { owner: 'opponent', zone: 'battle', count: 1, element: true }, keywords: { noUntap: true }, untilNextTurn: true },
+    { type: 'grantKeyword', target: { owner: 'opponent', zone: 'mana', count: 1, anyZone: true }, keywords: { noUntap: true }, untilNextTurn: true } ] }] })],
+// 062 タンクリオ-L8（destroySelf は先払い。alt.min 省略で最低1）
+[/^自分のメカ・クリーチャーを召喚する時、そのコストを2少なくしてもよい。そうしたら、このクリーチャーを破壊する。ただし、そのメカのコストは0以下にはならない$/,
+  () => statics({ type: 'grantAltPlay', filter: { race: 'メカ', cardType: 'creature' }, alt: { name: 'タンクリオ-L8', reduce: 2 }, destroySelf: true })],
+// 070 マブシコワ・チャージャー
+[/^各プレイヤーのシールドを最大1つずつ選び、持ち主の墓地に置いてもよい。その後、こうしてシールドを選ばれたプレイヤーは、自身の山札の上から1枚目?をシールド化する$/,
+  () => SPELL((['self', 'opponent'] as const).map((who) => ({ type: 'optional' as const, effects: [
+    { type: 'move' as const, target: { owner: who, zone: 'shield' as const, count: 1 }, to: 'graveyard' as const },
+    { type: 'ifChosen' as const, then: [{ type: 'deckTopTo' as const, count: 1, to: 'shield' as const, who }] } ] })))],
+// 7 グレイテスト
+[/^このクリーチャーが召喚によって出た時、自分のマナゾーンまたは墓地から好きな数のクリーチャーをコストの合計が7になるように選び、出す$/,
+  () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'move', target: { owner: 'self', zone: 'mana', extraZones: ['graveyard'], count: 99, upTo: true, minTotalCost: 7, maxTotalCost: 7, filter: { cardType: 'creature' } }, to: 'battle' }] }] })],
+// 16 水晶の祈り（アンノウンまたはゼニス）
+[/^自分の手札からアンノウン・クリーチャーまたはゼニス・クリーチャーを好きな数、コストを支払わずに召喚する$/,
+  () => ({ abilities: [{ when: 'onCast', effects: [{ type: 'playFree', target: { owner: 'self', zone: 'hand', count: 99, upTo: true, filter: { races: ['アンノウン', 'ゼニス'], cardType: 'creature' } } }] }] })],
+// 31 ライオネル・ゲート
+[/^水晶武装4:自分のマナゾーンに裏向きのカードが4枚以上あれば、光または無色の「ブロッカー」を持つクリーチャーを1体、自分の手札から出してもよい$/,
+  () => ({ abilities: [{ when: 'onCast', effects: [{ type: 'conditional', condition: { type: 'compare', left: { who: 'self', zone: 'mana', filter: { faceDown: true } }, op: '>=', right: 4 }, then: [
+    { type: 'move', target: { owner: 'self', zone: 'hand', count: 1, upTo: true, filter: { cardType: 'creature', hasKeyword: 'blocker', anyOf: [{ civilization: 'light' }, { civilization: 'zero' }] } }, to: 'battle' }] }] }] })],
+// 41 ベートーベン・キューブ（タップは任意。pickTapped は「出す時にタップ」で代用）
+//    任意タップを分けるなら B。まずは既存の lookAtTop（{ races:['アンノウン','ゼニス'] } pickTo:'battle'）で読める。
+// 56 「戦慄」ベートーベン（合計3枚は必須）
+[/^このクリーチャーが召喚によって出た時、ドラゴンまたは無色呪文を合計3枚、自分の墓地またはマナゾーンから手札に戻す。自分の山札の上から3枚をマナゾーンに置いてもよい。その後、このクリーチャーをタップしてもよい$/,
+  () => ({ abilities: [{ when: 'onSummon', effects: [
+    { type: 'move', target: { owner: 'self', zone: 'graveyard', extraZones: ['mana'], count: 3, filter: { anyOf: [{ race: 'ドラゴン' }, { civilization: 'zero', cardType: 'spell' }] } }, to: 'hand' },
+    { type: 'optional', effects: [{ type: 'addManaFromDeck', count: 3 }] },
+    { type: 'optional', effects: [{ type: 'tap', target: { owner: 'self', zone: 'battle', count: 1, filter: { selfOnly: true } } }] }] }] })],
+// 54 / 57 エターナル・Ω付与（注釈は normalizeText で消える）
+[/^自分のハンターまたはエイリアンすべてに「エターナル・Ω」を与える$/,
+  () => ({ replacements: [{ event: 'leaveBattle', subject: 'anyOwn', filter: { anyOf: [{ race: 'ハンター' }, { race: 'エイリアン' }] }, instead: 'toHand' }] })],
+[/^自分のドラゴンまたはコマンドすべてに「エターナル・Ω」を与える$/,
+  () => ({ replacements: [{ event: 'leaveBattle', subject: 'anyOwn', filter: { anyOf: [{ race: 'ドラゴン' }, { race: 'コマンド' }] }, instead: 'toHand' }] })],
+// TR05 “B-我”ライザ。subjectRel は誘発の原因（攻撃しているクリーチャー）のコストと比べる。自身の攻撃では自分のコスト
+[/^自分のクリーチャーが攻撃する時、自分の山札の上から1枚を表向きにし、それがビートジョッキーまたはドラゴンで、攻撃しているクリーチャーのコスト以下なら出す、合わなければ山札の下に置く。?$/, () => {
+  const effects: EffectDef[] = [{ type: 'lookAtTop', count: 1, pickCount: 1, pickAll: true, pickTo: 'battle', pickFilter: { anyOf: [{ race: 'ビートジョッキー' }, { race: 'ドラゴン' }], subjectRel: { stat: 'cost', cmp: 'le' } }, restTo: 'deckBottom' }];
+  return { abilities: [{ when: 'onAttack', who: 'self', effects }, { when: 'onOtherAttack', who: 'self', effects }] };
+}],
+  [/^相手のターン(?:中)?に、?相手のクリーチャーが召喚以外の方法で出た時、このクリーチャーとそのクリーチャーをバトルさせてもよい。?$/, () => ({ abilities: [{ when: 'onOtherSummon', who: 'opponent', byEffect: true, duringTurn: 'opponent', optional: true, effects: [{ type: 'fight', target: EVENT }] }] })],
+  [/^このクリーチャーをアンタップする時、かわりに自分の山札の上から1枚を表向きにし、それがドリームメイトなら.*$/, () => ({ keywords: { untapReveal: 'ドリームメイト' } })],
+  [/^このクリーチャーは、?バトルゾーンまたは自分の墓地にある間、すべての文明を持つ。?$/, () => ({ keywords: { allCivsInBattleAndGrave: true } })],
+// 009 マーシャル・プリンセス（自身もスプラッシュ・クイーン）
+[/^自分のスプラッシュ・クイーン・クリーチャーが出た時、次の自分のターンのはじめまで、そのクリーチャーは選ばれない。?$/, () => {
+  const effects: EffectDef[] = [{ type: 'grantKeyword', target: EVENT, keywords: { untargetable: true }, untilNextTurn: true }];
+  return { abilities: [{ when: 'onSummon', effects }, { when: 'onOtherSummon', who: 'self', filter: { race: 'スプラッシュ・クイーン' }, effects }] };
+}],
+// 021 ステージュラ（3308行の既存ルールは「クリーチャー」が無いと合わない）
+[/^自分のスノーフェアリーが相手のクリーチャーとバトルする時、かわりにこのクリーチャーにバトルさせてもよい。?$/,
+  () => statics({ type: 'battleSubstitute', filter: { race: 'スノーフェアリー', cardType: 'creature' } })],
+// 025 キール・ロワイヤル
+[/^このクリーチャーが出た時、自分のシールドを1つ見る。それを手札に加えてもよい。ただし、その「S・トリガー」は使えない。そうしたら、自分の山札の上から1枚をシールド化する。見たシールドを手札に加えなかったら、カードを1枚引く。?$/,
+  () => ({ abilities: [{ when: 'onSummon', effects: [
+    { type: 'choose', target: { owner: 'self', zone: 'shield', count: 1 }, reveal: true },
+    { type: 'optional', effects: [{ type: 'move', target: CHOSEN, to: 'hand' }, { type: 'deckTopTo', count: 1, to: 'shield' }], otherwise: [{ type: 'draw', count: 1 }] } ] }] })],
+// 033 条件は破壊より先に判定する（破壊すると lastChosen が入れ替わる）
+[/^自分の手札を1枚捨てる。その後、コストの合計がその捨てた手札のコスト以下になるように相手のクリーチャーを2体まで選び、破壊する。捨てた手札がファイアー・バードなら、コスト5以下のクリーチャーを1体、自分の墓地から出してもよい。?$/, () => {
+  const kill: EffectDef = { type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 2, upTo: true, filter: { cardType: 'creature' }, maxTotalCostOfChosen: true } };
+  return { abilities: [{ when: 'onCast', effects: [
+    { type: 'move', target: { owner: 'self', zone: 'hand', count: 1 }, to: 'graveyard' },
+    { type: 'conditional', condition: { type: 'chosenMatches', filter: { race: 'ファイアー・バード' } },
+      then: [kill, { type: 'move', target: { owner: 'self', zone: 'graveyard', count: 1, upTo: true, filter: { cardType: 'creature', maxCost: 5 } }, to: 'battle' }], else: [kill] } ] }] };
+}],
+// 035 ハラグロX（呪文。onSelfDiscardedByFoe は相手による捨てだけ）
+[/^相手の、呪文またはクリーチャーの能力によって、この呪文が自分の手札から捨てられた時、この呪文を自分の墓地からコストを支払わずに唱えてもよい。?$/,
+  () => ({ abilities: [{ when: 'onSelfDiscardedByFoe', optional: true, effects: [{ type: 'playFree', target: { owner: 'self', zone: 'graveyard', count: 1, filter: { selfOnly: true } } }] }] })],
+// 049 エールX（「もう1体」は言い換えで「1体」になる）
+[/^このクリーチャーが出た時、相手のパワー6000以下のクリーチャーを1体選び、破壊する。その後、自分の他のスノーフェアリーがあれば、相手のパワー6000以下のクリーチャーを1体選び、破壊してもよい。?$/, () => {
+  const t = { owner: 'opponent', zone: 'battle', count: 1, filter: { cardType: 'creature', maxPower: 6000 } } as const;
+  return { abilities: [{ when: 'onSummon', effects: [{ type: 'destroy', target: t },
+    { type: 'conditional', condition: { type: 'compare', left: { who: 'self', zone: 'battle', filter: { race: 'スノーフェアリー', excludeSelf: true } }, op: '>=', right: 1 },
+      then: [{ type: 'destroy', target: { ...t, upTo: true } }] }] }] };
+}],
+// 058 ロッカ・マグナム（textParser.ts 4549行の「誰か」版と同じ組み立て）
+[/^相手のターン中に、相手のマナゾーンのカードをタップせずに、相手のエレメントが出た時または相手が呪文を唱えた時、相手は自身のエレメントを1つ選び、破壊する。?$/, () => {
+  const effects: EffectDef[] = [{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, element: true, chooser: 'owner' } }];
+  return { abilities: [
+    { when: 'onOtherSummon', who: 'opponent', freeEntryOnly: true, elements: true, duringTurn: 'opponent', effects },
+    { when: 'onSpellCast', who: 'opponent', freeEntryOnly: true, duringTurn: 'opponent', effects } ] };
+}],
+  [/^このクリーチャーが離れた時、下に重ねてあったカードをすべて手札に加える。?$/, () => ({ abilities: [{ when: 'onLeave', effects: [{ type: 'formerUnderToHand' }] }] })],
+  [/^このクリーチャーを召喚する時、自分のクリーチャーを好きな数破壊してもよい。こうして破壊したクリーチャー1体につき、このクリーチャーの召喚コストを(\d+)少なくする。ただし、コストは(\d+)以下にはならない。?$/, (m) => ({ altPlays: [1, 2, 3, 4, 5, 6, 7].map((k) => ({ name: k + '体破壊して召喚', reduce: k * n(m[1]), min: n(m[2]), condition: count('self', 'battle', k, { cardType: 'creature' }), payFirst: [{ type: 'destroy' as const, target: { owner: 'self' as const, zone: 'battle' as const, count: k, filter: { cardType: 'creature' as const } } }] })) })],
+  [/^このタマシードから進化するクリーチャーのコストを(\d+)少なくする。ただし、?コストは0以下にはならない。?$/, (m) => ({ statics: [{ type: 'costMod', amount: -n(m[1]), minCost: 1, appliesTo: { owner: 'self', filter: { cardType: 'evolution' } } }] })],
+  [/^この(?:タマシード|クリーチャー)の上に、どの種族の進化クリーチャーを置いてもよい。?$/, () => ({ keywords: { anyEvolutionBase: true } })],
+  [/^このクリーチャーが出た時、自分の山札の上から5枚を見る。その中から1枚を表向きにしてから手札に加え、残りを好きな順序で山札の下に置く。このようにして表向きにしたカードが多色なら、クリーチャーを1体選び、持ち主の手札に戻してもよい。?$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'lookAtTop', count: 5, pickCount: 1, pickTo: 'hand', mustPick: true, restTo: 'deckBottom' }, { type: 'conditional', condition: { type: 'chosenMatches', filter: { multicolor: true } }, then: [{ type: 'optional', effects: [{ type: 'bounce', target: { owner: 'any', zone: 'battle', count: 1, filter: { cardType: 'creature' } } }] }] }] }] })],
+// 009（「ドラゴンの数」はマナのドラゴン・カード。1560行と同じ形）
+[/^このクリーチャーが出た時、火のドラグハートを、コストの合計が自分のマナゾーンにあるドラゴンの数以下になるように好きな数、自分の超次元ゾーンから出す。?$/,
+  () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'move', target: { owner: 'self', zone: 'hyperspatial', count: 99, upTo: true, element: true, maxTotalCostCount: { who: 'self', zone: 'mana', filter: { race: 'ドラゴン' } }, filter: { civilization: 'fire', typeLabelIncludes: 'ドラグハート' } }, to: 'battle' }] }] })],
+// 025（「表向きのカードを含むシールドが10以上」＝自分のシールドが10以上）
+[/^各ターンの終わりに、表向きのカードを含むシールドが10(?:つ)?以上あれば、自分はゲームに勝つ。?$/,
+  () => ({ abilities: [{ when: 'onTurnEnd', who: 'any', condition: { type: 'compare', left: { who: 'self', zone: 'shield' }, op: '>=', right: 10 }, effects: [{ type: 'winGame' }] }] })],
+// 028（1422行と同じ onGStrike）
+[/^このクリーチャーの「G・ストライク」を使った時、相手のクリーチャーを1体選び、このターン、そのパワーを-6000する。?$/,
+  () => ({ abilities: [{ when: 'onGStrike', effects: [{ type: 'powerMod', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { cardType: 'creature' } }, amount: -6000 }] }] })],
+// 035 2行（onGravePut は置かれたカードが event。playFree が ref:'event' + anyZone で墓地の呪文を唱えられるかは要確認）
+[/^各ターンに[1一]度、呪文がどこからでも相手の墓地へ置かれた時、自分がその呪文をコストを支払わずに唱えてもよい。?$/,
+  () => ({ abilities: [{ when: 'onGravePut', who: 'opponent', filter: { cardType: 'spell' }, oncePerTurn: true, optional: true, effects: [{ type: 'playFree', target: { owner: 'opponent', zone: 'graveyard', count: 1, ref: 'event', anyZone: true }, as: 'spell' }] }] })],
+[/^各ターンに[1一]度、クリーチャーがどこからでも相手の墓地へ置かれた時、(?:自分は)?カードを1枚引いてもよい。?$/,
+  () => ({ abilities: [{ when: 'onGravePut', who: 'opponent', filter: { cardType: 'creature' }, oncePerTurn: true, optional: true, effects: [{ type: 'draw', count: 1 }] }] })],
+// 041（「選び」は各2枚まで。どちらも効果の持ち主が選ぶ）
+[/^このクリーチャーが出た時、各プレイヤーのマナゾーンにあるカードをそれぞれ2枚まで選び、裏向きにする。?$/,
+  () => ({ abilities: [{ when: 'onSummon', effects: (['self', 'opponent'] as const).map((owner) => ({ type: 'turnFaceDown' as const, target: { owner, zone: 'mana' as const, count: 2, upTo: true, filter: { not: { faceDown: true } } } })) }] })],
+// DM01（クリーチャーの進化判定は nonEvolution。山札の下に置いてから切る）
+[/^このクリーチャーが出た時、自分の進化ではないクリーチャーをすべてと、自分の手札と墓地を山札に加えてシャッフルする。その後、(?:自分の)?山札の上から6枚を見る。その中から、クリーチャーを3体まで出し、残りを手札に加える。?$/,
+  () => ({ abilities: [{ when: 'onSummon', effects: [
+    { type: 'move', target: { owner: 'self', zone: 'battle', count: 'all', filter: { cardType: 'creature', nonEvolution: true } }, to: 'deckBottom' },
+    { type: 'move', target: { owner: 'self', zone: 'hand', count: 'all', extraZones: ['graveyard'] }, to: 'deckBottom' },
+    { type: 'shuffleDeck' },
+    { type: 'lookAtTop', count: 6, pickCount: 3, pickFilter: { cardType: 'creature' }, pickTo: 'battle', restTo: 'hand' }] }] })],
+// DM03（マナから進化クリーチャーを出す時の進化元選びが動くかは要確認）
+[/^このクリーチャーが出た時、コスト8以下のジョーカーズの進化クリーチャーを2体まで、自分のマナゾーンから出す。その後、自分の山札の上から2枚をタップしてマナゾーンに置く。?$/,
+  () => ({ abilities: [{ when: 'onSummon', effects: [
+    { type: 'move', target: { owner: 'self', zone: 'mana', count: 2, upTo: true, filter: { cardType: 'evolution', race: 'ジョーカーズ', maxCost: 8 } }, to: 'battle' },
+    { type: 'deckTopTo', count: 2, to: 'mana', tapped: true }] }] })],
+// 070 ハイパー・キャストオフ（文ごとなら読めるが、行全体では手動になる）
+[/^自分のクリーチャーを1体選ぶ。それが超化獣であれば、次の自分のターンのはじめまで、そのハイパーモードを解放する。その後、選んだクリーチャーと相手のクリーチャー1体をバトルさせてもよい。?$/,
+  () => ({ abilities: [{ when: 'onCast', effects: [
+    { type: 'choose', target: { owner: 'self', zone: 'battle', count: 1, filter: { cardType: 'creature' } } },
+    { type: 'unlockHyper', target: { owner: 'any', zone: 'battle', count: 'all', ref: 'chosen', filter: { hyperForm: true } } },
+    { type: 'fight', target: { owner: 'opponent', zone: 'battle', count: 1, upTo: true, filter: { cardType: 'creature' } }, fighter: 'chosen' } ] }] })],
+// S05 ブラックXENARCH（タップしたクリーチャーが3体ない時は聞かない）
+[/^各ターンの終わりに、このクリーチャーが自分の墓地にあり、自分のマナゾーンに闇のカードがあれば、自分のタップしているクリーチャーを3体破壊してもよい。そうしたら、このクリーチャーを自分の墓地から出す。?$/,
+  () => ({ abilities: (['self', 'opponent'] as const).map((w): TriggeredAbility => ({ when: 'onTurnEnd', who: w, fromGrave: true, optional: true,
+    condition: { type: 'and', conditions: [
+      { type: 'compare', left: { who: 'self', zone: 'mana', filter: { civilization: 'darkness' } }, op: '>=', right: 1 },
+      { type: 'compare', left: { who: 'self', zone: 'battle', filter: { cardType: 'creature', tapped: true } }, op: '>=', right: 3 } ] },
+    effects: [{ type: 'destroy', target: { owner: 'self', zone: 'battle', count: 3, filter: { cardType: 'creature', tapped: true } } }, { type: 'putSelfIntoBattle' }] })) })],
+// S04 Drache der'Zen（ハイパー面）
+[/^自分の手札から呪文を唱えた時、その呪文を自分の墓地からもう一度、コストを支払わずに唱えてもよい。?$/,
+  () => ({ abilities: [{ when: 'onSpellCast', who: 'self', castFrom: 'hand', optional: true, effects: [
+    { type: 'playFree', target: { owner: 'self', zone: 'graveyard', count: 1, ref: 'event', filter: { cardType: 'spell' } }, as: 'spell' } ] }] })],
+  [/^次の自分のターンのはじめまで、相手のクリーチャーが自分のシールドをブレイクした時、相手のシールドを1つ選んで墓地に置く。?$/, () => ({ abilities: [{ when: 'onCast', effects: [{ type: 'turnStatic', untilNextTurn: true, static: { type: 'onBreakThisTurn', foe: true, effects: [{ type: 'move', target: { owner: 'opponent', zone: 'shield', count: 1 }, to: 'graveyard' }] } }] }] })],
+  [/^相手のクリーチャーが自分のクリーチャーを攻撃する時、可能ならこのクリーチャーを攻撃する。?$/, () => ({ keywords: { attackLureCreature: true } })],
+  [/^自分のクリーチャーが攻撃することによって、攻撃クリーチャー自身の能力がトリガーする時、1度のかわりに2度トリガーする。?$/, () => ({ statics: [{ type: 'doubleAttackTriggers' }] })],
+  [/^このクリーチャーが攻撃する時、相手の手札を(\d+)枚見ないで選び、相手のクリーチャー1体を選ぶ。相手は選ばれた手札を好きな順序で、選ばれたクリーチャーの下に表向きで置く。?$/, (m) => ({ abilities: [{ when: 'onAttack', effects: [{ type: 'handUnderCreature', count: n(m[1]) }] }] })],
+  [/^このクリーチャーが攻撃する時、自分のマナゾーンにあるクリーチャーと同じ名前を持つクリーチャーを1体、自分の手札から出してもよい。?$/, () => ({ abilities: [{ when: 'onAttack', effects: [{ type: 'move', target: { owner: 'self', zone: 'hand', count: 1, upTo: true, filter: { cardType: 'creature', nameInOwnMana: true } }, to: 'battle' }] }] })],
+  [/^このクリーチャーが出た時、自分の手札の枚数以下のコストを持つ、水または火のカードを1枚、自分の手札から選んでもよい。そうしたら、そのカードをコストを支払わずに使う。?$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'playFromHandFree', maxCostHandSize: true, filter: { civilizations: ['water', 'fire'] } }] }] })],
+  [/^このクリーチャーが攻撃する時、自分の山札の上から3枚を墓地に置く。その後、コストの合計が自分の墓地にあるカードの枚数以下になるよう、相手のクリーチャーを2体まで選び、破壊する。?$/, () => ({ abilities: [{ when: 'onAttack', effects: [{ type: 'deckTopTo', count: 3, to: 'graveyard' }, { type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 2, upTo: true, filter: { cardType: 'creature' }, maxTotalCostCount: { who: 'self', zone: 'graveyard' } } }] }] })],
+  [/^このクリーチャーが(?:相手)?プレイヤーを攻撃する時、自分の山札の上から3枚の中からコストの合計が(\d+)以下になるよう、超化獣を好きな数出す、残りを手札に加える。?$/, (m) => ({ abilities: [{ when: 'onAttack', condition: { type: 'attackingPlayer' }, effects: [{ type: 'revealPick', count: 3, filter: { race: '超化獣', cardType: 'creature' }, budget: n(m[1]), to: 'battle', restTo: 'hand' }] }] })],
+  [/^このクリーチャーが出た時、自分の山札の上から3枚を表向きにする。?その中からコストが異なるクリーチャーを好きな数、?手札に加え、残りをマナゾーンに置く。?$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'revealPick', count: 3, filter: { cardType: 'creature' }, distinctCost: true, to: 'hand', restTo: 'mana' }] }] })],
+  [/^このクリーチャーが攻撃する時、次の自分のターンのはじめまで、自分の超化獣クリーチャーすべてのハイパーモードを解放する。?$/, () => ({ abilities: [{ when: 'onAttack', effects: [{ type: 'unlockHyper', target: { owner: 'self', zone: 'battle', count: 'all', filter: { race: '超化獣' } } }] }] })],
+  [/^自分のクリーチャーがバトルに勝った時、そのクリーチャーは相手のシールドを1つブレイクする。その後、自分の山札の上から1枚をシールド化する。?$/, () => ({ abilities: (['onBattleWin', 'onOtherBattleWin'] as const).map((when) => ({ when: when as TriggerEvent, who: 'self' as const, effects: [{ type: 'breakShields' as const, count: 1 }, { type: 'deckTopTo' as const, count: 1, to: 'shield' as const }] })) })],
+  [/^このクリーチャーが出た時、相手のクリーチャーを2体選び、そのうち1体をもう1体の下に置く。?$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'stackTwo', who: 'opponent' }] }] })],
+  [/^相手のクリーチャーが出る時、このターン、相手が自身の他のクリーチャーを2体以上出していれば、相手はかわりにそれをマナゾーンに置く。?$/, () => ({ statics: [{ type: 'enterInstead', who: 'opponent', to: 'mana', condition: count('opponent', 'battle', 2, { cardType: 'creature', enteredThisTurn: true }) }] })],
+  [/^自分の墓地から出たクリーチャーはすべて、出たターンの間、相手プレイヤーを攻撃できる。?$/, () => ({ statics: [{ type: 'grantKeyword', keywords: { speedAttacker: true }, appliesTo: { owner: 'self', filter: { enteredFrom: 'graveyard', enteredThisTurn: true } } }] })],
+  [/^各ターンに1度、自分の他のクリーチャーが召喚によって出た時、それと同じ名前のクリーチャーを1体、自分のマナゾーンから出してもよい。?$/, () => ({ abilities: [{ when: 'onOtherSummon', who: 'self', oncePerTurn: true, condition: { type: 'entry', summoned: true } as Condition, effects: [{ type: 'move', target: { owner: 'self', zone: 'mana', count: 1, upTo: true, filter: { cardType: 'creature', sameNameAsSubject: true } }, to: 'battle' }] }] })],
+  [/^相手のクリーチャーの能力によって、このクリーチャーは離れない。?$/, () => ({ keywords: { cannotLeaveByOpponent: true } })],
+  [/^シビルカウント(\d+)[:：]自分の光のクリーチャーまたは光のタマシードが合計\d+つ以上あれば、このクリーチャーのパワーを\+(\d+)し、「T・ブレイカー」と「このクリーチャーが攻撃する時、相手のクリーチャーを1体選び、シールド化してもよい」を与える。?$/, (m) => {
+    const enough = count('self', 'battle', n(m[1]), { civilization: 'light', anyOf: [{ cardType: 'creature' }, { cardType: 'tamaseed' }] });
+    return { statics: [{ type: 'powerMod', amount: n(m[2]), appliesTo: { owner: 'self', filter: { selfOnly: true } }, condition: enough }, { type: 'grantKeyword', keywords: { breaker: 3 }, appliesTo: { owner: 'self', filter: { selfOnly: true } }, condition: enough }], abilities: [{ when: 'onAttack', condition: enough, effects: [{ type: 'move', target: { owner: 'opponent', zone: 'battle', count: 1, upTo: true, filter: { cardType: 'creature' } }, to: 'shield' }] }] };
+  }],
+  [/^自分のクリーチャーが出た時または離れた時、相手は自身のクリーチャーを1体選び、破壊する。そうしなければ、相手は自身の手札を1枚選び、捨てる。?$/, () => {
+    const effects: EffectDef[] = [{ type: 'conditional', condition: { type: 'compare', left: { who: 'opponent', zone: 'battle', filter: { cardType: 'creature' } }, op: '>=', right: 1 }, then: [{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, chooser: 'owner', filter: { cardType: 'creature' } } }], else: [{ type: 'move', target: { owner: 'opponent', zone: 'hand', count: 1, chooser: 'owner' }, to: 'graveyard' }] }];
+    return { abilities: (['onSummon', 'onOtherSummon', 'onLeave', 'onOtherLeave'] as const).map((when) => ({ when: when as TriggerEvent, effects })) };
+  }],
+  [/^このターンアンタップしたクリーチャー1体につき、このクリーチャーの召喚コストを(\d+)少なくする。ただし、コストは0以下にはならない。?$/, (m) => ({ selfCost: { amount: n(m[1]), per: { who: 'any', zone: 'battle', filter: { cardType: 'creature', untappedThisTurn: true } }, unit: 1, min: 1 } })],
+  [/^このクリーチャーがシールドをブレイクする時、かわりに自分の山札の上から1枚をシールド化する。?$/, () => ({ keywords: { breakShieldizes: true } })],
+  [/^コストを支払うかわりに水のカードを2枚自分の手札から捨て、このクリーチャーを召喚してもよい。?$/, () => ({ altPlays: [{ name: '水のカードを2枚捨てて召喚', cost: 0, condition: count('self', 'hand', 2, { civilization: 'water' }), payFirst: [{ type: 'move', target: { owner: 'self', zone: 'hand', count: 2, filter: { civilization: 'water' } }, to: 'graveyard' }] }] })],
+  [/^自分のターン中、自分の他のクリーチャーすべてに「パワード・ブレイカー」を与え、自分の手札(?:にあるカード)?1枚につき、それらのパワーを\+(\d+)する。?$/, (m) => ({ statics: [
+    { type: 'grantKeyword', keywords: { poweredBreaker: true }, appliesTo: { owner: 'self', filter: { excludeSelf: true } }, condition: not({ type: 'opponentTurn' }) },
+    { type: 'powerMod', amount: n(m[1]), perCount: { who: 'self', zone: 'hand' }, appliesTo: { owner: 'self', filter: { excludeSelf: true } }, condition: not({ type: 'opponentTurn' }) },
+  ] })],
+  [/^各プレイヤーのターンの終わりに、そのターン、クリーチャーが攻撃していれば、そのプレイヤーはシールドを1つ選ぶ。そのシールドをブレイクする。?$/, () => ({ abilities: [
+    { when: 'onTurnEnd', who: 'self', condition: { type: 'turnTally', what: 'attacks', who: 'self', min: 1 }, effects: [{ type: 'breakShields', count: 1, self: true }] },
+    { when: 'onTurnEnd', who: 'opponent', condition: { type: 'turnTally', what: 'attacks', who: 'opponent', min: 1 }, effects: [{ type: 'breakShields', count: 1, ownerPicks: true }] },
+  ] })],
+  [/^このクリーチャーが出た時、自分のクリーチャー1体につき、次の効果を使ってもよい。?\s*▶相手のクリーチャーを1体選ぶ。その選んだクリーチャーとこのクリーチャーをバトルさせる。?$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'repeat', per: { who: 'self', zone: 'battle', filter: { cardType: 'creature' } }, unit: 1, effects: [{ type: 'choose', target: { owner: 'opponent', zone: 'battle', count: 1, upTo: true, filter: { cardType: 'creature' } } }, { type: 'fight', target: CHOSEN }] }] }] })],
+// TD09 パーフェクト・アース
+[/^自分のシールドゾーンにあるカードすべてに「S・トリガー」を与える。?$/, () => statics({ type: 'shieldTriggerGrant', filter: {} })],
+// TF37 ベイB セガーレ（thenSelfTo:'mana' が自分をマナに置くことを確認）
+[/^相手が、自身のマナゾーンにあるカードの枚数よりコストが大きいクリーチャーを出す時、相手はそれをかわりにマナゾーンに置き、その後、自分はこのクリーチャーをマナゾーンに置く。?$/, () => statics({ type: 'enterInstead', who: 'opponent', filter: { costAboveOwnerMana: true }, to: 'mana', thenSelfTo: 'mana' })],
+  [/^このクリーチャーが出た時、自分の山札を見る。その中から3枚選び、残りをすべて墓地に置き、その後、選んだ3枚を好きな順序で山札に置く。?$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'lookAtTop', count: 99, pickCount: 3, pickTo: 'deckTop', mustPick: true, restTo: 'graveyard' }] }] })],
+// TR06 フィオナ・フォレスト（excludeSelf が appliesTo で効くか確認）
+[/^相手が自分のクリーチャーを選ぶ時、自分の他のドリームメイトは選ばれない$/,
+  () => statics({ type: 'grantKeyword', keywords: { untargetable: true }, appliesTo: { owner: 'self', filter: { race: 'ドリームメイト', excludeSelf: true } } })],
+// TD01 サスペンス。原文は「全部唱えた後にまとめて相手が順番を決めて下へ」。after は1枚ずつ下に置くので順番選びは省略になる
+[/^このクリーチャーが攻撃する時、相手の墓地にある呪文を3枚まで、自分がコストを支払わずに唱える。それらの呪文をすべて唱えた後、相手は好きな順序で山札の下に置く$/,
+  () => ({ abilities: [{ when: 'onAttack', effects: [{ type: 'playFree', target: { owner: 'opponent', zone: 'graveyard', count: 3, upTo: true, filter: { cardType: 'spell' } }, as: 'spell', after: 'deckBottom' }] }] })],
+// DM1 ハイパー・ザ・ジョニー。condition は前半・後半の両方にかける
+[/^バトルゾーンまたはマナゾーンに自分のジョーカーズが合計5枚以上あれば、このクリーチャーはブロックされず、このクリーチャーの攻撃の後、相手のシールドとクリーチャーがなければ、自分はゲームに勝つ$/,
+  () => {
+    const jokers: Condition = { type: 'compare', left: { who: 'self', zone: 'battle', extraZones: ['mana'], withPermanents: true, filter: { race: 'ジョーカーズ' } }, op: '>=', right: 5 };
+    return { statics: [{ type: 'grantKeyword', keywords: { unblockable: true }, condition: jokers }], abilities: [{ when: 'onAttackEnd', condition: { type: 'and', conditions: [jokers,
+      { type: 'compare', left: { who: 'opponent', zone: 'shield' }, op: '==', right: 0 }, { type: 'compare', left: { who: 'opponent', zone: 'battle', filter: { cardType: 'creature' } }, op: '==', right: 0 }] }, effects: [{ type: 'winGame' }] }] };
+  }],
+  [/^自分のクリーチャーが攻撃する時、自分の山札の上から1枚をシールド化してもよい。その後、自分のシールドが10(?:つ|枚)以上なら、自分のシールドを好きな数(?:選び、)?表向きにする。?その中からクリーチャーをすべて出し、残りを手札に加える。ただし、その「S・トリガー」は使えない。?$/, () => ({ abilities: (['onAttack', 'onOtherAttack'] as const).map((when) => ({ when, effects: [{ type: 'optional' as const, effects: [{ type: 'deckTopTo' as const, count: 1, to: 'shield' as const }] }, { type: 'conditional' as const, condition: count('self', 'shield', 10), then: [
+    { type: 'choose', target: { owner: 'self', zone: 'shield', count: 99, upTo: true } },
+    { type: 'move', target: { ref: 'chosen', owner: 'self', zone: 'shield', count: 'all', filter: { cardType: 'creature' } }, to: 'battle' },
+    { type: 'move', target: { ref: 'chosen', owner: 'self', zone: 'shield', count: 'all' }, to: 'hand' },
+  ] }] })) })],
+  [/^このクリーチャーが出た時、相手のシールドを2つ選ぶ。このクリーチャーは、相手のそれ以外のシールドをすべてブレイクする。その後、自分の手札を1枚捨ててもよい。そうしたら、次のターン、相手は2体以上クリーチャーを出せない。?$/, () => ({ abilities: [{ when: 'onSummon', effects: [
+    { type: 'choose', target: { owner: 'opponent', zone: 'shield', count: 2 } },
+    { type: 'breakAllButChosen' },
+    { type: 'choose', target: { owner: 'self', zone: 'hand', count: 1, upTo: true } },
+    { type: 'ifChosen', then: [{ type: 'move', target: { ref: 'chosen', owner: 'self', zone: 'hand', count: 'all' }, to: 'graveyard' }, { type: 'turnStatic', static: { type: 'playLimit', who: 'opponent', what: 'creature', max: 1 }, untilNextTurn: true, onlyOpponentTurn: true }] },
+  ] }] })],
+  [/^自分の手札を捨てた時、捨てた手札と同じコストを持つ相手のエレメントをすべて、?持ち主の手札に戻す。?$/, () => ({ abilities: [{ when: 'onDiscard', who: 'self', effects: [{ type: 'move', target: { owner: 'opponent', zone: 'battle', count: 'all', filter: { subjectRel: { stat: 'cost', cmp: 'eq' } } }, to: 'hand' }] }] })],
+  [/^自分のシールドがブレイクされる時、かわりに自分のクリーチャーを1体タップしてもよい。?$/, () => ({ statics: [{ type: 'tapInsteadOfBreak' }] })],
+  [/^このクリーチャーが召喚によって出た時、各プレイヤーのクリーチャーを最大1体ずつ選び.*シャッフルする。?$/, () => ({ abilities: [{ when: 'onSummon', condition: { type: 'entry', self: true, summoned: true } as Condition, effects: [{ type: 'bottomAndRevive', who: 'self' }, { type: 'bottomAndRevive', who: 'opponent' }] }] })],
+  [/^相手のクリーチャーが自分または自分のクリーチャーを攻撃する時、相手は自身のアンタップしているクリーチャーの中で、?パワーが一番小さいクリーチャーを1体選び、破壊する。?$/, () => ({ abilities: [{ when: 'onOtherAttack', who: 'opponent', effects: [{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, chooser: 'owner', filter: { cardType: 'creature', extremePower: 'lowest', extremeAmongUntapped: true } } }] }] })],
+  [/^このターン、クリーチャーを1体、?自分のマナゾーンから召喚してもよい。そうしたら、このターン、そのクリーチャーに「マッハファイター」を与える。?$/, () => ({ abilities: [{ when: 'onCast', effects: [{ type: 'turnStatic', static: { type: 'summonFromZone', zone: 'mana', oncePerTurn: true, then: [{ type: 'grantKeyword', target: { ref: 'chosen', owner: 'self', zone: 'battle', count: 'all' }, keywords: { machFighter: true } }] } }] }] })],
+  [/^自分の山札の上から3枚を表向きにする。こうして表向きにした無色カード1枚につき、このターン、自分のクリーチャー1体はシールドをさらに1つブレイクする。表向きにしたカードをすべて、?好きな順序で自分の山札の上か下のどちらかに置く。?$/, () => ({ abilities: [{ when: 'onCast', effects: [{ type: 'colorlessExtraBreak' }] }] })],
+  [/^このクリーチャーを召喚する時、自分の手札を1枚捨ててもよい。こうして捨てた(?:手札|カード)のコストの数だけ、このクリーチャーの召喚コストを少なくする。ただし、コストは1以下にはならない。?$/, () => ({ altPlays: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((k) => ({ name: 'コスト' + k + 'の手札を捨てて軽減', reduce: k, min: 1, condition: count('self', 'hand', 1, { minCost: k, maxCost: k }), payFirst: [{ type: 'move' as const, target: { owner: 'self' as const, zone: 'hand' as const, count: 1, filter: { minCost: k, maxCost: k } }, to: 'graveyard' as const }] })) })],
+  [/^(?:鬼タイム[:：])?自分と相手のシールドの数が合計6つ以下なら、誰もシールドゾーンにカードを置けない。?$/, () => ({ statics: [{ type: 'noShieldEntry', condition: { type: 'compare', left: { who: 'any', zone: 'shield' }, op: '<=', right: 6 } }] })],
+  [/^(?:バラバラエティ\d+[:：])?コストが異なる自分のエレメントが(\d+)つ以上あれば、クリーチャーがプレイヤーを攻撃する時、自分のクリーチャーをすべてアンタップする。?$/, (m) => {
+    const enough: Condition = { type: 'compare', left: { who: 'self', zone: 'battle', withPermanents: true, distinctCost: true }, op: '>=', right: n(m[1]) };
+    const effects: EffectDef[] = [{ type: 'untap', target: { owner: 'self', zone: 'battle', count: 'all', filter: { cardType: 'creature' } } }];
+    return { abilities: [{ when: 'onAttack', condition: { type: 'and', conditions: [{ type: 'attackingPlayer' }, enough] }, effects }, { when: 'onOtherAttackPlayer', who: 'any', condition: enough, effects }] };
+  }],
+  [/^相手のカードを使うコストを少なくする能力は無効になる。?$/, () => ({ statics: [{ type: 'noOpponentCostReduction' }] })],
+  [/^自分のスノーフェアリー・?(?:クリーチャー)?すべてに「セイバー:スノーフェアリー」を与える。?$/, () => ({ replacements: [{ event: 'destroyed', subject: 'anyOwn', filter: { race: 'スノーフェアリー', cardType: 'creature' }, instead: 'destroyOther', byFilter: { race: 'スノーフェアリー' }, optional: true }] })],
+// 005 ペルフェクト（置換の filter はこのクリーチャー自身にも効く。パワー0以下は対象外）
+[/^このクリーチャーが離れる時、そのパワーが0より大きければ、離れるかわりにとどまる$/, () => ({ replacements: [{ event: 'leaveBattle', subject: 'self', filter: { minPower: 1 }, instead: 'stay' }] })],
+// 011 軽減。「出した」が離れたカードは数えられない（enteredThisTurn はバトルゾーンのみ）
+[/^このターン中に出した自分の、自然のクリーチャー1体または自然のタマシード1つにつき、このクリーチャーの召喚コストを3少なくする。ただし、コストは0以下にはならない$/,
+  () => ({ selfCost: { amount: 3, per: { who: 'self', zone: 'battle', withPermanents: true, filter: { civilization: 'nature', enteredThisTurn: true, anyOf: [{ cardType: 'creature' }, { cardType: 'tamaseed' }] } }, unit: 1, min: 1 } })],
+// 013 アルカディアスP'S。oncePerTurn は発生源ごと（原文は同名すべてで1回なので、2体並ぶとずれる）
+[/^相手の、?多色ではないクリーチャーが出る時、このターン中に相手のクリーチャーが1体も《聖鎧亜キング・アルカディアスP'S》の能力によって墓地に置かれていなければ、かわりにそのクリーチャーを墓地に置く$/,
+  () => ({ statics: [{ type: 'enterInstead', who: 'opponent', filter: { multicolor: false }, to: 'graveyard', oncePerTurn: true }] })],
+// 052 彼方の絆の前半。後半（手札から出してブロッカー）は既存の読み取りで通る。行全体が1行なので両方書く
+[/^自分の山札の上から3枚を表向きにする。その中から光のクリーチャー、自然のクリーチャーを1体ずつ手札に加えてもよい。残りを好きな順序で山札の下に置く。その後、光または自然の、コスト3以下のクリーチャーを1体、自分の手札から出してもよい。次の自分のターンのはじめまで、そのクリーチャーに「ブロッカー」を与える$/,
+  () => ({ abilities: [{ when: 'onCast', effects: [
+    { type: 'lookAtTop', count: 3, pickCount: 1, pickTo: 'hand', pickFilter: { civilization: 'light', cardType: 'creature' }, more: [{ pickCount: 1, pickTo: 'hand', pickFilter: { civilization: 'nature', cardType: 'creature' } }], restTo: 'deckBottom' },
+    { type: 'optional', effects: [{ type: 'move', target: { owner: 'self', zone: 'hand', count: 1, filter: { civilizations: ['light', 'nature'], maxCost: 3, cardType: 'creature' } }, to: 'battle', grant: { keywords: { blocker: true }, untilNextTurn: true } }] } ] }] })],
+// 072 バルチュリス。1178行の dm26sd1 版と同じ定義を、この言い回し（「その攻撃がこのターン2度目のクリーチャーによる攻撃」）にも当てる
+[/^自分のクリーチャーが攻撃する時、このクリーチャーが自分の手札にあり、その攻撃がこのターン2度目のクリーチャーによる攻撃であれば、攻撃の後、このターン自分の《龍装者 ?バルチュリス》が出ていなければ、このクリーチャーを出してもよい$/,
+  () => ({ handTriggers: [{ when: 'ownAttack', afterAttack: true, condition: { type: 'and', conditions: [{ type: 'nthAttackThisTurn', n: 2 }, { type: 'not', condition: { type: 'enteredNamedThisTurn', who: 'self', name: '龍装者バルチュリス' } }] } }] })],
+// 081 テレポート・チャージャー
+[/^自分の山札の上から5枚を見る。その中からカードを1枚、?自分の超次元ゾーンに置き、残りを好きな順序で山札の下に置く$/,
+  () => ({ abilities: [{ when: 'onCast', effects: [{ type: 'lookAtTop', count: 5, pickCount: 1, pickTo: 'hyperspatial', mustPick: true, restTo: 'deckBottom' }] }] })],
+  [/^相手がクリーチャーを選ぶ時、自分の他のオラクルがあれば、このクリーチャーは選べない。?$/, () => ({ statics: [{ type: 'grantKeyword', keywords: { untargetable: true }, appliesTo: { owner: 'self', filter: { selfOnly: true } }, condition: count('self', 'battle', 2, { race: 'オラクル' }) }] })],
+  [/^各ターンに1度、クリーチャーがプレイヤーを攻撃する時、そのクリーチャー以下のコストのクリーチャーを1体、自分の手札から出してもよい$/, () => {
+    const a = { optional: true, oncePerTurn: true, onceKey: 'gajirabute', effects: [{ type: 'move' as const, target: { owner: 'self' as const, zone: 'hand' as const, count: 1, upTo: true, filter: { cardType: 'creature' as const, subjectRel: { stat: 'cost' as const, cmp: 'le' as const } } }, to: 'battle' as const }] };
+    return { abilities: [{ when: 'onAttack', condition: { type: 'attackingPlayer' }, ...a }, { when: 'onOtherAttackPlayer', who: 'any', ...a }] };
+  }],
+  [/^クリーチャーがプレイヤーを攻撃する時、自分のクリーチャーをすべてアンタップする$/, () => {
+    const effects: EffectDef[] = [{ type: 'untap', target: { owner: 'self', zone: 'battle', count: 'all', filter: { cardType: 'creature' } } }];
+    return { abilities: [{ when: 'onAttack', condition: { type: 'attackingPlayer' }, effects }, { when: 'onOtherAttackPlayer', who: 'any', effects }] };
+  }],
+  [/^このクリーチャーが攻撃する時、自分の山札の上から3枚の中からコスト6以下で、自分のどのクリーチャーともコストが異なるクリーチャーを好きな数出してもよい、残りをすべて墓地に置く$/, () => ({ abilities: [{ when: 'onAttack', effects: [{ type: 'revealTopAll', count: 3, filter: { cardType: 'creature', maxCost: 6, costNotInOwnBattle: true }, to: 'battle', restTo: 'graveyard' }] }] })],
+  [/^このクリーチャーが出た時、相手のシールドを1つ選び、持ち主のマナゾーンに置く。その後、こうしてマナゾーンに置いたカードのいずれかよりコストが小さいクリーチャーを1体、自分のマナゾーンから出してもよい$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'move', target: { owner: 'opponent', zone: 'shield', count: 1 }, to: 'mana' }, { type: 'move', target: { owner: 'self', zone: 'mana', count: 1, upTo: true, filter: { cardType: 'creature', refCost: 'lt' } }, to: 'battle' }] }] })],
+  [/^各ターン、はじめて自分の手札から召喚して出した他のクリーチャーに、そのターン「ヨビニオン」を与える$/, () => ({ abilities: [{ when: 'onOtherSummon', who: 'self', oncePerTurn: true, filter: { cardType: 'creature' }, effects: [{ type: 'yobinionFor', forced: true }] }] })],
+  [/^各ターンに1度、自分が唱える呪文に「ハイパーエナジー」を与えてもよい。?$/, () => ({ statics: [{ type: 'spellHyperEnergy' }] })],
+  [/^相手のターン中に、相手がマナゾーンにカードを置いた時またはカードを使った時、ターンの残りをとばす$/, () => ({ abilities: ['onManaPut', 'onPlay'].map((when) => ({ when: when as 'onManaPut' | 'onPlay', who: 'opponent' as const, condition: { type: 'opponentTurn' as const }, effects: [{ type: 'skipRestOfTurn' as const }] })) })],
+  [/^クリーチャーが攻撃する時、自分のマナゾーンに闇、火の各文明があれば、自分の手札にあるこのクリーチャーを表向きにし、山札の下に置いてもよい。そうしたら、相手のパワー3000以下のクリーチャーを1体選び、破壊する$/, () => ({ handTriggers: [{ when: 'anyAttack', condition: { type: 'and', conditions: [count('self', 'mana', 1, { civilization: 'darkness' }), count('self', 'mana', 1, { civilization: 'fire' })] }, effects: [{ type: 'selfAction', action: 'deckBottom' }, { type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { cardType: 'creature', maxPower: 3000 } } }] }] })],
+  [/^各ターンの終わりに、このターン、クリーチャーが攻撃していれば、そのプレイヤーはシールドを1つ選ぶ。そのシールドをブレイクする$/, () => ({ abilities: [
+    { when: 'onTurnEnd', who: 'self', condition: { type: 'turnTally', what: 'attacks', who: 'self', min: 1 }, effects: [{ type: 'breakShields', count: 1, self: true }] },
+    { when: 'onTurnEnd', who: 'opponent', condition: { type: 'turnTally', what: 'attacks', who: 'opponent', min: 1 }, effects: [{ type: 'breakShields', count: 1, ownerPicks: true }] },
+  ] })],
+  [/^鬼タイム:自分と相手のシールドの数が合計6つ以下なら、誰もシールドゾーンにカードを置けない$/, () => ({ statics: [{ type: 'noShieldEntry', condition: { type: 'compare', left: { who: 'any', zone: 'shield' }, op: '<=', right: 6 } }] })],
+  [/^このクリーチャーを召喚する時、自分の手札またはシールドゾーンのカードを、最大1枚ずつ墓地に置いてもよい。こうして墓地に置いたカード1枚につき、このクリーチャーの召喚コストを1少なくする$/, () => ({ altPlays: ([['手札', ['hand']], ['シールド', ['shield']], ['手札とシールド', ['hand', 'shield']]] as const).map(([name, zones]) => ({ name: name + 'を墓地に置いて軽減', reduce: zones.length, payFirst: zones.map((zone) => ({ type: 'move' as const, target: { owner: 'self' as const, zone, count: 1 }, to: 'graveyard' as const })) })) })],
+  [/^自分のコスト6以上のクリーチャーが出た時、次の自分のターンのはじめまで、そのクリーチャーのパワーをこのクリーチャーのパワーに加える$/, () => ({ abilities: (['onSummon', 'onOtherSummon'] as const).map((when) => ({ when, filter: { minCost: 6 }, effects: [{ type: 'powerMod' as const, target: 'self' as const, amount: 0, untilNextTurn: true, addSubjectPower: true }] })) })],
+  [/^このクリーチャーがバトルする時、そのバトルの終わりまで、バトルしている相手クリーチャーのパワーを-(\d+)する。?$/, (m) => ({ keywords: { battleFoeDown: n(m[1]) } })],
+  [/^バトル中、このクリーチャーが破壊された時、相手のシールドを1つブレイクしてもよい$/, () => ({ keywords: { battleDeathBreak: true } })],
+  [/^このクリーチャーは、自分の手札から召喚できない$/, () => ({ keywords: { noSummonFromHand: true } })],
+  [/^このクリーチャーが出た時、3枚以上のカードの上に進化していれば、相手は自身の手札をすべて捨てる。5枚以上のカードの上に進化していれば、次の自分のターンのはじめまで、相手のマナゾーンにあるすべてのカードのマナの数字を0にする$/, () => ({ abilities: [{ when: 'onSummon', effects: [
+    { type: 'conditional', condition: { type: 'underCount', min: 3 }, then: [{ type: 'move', target: { owner: 'opponent', zone: 'hand', count: 'all' }, to: 'graveyard' }] },
+    { type: 'conditional', condition: { type: 'underCount', min: 5 }, then: [{ type: 'foeManaZero' }] },
+  ] }] })],
+  [/^このクリーチャーが攻撃する時、文明を1つ選び、その文明を持つ相手のエレメントをすべて破壊する$/, () => ({ abilities: [{ when: 'onAttack', effects: [{ type: 'chooseOne', options: (['light', 'water', 'darkness', 'fire', 'nature'] as const).map((civ, i) => ({ label: '光水闇火自然'.slice(i, i === 4 ? 6 : i + 1), effects: [{ type: 'destroy' as const, target: { owner: 'opponent' as const, zone: 'battle' as const, count: 'all' as const, filter: { civilization: civ } } }] })) }] }] })],
+  [/^デュエリスト(?:・リンク)?:?$/, () => ({})],
+  [/^(シュタイン|バンキッシュ|キサラギ|ミロク|フィオナ)$/, (m) => ({ abilities: [{ when: 'onOtherSummon', who: 'self', effects: [{ type: 'duelistLink', race: m[1] }] }] })],
+  [/^この呪文を唱えた後、墓地(?:に置く|の)?かわりに、?自分の《([^》]+)》1つの下に置く。?$/, (m) => ({ keywords: { spellUnderName: m[1] } })],
+  [/^相手がカードを実行した時、自分は同じカードタイプのカードを1枚、?自分の手札からコストを支払わずに実行してもよい$/, () => ({ abilities: [{ when: 'onPlay', who: 'opponent', effects: [{ type: 'playFromHandFree', sameTypeAsSubject: true }] }] })],
+  [/^自分のターンの終わりに、次のうち、このゲーム中、このタマシードの効果でまだ選んでいないものを1つ選ぶ.*自分はゲームに負ける。?$/, () => ({ abilities: [{ when: 'onTurnEnd', who: 'self', effects: [{ type: 'chooseOne', unchosenThisGame: true, options: [
+    { label: '相手のシールドを1つ墓地に置く', effects: [{ type: 'move', target: { owner: 'opponent', zone: 'shield', count: 1 }, to: 'graveyard' }] },
+    { label: '相手は手札を2枚捨てる', effects: [{ type: 'move', target: { owner: 'opponent', zone: 'hand', count: 2, chooser: 'owner' }, to: 'graveyard' }] },
+    { label: '自分のシールドを2つ手札に加える', effects: [{ type: 'move', target: { owner: 'self', zone: 'shield', count: 2 }, to: 'hand' }] },
+    { label: '自分はゲームに負ける', effects: [{ type: 'loseGame' }] },
+  ] }] }] })],
+  [/^このクリーチャーが出た時、自分の山札の上から5枚を表向きに(?:し、|する。)その中から名前が異なるフィールドを好きな数手札に加える。その後、残りの中から1枚を自分の超次元ゾーンに、それ以外を好きな順序で山札の下に置く$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'lookAtTop', count: 5, pickCount: 5, pickTo: 'hand', pickFilter: { cardType: 'field' }, more: [{ pickCount: 1, pickTo: 'hyperspatial', mustPick: true }], restTo: 'deckBottom' }] }] })],
+  [/^自分のクリーチャーが破壊される時、かわりにこのフィールドを《支配の邪道.?獄鬼夜城》側にしてもよい$/, () => ({ replacements: [{ event: 'leaveBattle', subject: 'anyOwn', filter: { cardType: 'creature' }, instead: 'flipSource', optional: true }] })],
+  [/^この呪文を唱える時、自分の墓地にあるカードを好きな枚数、?超次元ゾーンに置いてもよい。こうして超次元ゾーンに置いたカード1枚につき、この呪文を唱えるコストを1少なくする。ただし、?コストは1以下にならない$/, () => ({ altPlays: [1, 2, 3, 4, 5, 6, 7, 8].map((k) => ({ name: '墓地' + k + '枚を超次元へ', reduce: k, min: 2, condition: count('self', 'graveyard', k), payFirst: [{ type: 'move' as const, target: { owner: 'self' as const, zone: 'graveyard' as const, count: k }, to: 'hyperspatial' as const }] })) })],
+  [/^自分の最初のターンのはじめに、このフィールドが自分の手札にあれば、自分の手札にある他の(光|水|闇|火)または(光|水|闇|火)のカードを1枚表向きにしてもよい。そうしたら、このフィールドを出す$/, (m) => ({ handTriggers: [{ when: 'ownTurnStart', condition: { type: 'ownFirstTurn' }, cutIn: '', effects: [{ type: 'choose', target: { owner: 'self', zone: 'hand', count: 1, upTo: true, filter: { civilizations: [CIV_JA[m[1]], CIV_JA[m[2]]] } }, reveal: true }, { type: 'ifChosen', then: [{ type: 'putSelfFromHand' }] }] }] })],
+  [/^このカードが自分の手札にあり、相手のクリーチャーが3体以上あれば、この呪文に「S・バック:水または闇」を与える。?$/, () => ({ keywords: { sBack: ['water', 'darkness'], sBackIf: count('opponent', 'battle', 3, { cardType: 'creature' }) } })],
+  [/^龍解:自分のクリーチャーがバトルに勝った時、それがそのターン中、自分のクリーチャーがバトルに勝った2度目なら、このドラグハートをクリーチャー側に裏返す$/, () => ({ abilities: [{ when: 'onOtherBattleWin', who: 'self', condition: { type: 'battleWinsThisTurn', count: 2 }, effects: DESTROY_FLIP }] })],
+  [/^この呪文を自分の手札から唱えた後、墓地(?:に置く|の)かわりに、?表向きのまま自分のシールド1つの上に置く。?$/, () => ({ keywords: { spellToShieldTop: true } })],
+  // 25ex2
+  [/^このクリーチャーが出た時または自分のターンのはじめに、相手は自身の山札の上からクリーチャーが出るまで表向きにし、そのクリーチャーを墓地に置き、山札をシャッフルする。自分はこうして墓地に置いたクリーチャーの「このクリーチャーが出た時」で始まる能力をすべて使ってもよい$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'millFoeUntilCreature' }] }, { when: 'onTurnStart', who: 'self', effects: [{ type: 'millFoeUntilCreature' }] }] })],
+  [/^相手のクリーチャーが攻撃するなら、その攻撃先は自分が選ぶ$/, () => statics({ type: 'chooseAttackTarget' })],
+  [/^このクリーチャーが出た時、自分の山札の上から5枚を見て、文明を1つ選ぶ。その中から、選んだ文明を持つコスト10以下のクリーチャーを1体出してもよい。その後、このクリーチャーが召喚によって出ていたら、残りの中から選ばなかった各文明を持つコスト10以下のクリーチャーを1体ずつ出してもよい。残りを好きな順序で山札の下に置く$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'civPick', count: 5, maxCost: 10 }] }] })],
+  [/^このクリーチャーが出た時、このクリーチャーの下にあるカード1枚につき、コスト3以下のドラグハートを1つ、自分の超次元ゾーンから出す。その中のウエポンはすべてこのクリーチャーに装備する$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'repeat', per: { who: 'self', zone: 'under' }, unit: 1, effects: [{ type: 'move', target: { owner: 'self', zone: 'hyperspatial', count: 1, element: true, filter: { typeLabelIncludes: 'ドラグハート', maxCost: 3 } }, to: 'battle' }] }, { type: 'equipChosenWeapon', to: 'self', all: true }] }] })],
+  [/^このクリーチャーが出た時、相手の手札を1枚見ないで選び、持ち主の超次元ゾーンに置く。その後、次のうちいずれか1つを選ぶ.*それが超次元ゾーンを離れるまで、このクリーチャーはそのクリーチャーになる$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'echoFoeHand' }] }] })],
+  [/^自分は、?その中でコストが一番大きいクリーチャー以上のコストを持つクリーチャーを1体、自分の手札からコストを支払わずに召喚してもよい$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'move', target: { owner: 'self', zone: 'hand', count: 1, upTo: true, filter: { cardType: 'creature', geMaxCostOfChosen: true } }, to: 'battle' }] }] })],
+  [/^相手のクリーチャーが攻撃する時、自分の山札の上から2枚を超次元ゾーンに置いてもよい。その中にそのクリーチャーと同じコストのカードがあれば、その攻撃を中止する$/, () => ({ abilities: [{ when: 'onOtherAttack', who: 'opponent', optional: true, effects: [{ type: 'deckTopTo', count: 2, to: 'hyperspatial' }, { type: 'conditional', condition: { type: 'chosenMatches', filter: { costOfAttacker: true }, any: true }, then: [{ type: 'cancelAttack' }] }] }] })],
+  [/^このクリーチャーが出た時、相手は自身の山札の上から3枚を表向きにする。こうして表向きにしたカード1枚につき、自分はそのカードと同じコストの相手のクリーチャーを1体選んでもよい。相手は表向きにしたカードと選ばれたクリーチャーを、好きな順序で山札の下に置く$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'popcorn' }] }] })],
+  [/^この呪文を自分の手札から唱えた後、墓地(?:に置く|の)かわりに、?表向きのまま自分のシールド1つの上に置く。?$/, () => ({ keywords: { spellToShieldTop: true } })],
+  [/^このクリーチャーが出た時、自分の山札の上から6枚を見る。その中から2枚を手札に加え、残りを好きな順序で山札の下に置く。その後、自分の手札を1枚、(?:表向きにして|相手に見せて)もよい。そうしたら、その(?:表向きにした|見せた)カードと同じコストの相手のクリーチャーを1体選び、持ち主の手札に戻す$/, () => ({ abilities: [{ when: 'onSummon', effects: [
+    { type: 'lookAtTop', count: 6, pickCount: 2, pickTo: 'hand', mustPick: true, restTo: 'deckBottom' },
+    { type: 'choose', target: { owner: 'self', zone: 'hand', count: 1, upTo: true }, reveal: true },
+    { type: 'ifChosen', then: [{ type: 'move', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { cardType: 'creature', refCost: 'eq' } }, to: 'hand' }] },
+  ] }] })],
+// 011 ジャックポット・エントリー（呪文。LINES）。言い換えで「ドラゴン・クリーチャー・クリーチャー」が出る
+[/^自分の山札の上から、自分のマナゾーンにあるドラゴン(?:・クリーチャー)+の数と同じ枚数見る。その中からコスト8以下の進化ではないドラゴン(?:・クリーチャー)+を1体出してもよい。残りを好きな順序で山札の下に置く$/,
+  () => ({ abilities: [{ when: 'onCast', effects: [{ type: 'lookAtTop', count: 0, countOf: { who: 'self', zone: 'mana', filter: { cardType: 'creature', race: 'ドラゴン' } }, pickCount: 1, pickTo: 'battle', pickFilter: { cardType: 'creature', nonEvolution: true, maxCost: 8, race: 'ドラゴン' }, restTo: 'deckBottom' }] }] })],
+// 007 カチコミ入道
+[/^このクリーチャーが出た時、タマシードから進化していれば、相手のクリーチャーを1体選んでもよい。その選んだクリーチャーとこのクリーチャーをバトルさせる$/,
+  () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'conditional', condition: { type: 'underHas', filter: { cardType: 'tamaseed' } }, then: [
+    { type: 'choose', target: { owner: 'opponent', zone: 'battle', count: 1, upTo: true, filter: { cardType: 'creature' } } },
+    { type: 'fight', target: CHOSEN }] }] }] })],
+[/^自分のターンの終わりに、このターン、このクリーチャーがシールドをブレイクしていたら、このクリーチャーを手札に戻す$/,
+  () => ({ abilities: [{ when: 'onTurnEnd', who: 'self', effects: [{ type: 'conditional', condition: { type: 'brokeShieldThisTurn' }, then: [{ type: 'selfAction', action: 'hand' }] }] }] })],
+// 002 アビスベル=ジャシン帝（costMod の fromZone:'graveyard' は既存）
+[/^自分の墓地にあるクリーチャーの召喚コストを(\d+)少なくする。ただし、コストは0以下にはならない$/,
+  (m) => statics({ type: 'costMod', amount: -n(m[1]), minCost: 1, fromZone: 'graveyard', appliesTo: { owner: 'self', filter: { cardType: 'creature' } } })],
+  [/^進化V:闇のクリーチャー1体と火のクリーチャー1体の上に重ねつつ置く$/, () => ({ evolveSpec: { zones: ['battle'], count: 2, filter: { cardType: 'creature', civilizations: ['darkness', 'fire'] }, slots: [{ cardType: 'creature', civilization: 'darkness' }, { cardType: 'creature', civilization: 'fire' }] } })],
+  [/^相手は自身の超次元ゾーンからクリーチャーを出せず、自身の超次元ゾーンにあるクリーチャーと同じ名前のクリーチャーを出せない$/, () => statics({ type: 'noHyperspatialEntry' })],
+  [/^このクリーチャーが離れた時、相手の超次元ゾーンにある、?コストが一番小さいクリーチャーを1体選ぶ。相手はそれを出してもよい$/, () => ({ abilities: [{ when: 'onLeave', effects: [{ type: 'move', target: { owner: 'opponent', zone: 'hyperspatial', count: 1, upTo: true, chooser: 'opponent', filter: { cardType: 'creature', lowestCost: true } }, to: 'battle' }] }] })],
+  [/^このクリーチャーが出た時、コスト(\d+)以下の進化フェニックス・(?:クリーチャー)+を1体、進化条件を無視して自分の手札からこのクリーチャーの上に置いてもよい。そうしたら、このターンの終わりにこのクリーチャーを破壊する$/, (m) => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'evolveOntoSelf', count: 1, nameIncludes: '', fromHandMaxCost: n(m[1]), filter: { cardType: 'evolution', race: 'フェニックス' }, ignoreBase: true, destroyAtEnd: true }] }] })],
+  [/^このクリーチャーから進化できるコスト(\d+)以下のクリーチャーを1体、自分の墓地からこのクリーチャーの上に置いてもよい$/, (m) => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'evolveOntoSelf', count: 1, nameIncludes: '', fromHandMaxCost: n(m[1]), fromZone: 'graveyard' }] }] })],
+  [/^相手のパワーが12000より小さいクリーチャーが出て、その能力がトリガーする時、これが進化クリーチャーなら、かわりにその能力はトリガーしない$/, () => statics({ type: 'suppressEnterTriggers', filter: { maxPower: 11999 }, condition: { type: 'selfIsEvolution' } })],
+  [/^自分の墓地にある好きな数のクリーチャーを、好きな数のフェニックス・(?:クリーチャー)+の下に置いてもよい$/, () => SPELL([{ type: 'moveUnderMany', from: 'graveyard', host: { race: 'フェニックス', cardType: 'creature' } }])],
+  [/^このクリーチャーの攻撃の終わりに、このクリーチャーの下にあるカードを好きな数、自分の他のNEOクリーチャーまたは進化クリーチャー1体の下に置いてもよい$/, () => ({ abilities: [{ when: 'onAttack', effects: [{ type: 'afterAttack', effects: [{ type: 'moveUnderMany', from: 'self', host: NEO_OR_EVO }] }] }] })],
+  [/^自分の、?NEOクリーチャーまたは進化クリーチャーが出た時、このクリーチャーを、自分の墓地からそのクリーチャーの下に置いてもよい$/, () => ({ abilities: [{ when: 'onOtherSummon', who: 'self', filter: NEO_OR_EVO, fromGrave: true, optional: true, effects: [{ type: 'tuckUnder', from: 'graveyard', host: 'event', self: true }] }] })],
+  [/^自分のパワー12000以上の(?:クリーチャー)+は、バトルに負けた時以外、?離れない$/, () => statics({ type: 'grantKeyword', keywords: { leaveOnlyByBattle: true }, appliesTo: { owner: 'self', filter: { cardType: 'creature', minPower: 12000 } } })],
+  [/^自分の山札の上から3枚を表向きにする。こうして表向きにしたフェニックス・(?:クリーチャー)+1体につき1ターン、このターンの後に自分のターンを追加する$/, () => SPELL([{ type: 'extraTurnPerTop', count: 3, race: 'フェニックス' }])],
+  [/^自分の山札をシャッフルし、上から1枚を表向きにする。それがパワー12000以上のクリーチャーなら、タップして出してもよい。次の自分のターンのはじめまで、相手のクリーチャーが攻撃する時、可能ならそのクリーチャーを攻撃する$/, () => SPELL([{ type: 'revealTopLure', minPower: 12000 }])],
+  [/^次の自分のターンのはじめまで、その捨てたカードと同じコストの相手のクリーチャーはすべて、攻撃もブロックもできない$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'lockCostOfChosen', attackBlock: true }] }] })],
+  [/^種族を1つ選び、自分の山札を見る。その中から、選んだ種族を持ち名前が異なるクリーチャーを3体まで表向きにする。その後、自分の山札をシャッフルし、それらを好きな順序で山札の上に置く$/, () => SPELL([{ type: 'raceTopThree', count: 3 }])],
+  [/^このクリーチャーが、好きな文明の好きな種族であるかのように、このクリーチャーからフェニックス・(?:クリーチャー)+を進化させてもよい$/, () => ({ keywords: { anyEvolutionBase: true } })],
+  [/^それがこのクリーチャーの下にあった最後の1枚でフェニックス・カードなら、自分はゲームに勝つ$/, () => ({ abilities: [{ when: 'onAttack', effects: [{ type: 'winIfLastUnder', race: 'フェニックス' }] }] })],
+  [/^自分のクリーチャーが出た時、自然の、?パワーが12000以上で、そのクリーチャーよりコストが1小さいクリーチャーを1体、自分のマナゾーンから出してもよい$/, () => {
+    const effects: EffectDef[] = [{ type: 'move', target: { owner: 'self', zone: 'mana', count: 1, upTo: true, filter: { cardType: 'creature', civilization: 'nature', minPower: 12000, subjectRel: { stat: 'cost', cmp: 'oneLess' } } }, to: 'battle' }];
+    return { abilities: [{ when: 'onSummon', effects }, { when: 'onOtherSummon', who: 'self', effects }] };
+  }],
+  [/^このクリーチャーが出た時、自分の手札から好きな枚数のシノビ・カードを表向きにしてもよい。こうして表向きにしたカードと自分のシノビそれぞれにつき、このターン、相手のクリーチャーすべてのパワーを-1000する$/, () => ({ abilities: [{ when: 'onSummon', effects: [
+    { type: 'choose', target: { owner: 'self', zone: 'hand', count: 99, upTo: true, filter: { race: 'シノビ' } }, reveal: true },
+    { type: 'powerMod', target: { owner: 'opponent', zone: 'battle', count: 'all', filter: { cardType: 'creature' } }, amount: -1000, perChosen: {} },
+    { type: 'powerMod', target: { owner: 'opponent', zone: 'battle', count: 'all', filter: { cardType: 'creature' } }, amount: -1000, perCount: { who: 'self', zone: 'battle', filter: { race: 'シノビ', cardType: 'creature' } } },
+  ] }] })],
+  // 25ex1
+  [/^各ターンに[1一]度、相手がクリーチャーではないカードを実行する時、かわりにそのカードを持ち主のマナゾーンに置いてもよい。?$/, () => statics({ type: 'enterInstead', who: 'opponent', to: 'mana', anyCard: true, nonCreatureOnly: true, optional: true, oncePerTurn: true })],
+  [/^相手はターンを追加できない$/, () => statics({ type: 'cannotExtraTurn' })],
+  [/^自分の水のクリーチャーが(\d+)体以上あれば、自分はゲームに勝つ$/, (m) => statics({ type: 'winWhen', condition: count('self', 'battle', n(m[1]), { civilization: 'water', cardType: 'creature' }) })],
+  [/^このクリーチャーが出た時、自分の山札の上から5枚を見る。その中から1枚をシールド化し、1枚を手札に加え、残りを1枚ずつ、?マナゾーン、墓地、このクリーチャーの下に置く$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'lookAtTop', count: 5, pickCount: 1, pickTo: 'shield', mustPick: true, more: [{ pickCount: 1, pickTo: 'hand', mustPick: true }, { pickCount: 1, pickTo: 'mana', mustPick: true }, { pickCount: 1, pickTo: 'graveyard', mustPick: true }, { pickCount: 1, pickTo: 'under', mustPick: true }], restTo: 'deckBottom' }] }] })],
+  [/^このクリーチャーが出た時、自分の山札の上から3枚を見る。そのうちの1枚をシールド化し、残りを1枚ずつマナゾーンとこのクリーチャーの下に置く$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'lookAtTop', count: 3, pickCount: 1, pickTo: 'shield', mustPick: true, more: [{ pickCount: 1, pickTo: 'mana', mustPick: true }, { pickCount: 1, pickTo: 'under', mustPick: true }], restTo: 'graveyard' }] }] })],
+  [/エンジェル・コマンド.*こうして出さなければ、それをシールド化する$/, () => ({ abilities: [{ when: 'onTurnStart', who: 'self', optional: true, effects: [{ type: 'lookAtTop', count: 1, pickCount: 1, pickTo: 'battle', pickFilter: { race: 'エンジェル・コマンド' }, restTo: 'shield' }] }] })],
+  [/^このクリーチャーが、?進化して出た時、?または進化元になる時、相手のクリーチャーを1体選んでもよい。そのクリーチャーを持ち主の手札に戻すか、マナゾーンに置くか、シールド化する$/, () => {
+    const effects: EffectDef[] = [{ type: 'choose', target: { owner: 'opponent', zone: 'battle', count: 1, upTo: true, filter: { cardType: 'creature' } } }, { type: 'chooseOne', options: (['hand', 'mana', 'shield'] as const).map((to) => ({ label: to === 'hand' ? '手札に戻す' : to === 'mana' ? 'マナゾーンに置く' : 'シールド化する', effects: [{ type: 'move' as const, target: CHOSEN, to }] })) }];
+    return { abilities: [{ when: 'onSummon', condition: { type: 'selfIsEvolution' }, effects }, { when: 'onEvolved', effects }] };
+  }],
+// 009 超神星ライラ・ボルストーム（相手マナの選択者は能力の持ち主）
+[/^(?:メテオバーン[:：])?このクリーチャーが攻撃する時、このクリーチャーの下にあるカードを1枚、?墓地に置いてもよい。そうしたら、進化ではないドラゴン(?:・クリーチャー)+を1体、自分の手札から出し、相手のパワー5000以下のクリーチャーを1体選んで破壊し、相手のマナゾーンにあるカードを1枚選んで持ち主の墓地に置く$/,
+  () => ({ abilities: [{ when: 'onAttack', optional: true, effects: [{ type: 'discardUnder', count: 1 }, { type: 'ifChosen', then: [
+    { type: 'move', target: { owner: 'self', zone: 'hand', count: 1, filter: { nonEvolution: true, race: 'ドラゴン', cardType: 'creature' } }, to: 'battle' },
+    { type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { maxPower: 5000 } } },
+    { type: 'move', target: { owner: 'opponent', zone: 'mana', count: 1 }, to: 'graveyard' } ] }] }] })],
+// 015 ハッポウマントラ。「バトル中破壊されない」は既存の battleImmuneVsPowerAtMost。このターン限りで付く
+[/^自分のシノビがクリーチャーを攻撃する時、このターン、その攻撃クリーチャーに「スレイヤー」を与え、そのクリーチャーはバトル中、破壊されない$/, () => {
+  const k = { slayer: true, battleImmuneVsPowerAtMost: 999_999_999 };
+  const condition: Condition = { type: 'not', condition: { type: 'attackingPlayer' } };
+  return { abilities: [
+    { when: 'onAttack', filter: { race: 'シノビ' }, condition, effects: [{ type: 'grantKeyword', target: 'self', keywords: k }] },
+    { when: 'onOtherAttack', filter: { race: 'シノビ' }, condition, effects: [{ type: 'grantKeyword', target: EVENT, keywords: k }] } ] };
+}],
+// 019 ムクジュメッド
+[/^各ターンに[1一]度、自分のシノビが離れる時、かわりにとどまらせてもよい$/, () => ({ replacements: [{ event: 'leaveBattle', subject: 'anyOwn', filter: { race: 'シノビ' }, instead: 'stay', optional: true, oncePerTurn: true }] })],
+// 022 アストラル・ハート
+[/^このクリーチャーが出た時、カードを3枚引く。その後、このクリーチャーがサイバー・カードから進化していなければ、自分の手札を3枚、好きな順序で山札の上に置く$/,
+  () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'draw', count: 3 }, { type: 'conditional', condition: { type: 'not', condition: { type: 'underHas', filter: { race: 'サイバー' } } }, then: [{ type: 'move', target: { owner: 'self', zone: 'hand', count: 3 }, to: 'deckTop' }] }] }] })],
+// 024 激流連鎖（注釈文つきで来るならキーを合わせる）。「残りを好きな順序で上に」は restTo 'top'
+[/^激流連鎖(?:[（(].*[）)])?$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'lookAtTop', count: 2, pickCount: 2, pickTo: 'battle', pickFilter: { cardType: 'creature', relativeToSource: { stat: 'cost', cmp: 'less' } }, restTo: 'top', ordered: true }] }] })],
+// 032 献身の決闘
+[/^この呪文の「G・ストライク」を使った時、相手のパワー3000以下のクリーチャーをすべて、持ち主のマナゾーンに置いてもよい$/,
+  () => ({ abilities: [{ when: 'onGStrike', optional: true, effects: [{ type: 'move', target: { owner: 'opponent', zone: 'battle', count: 'all', filter: { cardType: 'creature', maxPower: 3000 } }, to: 'mana' }] }] })],
+// 045 マキビシマントラ。onShieldBroken は1枚ごとに出るので、1回のブレイクにつき1度の onOtherBreak を使う
+[/^相手のクリーチャーが自分のシールドを1つ以上ブレイクした時、相手は自身のアンタップしているクリーチャーを1体選んで破壊する$/,
+  () => ({ abilities: [{ when: 'onOtherBreak', who: 'opponent', effects: [{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, chooser: 'owner', filter: { cardType: 'creature', untapped: true } } }] }] })],
+// 027（discardUnder が lastChosen を残すかは要確認。残すなら conditional で見られる）
+[/^(?:メテオバーン[:：])?このクリーチャーが攻撃する時、このクリーチャーの下にあるカードを1枚、?墓地に置いてもよい。それが進化ではないクリーチャーなら自分の墓地から出す。このターン、そのクリーチャーに「スピードアタッカー」を与える。このターンの終わりに、そのクリーチャーを破壊する$/,
+  () => ({ abilities: [{ when: 'onAttack', optional: true, effects: [{ type: 'discardUnder', count: 1 }, { type: 'conditional', condition: { type: 'chosenMatches', filter: { cardType: 'creature', nonEvolution: true } }, then: [
+    { type: 'putIntoBattle', target: CHOSEN, grant: { keywords: { speedAttacker: true } } },
+    { type: 'atTurnEnd', effects: [{ type: 'destroy', target: CHOSEN }] } ] }] }] })],
+// SP5 Disメイデン：「そのターン最初の多色」は oncePerTurn で近似（このクリーチャーが出る前に多色を置いた場合はずれる）
+[/^各ターン、はじめて自分が多色カードを自分のマナゾーンに置いた時、そのカードをアンタップする$/,
+  () => ({ abilities: [{ when: 'onManaPut', filter: { multicolor: true }, oncePerTurn: true, effects: [{ type: 'untap', target: { owner: 'self', zone: 'mana', count: 'all', ref: 'event' } }] }] })],
+// 049 タテロール。textParser 4345行の evoOrTap が先に拾うので、本文だけの形で足す（出た時・進化元になる時の両方に使われる）
+[/^このクリーチャーが出た時、相手のクリーチャーを1体選んでもよい。そのクリーチャーを持ち主の手札に戻すか、マナゾーンに置くか、シールド化する$/,
+  () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'choose', target: { owner: 'opponent', zone: 'battle', count: 1, upTo: true, filter: { cardType: 'creature' } } }, { type: 'chooseOne', options: (['hand', 'mana', 'shield'] as const).map((to) => ({ label: to === 'hand' ? '手札に戻す' : to === 'mana' ? 'マナゾーンに置く' : 'シールド化する', effects: [{ type: 'move' as const, target: CHOSEN, to }] })) }] }] })],
+// 062 ♪甘くなき
+[/^相手のクリーチャーを1体選ぶ。相手はそれを山札の上か下に置く$/,
+  () => SPELL([{ type: 'choose', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { cardType: 'creature' } } }, { type: 'ownerTopOrBottom' }])],
+  [
+    /^自分のクリーチャーを(\d+)体まで選ぶ。このターンの終わりに、それらをアンタップしてもよい$/,
+    (m) => SPELL([
+      { type: 'choose', target: { owner: 'self', zone: 'battle', count: n(m[1]), upTo: true, filter: { cardType: 'creature' } } },
+      { type: 'atTurnEnd', effects: [{ type: 'optional', effects: [{ type: 'untap', target: CHOSEN }] }] },
+    ]),
+  ],
+  [
+    /^このクリーチャーが出た時、次の自分のターンのはじめまで、自分のシールドは、このクリーチャーがタップしていれば離れない$/,
+    () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'turnStatic', static: { type: 'shieldsStay' }, untilNextTurn: true }] }] }),
+  ],
+  [
+    /^各ターンに(?:一|1)度、名前に《([^》]+)》とある自分のクリーチャーの召喚コストを(\d+)少なくしてもよい。ただし、?コストは(\d+)以下に(?:は)?ならない$/,
+    (m) => statics({ type: 'costMod', amount: -n(m[2]), minCost: n(m[3]) + 1, oncePerTurn: true, appliesTo: { owner: 'self', filter: { cardType: 'creature', nameIncludes: m[1] } } }),
+  ],
+// 25rp3 / 25rp4 / 25sp2
+  [/^自分のターンのはじめに、このターンにアンタップした自分のクリーチャー1体につき、相手は自身のアンタップしているクリーチャーを1体選び、タップする。その後、相手のアンタップしているクリーチャーがなければ、自分の山札の上から2枚をシールド化してもよい$/, () => ({ abilities: [{ when: 'onTurnStart', who: 'self', effects: [
+    { type: 'choose', target: { owner: 'self', zone: 'battle', count: 'all', filter: { cardType: 'creature', untappedAtStart: true } } },
+    { type: 'tap', target: { owner: 'opponent', zone: 'battle', count: 1, countOfChosen: true, countExact: true, chooser: 'owner', filter: { cardType: 'creature', untapped: true } } },
+    { type: 'conditional', condition: cmp('opponent', 'battle', '<=', 0, { cardType: 'creature', untapped: true }), then: [{ type: 'optional', effects: [{ type: 'addShieldFromDeck', count: 2 }] }] },
+  ] }] })],
+  [/^このクリーチャーが出た時、相手のクリーチャーを3体まで選ぶ。相手はそのうち1体をシールド化し、1体をマナゾーンに置き、1体を手札に戻す$/, () => ({ abilities: [{ when: 'onSummon', effects: [
+    { type: 'choose', target: { owner: 'opponent', zone: 'battle', count: 3, upTo: true, filter: { cardType: 'creature' } } },
+    { type: 'move', target: { owner: 'opponent', zone: 'battle', count: 1, chooser: 'owner', ref: 'chosen', refPick: true }, to: 'shield' },
+    { type: 'move', target: { owner: 'opponent', zone: 'battle', count: 1, chooser: 'owner', ref: 'chosen', refPick: true }, to: 'mana' },
+    { type: 'move', target: { owner: 'opponent', zone: 'battle', count: 'all', ref: 'chosen' }, to: 'hand' },
+  ] }] })],
+  [/^自分のシールドが離れる時、カードがこのクリーチャーの下にあれば、かわりに下にあるカードをすべて墓地に置いてもよい$/, () => ({ keywords: { shieldSaveByUnder: true } })],
+  [/^相手は、?自身の山札から手札以外のゾーンにカードを置けない$/, () => statics({ type: 'deckOnlyToHand' })],
+  [/^自分のクリーチャーを1体選ぶ。このターン、そのクリーチャーがシールドをブレイクした時、カードを1枚、自分の、?手札または山札の上からシールド化する$/, () => SPELL([
+    { type: 'choose', target: { owner: 'self', zone: 'battle', count: 1, filter: { cardType: 'creature' } } },
+    { type: 'turnStatic', static: { type: 'onBreakThisTurn', chosenOnly: true, effects: [{ type: 'chooseOne', options: [
+      { label: '手札から', effects: [{ type: 'move', target: { owner: 'self', zone: 'hand', count: 1 }, to: 'shield' }] },
+      { label: '山札の上から', effects: [{ type: 'addShieldFromDeck', count: 1 }] },
+    ] }] } },
+  ])],
+  [/^このクリーチャーは、?このターン自分がクリーチャーではないカードを実行していなければ召喚できない$/, () => ({ keywords: { summonNeedsNonCreaturePlayed: true } })],
+  [/^自分のドラゴンが出た時、パワーの合計がそのドラゴンより少なくなるように相手のクリーチャーを好きな数選び、破壊する$/, () => {
+    const effects: EffectDef[] = [{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 99, upTo: true, maxTotalPowerBelowEvent: true } }];
+    const filter = { race: 'ドラゴン' };
+    return { abilities: [{ when: 'onSummon', who: 'self', filter, effects }, { when: 'onOtherSummon', who: 'self', filter, effects }] };
+  }],
+  // テラ・スザーク：4つのゾーンから最大1枚ずつ。組み合わせを別のコストとして並べる
+  [/^このクリーチャーを召喚する時、自分の、手札、クリーチャー、タマシード、シールドを、最大1つずつ選び、墓地に置いてもよい。こうして選んだ数だけ、このクリーチャーの召喚コストを1少なくする$/, () => {
+    const parts = [
+      { label: '手札', zone: 'hand' as const, min: 2, filter: undefined },
+      { label: 'クリーチャー', zone: 'battle' as const, min: 1, filter: { cardType: 'creature' } as CardFilter },
+      { label: 'タマシード', zone: 'battle' as const, min: 1, filter: { cardType: 'tamaseed' } as CardFilter },
+      { label: 'シールド', zone: 'shield' as const, min: 1, filter: undefined },
+    ];
+    return { altPlays: Array.from({ length: 15 }, (_, i) => parts.filter((_p, k) => (i + 1) & (1 << k))).map((use) => ({
+      name: use.map((p) => p.label).join('・') + 'を墓地', reduce: use.length, min: 1,
+      condition: { type: 'and' as const, conditions: use.map((p) => count('self', p.zone, p.min, p.filter)) },
+      payFirst: use.map((p) => ({ type: 'move' as const, target: { owner: 'self' as const, zone: p.zone, count: 1, ...(p.filter ? { filter: p.filter } : {}) }, to: 'graveyard' as const })),
+    })) };
+  }],
+  [/^自分のターンに1度、相手のクリーチャーが出る時、自分の手札が1枚以下なら、かわりにそのクリーチャーを墓地に置いてもよい$/, () => statics({ type: 'enterInstead', who: 'opponent', to: 'graveyard', optional: true, oncePerTurn: true, duringTurn: 'self', condition: cmp('self', 'hand', '<=', 1) })],
+  [/^各ターンに1度、相手がクリーチャーではないカードを実行する時、このエレメントがタップしていれば、かわりにそのカードを持ち主のマナゾーンに置いてもよい$/, () => statics({ type: 'enterInstead', who: 'opponent', to: 'mana', anyCard: true, nonCreatureOnly: true, optional: true, oncePerTurn: true, condition: { type: 'selfTapped' } })],
+  [/^このクリーチャーが出る時、相手のクリーチャーを1体選んでもよい。そうしたら、このクリーチャーはそのクリーチャーとして出る。このターンの終わりまで、このクリーチャーはその選んだクリーチャーである$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'choose', target: { owner: 'opponent', zone: 'battle', count: 1, upTo: true, filter: { cardType: 'creature' } } }, { type: 'becomeChosen', filter: { cardType: 'creature' }, thisTurn: true }] }] })],
+  [/^自分のターンのはじめに、相手のクリーチャーを1体選んでもよい。そうしたら、このターンの終わりまで、このクリーチャーはその選んだクリーチャーになる$/, () => ({ abilities: [{ when: 'onTurnStart', who: 'self', effects: [{ type: 'choose', target: { owner: 'opponent', zone: 'battle', count: 1, upTo: true, filter: { cardType: 'creature' } } }, { type: 'becomeChosen', filter: { cardType: 'creature' }, thisTurn: true }] }] })],
+  [/このクリーチャーの名前が《究極の虚.{0,12}》で、これが3つの異なるソウルを持っていれば/, () => ({ abilities: [{ when: 'onAttack', condition: { type: 'and', conditions: [{ type: 'selfMatches', filter: { nameEquals: '究極の虚ジャシン=ヴリドガルド' } }, { type: 'soulKinds', min: 3 }] }, effects: [{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 'all', filter: { cardType: 'creature' } } }, { type: 'breakShields', count: 5, upTo: true }] }] })],
+  [/^このクリーチャーが「D・D・D」によって出た時、自分の山札をシャッフルし、上から1枚を表向きにする。それをコストを支払わずに実行してもよい。そうしなければ、手札に加えるかマナゾーンに置く$/, () => ({ abilities: [{ when: 'onSummon', condition: { type: 'selfEnteredByAlt', name: 'D・D・D' }, effects: [{ type: 'shuffleDeck' }, { type: 'revealTopUseOr' }] }] })],
+  [/^自分のクリーチャーがすべての文明を持つかのように、その上に進化クリーチャーを置いてもよい$/, () => statics({ type: 'evolveAnyCiv' })],
+  [/^このエレメントが離れる時、これがアンタップしていれば、かわりにこれをタップしてもよい$/, () => ({ replacements: [{ event: 'leaveBattle', subject: 'self', instead: 'tapSelf', optional: true, condition: { type: 'not', condition: { type: 'selfTapped' } } }] })],
+  [/^このエレメントが離れる時、かわりにタップしてマナゾーンに置いてもよい$/, () => ({ replacements: [{ event: 'leaveBattle', subject: 'self', instead: 'toMana', tapped: true, optional: true }] })],
+  [/^このクリーチャーは、このクリーチャー以下のコストのカードによって相手に選ばれない$/, () => ({ keywords: { untargetableByLeCost: true } })],
+  [
+    /^このクリーチャーが出た時または攻撃する時、カードを1枚、自分の墓地から、?自分の、?NEOクリーチャーまたは進化クリーチャーの下に置く$/,
+    () => ({ abilities: (['onSummon', 'onAttack'] as const).map((when) => ({ when, effects: [{ type: 'move' as const, target: { owner: 'self' as const, zone: 'graveyard' as const, count: 1 }, to: 'under' as const, host: NEO_OR_EVO }] })) }),
+  ],
+[/^このクリーチャーが出た時、相手のクリーチャーを1体選ぶ。その選んだクリーチャーを持ち主の手札に戻してもよい。その後、その選んだクリーチャー以下のコストを持つクリーチャーを1体、自分の墓地から出す$/, () => BUILT_IN_LINE_DEFS['このクリーチャーが出た時、相手のクリーチャーを1体選ぶ。その選んだクリーチャーを相手の手札に戻してもよい。その後、その選んだクリーチャーのコスト以下のクリーチャーを1体、自分の墓地から出す。']],
+// SP3 チェインレックス（自身はコスト10固定→8。他はイベントのクリーチャーを選んで refCostPlus:-2）
+[/^このクリーチャーまたは自分の他の自然のクリーチャーが出た時、その出たクリーチャーよりコストが2小さい自然のクリーチャーを1体、自分のマナゾーンから出(?:す|してもよい)$/, () => ({ abilities: [
+  { when: 'onSummon', effects: [{ type: 'move', target: { owner: 'self', zone: 'mana', count: 1, upTo: true, filter: { civilization: 'nature', cardType: 'creature', minCost: 8, maxCost: 8 } }, to: 'battle' }] },
+  { when: 'onOtherSummon', filter: { civilization: 'nature', cardType: 'creature' }, effects: [{ type: 'choose', target: { owner: 'self', zone: 'battle', count: 1, ref: 'event' } }, { type: 'move', target: { owner: 'self', zone: 'mana', count: 1, upTo: true, filter: { civilization: 'nature', cardType: 'creature', refCostPlus: -2 } }, to: 'battle' }] },
+] })],
+// 016 グレートブルーの海幻
+[/^このタマシードが出た時、自分の山札の上から3枚を表向きにする。その中からクリーチャーとクリーチャーではないカードを最大1枚ずつ手札に加え(?:る|てもよい)。残りを好きな順序で山札の下に置く$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'lookAtTop', count: 3, pickCount: 1, pickFilter: { cardType: 'creature' }, pickTo: 'hand', more: [{ pickCount: 1, pickFilter: { not: { cardType: 'creature' } }, pickTo: 'hand' }], restTo: 'deckBottom' }] }] })],
+// 033 アクア・ナイト（onOwnUnderLeft の subject＝離れたカード）
+[/^カードが自分のクリーチャーの下から墓地に置かれた時、そのカードを自分の墓地から手札に戻(?:す|してもよい)$/, () => ({ abilities: [{ when: 'onOwnUnderLeft', optional: true, effects: [{ type: 'move', target: { owner: 'self', zone: 'graveyard', count: 1, ref: 'event' }, to: 'hand' }] }] })],
+// 035 ブリザド＝ザルド（捨てる枚数ごとの altPlay。count() は officialPatterns の既存ヘルパー）
+[/^このクリーチャーを召喚する時、自分の手札を3枚まで捨て(?:る|てもよい)。こうして捨てたカード1枚につき、このクリーチャーの召喚コストを2少なくする。ただし、?コストは0以下にはならない$/, () => ({ altPlays: [1, 2, 3].map((k) => ({ name: `手札${k}枚捨て`, reduce: 2 * k, min: 1, condition: count('self', 'hand', k + 1), payFirst: [{ type: 'move' as const, target: { owner: 'self' as const, zone: 'hand' as const, count: k }, to: 'graveyard' as const }] })) })],
+// 036 ツインヘッドの海幻
+[/^このタマシードが出た時、相手のエレメントを1つ選ぶ。相手はそれを山札の上か下に置く。その後、このタマシードを自分のNEOクリーチャーまたは進化クリーチャー1体の下に置いてもよい$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'choose', target: { owner: 'opponent', zone: 'battle', count: 1, element: true } }, { type: 'ownerTopOrBottom' }, { type: 'optional', effects: [{ type: 'selfUnder', host: NEO_OR_EVO }] }] }] })],
+// 077 スマッシュ・ホーンの地版（onEvolved＝進化元側の能力を進化後のクリーチャーが使う）
+[/^このエレメントが進化元になる時、このターン、それに「マッハファイター」を与える$/, () => ({ abilities: [{ when: 'onEvolved', effects: [{ type: 'grantKeyword', target: 'self', keywords: { machFighter: true } }] }] })],
 [/^自分の、ジョーカーズとマナゾーンにあるジョーカーズ・カード1つにつき、このクリーチャーの召喚コストを1少なくする。ただし、コストは0以下にはならない$/, () => ({ selfCost: { amount: 1, per: { who: 'self', zone: 'battle', extraZones: ['mana'], filter: { race: 'ジョーカーズ' } }, unit: 1, min: 1 } })],
 [/^自分の手札にある火のジョーカーズ・クリーチャーすべてに「J・O・E2」を与える$/, () => statics({ type: 'grantAltPlay', filter: { civilization: 'fire', race: 'ジョーカーズ', cardType: 'creature' }, alt: { name: 'J・O・E', reduce: 2, endOfTurn: 'deckBottomDraw' } })],
 [/^このクリーチャーの召喚コストを、自分のマナゾーンにあるカードタイプ1つにつき7少なくする。ただし、コストは4以下にはならない$/, () => ({ selfCost: { amount: 7, per: { who: 'self', zone: 'mana', distinctTypes: true }, unit: 1, min: 5 } })],
@@ -1210,20 +2176,19 @@ const LINES: LineRule[] = [
 [/^このタマシードが出た時、自分の山札の上から3枚を見る。その中からジョーカーズ・カードまたはレクスターズ・カードを1枚表向きにし、手札またはマナゾーンに置く。残りを好きな順序で山札の下に置く$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'lookAtTop', count: 3, pickCount: 1, pickFilter: { anyOf: [{ race: 'ジョーカーズ' }, { race: 'レクスターズ' }] }, pickTo: 'hand', pickToAlt: 'mana', restTo: 'deckBottom' }] }] })],
   [/^これを装備したクリーチャーに「スピードアタッカー」を与え、攻撃中、そのクリーチャーは破壊されない$/, () => statics({ type: 'grantKeyword', keywords: { speedAttacker: true }, appliesTo: { owner: 'self', equipped: true } }, { type: 'grantKeyword', keywords: { indestructible: true }, appliesTo: { owner: 'self', equipped: true, attacking: true } })],
   [/^このクリーチャーが出た時、コストの合計が自分のマナゾーンにあるドラゴン・カードの枚数以下になるように、火のドラグハートを好きな数、自分の超次元ゾーンから出す。それがウエポンなら、このクリーチャーに装備する$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'move', target: { owner: 'self', zone: 'hyperspatial', count: 99, upTo: true, element: true, maxTotalCostCount: { who: 'self', zone: 'mana', filter: { race: 'ドラゴン' } }, filter: { civilization: 'fire', typeLabelIncludes: 'ドラグハート' } }, to: 'battle' }] }] })],
-  [/^同じ名前のウエポンを2つ以上、このクリーチャーに装備できない$/, () => ({ keywords: { noSameNameWeapon: true } })],
+  [/^同じ名前のウエポンを2(?:つ|枚)以上、このクリーチャーに装備できない$/, () => ({ keywords: { noSameNameWeapon: true } })],
   [/^龍解:相手の、クリーチャーの能力または呪文によって、これを装備したクリーチャーが離れる時、かわりにこのドラグハートをクリーチャー側に裏返す$/, () => ({ replacements: [{ event: 'leaveBattle', subject: 'equipped', instead: 'awakenSelf', byOpponentEffect: true }] })],
   [/^このカードは、龍魂解放以外の方法で裏返されない$/, () => ({ keywords: { soulFlipOnly: true } })],
   [/^龍魂解放:名前に《モルト》とある自分のドラグナー・クリーチャーが出た時、自分の、ドラグナーとマナゾーンにあるドラグナー・カードが合計(\d+)以上なら、このドラグハートをウエポン側に裏返し、名前に《モルト》とある自分のクリーチャーに装備してもよい$/, (m) => ({ abilities: [{ when: 'onOtherSummon', who: 'self', filter: { nameIncludes: 'モルト', race: 'ドラグナー', cardType: 'creature' }, condition: { type: 'compare', left: { who: 'self', zone: 'battle', extraZones: ['mana'], filter: { race: 'ドラグナー' } }, op: '>=', right: n(m[1]) }, effects: [{ type: 'soulRelease', filter: { nameIncludes: 'モルト', cardType: 'creature' } }] }] })],
   [/^これを装備したクリーチャーは、パワーを\+(\d+)され、相手に直接攻撃できる$/, (m) => statics({ type: 'powerMod', amount: n(m[1]), appliesTo: { owner: 'self', equipped: true } }, { type: 'grantKeyword', keywords: { directAttack: true }, appliesTo: { owner: 'self', equipped: true } })],
 [/^龍マナ武装5:自分のマナゾーンに火のドラゴン・クリーチャーが(\d+)体以上あれば、このクリーチャーはブロックされず、このクリーチャーが各ターンはじめて攻撃する時、その攻撃の後、このクリーチャーをアンタップする$/, (m) => ({ statics: [{ type: 'grantKeyword', keywords: { unblockable: true, untapAtFirstAttackEnd: true }, appliesTo: { owner: 'self', onlySelf: true }, condition: cmp('self', 'mana', '>=', n(m[1]), { civilization: 'fire', race: 'ドラゴン', cardType: 'creature' }) }] })],
 [/^(?:マナ武装7:)?このクリーチャーが攻撃する時、自分のマナゾーンに火のカードが(\d+)枚以上あれば、その攻撃の終わりに、自分のドラグハートをすべてクリーチャー側に裏返し、アンタップする$/, (m) => ({ abilities: [{ when: 'onAttack', condition: cmp('self', 'mana', '>=', n(m[1]), { civilization: 'fire' }), effects: [{ type: 'afterAttack', effects: [{ type: 'flipAll', filter: { typeLabelIncludes: 'ドラグハート' } }, { type: 'untap', target: { owner: 'self', zone: 'battle', count: 'all', element: true, filter: { typeLabelIncludes: 'ドラグハート' } } }] }] }] })],
-[/^このクリーチャーが召喚によって出た時、または、相手のカードによってこのクリーチャーを自分の手札から捨てた時、自分の山札の上から(\d+)枚を表向きにする。その中からドラゴン・クリーチャーを1体出し、残りを好きな順序で山札の下に置く$/, (m) => {
+[/^このクリーチャーが召喚によって出た時、または、?相手のカードによってこのクリーチャーを自分の手札から捨てた時、自分の山札の上から(\d+)枚(?:を表向きにする。そ)?の中から.{0,6}クリーチャーを1体出し、残りを好きな順序で山札の下に置く$/, (m) => {
   const effects: EffectDef[] = [{ type: 'lookAtTop', count: n(m[1]), pickCount: 1, pickFilter: { race: 'ドラゴン', cardType: 'creature' }, pickTo: 'battle', restTo: 'deckBottom', mustPick: true }];
   return { abilities: [{ when: 'onSummon', condition: { type: 'entry', self: true, summoned: true }, effects }, { when: 'onSelfDiscardedByFoe', effects }] };
 }],
 [/^このクリーチャーが出た時、自分の山札の上から1枚をタップしてマナゾーンに置く。それがドラグナー・カードなら、自分の山札の上からもう1枚、タップしてマナゾーンに置く。それ以外なら、カードを1枚引く$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'deckTopTo', count: 1, to: 'mana', tapped: true }, { type: 'conditional', condition: { type: 'chosenMatches', filter: { race: 'ドラグナー' } }, then: [{ type: 'deckTopTo', count: 1, to: 'mana', tapped: true }], else: [{ type: 'draw', count: 1 }] }] }] })],
 [/^自分のマナゾーンにドラグナー・カードがあれば、自分の超次元ゾーンにあるこのカードを実行してもよい$/, () => ({ summonFrom: { zones: ['hyperspatial'], condition: cmp('self', 'mana', '>=', 1, { race: 'ドラグナー' }) } })],
-[/^自分のマナゾーンにあるドラゴン・カードの枚数以下のコストを持つエレメントを1つ、自分の超次元ゾーンから出してもよい(?:。それがウエポンなら、このクリーチャーに装備する)?$/, () => [{ type: 'move', target: { owner: 'self', zone: 'hyperspatial', count: 1, upTo: true, element: true, filter: { maxCostCount: { who: 'self', zone: 'mana', filter: { race: 'ドラゴン' } } } }, to: 'battle' }]],
   [/^自分がカードを引く時、自分の山札が3枚以下なら、かわりにカードを1枚、自分の墓地から手札に戻してもよい$/, () => statics({ type: 'drawInsteadRecover', maxDeck: 3 })],
   [/^このクリーチャーの「D・D・D」を墓地から使ってもよい$/, () => ({ keywords: { dddFrom: ['graveyard'] } })],
   [/^この呪文の「D・D・D」をマナゾーンから使ってもよい$/, () => ({ keywords: { dddFrom: ['mana'] } })],
@@ -1378,7 +2343,7 @@ const LINES: LineRule[] = [
   { type: 'move', target: { owner: 'self', zone: 'battle', count: 3, extraZones: ['mana'] }, to: 'deckTop' }, { type: 'shuffleDeck' }, { type: 'ifChosen', n: 3, then: DESTROY_FLIP }] })],
 [/^龍解:自分のターンの終わりに、そのターン、自分の水の、クリーチャーまたは呪文を合計3枚以上実行していれば、このドラグハートをクリーチャー側に裏返す$/, () => flipIf('onTurnEnd', { who: 'self', condition: { type: 'turnTally', what: 'played', who: 'self', min: 3, filter: { civilization: 'water', anyOf: [{ cardType: 'creature' }, { cardType: 'evolution' }, { cardType: 'spell' }] } } })],
 [/^龍解:自分のターンの終わりに、このドラグハートをクリーチャー側に裏返してもよい。そうしたら、自分のクリーチャーを4体破壊する$/, () => flipIf('onTurnEnd', { who: 'self', optional: true, effects: [...DESTROY_FLIP, { type: 'destroy', target: { owner: 'self', zone: 'battle', count: 4, filter: { cardType: 'creature', excludeSelf: true } } }] })],
-[/^龍解:自分のターン中に自分のドラゴンが出た時、それがそのターンに出た最初の自分のドラゴンでなければ、このドラグハートをクリーチャー側に裏返してもよい$/, () => flipIf('onOtherSummon', { who: 'self', duringTurn: 'self', optional: true, filter: { cardType: 'creature', race: 'ドラゴン' }, condition: cmp('self', 'battle', '>=', 2, { race: 'ドラゴン', enteredThisTurn: true }) })], // 注: 出て離れたドラゴンは数えない（近似）。厳密には ◆ turnTally 'entered'
+[/^龍解:自分のターン中に自分のドラゴンが出た時、それがそのターンに出た最初の(?:自分の)?ドラゴンでなければ、このドラグハートをクリーチャー側に裏返してもよい$/, () => flipIf('onOtherSummon', { who: 'self', duringTurn: 'self', optional: true, filter: { cardType: 'creature', race: 'ドラゴン' }, condition: cmp('self', 'battle', '>=', 2, { race: 'ドラゴン', enteredThisTurn: true }) })], // 注: 出て離れたドラゴンは数えない（近似）。厳密には ◆ turnTally 'entered'
 // SP5 デッドアックス：コスト合計20以上 ◆ Quantity に sumCost?: boolean（queries.ts countQuantity）
 [/^龍解:自分のターンの終わりに、自分のドラグハートのコストの合計が20以上なら、このドラグハートをクリーチャー側に裏返してもよい$/, () => flipIf('onTurnEnd', { who: 'self', optional: true, condition: { type: 'compare', left: { who: 'self', zone: 'battle', filter: { typeLabelIncludes: 'ドラグハート' }, sumCost: true }, op: '>=', right: 20 } })],
 [/^自分のターンのはじめに、自分のサイキック・クリーチャーのコストの合計が100以上なら、自分はゲームに勝つ$/, () => ({ abilities: [{ when: 'onTurnStart', who: 'self', condition: { type: 'compare', left: { who: 'self', zone: 'battle', filter: { typeLabelIncludes: 'サイキック', cardType: 'creature' }, sumCost: true }, op: '>=', right: 100 }, effects: [{ type: 'winGame' }] }] })],
@@ -1397,7 +2362,7 @@ const LINES: LineRule[] = [
 [/^このクリーチャーが出た時、コスト6以下のエレメントを1つ、自分の超次元ゾーンから出してもよい。そうしたら、自分の山札の上から5枚を裏向きのままこのクリーチャーの「EXライフ」シールドの下に置いてもよい$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'move', target: { owner: 'self', zone: 'hyperspatial', count: 1, upTo: true, element: true, filter: { maxCost: 6 } }, to: 'battle' }, { type: 'ifChosen', then: [{ type: 'optional', effects: [{ type: 'deckTopTo', count: 5, to: 'under' /* ◆ EXライフシールドの下: to: 'exShieldUnder' */ }] }] }] }] })],
 [/^このクリーチャーが出た時、異なる名前のクロスギアを好きな数、自分の手札または超次元ゾーンから出してもよい$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'move', target: { owner: 'self', zone: 'hand', extraZones: ['hyperspatial'], count: 99, upTo: true, filter: { typeLabelIncludes: 'クロスギア', distinctNames: true } }, to: 'battle' }] }] })],
 [/^自分のクロスギアを、コストを支払わずにこのクリーチャーにクロスしてもよい$/, () => statics({ type: 'freeCross', onlySelf: true })],
-[/^このクリーチャーが出た時、水または闇の、コスト7以下の呪文を1枚、自分の手札または墓地からコストを支払わずに唱えてもよい。そうしたら、それを唱えた後、墓地に置くかわりに超次元ゾーンに置く$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'playFromHandFree', zones: ['hand', 'graveyard'], spellAfter: 'hyperspatial', filter: { cardType: 'spell', maxCost: 7, anyOf: [{ civilization: 'water' }, { civilization: 'darkness' }] } }] }] })],
+[/^このクリーチャーが出た時、水または闇の、コスト7以下の呪文を1枚、自分の手札または墓地からコストを支払わずに唱えてもよい。そうしたら、それを唱えた後、墓地に置くかわりに(?:自分の)?超次元ゾーンに置く$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'playFromHandFree', zones: ['hand', 'graveyard'], spellAfter: 'hyperspatial', filter: { cardType: 'spell', maxCost: 7, anyOf: [{ civilization: 'water' }, { civilization: 'darkness' }] } }] }] })],
 [/^このクリーチャーが攻撃する時、呪文を1枚、自分の超次元ゾーンからコストを支払わずに唱えてもよい。そうしたら、それを唱えた後、墓地に置くかわりに山札の下に置く$/, () => ({ abilities: [{ when: 'onAttack', effects: [{ type: 'playFromHandFree', zones: ['hyperspatial'], spellAfter: 'deckBottom', filter: { cardType: 'spell' } }] }] })],
 [/^自分のエイリアンが出た時、このクリーチャーを超次元ゾーンから出してもよい$/, () => ({ handTriggers: [{ when: 'ownSummon', zones: ['hyperspatial'], filter: { race: 'エイリアン' } }] })],
 [/^このクリーチャーが攻撃する時、自分の手札から好きな数のエイリアン・カードを超次元ゾーンに置いてもよい。こうして置かれたエイリアン・カードの数、カードを引き、その後、このクリーチャーは相手のシールドを同じ数ブレイクする$/, () => ({ abilities: [{ when: 'onAttack', effects: [{ type: 'move', target: { owner: 'self', zone: 'hand', count: 99, upTo: true, filter: { race: 'エイリアン' } }, to: 'hyperspatial' }, { type: 'repeat', per: 'chosen', unit: 1, effects: [{ type: 'draw', count: 1 }] }, { type: 'repeat', per: 'chosen', unit: 1, effects: [{ type: 'breakShields', count: 1 }] }] }] })],
@@ -1589,7 +2554,7 @@ const LINES: LineRule[] = [
     (m) => ({ selfCost: { amount: n(m[1]), per: { who: 'self', zone: 'battle', filter: { civilization: 'nature', enteredThisTurn: true } }, unit: 1, min: 1 } }),
   ],
   [
-    /^シビルカウント(\d+)[:：]自分の自然の、?クリーチャーまたはタマシードが合計\d+つ以上あれば、相手のターン中、相手の、?クリーチャーまたはタマシードが出てその能力がトリガーする時、かわりにその能力はトリガーしない$/,
+    /^シビルカウント(\d+)[:：]自分の、?自然の、?クリーチャーまたは(?:自然の)?タマシードが合計\d+つ以上あれば、相手のターン中、相手の、?クリーチャーまたはタマシードが出てその能力がトリガーする時、かわりにその能力はトリガーしない$/,
     (m) => statics({ type: 'suppressEnterTriggers', condition: { type: 'and', conditions: [{ type: 'opponentTurn' }, count('self', 'battle', n(m[1]), { civilization: 'nature' })] } }),
   ],
   [
@@ -1624,11 +2589,11 @@ const LINES: LineRule[] = [
     },
   ],
   [
-    /^このタマシードが出た時、自分の山札の上から1枚を見る。それをシールド化するか、手札に加えるか、あるいはマナゾーンに置く$/,
+    /^このタマシードが出た時、自分の山札の上から1枚を見る。それをシールド化するか、手札に加えるか、あるいは、?マナゾーンに置く$/,
     () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'chooseOne', options: (['shield', 'hand', 'mana'] as const).map((to) => ({ label: to === 'shield' ? 'シールド化する' : to === 'hand' ? '手札に加える' : 'マナゾーンに置く', effects: [{ type: 'deckTopTo' as const, count: 1, to }] })) }] }] }),
   ],
   [
-    /^このタマシードが出た時、次の中から1回選ぶ▶プレイヤー1人の墓地にあるカードを好きな枚数選ぶ。その持ち主は、それらのカードをシャッフルし、山札の下に置く▶コスト(\d+)以下のエレメントを1つ、またはマナゾーンにあるカードを1枚選び、持ち主の山札の下に置く。そのカードの持ち主は、自身の山札の上から1枚をマナゾーンに置く$/,
+    /^このタマシードが出た時、次の中から1回選ぶ。?▶プレイヤー1人の墓地(?:にある|の)カードを好きな(?:枚)?数選ぶ。その持ち主は、それらのカードをシャッフルし、山札の下に置く。?▶コスト(\d+)以下のエレメントを1つ、またはマナゾーンにあるカードを1枚選び、持ち主の山札の下に置く。そのカードの持ち主は、自身の山札の上から1枚をマナゾーンに置く$/,
     (m) => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'chooseOne', options: [
       { label: '墓地のカードを山札の下に置く', effects: [{ type: 'chooseOne', options: (['opponent', 'self'] as const).map((owner) => ({ label: owner === 'self' ? '自分の墓地' : '相手の墓地', effects: [{ type: 'move' as const, target: { owner, zone: 'graveyard' as const, count: 99, upTo: true }, to: 'deckBottom' as const, shuffled: true }] })) }] },
       { label: `コスト${m[1]}以下のエレメントかマナを山札の下へ`, effects: [
@@ -1645,8 +2610,8 @@ const LINES: LineRule[] = [
     /^(?:虹帝双極∞[:：])?自分の山札の上から(\d+)枚を表向きにする。こうして表向きにしたツインパクトカードの呪文側を、コストを支払わずに唱えてもよい。そうしたら、その呪文を唱えた後、墓地に置くかわりに出す。残りをマナゾーンに置く$/,
     (m) => ({ abilities: [{ when: 'onCast', effects: [{ type: 'twinSpellsThenEnter', count: n(m[1]) }] }] }),
   ],
-  [/^このクリーチャーがシールドをブレイクする時、かわりに相手の山札の上から(\d+)枚を墓地に置く$/, (m) => ({ keywords: { breakMills: n(m[1]) } })],
-  [/^相手のターンに相手のクリーチャーが超次元ゾーン以外から出る時、かわりにそれを相手の超次元ゾーンに置く。次の相手のターンのはじめに、相手はそのクリーチャーを超次元ゾーンから出す$/, () => statics({ type: 'entryToHyperspace' })],
+  [/^このクリーチャーがシールドをブレイクする時、かわりに相手の山札の上から(\d+)枚を、?(?:持ち主の)?墓地に置く$/, (m) => ({ keywords: { breakMills: n(m[1]) } })],
+  [/^相手のターン(?:中)?に、?相手のクリーチャーが超次元ゾーン以外から出る時、かわりにそれを相手の超次元ゾーンに置く。次の相手のターンのはじめに、相手はそのクリーチャーを超次元ゾーンから出す$/, () => statics({ type: 'entryToHyperspace' })],
   [
     /^このクリーチャーが出た時、自分の山札の上から(\d+)枚を表向きにする。その中から、異なるカードタイプを持つカードを好きな数選び、手札に加える。残りを好きな順序で山札の下に置く$/,
     (m) => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'revealDistinctTypes', count: n(m[1]) }] }] }),
@@ -1654,7 +2619,7 @@ const LINES: LineRule[] = [
   [/^バトル中、またはこれを山札で表向きにしている間、これのパワーを∞にする$/, () => ({ keywords: { infinitePower: true } })],
   [/^相手が(ドラゴン)(?:・クリーチャー)*を出す時、相手はかわりにそれを墓地に置く$/, (m) => statics({ type: 'enterInstead', who: 'opponent', to: 'graveyard', filter: { race: m[1] } })],
   [
-    /^ファイナル革命[:：]このクリーチャーが「革命チェンジ」によって出た時、そのターンに他の「ファイナル革命」を使っていなければ、相手のクリーチャーを1体選び、持ち主の手札に戻す。その後、コストの合計がその選んだクリーチャーのコスト以下になるように、進化ではない多色クリーチャーを(\d+)体まで、自分の手札から出す$/,
+    /^ファイナル革命[:：]このクリーチャーが「革命チェンジ」によって出た時、そのターン中?に他の「ファイナル革命」を(?:まだ)?使っていなければ、相手のクリーチャーを1体選び、持ち主の手札に戻す。その後、コストの合計がその選んだクリーチャーのコスト以下になるように?、進化ではない多色クリーチャーを(\d+)体まで、自分の手札から出す$/,
     (m) => ({ abilities: [{ when: 'onSummon', condition: { type: 'and', conditions: [{ type: 'enteredByRevolution' }, { type: 'not', condition: { type: 'usedThisTurn', key: 'ファイナル革命' } }] }, effects: [
       { type: 'markUsed', key: 'ファイナル革命' },
       { type: 'move', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { cardType: 'creature' } }, to: 'hand' },
@@ -1901,7 +2866,7 @@ const LINES: LineRule[] = [
     () => ({ abilities: [{ when: 'onSelfDiscardedByFoe', optional: true, effects: [{ type: 'move', target: { owner: 'self', zone: 'graveyard', count: 1, filter: { selfOnly: true } }, to: 'battle' }] }] }),
   ],
   [/^相手のターン中、自分の手札(?:にあるカード)?1枚につき、このクリーチャーのパワーを\+(\d+)する$/, (m) => statics({ type: 'powerMod', amount: n(m[1]), appliesTo: { owner: 'self', onlySelf: true }, perCount: { who: 'self', zone: 'hand' }, condition: { type: 'opponentTurn' } })],
-  [/^相手は、?自身の手札または山札以外からカードを実行できない$/, () => statics({ type: 'entryOnlyFrom', who: 'opponent', zones: ['hand', 'deck'] })],
+  [/^相手は、?自身の手札または山札以外からカードを(?:実行できない|使えない)$/, () => statics({ type: 'entryOnlyFrom', who: 'opponent', zones: ['hand', 'deck'] })],
   [
     /^自分の山札の上から(\d+)枚を見る。その中からコスト(\d+)以下の呪文を1枚、コストを支払わずに唱えてもよい。残りを墓地に置く$|^このクリーチャーが出た時、自分の山札の上から(\d+)枚を見る。その中からコスト(\d+)以下の呪文を1枚、コストを支払わずに唱えてもよい。残りを墓地に置く$/,
     (m) => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'revealTopUse', count: n(m[1] ?? m[3]), filter: { cardType: 'spell', maxCost: n(m[2] ?? m[4]) }, restTo: 'graveyard' }] }] }),
@@ -1961,7 +2926,7 @@ const LINES: LineRule[] = [
   ],
   [/^追加ターンにこの呪文を唱えられない$/, () => ({ keywords: { noCastInExtraTurn: true } })],
   [
-    /^各ターンに1度、クリーチャーを自分のマナゾーンから召喚してもよい。それが(ディスタス)・クリーチャーならコストを支払わずに召喚する$/,
+    /^各ターンに1度、クリーチャーを(?:1体、)?自分のマナゾーンから召喚してもよい。それが(ディスタス)・クリーチャーならコストを支払わずに召喚する$/,
     (m) => statics({ type: 'summonFromZone', zone: 'mana', oncePerTurn: true, filter: { cardType: 'creature' }, freeFilter: { race: m[1] } }),
   ],
   [/^バトルゾーンから自分のマナゾーンにカードが置かれた時、カードを(\d+)枚引く$/, (m) => ({ abilities: [{ when: 'onManaPut', movedFrom: 'battle', effects: [{ type: 'draw', count: n(m[1]) }] }] })],
@@ -2046,7 +3011,7 @@ const LINES: LineRule[] = [
   [/^このクリーチャーが破壊された時、これがタップされていれば、このターンの後に自分のターンを追加する$/, () => ({ abilities: [{ when: 'onDestroyed', condition: { type: 'leftTapped' }, effects: [{ type: 'extraTurn' }] }] })],
   [/^相手のクリーチャーが出る時、自分のマナゾーンのカードが相手のより多ければ、相手はかわりにそのクリーチャーをマナゾーンに置く$/, () => statics({ type: 'enterInstead', who: 'opponent', to: 'mana', condition: { type: 'manaMoreThanFoe' } })],
   [
-    /^相手のターンに相手の(?:マナゾーンにあるカードの枚数よりコストが大きい相手の|コストがマナ枚数より大きい)クリーチャーが出る時、自分の、?(ジョーカーズ)とマナゾーンにあるジョーカーズ・カードが合計(\d+)つ以上なら、相手はかわりにそのクリーチャーを山札の下に置き、その後、このクリーチャーを山札の下に置く$/,
+    /^相手のターン(?:中)?に、?相手の(?:マナゾーンにあるカードの枚数よりコストが大きい相手の|コストがマナ枚数より大きい)クリーチャーが出る時、(?:自分の、?|バトルゾーンまたはマナゾーンに自分の)(ジョーカーズ)(?:とマナゾーンにあるジョーカーズ・カード)?が合計(\d+)(?:つ以上なら|枚以上あれば)、相手はかわりにそのクリーチャーを山札の下に置き、その後、このクリーチャーを山札の下に置く$/,
     (m) => statics({ type: 'enterInstead', who: 'opponent', filter: { costAboveOwnerMana: true }, to: 'deck', thenSelfTo: 'deckBottom', condition: { type: 'and', conditions: [{ type: 'opponentTurn' }, { type: 'compare', left: { who: 'self', zone: 'battle', extraZones: ['mana'], withPermanents: true, filter: { race: m[1] } }, op: '>=', right: n(m[2]) }] } }),
   ],
   [
@@ -2185,7 +3150,7 @@ const LINES: LineRule[] = [
     },
   ],
   [
-    /^自分のクリーチャーが出た時、それと同じコストを持つ自分の他のクリーチャーがなければ、相手のクリーチャーを1体選ぶ。次の自分のターンのはじめまで、その選んだクリーチャーは攻撃もブロックもできない。その後、カードを(\d+)枚引く$/,
+    /^自分のクリーチャーが出た時、(?:それ|そのクリーチャー)と同じコストを持つ自分の他のクリーチャーがなければ、相手のクリーチャーを1体選ぶ。次の自分のターンのはじめまで、(?:その)?選んだクリーチャーは攻撃もブロックもできない。その後、カードを(\d+)枚引く$/,
     (m) => {
       const effects: EffectDef[] = [
         { type: 'grantKeyword', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { cardType: 'creature' } }, keywords: { cannotAttack: true, cannotBlock: true }, untilNextTurn: true },
@@ -2370,7 +3335,7 @@ const LINES: LineRule[] = [
     },
   ],
   [/^相手の、?(?:呪文(?:または|や)(?:クリーチャー|エレメント)の能力|(?:クリーチャー|エレメント)の能力(?:または|や)呪文)によって、自分の手札は捨てられない$/, () => statics({ type: 'handProtected' })],
-  [/^誰も、クリーチャーで攻撃する以外の方法でゲームに勝たず、負けない$/, () => statics({ type: 'cannotLose', who: 'both', exceptAttack: true })],
+  [/^(?:誰も|すべてのプレイヤーは)、クリーチャーで攻撃する以外の方法でゲームに勝たず、負けない$/, () => statics({ type: 'cannotLose', who: 'both', exceptAttack: true })],
   [/^クリーチャーが自分を攻撃する時、このクリーチャーをタップしてその攻撃を中止してもよい$/, () => ({ abilities: [{ when: 'onOtherAttackPlayer', who: 'opponent', optional: true, condition: not({ type: 'selfTapped' }), effects: [{ type: 'selfAction', action: 'tap' }, { type: 'cancelAttack' }] }] })],
   [/^バトル中、このクリーチャーは破壊されない$/, () => ({ keywords: { battleImmuneVsPowerAtMost: 999999 } })],
   [/^このクリーチャーがタップしていれば、相手は(?:自身の)?クリーチャーの「S・トリガー」を使えない$/, () => statics({ type: 'noShieldTrigger', who: 'opponent', filter: { cardType: 'creature' }, condition: { type: 'selfTapped' } })],
@@ -3004,7 +3969,7 @@ const LINES: LineRule[] = [
   ],
   // 自分のターンのはじめに、条件を満たせば手札・墓地から出す（《幽幻人形キヨ＆ヨン＆シー》）
   [
-    /^自分のターンのはじめに、自分のマナゾーンに(光|水|闇|火|自然)文明があり、相手の手札または相手のシールドゾーンにカードが(\d+)枚以上あり、このターンに自分の《(.+?)》が出ていなければ、このクリーチャーを自分の手札または墓地から出してもよい$/,
+    /^自分のターンのはじめに、自分のマナゾーンに(光|水|闇|火|自然)文明があり、相手の手札または相手のシールドゾーン(?:のどちらか)?にカードが(\d+)枚以上あり、このターン(?:中)?に自分の《(.+?)》が出ていなければ、このクリーチャーを自分の手札または墓地から出してもよい$/,
     (m) => ({
       handTriggers: [
         {

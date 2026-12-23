@@ -3239,7 +3239,7 @@ function parseGateTrigger(s: string): Pick<ZoneGate, 'on' | 'subject'> | null {
     let m: RegExpMatchArray | null;
     if ((m = part.match(/^(各|自分の)ターンの終わりに$/))) on.push(m[1] === '各' ? 'turnEnd' : 'ownTurnEnd');
     else if (/^自分の「無月の門」能力を使った時$/.test(part)) on.push('gateUsed');
-    else if ((m = part.match(/^自分の(.+?)(?:・?クリーチャー)?を(?:バトルゾーンに)?(出した|召喚した)時(?:とき)?$/))) {
+    else if ((m = part.match(/^自分の(.+?)(?:・?クリーチャー)?(?:を(?:バトルゾーンに)?(出した|召喚した)|が出た)時(?:とき)?$/))) {
       on.push(m[2] === '召喚した' ? 'summon' : 'enter');
       setRaces((subject = {}), m[1]);
     } else if ((m = part.match(/^(?:自分の)?(.+?)(?:を持つ)?呪文を唱えた時$/))) {
@@ -3679,7 +3679,25 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       result.parsedLines.push(line);
       continue;
     }
-    const link = kind === 'creature' ? parseAwakenLink(t) : null;
+    // 「この呪文の「ヨビニオン」で出したのが〜なら、この呪文を唱えた後、墓地のかわりに〜に置く」：ヨビニオンの効果に持たせる
+    const after = kind === 'spell' ? t.match(/^この呪文の「ヨビニオン」で出したのが(.+?)なら、この呪文を唱えた後、墓地(?:の|に置く)かわりに(マナゾーン|手札|山札の(?:一番)?下)に(?:置く|加える|戻す)。?$/) : null;
+    if (after) {
+      const filter: CardFilter = {};
+      const reveal = result.abilities.flatMap((a) => (a.when === 'onCast' ? a.effects : [])).find((e) => e.type === 'revealUntil');
+      if (reveal?.type === 'revealUntil' && parseSubject(after[1], filter) && Object.keys(filter).length) {
+        reveal.spellAfterIfHit = { filter, to: after[2] === 'マナゾーン' ? 'mana' : after[2] === '手札' ? 'hand' : 'deckBottom' };
+        result.parsedLines.push(line);
+        continue;
+      }
+    }
+    // 合体龍解（進化）：装備先の攻撃で、もう1枚のウエポンとリンクして装備先から進化する
+    const evo = t.match(/^合体龍解[:：]これを装備したクリーチャーが攻撃する時、(?:それが([^、。]+?)で)?自分の《([^》]+)》があれば、このドラグハートとその《\2》1つを裏返しリンクさせる。裏返してリンクしたクリーチャーは、これを装備していたクリーチャーから進化する。?$/);
+    if (evo) {
+      result.abilities.push({ when: 'onAttack', viaEquip: true, effects: [{ type: 'equipEvolveLink', name: evo[2], ...(evo[1] ? { race: evo[1] } : {}) }] });
+      result.parsedLines.push(line);
+      continue;
+    }
+    const link = kind === 'creature' || t.startsWith('合体龍解') ? parseAwakenLink(t) : null;
     if (link) {
       result.awakenLink = link;
       // 「自分のターンのはじめに」はその時だけ。そうでなければ条件がそろった時（出た時・他が出た時・ターンのはじめ）に調べる
@@ -3914,7 +3932,10 @@ function restore(r: ParsedAbilities, s: Snapshot): void {
  */
 function parseAwakenLink(t: string): ParsedAbilities['awakenLink'] | null {
   const m = t.match(/^[A-Z’']{0,3}覚醒リンク[-?ー―:：]?(自分のターンのはじめに、)?(?:または、自分の《[^》]+》が出た時、)?(?:バトルゾーンに)?自分の((?:《[^》]+》と?)+)(?:があれば|がある時)、(?:(?:その|それらの)クリーチャー|それら1体ずつ)とこのクリーチャーを裏返しリンクさせる。?$/);
-  if (!m) return null;
+  if (!m) {
+    const g = t.match(/^合体龍解[:：]自分のターンのはじめに、自分の《([^》]+)》があれば、このドラグハートとその《[^》]+》1つを裏返しリンクさせる。?$/);
+    return g ? { names: [g[1]], timing: 'turnStart' } : null;
+  }
   const names = [...m[2].matchAll(/《([^》]+)》/g)].map((x) => x[1]);
   return { names, timing: m[1] ? 'turnStart' : 'always' };
 }
@@ -4276,7 +4297,7 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
     return true;
   }
   // デッキを組む時のきまり（デッキの枚数の制限はデッキのルールで処理する）。ゲーム中の効果はない
-  if (/^このカードは、?(?:4枚より多くデッキに入れることができる|デッキに何枚入れてもよい)。?$/.test(t)) return true;
+  if (/^このカードは、?(?:4枚より多くデッキに入れることができる|デッキに何枚入れてもよい|\d+枚より多く超GRに入れることができる)。?$/.test(t)) return true;
   // バラエティ・ブレイカー：コストが異なる自分のクリーチャーの数だけシールドをブレイクする
   if (kind === 'creature' && /^(?:バラエティ・ブレイカー|このクリーチャーは、?コストが異なる自分のクリーチャーの数、?シールドをブレイクする)。?$/.test(t)) {
     out.keywords.breaker = 0;
@@ -4875,7 +4896,7 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
   // アタック・チャンス：「アタック・チャンス：光のパワー4000以上のクリーチャー」
   const ac = t.match(/^アタック・チャンス[:：](.+?)。?$/);
   if (ac) {
-    const special: CardFilter | null = ac[1] === '無色クリーチャー' ? { civilization: 'zero', cardType: 'creature' } : ac[1] === 'ハイパーモード状態のクリーチャー' ? { hyperMode: true, cardType: 'creature' } : null;
+    const special: CardFilter | null = ac[1] === '無色クリーチャー' ? { civilization: 'zero', cardType: 'creature' } : ac[1] === 'ハイパーモード状態のクリーチャー' ? { hyperMode: true, cardType: 'creature' } : ac[1] === '水と闇と自然を持つディスペクター' ? { civilizationsAll: ['water', 'darkness', 'nature'], race: 'ディスペクター', cardType: 'creature' } : null;
     const filter = special ?? parseSwapCondition(ac[1]);
     if (!filter) return false;
     out.attackSwap = { kind: 'attackChance', filter };

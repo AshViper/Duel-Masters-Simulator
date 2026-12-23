@@ -16,6 +16,10 @@ export interface CardInstance {
   tapped: boolean;
   /** 召喚酔い判定用：バトルゾーンに出たターン番号 */
   enteredTurn: number;
+  /** 最後に墓地に置かれたターン */
+  graveTurn?: number;
+  /** 次の持ち主のターンのはじめに1回だけアンタップしない */
+  skipUntap?: boolean;
   /** ターン終了時に消えるパワー修正 */
   powerModTurn: number;
   /** バトルゾーンを離れるまで続くパワーの増減（プラチナ・ドライブ） */
@@ -41,7 +45,9 @@ export interface CardInstance {
   /** 次に使う時、{xB}能力を使ってもよい */
   superBack?: boolean;
   /** このクリーチャーになっている別のカード（player の次のターンのはじめまで） */
-  becomes?: { cardId: string; player: PlayerId };
+  becomes?: { cardId: string; player: PlayerId; thisTurn?: boolean };
+  /** シールドをブレイクしたターン */
+  brokeShieldTurn?: number;
   /** EXライフで置いたシールド */
   exLifeShield?: string;
   /** エクストラEXライフで置いたシールド（2つ目以降） */
@@ -265,7 +271,7 @@ export type Task =
   | { kind: 'blockStep'; attacker: string; defender: PlayerId }
   | { kind: 'attackResolve'; attacker: string }
   /** byAttack: 攻撃によるブレイク（効果のブレイクではない） */
-  | { kind: 'breakShields'; breaker: PlayerId; source: string; defender: PlayerId; count: number; byAttack?: boolean; split?: boolean; chosen?: string[]; saverAsked?: boolean; castleAsked?: boolean; /** このシールド以外 */ exclude?: string; /** どのシールドかは持ち主が選ぶ */ ownerPicks?: boolean }
+  | { kind: 'breakShields'; breaker: PlayerId; source: string; defender: PlayerId; count: number; byAttack?: boolean; split?: boolean; chosen?: string[]; saverAsked?: boolean; keeperAsked?: boolean; upTo?: boolean; castleAsked?: boolean; tapAsked?: boolean; /** このシールド以外 */ exclude?: string; /** どのシールドかは持ち主が選ぶ */ ownerPicks?: boolean }
   /** 「各ブレイクの前に」の能力を誘発させる */
   | { kind: 'beforeBreak'; source: string; defender: PlayerId }
   | { kind: 'shieldTrigger'; player: PlayerId; iid: string }
@@ -280,7 +286,7 @@ export type Task =
   | { kind: 'castSpell'; player: PlayerId; iid: string; side: 'main' | 'twin'; after?: 'deckBottom' | 'hand' | 'hyperspatial' | 'mana'; paid?: boolean; from?: ZoneName; counterAsked?: boolean; eaterAsked?: boolean; guardAsked?: boolean }
   /** summoned: 召喚で出る（効果で「出す」のではない） */
   /** godLinkTo: G・リンクするゴッド（'' はリンクしない。未定なら出る前に選ぶ） */
-  | { kind: 'enterBattle'; godLinkTo?: string; player: PlayerId; iid: string; evolveFrom?: string[]; evolveDeck?: { count: number; creatureOnly?: boolean; pickCreature?: boolean }; evolveOn?: string; tapped?: boolean; replaceAttacker?: boolean; summoned?: boolean; paid?: boolean; byAlt?: string; byRevolution?: boolean; byInvasionZero?: boolean; equipTo?: string; auraGrAsked?: boolean; endOfTurn?: EndOfTurnLeave; grant?: { keywords: Keywords; untilNextTurn?: boolean; by: PlayerId } }
+  | { kind: 'enterBattle'; godLinkTo?: string; player: PlayerId; iid: string; evolveFrom?: string[]; evolveDeck?: { count: number; creatureOnly?: boolean; pickCreature?: boolean }; evolveOn?: string; tapped?: boolean; replaceAttacker?: boolean; summoned?: boolean; paid?: boolean; byAlt?: string; byRevolution?: boolean; byInvasionZero?: boolean; insteadAsked?: boolean; equipTo?: string; auraGrAsked?: boolean; endOfTurn?: EndOfTurnLeave; grant?: { keywords: Keywords; untilNextTurn?: boolean; by: PlayerId } }
   /** 呪文を解決し終えたら墓地へ */
   | { kind: 'spellToGrave'; iid: string; side?: 'main' | 'twin'; after?: 'deckBottom' | 'hand' | 'hyperspatial' | 'mana'; from?: ZoneName }
   | { kind: 'hyperize'; player: PlayerId; iid: string }
@@ -414,11 +420,16 @@ export interface GameState {
   turnStatics: TurnStatic[];
   /** このターンの終わりに行う効果（「このターンの終わりに、〜」） */
   /** nextStart: turn より後の、player のターンのはじめに行う */
-  delayed?: { player: PlayerId; source: string; turn: number; effects: EffectDef[]; nextStart?: boolean }[];
+  delayed?: { player: PlayerId; source: string; turn: number; effects: EffectDef[]; nextStart?: boolean; /** nextStart：このプレイヤーのターンのはじめに（既定は player） */ turnOf?: PlayerId }[];
   /** このターンに使った「各ターンに1度」の能力（カードID:能力の番号） */
   usedThisTurn?: string[];
+  /** ゲーム中に1度だけ選べる選択肢の記録 */
+  usedThisGame?: string[];
+  /** マナの数字が0になっているプレイヤー（until のプレイヤーのターンのはじめまで） */
+  manaZero?: { player: PlayerId; until: PlayerId }[];
   /** このターンのはじめにアンタップしたクリーチャー */
   untappedAtStart?: string[];
+  untappedThisTurn?: string[];
   /** 直前の「その中から選ぶ」効果で、1枚以上選んだか（「こうして実行しなければ」の判定用） */
   lastDid?: boolean;
   /** 効果で選んだ数字（「数字を1つ選ぶ」） */

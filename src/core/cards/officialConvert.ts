@@ -32,9 +32,13 @@ function parseCivs(s: string): Civilization[] {
   return civs.length ? [...new Set(civs)] : ['zero'];
 }
 
+const DUELISTS = ['シュタイン', 'バンキッシュ', 'キサラギ', 'ミロク', 'フィオナ'];
+
 function mapType(label: string, hasPower: boolean): CardType {
   // D2フィールド・最終禁断フィールドなどのフィールド（禁断の鼓動は別に扱う）
   if (label.includes('フィールド')) return 'field';
+  // デュエリスト：バトルゾーンに出る、クリーチャーではない置き物
+  if (label === 'デュエリスト') return 'field';
   // ドラグハート（ウエポン・フォートレス）：クリーチャーではない置き物。裏面のクリーチャー側は龍解した後に使う
   if (label.includes('ドラグハート') && !label.includes('クリーチャー')) return 'field';
   // クロスギア：バトルゾーンに置く、クリーチャーではない置き物（クリーチャーにクロスして使う）
@@ -49,8 +53,17 @@ function mapType(label: string, hasPower: boolean): CardType {
   return 'spell';
 }
 
+/** マナドライブの「このクリーチャーの[d]能力を使う」は、次の行の「[d]本文」を埋め込む */
+function joinDriveLines(abilities: string[]): string {
+  const lines = abilities.join('\n').split(/\n+/);
+  const i = lines.findIndex((a) => /^\[[dｄ]\]/i.test(a));
+  if (i < 0 || !lines.some((a) => /の\[[dｄ]\]能力を使う/i.test(a))) return abilities.join('\n');
+  const body = lines[i].replace(/^\[[dｄ]\]/i, '').replace(/。$/, '');
+  return lines.filter((_, k) => k !== i).join('\n').replace(/このクリーチャーの\[[dｄ]\]能力を使う/i, body);
+}
+
 function faceText(f: OfficialCardFace): string {
-  const text = f.abilities.join('\n');
+  const text = joinDriveLines(f.abilities);
   const boost = text.match(/\n?爆進ダブル（([^（）]+?)[。]?）/);
   return boost ? text.replace(boost[0], '').replace(/(選ぶ。)/, `$1${boost[1]}。`) : text;
 }
@@ -108,7 +121,7 @@ export function convertOfficialCard(d: OfficialCardDetail): CardDefinition {
       }
     : undefined;
   // サイキック・クリーチャー：2面目は覚醒・覚醒リンクした後のクリーチャー
-  const psychicFace = !hyperFace && !forbiddenFace && /サイキック|ドラグハート/.test(typeLabel) && d.faces[1] && /クリーチャー|ウエポン/.test(d.faces[1].type) ? d.faces[1] : undefined;
+  const psychicFace = !hyperFace && !forbiddenFace && /サイキック|ドラグハート|デュエルメイト/.test(typeLabel) && d.faces[1] && /クリーチャー|ウエポン/.test(d.faces[1].type) ? d.faces[1] : undefined;
   const psychic: PsychicSide | undefined = psychicFace
     ? {
         back: {
@@ -289,7 +302,7 @@ export function applyParsedEffects(card: CardDefinition): CardDefinition {
     : undefined;
   const hyperParsed = card.hyperText !== undefined ? parseAbilityText(card.hyperText, 'creature') : undefined;
   // 以前の版で、サイキック・クリーチャーの裏面をツインパクトの呪文側として保存したカードを直す（パワーは公式から保存し直すと入る）
-  if (card.twin && !card.psychic && /サイキック|ドラグハート/.test(card.typeLabel ?? '')) {
+  if (card.twin && !card.psychic && /サイキック|ドラグハート|デュエルメイト/.test(card.typeLabel ?? '')) {
     const t = card.twin;
     card = { ...card, twin: undefined, psychic: { back: { name: t.name, cost: t.cost, civilizations: t.civilizations, races: [], power: undefined, text: t.text, typeLabel: 'サイキック・スーパー・クリーチャー' } } };
   }
@@ -318,6 +331,16 @@ export function applyParsedEffects(card: CardDefinition): CardDefinition {
       kingForm: { name: t.name, cost: t.cost, civilizations: t.civilizations, races: [], power: 555555, text: t.text, typeLabel: 'キング・クリーチャー', keywords: kingParsed.keywords, abilities: kingParsed.abilities, statics: kingParsed.statics, replacements: kingParsed.replacements },
     };
   }
+  // デュエルメイト：同じ名前を種族に持つデュエリストがいれば、各ターンに1度、超次元ゾーンから実行できる
+  if (card.typeLabel?.includes('デュエルメイト'))
+    for (const race of card.races.filter((r) => DUELISTS.includes(r)))
+      main.altPlays = [...(main.altPlays ?? []), {
+        name: `デュエリスト（${race}）`, from: 'hyperspatial', cost: 0, onceKey: `duelist:${race}`,
+        condition: { type: 'and', conditions: [
+          { type: 'compare', left: { who: 'self', zone: 'battle', withPermanents: true, filter: { nameIncludes: race, typeLabelIncludes: 'デュエリスト' } }, op: '>=', right: 1 },
+          { type: 'compare', left: { who: 'self', zone: 'mana' }, op: '>=', right: card.cost },
+        ] },
+      }];
   if (kingParsed) main.altPlays = [...(main.altPlays ?? []), ...(kingParsed.altPlays ?? [])];
   let twin = card.twin;
   let twinParsed: ParsedAbilities | undefined;

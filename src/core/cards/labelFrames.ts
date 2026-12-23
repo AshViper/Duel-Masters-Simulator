@@ -408,7 +408,11 @@ export function readLabelFrame(lines: Line[], i: number, kind: 'creature' | 'spe
     out.abilities.push({ when: 'onAttack', effects: [{ type: 'evolveOntoSelf', count: Number(onSelf[1]), nameIncludes: onSelf[2] }] });
     return done(1);
   }
-  const fort = kind === 'creature' ? cur.match(/^フォートE:(.+?)\s*\(このクリーチャーをバトルゾーンに出した時、/) : null;
+  const fort = kind === 'creature' ? cur.match(/^フォートE:(.+?)\s*\(このクリーチャー(?:をバトルゾーンに出した|が出た)時、/) : null;
+  if (fort && /^各プレイヤーは、?自身の手札をすべて捨てる。?$/.test(next)) {
+    out.abilities.push({ when: 'onSummon', condition: { type: 'paidWithRace', race: fort[1] }, effects: (['self', 'opponent'] as const).map((owner) => ({ type: 'move' as const, target: { owner, zone: 'hand' as const, count: 'all' as const }, to: 'graveyard' as const })) });
+    return done(2);
+  }
   if (fort && /^山札を見る。その中からカードを1枚選び、相手に見せてから手札に加えてもよい。その後、山札をシャッフルする。?$/.test(next)) {
     out.abilities.push({
       when: 'onSummon',
@@ -418,7 +422,7 @@ export function readLabelFrame(lines: Line[], i: number, kind: 'creature' | 'spe
     return done(2);
   }
   const launcher = kind === 'spell' ? cur.match(/^ランチャーE:(.+?)\s*\(この呪文を唱える時、/) : null;
-  if (launcher && /^自分の山札を見る。その中から、この呪文を唱えた時にタップした/.test(next)) {
+  if (launcher && /^自分の山札を見る。その中から、この呪文(?:を唱えた時に|の効果で)タップした/.test(next)) {
     out.abilities.push({ when: 'onCast', effects: [{ type: 'launcherE', race: launcher[1] }] });
     return done(2);
   }
