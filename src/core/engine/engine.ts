@@ -818,7 +818,6 @@ export class Ctx {
       this.emit({ type: 'PHASE_CHANGED', phase: 'main' });
     }
     delete s.cards[iid].costFoe;
-    this.spendNextUse(player, face.civilizations);
     for (const m of pay) s.cards[m].tapped = true;
     s.cards[iid].paidRaces = pay.flatMap((m) => def(s, this.reg, m).races);
     // 「各ターンに一度、〜を使うコストを1少なくしてもよい」：使ったことを記録する
@@ -842,9 +841,6 @@ export class Ctx {
     s.queue.push(face.type === 'spell' ? { kind: 'castSpell', player, iid, side, paid: cost > 0, from: playedFrom } : { kind: 'enterBattle', player, iid, evolveOn, ...(evolveFrom?.length ? { evolveFrom } : {}), ...(mspec?.deckTop ? { evolveDeck: mspec.deckTop } : {}), paid: cost > 0, ...(isCreatureType(face.type) ? { summoned: true } : {}), ...(sasageruGrant ? { grant: { keywords: { speedAttacker: true, machFighter: true }, by: player } } : {}) });
     if (zoneSrc && zoneThen) s.queue.push(...this.effectTasks(player, zoneSrc, zoneThen));
     this.run();
-  }
-
-  private spendNextUse(player: PlayerId, civs: string[]): void {
   }
 
   private picksOwnShields(player: PlayerId): boolean {
@@ -880,7 +876,6 @@ export class Ctx {
     const pay = altPayment(s, this.reg, player, iid, alt, manaIids, sacrifice);
     if (!pay) throw new IllegalAction(`マナが足りません（${alt.name}）`);
     const cost = altCost(s, this.reg, player, iid, alt, sacrifice);
-    this.spendNextUse(player, d.civilizations);
     for (const m of pay) s.cards[m].tapped = true;
     const P = s.players[player];
     if (P.useDiscounts) P.useDiscounts = P.useDiscounts.filter((u) => u.altName !== alt.name);
@@ -2208,7 +2203,7 @@ export class Ctx {
         if (zeroed.length) {
           s.combat = null;
           this.insertFront(...zeroed.map((x): Task => ({ kind: 'leave', iid: x, to: 'graveyard', cause: 'destroy' })));
-          return;
+          return false;
         }
         const toMana = [attacker, defender].find((x) => keywords(s, this.reg, x).battleBothToMana);
         if (toMana) {
@@ -6671,7 +6666,6 @@ export class Ctx {
     const d = def(s, this.reg, iid);
     s.cards[iid].faceUp = true;
     // 「次に使うカード」の軽減は、コストを支払わずに使った時も使い切る
-    this.spendNextUse(controller, playFace(d, as === 'spell' && d.twin && d.type !== 'spell' ? 'twin' : face ?? 'main').civilizations);
     if (as === 'creature') {
       // 進化クリーチャー：進化元を選んで重ねて出す（超無限進化など）
       if (d.type === 'evolution') {
