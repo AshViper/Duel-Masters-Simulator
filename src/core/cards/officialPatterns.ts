@@ -1255,6 +1255,24 @@ const CIV_JA: Record<string, 'light' | 'water' | 'darkness' | 'fire' | 'nature'>
 /** 25ex3 の下書き用 */
 const SPELL = (effects: EffectDef[]): LineDef => ({ abilities: [{ when: 'onCast', effects }] });
 const LINES: LineRule[] = [
+// rp17
+[/^自分のコスト(\d+)以下のクリーチャーはすべて「ブロッカー」を得、自分のターンの終わりにアンタップする$/,
+  (m) => ({ statics: [{ type: 'grantKeyword', keywords: { blocker: true }, appliesTo: { owner: 'self', filter: { maxCost: n(m[1]), cardType: 'creature' } } }],
+    abilities: [{ when: 'onTurnEnd', effects: [{ type: 'untap', target: { owner: 'self', zone: 'battle', count: 'all', filter: { maxCost: n(m[1]), cardType: 'creature' } } }] }] })],
+[/^自分の墓地に(\d+)枚以上カードがあれば、このクリーチャーの召喚コストを(\d+)少なくする$/,
+  (m) => ({ condCost: { amount: n(m[2]), condition: cmp('self', 'graveyard', '>=', n(m[1])) } })],
+[/^相手のターン中に、相手がコストを支払わずにクリーチャーを出した時、相手はそれを山札の下に置く$/,
+  () => ({ abilities: [{ when: 'onOtherSummon', who: 'opponent', condition: { type: 'and', conditions: [{ type: 'opponentTurn' }, { type: 'subjectEnteredFree' }] }, effects: [{ type: 'move', target: EVENT, to: 'deckBottom' }] }] })],
+[/^このクリーチャーを「G・ストライク」能力で相手に見せた時、相手のクリーチャーを1体選(?:ぶ。このターン、そのクリーチャーの|び、このターン、その)パワーを\s*-(\d+)する$/,
+  (m) => ({ abilities: [{ when: 'onGStrike', effects: [{ type: 'powerMod', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { cardType: 'creature' } }, amount: -n(m[1]) }] }] })],
+[/^相手が自身のターン中に呪文を唱えた時、相手のクリーチャーを1体選び、持ち主の手札に戻してもよい$/,
+  () => ({ abilities: [{ when: 'onSpellCast', who: 'opponent', optional: true, condition: { type: 'opponentTurn' }, effects: [{ type: 'move', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { cardType: 'creature' } }, to: 'hand' }] }] })],
+[/^自分のクリーチャーを1体選び、表向きにシールド化する。その後、相手のクリーチャーを1体選び、表向きにシールド化する$/,
+  () => SPELL((['self', 'opponent'] as const).map((owner): EffectDef => ({ type: 'move', target: { owner, zone: 'battle', count: 1, filter: { cardType: 'creature' } }, to: 'shield', faceUp: true })))],
+[/^このクリーチャーが破壊される時、バトルゾーンに自分のパワー(\d+)以上のクリーチャーがあれば、このクリーチャーを墓地に置くかわりに手札に戻す$/,
+  (m) => ({ replacements: [{ event: 'destroyed', subject: 'self', instead: 'toHand', condition: count('self', 'battle', 1, { minPower: n(m[1]), cardType: 'creature' }) }] })],
+[/^バトルゾーンに自分のパワー(\d+)以上のクリーチャーがいなければ、このクリーチャーはプレイヤーを攻撃できない$/,
+  (m) => ({ statics: [{ type: 'grantKeyword', keywords: { cannotAttackPlayers: true }, appliesTo: { owner: 'self', onlySelf: true }, condition: not(count('self', 'battle', 1, { minPower: n(m[1]), cardType: 'creature' })) }] })],
 // rp18
 [/^(?:相手がこのクリーチャーを選んだ|このクリーチャーが相手に選ばれた)時、相手は自分の手札をすべて捨てる$/,
   () => ({ abilities: [{ when: 'onTargeted', effects: [{ type: 'discardRandom', count: 99 }] }] })],
