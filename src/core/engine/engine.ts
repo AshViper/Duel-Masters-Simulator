@@ -3454,6 +3454,7 @@ export class Ctx {
       task.to = 'deck';
       task.toTop = false;
     }
+    if (task.inBattle && task.to === 'graveyard' && task.by && s.cards[task.by]?.zone === 'battle' && s.cards[task.by].owner !== inst.owner && keywords(s, this.reg, task.by).battleFoeToMana) task.to = 'mana';
     const spare = task.inBattle && task.by && !task.spareAsked && s.cards[task.by]?.zone === 'battle' && !abilitiesIgnored(s, this.reg, task.by) ? keywords(s, this.reg, task.by).spareInBattle : undefined;
     if (spare && s.cards[task.by!].owner !== inst.owner) {
       const r = this.takeResponse();

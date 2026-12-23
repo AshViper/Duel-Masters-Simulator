@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-23
 ---
-# src/core/engine/engine.ts（10579行）
+# src/core/engine/engine.ts（10580行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -24,7 +24,7 @@ generated: 2026-12-23
 - L325 fn `bindEvent`
 - L361 fn `bindChosen`
 - L370 **export** class `Ctx`
-- L10574 **export** fn `cancelableSource`
+- L10575 **export** fn `cancelableSource`
 
 ## メソッド
 
@@ -81,65 +81,65 @@ generated: 2026-12-23
 - L3371 `gearFromUnder`
 - L3388 `godHead`
 - L3392 `execLeave`
-- L3904 `payCandidates`
-- L3962 `discardingPlayer`
-- L3968 `execEffect`
-- L8299 `useFree`
-- L8346 `playFree`
-- L8382 `becomeTopCreature`
-- L8401 `execMove`
-- L8543 `popTop`
-- L8566 `faceUpShields`
-- L8572 `removeFromShield`
-- L8590 `placeOnShield`
-- L8613 `putUnder`
-- L8641 `deckLookReplaced`
-- L8648 `underPlaced`
-- L8654 `fireHyperspatialTriggers`
-- L8669 `setTapped`
-- L8678 `moveTo`
-- L8688 `putEvolutionFree`
-- L8735 `evolveTask`
-- L8739 `putIntoBattle`
-- L8761 `lookAtTop`
-- L8929 `awakenLink`
-- L8973 `equipEvolveLink`
-- L9008 `unlink`
-- L9030 `removeOwnSeals`
-- L9065 `soulRaid`
-- L9098 `stacked`
-- L9106 `withTargets`
-- L9298 `abilityTasks`
-- L9314 `fireElementEntered`
-- L9324 `doublesLeave`
-- L9331 `turnTriggers`
-- L9341 `superTriggerLocked`
-- L9345 `triggerFrom`
-- L9415 `addSimultaneousSubject`
-- L9427 `untapCreature`
-- L9443 `graveWatchers`
-- L9447 `awake`
-- L9452 `triggerOthers`
-- L9460 `whoMatches`
-- L9465 `emit`
-- L9856 `random`
-- L9862 `shuffle`
-- L9877 `topOfDeck`
-- L9882 `draw`
-- L9944 `deckToGrave`
-- L9954 `shieldStays`
-- L9958 `moveCard`
-- L10265 `deckLockedBy`
-- L10270 `checkStateBased`
-- L10335 `gameOver`
-- L10361 `sendUnderToDeckBottom`
-- L10376 `avertLossFromHand`
-- L10399 `avertLossDestroySelf`
-- L10454 `avertLossDestroyOwn`
-- L10500 `avertLossUnder`
-- L10516 `avertLoss`
-- L10560 `name`
-- L10568 `log`
+- L3905 `payCandidates`
+- L3963 `discardingPlayer`
+- L3969 `execEffect`
+- L8300 `useFree`
+- L8347 `playFree`
+- L8383 `becomeTopCreature`
+- L8402 `execMove`
+- L8544 `popTop`
+- L8567 `faceUpShields`
+- L8573 `removeFromShield`
+- L8591 `placeOnShield`
+- L8614 `putUnder`
+- L8642 `deckLookReplaced`
+- L8649 `underPlaced`
+- L8655 `fireHyperspatialTriggers`
+- L8670 `setTapped`
+- L8679 `moveTo`
+- L8689 `putEvolutionFree`
+- L8736 `evolveTask`
+- L8740 `putIntoBattle`
+- L8762 `lookAtTop`
+- L8930 `awakenLink`
+- L8974 `equipEvolveLink`
+- L9009 `unlink`
+- L9031 `removeOwnSeals`
+- L9066 `soulRaid`
+- L9099 `stacked`
+- L9107 `withTargets`
+- L9299 `abilityTasks`
+- L9315 `fireElementEntered`
+- L9325 `doublesLeave`
+- L9332 `turnTriggers`
+- L9342 `superTriggerLocked`
+- L9346 `triggerFrom`
+- L9416 `addSimultaneousSubject`
+- L9428 `untapCreature`
+- L9444 `graveWatchers`
+- L9448 `awake`
+- L9453 `triggerOthers`
+- L9461 `whoMatches`
+- L9466 `emit`
+- L9857 `random`
+- L9863 `shuffle`
+- L9878 `topOfDeck`
+- L9883 `draw`
+- L9945 `deckToGrave`
+- L9955 `shieldStays`
+- L9959 `moveCard`
+- L10266 `deckLockedBy`
+- L10271 `checkStateBased`
+- L10336 `gameOver`
+- L10362 `sendUnderToDeckBottom`
+- L10377 `avertLossFromHand`
+- L10400 `avertLossDestroySelf`
+- L10455 `avertLossDestroyOwn`
+- L10501 `avertLossUnder`
+- L10517 `avertLoss`
+- L10561 `name`
+- L10569 `log`
 
 ## switch の case（`ラベル:行`）
 
@@ -153,14 +153,14 @@ start:576 · draw:663 · end:673
 phase:1387 · elseMana:1391 · costPick:1401 · turnSwitch:1423 · effect:1427 · denyTriggers:1464 · confirmOptional:1484 · castSpell:1504 · spellToGrave:1622 · enterBattle:1814 · leave:2190 · commandUnseal:2193 · attackSwap:2196 · attackSwapOrder:2199 · pickTrigger:2212 · stepTrigger:2215 · abilityEnd:2240 · kirifudash:2243 · attackEnd:2259 · linkRelease:2302 · hyperize:2320 · blockStep:2341 · attackResolve:2372 · directAttack:2401 · battle:2407 · battleWon:2614 · beforeBreak:2618 · breakShields:2626 · shieldTrigger:2975 · orderShieldTriggers:2978
 
 ### execLeave
-stay:3535 · foeTopParity:3538 · effects:3556 · flipSource:3559 · foeBreaksShield:3565 · releaseCellToHyper:3569 · tapSource:3582 · tapSelf:3585 · millCheck:3588 · shedUnder:3600 · underToDeckBottom:3615 · gearBack:3625 · awakenSelf:3635 · unflip:3638 · shedTop:3652 · seal:3666 · escape:3675 · selfToMana:3685 · destroySelf:3688 · shieldToGrave:3691 · forbiddenCores:3706 · detachGear:3716 · faceUpShieldDown:3721 · faceUpShieldToGrave:3732 · avertCost:3750 · payCards:3783 · destroyOther:3822
+stay:3536 · foeTopParity:3539 · effects:3557 · flipSource:3560 · foeBreaksShield:3566 · releaseCellToHyper:3570 · tapSource:3583 · tapSelf:3586 · millCheck:3589 · shedUnder:3601 · underToDeckBottom:3616 · gearBack:3626 · awakenSelf:3636 · unflip:3639 · shedTop:3653 · seal:3667 · escape:3676 · selfToMana:3686 · destroySelf:3689 · shieldToGrave:3692 · forbiddenCores:3707 · detachGear:3717 · faceUpShieldDown:3722 · faceUpShieldToGrave:3733 · avertCost:3751 · payCards:3784 · destroyOther:3823
 
 ### execEffect
-draw:3978 · addManaFromDeck:4011 · addShieldFromDeck:4013 · choose:4021 · nextSummonDiscount:4026 · sealSelf:4037 · sealToDeckBottom:4040 · useTopIfNamed:4047 · eachChosen:4062 · openPack:4069 · swapShieldsDeck:4100 · castleToHand:4117 · enterOnCards:4132 · grSideways:4147 · grTopToMana:4154 · drawPerManaCivThenBottom:4161 · drawExtra:4169 · peekTopPlay:4172 · manaThenReveal:4184 · gStrikeUsed:4201 · kingCombine:4204 · gachinkoPlay:4216 · twinSpellsThenEnter:4238 · swapElementMana:4260 · markUsed:4287 · deckTopTo:4292 · revealUntilSameCost:4365 · discardRandom:4387 · discardSwap:4426 · faceDownShieldCards:4452 · topTwoAsShield:4462 · fightEach:4477 · payTopCard:4488 · paidSummon:4519 · searchEvolveOntoSource:4574 · revealTopMulticolor:4594 · kingSpellDone:4601 · destroyDuplicates:4605 · seal:4623 · repeatSummonTriggers:4627 · parityLock:4634 · stackTwo:4644 · linkGods:4666 · lockSpellCost:4690 · gachinkoRepeat:4700 · revealDistinctTypes:4732 · markUsed:4753 · lockSpellCiv:4756 · graveAuraByDestroyedCost:4773 · grTopToBottom:4790 · untapFormerUnder:4802 · underRandomToGrave:4806 · discardUnder:4820 · optional:4886 · opponentMay:4896 · sBack:4900 · ifChosen:4911 · repeat:4916 · chooseDest:4949 · revealTopAll:4969 · revealUntil:4996 · revealPairByDiscard:5059 · returnThisSpell:5069 · soulRelease:5072 · winIfLastUnder:5090 · extraTurnPerTop:5098 · moveUnderMany:5105 · revealTopLure:5141 · markCreature:5169 · swapShieldDeckTop:5173 · splitPiles:5200 · raceTopThree:5224 · tuckUnder:5254 · flipAll:5271 · flipChosenPsychic:5282 · lockCostOfChosen:5297 · hyperPerChosenCost:5308 · equipChosenWeapon:5313 · attachGear:5338 · buzzRenda:5368 · upToTimes:5408 · magibomber:5418 · attachSelfToAttacker:5452 · lookAttachAura:5457 · grPerOtherAura:5493 · moveAura:5502 · grPerExcess:5509 · recastSelf:5514 · kirikoSpells:5527 · jojoMax:5567 · magiFight:5575 · auraFromGrave:5581 · blockedFoeDown:5587 · revealUntilDestroySmaller:5592 · tapManaQuake:5603 · revealFoePickBury:5627 · budgetPutFromManaGrave:5642 · revealAllRacePutOne:5666 · holdInHyperspatial:5691 · returnHeld:5696 · equipFromHyper:5704 · chooseRace:5730 · revealSpellsUnderSelf:5748 · castSpellUnderSelf:5760 · sabakiZ:5778 · tamaseedsBecomeCreatures:5784 · zeronLink:5787 · zeronBirth:5796 · zeroFoePower:5810 · civBury:5813 · buryOrdered:5838 · voidChoice:5853 · voidPut:5889 · crossSelf:5902 · mustAttackDestroy:5904 · underShield:5911 · crossToEvent:5929 · recross:5933 · yobinionFor:5948 · evolveOntoSelf:5959 · launcherE:5986 · lockAllBut:6017 · manual:6035 · extraTurn:6047 · foeTopCost:6054 · addRaceTurn:6063 · ifTopAll:6074 · flipAnyOwn:6081 · chosenOnTop:6092 · skipRestOfTurn:6097 · ownerTopOrBottom:6106 · chooseName:6119 · useOnce:6139 · zoneGate:6144 · dSwitchFlip:6146 · janken:6152 · evolvePerOwn:6191 · drawByIllustrator:6208 · putPerOwnCost:6222 · winGame:6231 · breakShields:6235 · selfAction:6238 · turnStatic:6302 · playFree:6331 · cancelAttack:6348 · flipSelf:6358 · destroyTopCard:6382 · skipBattle:6400 · swapHandMana:6403 · redrawHand:6415 · splitFate:6425 · castSelfTwin:6456 · castOwnTwin:6461 · atNextTurnStart:6480 · atTurnEnd:6481 · useAbilityOf:6485 · godLink:6530 · godUnlink:6545 · swapGraveMana:6563 · shieldForce:6572 · dynamo:6588 · shieldPlus:6599 · handPlay:6641 · revealTopUse:6677 · ninjaChange:6767 · payMana:6787 · nextUseDiscount:6799 · reorderGr:6802 · peekTopVivid:6815 · auraFromMana:6833 · gatherAuras:6847 · moveAuraToOtherGr:6848 · destroyHostAfterBlock:6868 · revealDistinctRaces:6877 · chooseUntap:6897 · countOlUse:6910 · grSummon:6918 · afterAttack:6929 · unlockHyper:6937 · drawWhenDestroyed:6942 · protectBelowChosen:6946 · ownerChoose:6953 · deckSpellDuel:6965 · stealSpells:6994 · noUntapWhileSource:7016 · pickEachCivFromGrave:7021 · revealMatching:7041 · doubleNextEnterTrigger:7064 · borrowAbilities:7067 · bottomThenEvolveSelf:7075 · skipNextUntap:7085 · shuffleElement:7092 · chooseNumber:7105 · numberFromChosen:7115 · lookAtHand:7120 · tapOrUntap:7125 · millFoeUntilCreature:7143 · civPick:7165 · echoFoeHand:7200 · popcorn:7230 · duelistLink:7255 · foeManaZero:7283 · breakAllButChosen:7286 · markLeaveIfAttacked:7292 · bottomAndRevive:7295 · revealPerHit:7312 · holdTappedBySource:7319 · unblockedDynamoBreak:7322 · revealSpellToCast:7326 · foePicksMyHand:7343 · deckSameNameForChosen:7355 · colorlessExtraBreak:7360 · revealPick:7367 · handUnderCreature:7397 · formerAurasToHand:7411 · grPickSummon:7414 · formerUnderToHand:7433 · foeBuryFaceUp:7437 · putDragheartCreature:7456 · announce:7472 · loseGame:7475 · putSelfFromHand:7478 · fight:7481 · fightPair:7490 · gachinko:7527 · flipShieldFace:7555 · destroyAttackTarget:7561 · uncrossAll:7566 · millDestroyCheaper:7570 · crossFormerGears:7579 · askDiscardShield:7586 · swapBlocker:7595 · gearAndHost:7603 · forceBlock:7613 · conditional:7622 · chooseOne:7627 · lookAtTop:7661 · pickAttackTarget:7664 · redirectAttack:7680 · putSelfOnto:7695 · becomeChosen:7708 · lockAttackUpToChosenCost:7717 · enterFromGrave:7724 · castManaTwins:7727 · mekuraidDone:7763 · powerMod:7769 · grantKeyword:7792 · move:7818 · foeTappedToPile:7824 · millUntil:7830 · ownerSacrifice:7840 · bounce:7845 · toHand:7846 · shieldToHand:7847 · graveyardToHand:7848 · toMana:7849 · toGraveyard:7850 · toShield:7851 · toDeckBottom:7852 · toDeckTop:7853 · putIntoBattle:7854 · destroy:7856 · ignoreStayThisTurn:7866 · tap:7869 · untap:7875 · turnFaceDown:7882 · putSelfIntoBattle:7887 · warpSummon:7894 · shuffleDeck:7906 · graveToDeckBottom:7913 · keepOneEachToDeck:7936 · graveyardToDeck:7987 · refreshHandShields:8018 · selfUnder:8049 · underOrShieldPile:8062 · revealTopUseOr:8110 · peekTopUse:8127 · revealTopCard:8162 · playRevealed:8219 · soulRaid:8243 · removeOwnSeals:8245 · equipEvolveLink:8247 · awakenLink:8250 · shieldGamble:8253 · playFromHandFree:8273
+draw:3979 · addManaFromDeck:4012 · addShieldFromDeck:4014 · choose:4022 · nextSummonDiscount:4027 · sealSelf:4038 · sealToDeckBottom:4041 · useTopIfNamed:4048 · eachChosen:4063 · openPack:4070 · swapShieldsDeck:4101 · castleToHand:4118 · enterOnCards:4133 · grSideways:4148 · grTopToMana:4155 · drawPerManaCivThenBottom:4162 · drawExtra:4170 · peekTopPlay:4173 · manaThenReveal:4185 · gStrikeUsed:4202 · kingCombine:4205 · gachinkoPlay:4217 · twinSpellsThenEnter:4239 · swapElementMana:4261 · markUsed:4288 · deckTopTo:4293 · revealUntilSameCost:4366 · discardRandom:4388 · discardSwap:4427 · faceDownShieldCards:4453 · topTwoAsShield:4463 · fightEach:4478 · payTopCard:4489 · paidSummon:4520 · searchEvolveOntoSource:4575 · revealTopMulticolor:4595 · kingSpellDone:4602 · destroyDuplicates:4606 · seal:4624 · repeatSummonTriggers:4628 · parityLock:4635 · stackTwo:4645 · linkGods:4667 · lockSpellCost:4691 · gachinkoRepeat:4701 · revealDistinctTypes:4733 · markUsed:4754 · lockSpellCiv:4757 · graveAuraByDestroyedCost:4774 · grTopToBottom:4791 · untapFormerUnder:4803 · underRandomToGrave:4807 · discardUnder:4821 · optional:4887 · opponentMay:4897 · sBack:4901 · ifChosen:4912 · repeat:4917 · chooseDest:4950 · revealTopAll:4970 · revealUntil:4997 · revealPairByDiscard:5060 · returnThisSpell:5070 · soulRelease:5073 · winIfLastUnder:5091 · extraTurnPerTop:5099 · moveUnderMany:5106 · revealTopLure:5142 · markCreature:5170 · swapShieldDeckTop:5174 · splitPiles:5201 · raceTopThree:5225 · tuckUnder:5255 · flipAll:5272 · flipChosenPsychic:5283 · lockCostOfChosen:5298 · hyperPerChosenCost:5309 · equipChosenWeapon:5314 · attachGear:5339 · buzzRenda:5369 · upToTimes:5409 · magibomber:5419 · attachSelfToAttacker:5453 · lookAttachAura:5458 · grPerOtherAura:5494 · moveAura:5503 · grPerExcess:5510 · recastSelf:5515 · kirikoSpells:5528 · jojoMax:5568 · magiFight:5576 · auraFromGrave:5582 · blockedFoeDown:5588 · revealUntilDestroySmaller:5593 · tapManaQuake:5604 · revealFoePickBury:5628 · budgetPutFromManaGrave:5643 · revealAllRacePutOne:5667 · holdInHyperspatial:5692 · returnHeld:5697 · equipFromHyper:5705 · chooseRace:5731 · revealSpellsUnderSelf:5749 · castSpellUnderSelf:5761 · sabakiZ:5779 · tamaseedsBecomeCreatures:5785 · zeronLink:5788 · zeronBirth:5797 · zeroFoePower:5811 · civBury:5814 · buryOrdered:5839 · voidChoice:5854 · voidPut:5890 · crossSelf:5903 · mustAttackDestroy:5905 · underShield:5912 · crossToEvent:5930 · recross:5934 · yobinionFor:5949 · evolveOntoSelf:5960 · launcherE:5987 · lockAllBut:6018 · manual:6036 · extraTurn:6048 · foeTopCost:6055 · addRaceTurn:6064 · ifTopAll:6075 · flipAnyOwn:6082 · chosenOnTop:6093 · skipRestOfTurn:6098 · ownerTopOrBottom:6107 · chooseName:6120 · useOnce:6140 · zoneGate:6145 · dSwitchFlip:6147 · janken:6153 · evolvePerOwn:6192 · drawByIllustrator:6209 · putPerOwnCost:6223 · winGame:6232 · breakShields:6236 · selfAction:6239 · turnStatic:6303 · playFree:6332 · cancelAttack:6349 · flipSelf:6359 · destroyTopCard:6383 · skipBattle:6401 · swapHandMana:6404 · redrawHand:6416 · splitFate:6426 · castSelfTwin:6457 · castOwnTwin:6462 · atNextTurnStart:6481 · atTurnEnd:6482 · useAbilityOf:6486 · godLink:6531 · godUnlink:6546 · swapGraveMana:6564 · shieldForce:6573 · dynamo:6589 · shieldPlus:6600 · handPlay:6642 · revealTopUse:6678 · ninjaChange:6768 · payMana:6788 · nextUseDiscount:6800 · reorderGr:6803 · peekTopVivid:6816 · auraFromMana:6834 · gatherAuras:6848 · moveAuraToOtherGr:6849 · destroyHostAfterBlock:6869 · revealDistinctRaces:6878 · chooseUntap:6898 · countOlUse:6911 · grSummon:6919 · afterAttack:6930 · unlockHyper:6938 · drawWhenDestroyed:6943 · protectBelowChosen:6947 · ownerChoose:6954 · deckSpellDuel:6966 · stealSpells:6995 · noUntapWhileSource:7017 · pickEachCivFromGrave:7022 · revealMatching:7042 · doubleNextEnterTrigger:7065 · borrowAbilities:7068 · bottomThenEvolveSelf:7076 · skipNextUntap:7086 · shuffleElement:7093 · chooseNumber:7106 · numberFromChosen:7116 · lookAtHand:7121 · tapOrUntap:7126 · millFoeUntilCreature:7144 · civPick:7166 · echoFoeHand:7201 · popcorn:7231 · duelistLink:7256 · foeManaZero:7284 · breakAllButChosen:7287 · markLeaveIfAttacked:7293 · bottomAndRevive:7296 · revealPerHit:7313 · holdTappedBySource:7320 · unblockedDynamoBreak:7323 · revealSpellToCast:7327 · foePicksMyHand:7344 · deckSameNameForChosen:7356 · colorlessExtraBreak:7361 · revealPick:7368 · handUnderCreature:7398 · formerAurasToHand:7412 · grPickSummon:7415 · formerUnderToHand:7434 · foeBuryFaceUp:7438 · putDragheartCreature:7457 · announce:7473 · loseGame:7476 · putSelfFromHand:7479 · fight:7482 · fightPair:7491 · gachinko:7528 · flipShieldFace:7556 · destroyAttackTarget:7562 · uncrossAll:7567 · millDestroyCheaper:7571 · crossFormerGears:7580 · askDiscardShield:7587 · swapBlocker:7596 · gearAndHost:7604 · forceBlock:7614 · conditional:7623 · chooseOne:7628 · lookAtTop:7662 · pickAttackTarget:7665 · redirectAttack:7681 · putSelfOnto:7696 · becomeChosen:7709 · lockAttackUpToChosenCost:7718 · enterFromGrave:7725 · castManaTwins:7728 · mekuraidDone:7764 · powerMod:7770 · grantKeyword:7793 · move:7819 · foeTappedToPile:7825 · millUntil:7831 · ownerSacrifice:7841 · bounce:7846 · toHand:7847 · shieldToHand:7848 · graveyardToHand:7849 · toMana:7850 · toGraveyard:7851 · toShield:7852 · toDeckBottom:7853 · toDeckTop:7854 · putIntoBattle:7855 · destroy:7857 · ignoreStayThisTurn:7867 · tap:7870 · untap:7876 · turnFaceDown:7883 · putSelfIntoBattle:7888 · warpSummon:7895 · shuffleDeck:7907 · graveToDeckBottom:7914 · keepOneEachToDeck:7937 · graveyardToDeck:7988 · refreshHandShields:8019 · selfUnder:8050 · underOrShieldPile:8063 · revealTopUseOr:8111 · peekTopUse:8128 · revealTopCard:8163 · playRevealed:8220 · soulRaid:8244 · removeOwnSeals:8246 · equipEvolveLink:8248 · awakenLink:8251 · shieldGamble:8254 · playFromHandFree:8274
 
 ### execMove
-abyss:8446 · battle:8455 · under:8475 · deckTop:8478 · deckBottom:8490 · shieldTop:8492
+abyss:8447 · battle:8456 · under:8476 · deckTop:8479 · deckBottom:8491 · shieldTop:8493
 
 ### emit
-CARD_DRAWN:9471 · CREATURE_SUMMONED:9477 · CREATURE_DESTROYED:9571 · CARD_MOVED:9620 · CREATURE_LEFT:9659 · ATTACK_DECLARED:9671 · CREATURE_TAPPED:9702 · SHIELD_LEFT:9717 · UNDER_LEFT:9732 · CARD_TARGETED:9739 · BLOCKED:9746 · BATTLE_WON:9760 · TURN_STARTED:9776 · TURN_ENDED:9779 · BROKE_SHIELDS:9782 · SHIELD_BROKEN:9790 · SHIELD_ADDED:9795 · CARD_DISCARDED:9802 · CARD_PLAYED:9829 · SPELL_CAST:9839
+CARD_DRAWN:9472 · CREATURE_SUMMONED:9478 · CREATURE_DESTROYED:9572 · CARD_MOVED:9621 · CREATURE_LEFT:9660 · ATTACK_DECLARED:9672 · CREATURE_TAPPED:9703 · SHIELD_LEFT:9718 · UNDER_LEFT:9733 · CARD_TARGETED:9740 · BLOCKED:9747 · BATTLE_WON:9761 · TURN_STARTED:9777 · TURN_ENDED:9780 · BROKE_SHIELDS:9783 · SHIELD_BROKEN:9791 · SHIELD_ADDED:9796 · CARD_DISCARDED:9803 · CARD_PLAYED:9830 · SPELL_CAST:9840
 

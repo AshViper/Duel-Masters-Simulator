@@ -136,6 +136,8 @@ export interface CardFilter {
   costAboveOwnerMana?: boolean;
   /** コストが、自分のマナゾーンの枚数＋この値と同じ */
   costIsOwnManaPlus?: number;
+  /** このイラストレーターの絵のカード */
+  illustratorIs?: string;
   /** 効果の発生源（オーラ）を付けているクリーチャー */
   hostOfSource?: boolean;
   /** 直前に選んだ（動かした）カードとコストを比べる：eq 同じ／le 以下（「その捨てたカードと同じコストの」「そのクリーチャー以下のコストの」） */
@@ -2030,6 +2032,8 @@ export interface Keywords {
   battleDeathBreak?: boolean;
   /** このクリーチャーとのバトルで破壊される相手クリーチャーは、墓地に置くかわりに山札の下に置く */
   battleFoeToDeck?: boolean;
+  /** このクリーチャーとのバトルで破壊される相手は、墓地のかわりにマナゾーンへ */
+  battleFoeToMana?: boolean;
   /** バトルに勝った時、相手のシールドを1つブレイクする（他のカードから与えられた時） */
   battleWinBreak?: boolean;
   /** 自分の他のアンタップしているクリーチャーをこの数タップしなければ、攻撃できない */
