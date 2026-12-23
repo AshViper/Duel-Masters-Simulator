@@ -4,6 +4,7 @@
 // 照合する文は normalizeText の後の形（空白・カッコの補足なし、半角）。
 import { parseAbilityText, parseMark, parseSubject } from './textParser';
 import { BUILT_IN_LINE_DEFS, type LineDef } from './lineDefs';
+import { REST_B } from './officialRestB';
 import { CIVILIZATIONS } from './types';
 import type { CardFilter, Civilization, Condition, EffectDef, TriggerEvent, MoveDest, Quantity, StaticAbility, TargetSpec, TriggeredAbility } from './types';
 
@@ -1650,7 +1651,7 @@ const LINES: LineRule[] = [
   () => ({ abilities: [{ when: 'onAttack', effects: [{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { cardType: 'creature', maxCostCount: { who: 'self', zone: 'hand' } } } }] }] })],
 [/^アバレチェーン:自分のクリーチャーが攻撃する時、それがこのターン最初の攻撃なら、このターン、そのクリーチャーはそれよりパワーが小さいクリーチャーにブロックされない$/,
   () => {
-    const rest = { condition: { type: 'firstAttackThisTurn' } as Condition };
+    const rest = { condition: { type: 'abareAttack' } as Condition };
     const grant = (target: TargetSpec | 'self'): EffectDef[] => [{ type: 'grantKeyword', target, keywords: { unblockableBySmaller: true } }];
     return { abilities: [{ when: 'onAttack', ...rest, effects: grant('self') }, { when: 'onOtherAttack', who: 'self', ...rest, effects: grant(EVENT) }] };
   }],
@@ -1684,7 +1685,7 @@ const LINES: LineRule[] = [
       : /^相手のクリーチャーを1体選んでもよい。その選んだクリーチャーと、攻撃しているクリーチャーをバトルさせる$/.test(m[1])
         ? [{ type: 'fight', fighter: 'event', target: { owner: 'opponent', zone: 'battle', count: 1, upTo: true, filter: { cardType: 'creature' } } }]
         : null;
-  const rest = { condition: { type: 'firstAttackThisTurn' } as Condition, effects: effects ?? [] };
+  const rest = { condition: { type: 'abareAttack' } as Condition, effects: effects ?? [] };
   // 自分自身が攻撃した時の「そのクリーチャー」はこのクリーチャー
   const own: EffectDef[] = JSON.parse(JSON.stringify(rest.effects).replaceAll(JSON.stringify(EVENT), JSON.stringify({ owner: 'self', zone: 'battle', count: 'all', filter: { selfOnly: true } })));
   return effects && { abilities: [{ when: 'onAttack', ...rest, effects: own }, { when: 'onOtherAttack', who: 'self', ...rest }] };
@@ -4896,6 +4897,8 @@ const LINES: LineRule[] = [
 
 /** all: ふつうに読めなかった行（LINES も使う） */
 export function officialLineDef(key: string, kind: Kind, all: boolean): LineDef | undefined {
+  const restB = REST_B[key];
+  if (restB) return typeof restB === 'function' ? restB() : restB;
   for (const [re, build] of all ? [...FIRST_LINES, ...LINES] : FIRST_LINES) {
     const m = key.match(re);
     const def = m && build(m, kind);

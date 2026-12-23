@@ -4734,7 +4734,7 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
   }
   // ムゲンクライムN：「自分のクリーチャーをN体タップし、[wd02]支払って、このクリーチャーを自分の手札または墓地から召喚してもよい」
   const mugen = t.match(/^ムゲンクライム(\d+)。?$/);
-  if (mugen && kind === 'creature') {
+  if (mugen) {
     const mk = line.normalize('NFKC').match(/\[([a-z]+)(\d+)\]/);
     if (!mk) return false;
     const k = n(mugen[1]);
@@ -4742,7 +4742,7 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
       name: `ムゲンクライム${k}`,
       ...parseMark(mk[1], mk[2]),
       condition: { type: 'compare', left: { who: 'self', zone: 'battle', filter: { untapped: true } }, op: '>=', right: k },
-      payFirst: [{ type: 'tap', target: { owner: 'self', zone: 'battle', count: k, filter: { untapped: true } } }],
+      payFirst: [{ type: 'tap', mugen: true, target: { owner: 'self', zone: 'battle', count: k, filter: { untapped: true } } }],
     };
     (out.altPlays ??= []).push(base, { ...base, name: `ムゲンクライム${k}（墓地から）`, from: 'graveyard' });
     return true;
@@ -5176,7 +5176,7 @@ export function parseMark(letters: string, digits: string): { cost: number; civi
 const ALT_PLAYS: { re: RegExp; kinds: ('creature' | 'spell')[]; build: (m: RegExpMatchArray, raw: string) => AltPlay }[] = [
   { re: /^リサイクル\[([a-z]+)(\d+)\]$/, kinds: ['spell'], build: (m) => ({ name: 'リサイクル', ...parseMark(m[1], m[2]), from: 'graveyard', spellAfter: 'deckBottom' }) },
   { re: /^ギャラクシールド\[([a-z]+)(\d+)\]$/, kinds: ['creature', 'spell'], build: (m) => ({ name: 'ギャラクシールド', ...parseMark(m[1], m[2]), toShield: true }) },
-  { re: /^キリフダッシュ\[([a-z]+)(\d+)\]$/, kinds: ['creature'], build: (m) => ({ name: 'キリフダッシュ', ...parseMark(m[1], m[2]), timing: 'attackEndBreak' }) },
+  { re: /^キリフダッシュ\[([a-z]+)(\d+)\]$/, kinds: ['creature', 'spell'], build: (m) => ({ name: 'キリフダッシュ', ...parseMark(m[1], m[2]), timing: 'attackEndBreak' }) },
   {
     re: /^フシギバース\[([a-z]+)(\d+)\]$/,
     kinds: ['creature'],

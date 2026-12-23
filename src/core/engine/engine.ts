@@ -670,6 +670,7 @@ export class Ctx {
     );
     s.usedThisTurn = [];
     s.destroyedCount = 0;
+    for (const p of s.players) p.ownDestroyedThisTurn = 0;
     for (const p of s.players) {
       p.drawnThisTurn = 0;
       p.discardedThisTurn = 0;
@@ -1973,6 +1974,17 @@ export class Ctx {
           for (const a of [...afters].reverse()) if (s.cards[a.iid]?.zone === 'hand') this.insertFront(...this.effectTasks(a.player, a.iid, [{ type: 'handPlay', iid: a.iid }]));
         }
         if (task.broke) this.insertFront({ kind: 'kirifudash', player: s.cards[task.attacker]?.owner ?? s.activePlayer });
+        {
+          const m = s.cards[task.attacker]?.zone === 'battle' ? s.cards[task.attacker].marks : undefined;
+          if (m?.untapAfterAttack === s.turn) {
+            delete m.untapAfterAttack;
+            this.untapCreature(task.attacker);
+          }
+          if (m?.destroyAfterAttack === s.turn) {
+            delete m.destroyAfterAttack;
+            this.insertFront({ kind: 'leave', iid: task.attacker, to: 'graveyard', cause: 'destroy' });
+          }
+        }
         // 「このクリーチャーの攻撃の終わりに」
         if (s.cards[task.attacker]?.zone === 'battle') {
           this.triggerFrom(task.attacker, 'onAttackEnd');
@@ -2259,6 +2271,24 @@ export class Ctx {
             }
             task.tapAsked = true;
             for (const b of r.selected ?? []) s.cards[b].tapped = true;
+            chosen = chosen.slice((r.selected ?? []).length);
+          }
+        }
+        // ブレイクのかわりに手札を捨てる（1枚でシールド1つ）
+        if (!task.discardAsked && chosen.length && activeStatics(s, this.reg).some((a) => a.static.type === 'discardInsteadOfBreak' && a.controller === task.defender)) {
+          const hand = s.players[task.defender].zones.hand;
+          if (hand.length) {
+            const r = this.takeResponse();
+            if (!r) {
+              task.chosen = chosen;
+              s.pending = { kind: 'selectCards', player: task.defender, prompt: 'ブレイクのかわりに捨てる手札を選んでください（1枚でシールド1つを守る）', candidates: [...hand], min: 0, max: Math.min(hand.length, chosen.length) };
+              return true;
+            }
+            task.discardAsked = true;
+            for (const c of r.selected ?? []) {
+              this.moveCard(c, 'graveyard');
+              this.emit({ type: 'CARD_DISCARDED', player: task.defender, iid: c });
+            }
             chosen = chosen.slice((r.selected ?? []).length);
           }
         }
@@ -3108,6 +3138,7 @@ export class Ctx {
               if (fromHand) this.emit({ type: 'CARD_DISCARDED', player: owner, iid: p });
             } else if (pay.to === 'hand') this.moveCard(p, 'hand');
             else if (pay.to === 'faceUp') s.cards[p].faceUp = true;
+            else if (pay.to === 'hyperspatial') this.moveCard(p, 'hyperspatial');
             else this.moveCard(p, 'deck', { toTop: false });
           }
           if (pay.to === 'deckShuffle') this.shuffle(owner);
@@ -3789,7 +3820,7 @@ export class Ctx {
       }
       case 'ifChosen': {
         const count = e.n ?? (s.lastChosen ?? []).length;
-        if (count > 0) this.insertFront(...this.effectTasks(controller, source, e.then));
+        this.insertFront(...this.effectTasks(controller, source, count >= (e.min ?? 1) ? e.then : (e.else ?? [])));
         return false;
       }
       case 'repeat': {
@@ -4015,8 +4046,63 @@ export class Ctx {
         this.insertFront({ kind: 'enterBattle', player: controller, iid: card, tapped: true, grant: { keywords: { attackLure: true }, untilNextTurn: true, by: controller } });
         return false;
       }
+      case 'markCreature':
+        return this.withTargets(controller, source, e.target, '選ぶ', false, (iid) => {
+          if (s.cards[iid]) (s.cards[iid].marks ??= {})[e.mark] = s.turn;
+        });
+      case 'swapShieldDeckTop': {
+        const shields = s.players[controller].zones.shield;
+        if (!e.iid) {
+          if (!shields.length) return false;
+          const r = this.takeResponse();
+          if (!r) {
+            s.pending = { kind: 'selectCards', player: controller, source, prompt: '見るシールドを1つ選んでください', candidates: [...shields], min: 1, max: 1 };
+            return true;
+          }
+          const iid = r.selected?.[0];
+          if (iid && shields.includes(iid)) this.insertFront(...this.effectTasks(controller, source, [{ ...e, iid }]));
+          return false;
+        }
+        const top = this.topOfDeck(controller);
+        if (!top || !shields.includes(e.iid)) return false;
+        const r = this.takeResponse();
+        if (!r) {
+          s.pending = { kind: 'confirm', player: controller, source, prompt: `見たシールドは ${this.name(e.iid)} です。山札の上から1枚目と入れ替えますか？` };
+          return true;
+        }
+        if (r.accept) {
+          this.moveCard(top, 'shield');
+          this.moveCard(e.iid, 'deck', { toTop: true });
+          this.log('シールドと山札の上から1枚目を入れ替えた', controller);
+        }
+        return false;
+      }
+      case 'splitPiles': {
+        const cards = e.cards ?? s.players[controller].zones.deck.slice(-e.count).reverse();
+        if (!cards.length) return false;
+        const names = (xs: string[]) => xs.map((x) => this.name(x)).join('、') || 'なし';
+        const r = this.takeResponse();
+        if (!e.pile) {
+          if (!r) {
+            this.log(`山札の上から${cards.length}枚を表向きにした：${names(cards)}`, controller);
+            s.pending = { kind: 'selectCards', player: other(controller), source, prompt: '2つの束に分けます。一方の束にするカードを選んでください', candidates: cards, min: 0, max: cards.length, harmful: false };
+            return true;
+          }
+          this.insertFront({ kind: 'effect', controller, source, effect: { ...e, cards, pile: (r.selected ?? []).filter((x) => cards.includes(x)) } });
+          return false;
+        }
+        const piles = [e.pile, cards.filter((x) => !e.pile!.includes(x))];
+        if (!r) {
+          s.pending = { kind: 'chooseMode', player: controller, source, prompt: '手札に加える束を選んでください（もう一方は墓地に置く）', options: piles.map(names) };
+          return true;
+        }
+        const k = Number(r.selected?.[0]) === 1 ? 1 : 0;
+        for (const x of piles[k]) this.moveCard(x, 'hand');
+        for (const x of piles[1 - k]) this.moveCard(x, 'graveyard');
+        return false;
+      }
       case 'raceTopThree': {
-        const deck = s.players[controller].zones.deck;
+        const deck = s.players[controller].zones[e.graveToHand ? 'graveyard' : 'deck'];
         const creatures = deck.filter((x) => isCreatureType(def(s, this.reg, x).type));
         if (!e.race) {
           const races = [...new Set(creatures.flatMap((x) => def(s, this.reg, x).races))].sort();
@@ -4033,8 +4119,12 @@ export class Ctx {
         const cands = creatures.filter((x) => def(s, this.reg, x).races.includes(e.race!));
         const r = this.takeResponse();
         if (!r) {
-          s.pending = { kind: 'selectCards', player: controller, source, prompt: `名前の違うクリーチャーを${e.count}体まで選んでください（後に選んだものが上）`, candidates: cands, min: 0, max: Math.min(e.count, cands.length) };
+          s.pending = { kind: 'selectCards', player: controller, source, prompt: e.graveToHand ? `手札に戻すクリーチャーを${e.count}体まで選んでください` : `名前の違うクリーチャーを${e.count}体まで選んでください（後に選んだものが上）`, candidates: cands, min: 0, max: Math.min(e.count, cands.length) };
           return true;
+        }
+        if (e.graveToHand) {
+          for (const x of (r.selected ?? []).filter((y) => cands.includes(y)).slice(0, e.count)) this.moveCard(x, 'hand');
+          return false;
         }
         const picked = (r.selected ?? []).filter((x, i, a) => cands.includes(x) && a.findIndex((y) => this.name(y) === this.name(x)) === i).slice(0, e.count);
         this.shuffle(controller);
@@ -5035,7 +5125,7 @@ export class Ctx {
       case 'chooseNumber': {
         const r = this.takeResponse();
         if (!r) {
-          s.pending = { kind: 'chooseMode', player: controller, source, prompt: `${this.name(source)}：数字を1つ選んでください`, options: Array.from({ length: 16 }, (_, i) => String(i + (e.min ?? 0))) };
+          s.pending = { kind: 'chooseMode', player: controller, source, prompt: `${this.name(source)}：数字を1つ選んでください`, options: Array.from({ length: e.max !== undefined ? e.max - (e.min ?? 0) + 1 : 16 }, (_, i) => String(i + (e.min ?? 0))) };
           return true;
         }
         s.chosenNumber = Number(r.selected?.[0] ?? 0) + (e.min ?? 0);
@@ -5542,6 +5632,7 @@ export class Ctx {
       case 'powerMod': {
         // 「自分の墓地にあるクリーチャー1体につき-1000」：使った時の数で決める
         let base = e.perCount ? e.amount * countQuantity(s, this.reg, controller, e.perCount, true, source) : e.amount;
+        if (e.lessChosenPower) base = -(s.lastChosen ?? []).filter((x) => s.cards[x]).reduce((a, x) => a + (def(s, this.reg, x).power ?? 0), 0);
         // 「こうして墓地に置いた魔導具カード1枚につき」
         if (e.perChosen) base = e.amount * (s.lastChosen ?? []).filter((x) => s.cards[x] && matchFilter(s, this.reg, x, e.perChosen, source, true)).length;
         const apply = (iid: string) => {
@@ -5606,7 +5697,10 @@ export class Ctx {
         return waiting;
       }
       case 'tap':
-        return this.withTargets(controller, source, e.target, 'タップする', true, (iid) => this.setTapped(iid, controller));
+        return this.withTargets(controller, source, e.target, 'タップする', true, (iid) => {
+          this.setTapped(iid, controller);
+          if (e.mugen) this.triggerFrom(iid, 'onMugenTap');
+        });
       case 'untap':
         return this.withTargets(controller, source, e.target, 'アンタップする', false, (iid) => {
           // 「ターンのはじめ以外、アンタップしない」
@@ -5676,7 +5770,8 @@ export class Ctx {
         const step = e.step ?? 0;
         if (step < 2) {
           // ターンプレイヤーから順に選ぶ
-          const p: PlayerId = step === 0 ? s.activePlayer : other(s.activePlayer);
+          const first = e.destroy ? controller : s.activePlayer;
+          const p: PlayerId = step === 0 ? first : other(first);
           const cands = battleAndFields(s, this.reg, p).filter((x) => isCre(x) || isTama(x));
           let picks: string[] = [];
           if (cands.length) {
@@ -5686,7 +5781,8 @@ export class Ctx {
               return true;
             }
             const sel = (r.selected ?? []).filter((x) => cands.includes(x));
-            picks = [sel.find(isCre), sel.find(isTama)].filter((x): x is string => !!x);
+            // 破壊する方式は「クリーチャー1体とタマシードを1枚」を必ず選ぶ
+            picks = [sel.find(isCre) ?? (e.destroy ? cands.find(isCre) : undefined), sel.find(isTama) ?? (e.destroy ? cands.find(isTama) : undefined)].filter((x): x is string => !!x);
           }
           this.insertFront({ kind: 'effect', controller, source, effect: { ...e, step: step + 1, kept: [...(e.kept ?? []), ...picks] } });
           return false;
@@ -5694,6 +5790,10 @@ export class Ctx {
         if (step === 2) {
           const kept = new Set(e.kept ?? []);
           const leaving = [...battleAndFields(s, this.reg, s.activePlayer), ...battleAndFields(s, this.reg, other(s.activePlayer))].filter((x) => (isCre(x) || isTama(x)) && !kept.has(x));
+          if (e.destroy) {
+            this.insertFront(...leaving.map((iid): Task => ({ kind: 'leave', iid, to: 'graveyard', cause: 'destroy' })));
+            return false;
+          }
           // 重なっている下のカードも一緒に山札に加わる
           const moved = leaving.flatMap((x) => [x, ...s.cards[x].under]);
           this.insertFront(...leaving.map((iid): Task => ({ kind: 'leave', iid, to: 'deck', cause: 'effect' })), { kind: 'effect', controller, source, effect: { ...e, step: 3, moved } });
@@ -6773,7 +6873,7 @@ export class Ctx {
       spec = { ...spec, exceptChosen: undefined, filter: { ...(spec.filter ?? {}), notIids: out } };
     }
     if (spec.maxTotalCostCount) spec = { ...spec, maxTotalCostCount: undefined, maxTotalCost: countQuantity(s, this.reg, controller, spec.maxTotalCostCount, true, source) };
-    if (spec.maxTotalCostOfChosen) spec = { ...spec, maxTotalCostOfChosen: undefined, maxTotalCost: (s.lastChosen ?? []).filter((x) => s.cards[x]).reduce((a, x) => a + def(s, this.reg, x).cost, 0) };
+    if (spec.maxTotalCostOfChosen) spec = { ...spec, maxTotalCostOfChosen: undefined, maxTotalCost: (s.lastChosen ?? []).filter((x) => s.cards[x]).reduce((a, x) => a + def(s, this.reg, x).cost, 0) + (spec.chosenCostPlus ?? 0) };
     if (spec.maxTotalPowerOfSource) spec = { ...spec, maxTotalPowerOfSource: undefined, maxTotalPower: s.cards[source]?.zone === 'battle' ? power(s, this.reg, source) : 0 };
     if (spec.countOfChosen) spec = { ...spec, countOfChosen: undefined, count: (s.lastChosen ?? []).length, upTo: !spec.countExact };
     if (spec.maxTotalPowerBelowEvent) {
@@ -7068,6 +7168,7 @@ export class Ctx {
     switch (e.type) {
       case 'CARD_DRAWN': {
         const drawn = s.players[e.player].drawnThisTurn ?? 1;
+        if (s.cards[e.iid]?.zone === 'hand') this.triggerFrom(e.iid, 'onSelfDrawn');
         for (const iid of battleAll()) this.triggerFrom(iid, 'onDraw', (ab) => this.whoMatches(ab.who, s.cards[iid].owner, e.player) && drawn >= (ab.minDrawCount ?? 1));
         break;
       }
@@ -7165,6 +7266,7 @@ export class Ctx {
       case 'CREATURE_DESTROYED':
         if (s.cards[e.iid]) s.cards[e.iid].destroyedTurn = s.turn;
         s.destroyedCount = (s.destroyedCount ?? 0) + 1;
+        s.players[e.player].ownDestroyedThisTurn = (s.players[e.player].ownDestroyedThisTurn ?? 0) + 1;
         {
           // 「このターン、そのクリーチャーが破壊された時、自分はカードを2枚引く」
           const dw = s.cards[e.iid]?.drawWhenDestroyed;
@@ -7273,6 +7375,10 @@ export class Ctx {
         // 「各ターン、はじめて自分の〜をタップした時」のために、このターンにタップしたクリーチャーを記録する
         (s.usedThisTurn ??= []).push(`tap:${e.iid}`);
         this.triggerFrom(e.iid, 'onTap');
+        if (s.cards[e.iid]?.marks?.untapOnTap === s.turn) {
+          delete s.cards[e.iid].marks!.untapOnTap;
+          this.untapCreature(e.iid);
+        }
         if (s.cards[e.iid]) this.triggerOthers(e.iid, 'onOtherTap', s.cards[e.iid].owner);
         break;
       // 「カードが自分のシールドゾーンを離れた時」「このクリーチャーの「EXライフ」シールドが離れた時」
@@ -7304,6 +7410,7 @@ export class Ctx {
       case 'BLOCKED':
         this.triggerFrom(e.blocker, 'onBlock');
         this.triggerFrom(e.attacker, 'onBlocked');
+        if (s.cards[e.blocker]) this.triggerOthers(e.blocker, 'onOtherBlock', s.cards[e.blocker].owner);
         // ニンジャ・ストライク：相手のクリーチャーがブロックした時
         if (s.cards[e.blocker]) this.offerHandTriggers(other(s.cards[e.blocker].owner), (ht) => ht.when === 'opponentAttackOrBlock');
         // バイオ・T：自分のクリーチャーが攻撃してバトルが始まった時
@@ -7928,7 +8035,14 @@ export class Ctx {
         const cands = this.payCandidates(loser, r.pay, iid).filter((x) => !graveManaLocked(s, this.reg, x));
         if (cands.length < r.pay.count) continue;
         this.log(`${this.name(iid)} の能力：ゲームに負けるかわりに、カードを${r.pay.count}枚墓地に置く`, loser);
-        for (const p of cands.slice(0, r.pay.count)) this.moveCard(p, r.pay.to === 'graveyard' ? 'graveyard' : 'hand');
+        const paid = cands.slice(0, r.pay.count);
+        if (r.pay.to === 'deckBottomShuffled') {
+          for (let i = paid.length - 1; i > 0; i--) {
+            const j = Math.floor(this.random() * (i + 1));
+            [paid[i], paid[j]] = [paid[j], paid[i]];
+          }
+          for (const p of paid) this.moveCard(p, 'deck', { toTop: false });
+        } else for (const p of paid) this.moveCard(p, r.pay.to === 'graveyard' ? 'graveyard' : 'hand');
         return true;
       }
     }

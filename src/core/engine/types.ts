@@ -16,6 +16,8 @@ export interface CardInstance {
   tapped: boolean;
   /** 召喚酔い判定用：バトルゾーンに出たターン番号 */
   enteredTurn: number;
+  /** このターンの印（markCreature）。値は付けたターン */
+  marks?: { untapOnTap?: number; untapAfterAttack?: number; destroyAfterAttack?: number };
   /** 最後に墓地に置かれたターン */
   graveTurn?: number;
   /** 次の持ち主のターンのはじめに1回だけアンタップしない */
@@ -139,6 +141,8 @@ export interface PlayerState {
   manaPutThisTurn?: number;
   /** このターンに捨てた手札の枚数 */
   discardedThisTurn?: number;
+  /** このターンに破壊された自分のクリーチャーの数 */
+  ownDestroyedThisTurn?: number;
   /** このターンに唱えた呪文の数 */
   spellsThisTurn?: number;
   /** このターンに出したクリーチャーの数 */
@@ -271,7 +275,7 @@ export type Task =
   | { kind: 'blockStep'; attacker: string; defender: PlayerId }
   | { kind: 'attackResolve'; attacker: string }
   /** byAttack: 攻撃によるブレイク（効果のブレイクではない） */
-  | { kind: 'breakShields'; breaker: PlayerId; source: string; defender: PlayerId; count: number; byAttack?: boolean; split?: boolean; chosen?: string[]; saverAsked?: boolean; keeperAsked?: boolean; upTo?: boolean; castleAsked?: boolean; tapAsked?: boolean; /** このシールド以外 */ exclude?: string; /** どのシールドかは持ち主が選ぶ */ ownerPicks?: boolean }
+  | { kind: 'breakShields'; breaker: PlayerId; source: string; defender: PlayerId; count: number; byAttack?: boolean; split?: boolean; chosen?: string[]; saverAsked?: boolean; keeperAsked?: boolean; upTo?: boolean; castleAsked?: boolean; tapAsked?: boolean; discardAsked?: boolean; /** このシールド以外 */ exclude?: string; /** どのシールドかは持ち主が選ぶ */ ownerPicks?: boolean }
   /** 「各ブレイクの前に」の能力を誘発させる */
   | { kind: 'beforeBreak'; source: string; defender: PlayerId }
   | { kind: 'shieldTrigger'; player: PlayerId; iid: string }

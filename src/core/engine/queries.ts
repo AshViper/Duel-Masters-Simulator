@@ -250,7 +250,7 @@ export function canChargeCard(state: GameState, reg: CardRegistry, player: Playe
 export function graveManaLocked(state: GameState, reg: CardRegistry, iid: string): boolean {
   const inst = state.cards[iid];
   if (!inst || (inst.zone !== 'graveyard' && inst.zone !== 'mana')) return false;
-  return activeStatics(state, reg).some((a) => a.static.type === 'graveManaLocked' && a.controller !== inst.owner);
+  return activeStatics(state, reg).some((a) => (a.static.type === 'graveManaLocked' || (a.static.type === 'manaLocked' && inst.zone === 'mana')) && a.controller !== inst.owner);
 }
 
 export function zoneSummonSource(state: GameState, reg: CardRegistry, player: PlayerId, iid: string): string | null {
@@ -357,6 +357,8 @@ export function matchTwinSpellSide(state: GameState, reg: CardRegistry, iid: str
 }
 
 function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: CardFilter, source: string | undefined, noPower: boolean, d: CardDefinition): boolean {
+  if (f.altPlayName && !d.altPlays?.some((a) => a.name.includes(f.altPlayName!))) return false;
+  if (f.nameInBattle && !state.players.some((p) => p.zones.battle.some((b) => b !== iid && reg[state.cards[b].cardId]?.name === d.name))) return false;
   if (f.untappedAtStart && !state.untappedAtStart?.includes(iid)) return false;
   if (f.untappedThisTurn && !state.untappedThisTurn?.includes(iid)) return false;
   const inst = state.cards[iid];
@@ -552,9 +554,11 @@ export function activeStatics(state: GameState, reg: CardRegistry): ActiveStatic
 function activeStaticsImpl(state: GameState, reg: CardRegistry): ActiveStatic[] {
   const out: ActiveStatic[] = [];
   for (const p of state.players) {
-    for (const iid of [...battleAndFields(state, reg, p.id), ...castleShields(state, reg, p.id)]) {
+    const shields = p.zones.shield.filter((x) => state.cards[x].faceUp && !isCastleDef(reg[state.cards[x].cardId]) && reg[state.cards[x].cardId]?.statics?.some((s) => s.inShield));
+    for (const iid of [...battleAndFields(state, reg, p.id), ...castleShields(state, reg, p.id), ...shields]) {
       if (abilitiesIgnored(state, reg, iid)) continue;
       for (const s of def(state, reg, iid).statics ?? []) {
+        if (state.cards[iid].zone === 'shield' ? shields.includes(iid) && !s.inShield : s.shieldOnly) continue;
         if (s.duringTurn && (s.duringTurn === 'self') !== (state.activePlayer === p.id)) continue;
         // 条件つきの常在効果（循環を避けるため、条件はパワーを見ずに数える）
         if (s.condition && !evalCondition(state, reg, p.id, s.condition, true, iid)) continue;
@@ -1037,6 +1041,7 @@ export function useBlocked(state: GameState, reg: CardRegistry, player: PlayerId
   const face = playFace(d, side);
   for (const a of activeStatics(state, reg)) {
     const s = a.static;
+    if (s.type === 'castOnlyFromHand' && face.type === 'spell' && a.controller !== player && state.cards[iid].zone !== 'hand') return `${def(state, reg, a.source).name} の効果で、手札以外から呪文を唱えられません`;
     if (s.type !== 'cannotUse') continue;
     if (s.nonCreature && isCreatureType(face.type)) continue;
     // 呪文を唱えられなくする効果を無視するカード（卍 新世壊 卍など）
@@ -1141,12 +1146,17 @@ function canAttackWithImpl(state: GameState, reg: CardRegistry, player: PlayerId
 }
 
 export function attackTargets(state: GameState, reg: CardRegistry, player: PlayerId, iid: string): AttackTarget[] {
-  return cached(state, `at:${player}:${iid}`, () => attackTargetsImpl(state, reg, player, iid));
+  return cached(state, `at:${player}:${iid}`, () => {
+    const out = attackTargetsImpl(state, reg, player, iid);
+    const face = out.filter((t) => t.kind === 'player');
+    return face.length && keywords(state, reg, iid).mustTargetPlayer ? face : out;
+  });
 }
 
 function attackTargetsImpl(state: GameState, reg: CardRegistry, player: PlayerId, iid: string): AttackTarget[] {
   if (!canAttackWith(state, reg, player, iid)) return [];
-  const kw = keywords(state, reg, iid);
+  const base = keywords(state, reg, iid);
+  const kw = base.ignoreCannotAttackPlayers ? { ...base, cannotAttackPlayers: false } : base;
   const machOnly = isSummoningSick(state, reg, iid);
   if (machOnly && kw.attackEvenOnEnterTurn && !kw.machFighter && !kw.untappedTargetsOnEnterTurn && !kw.attackPlayersOnEnterTurn) {
     const even: AttackTarget[] = !kw.cannotAttackPlayers && state.players[other(player)].zones.shield.length % 2 === 0 ? [{ kind: 'player' }] : [];
@@ -1385,6 +1395,14 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       return (state.players[c.who === 'self' ? controller : other(controller)].discardedThisTurn ?? 0) >= c.min;
     case 'destroyedThisTurn':
       return (state.destroyedCount ?? 0) >= c.min;
+    case 'attackingCreature':
+      return state.combat?.attacker === source && state.combat?.target.kind === 'creature' && matchFilter(state, reg, (state.combat.target as { iid: string }).iid, c.filter, source, noPower);
+    case 'abareAttack': {
+      const k = state.players[state.activePlayer].attacksThisTurn ?? 0;
+      return k === 1 || (k === 2 && activeStatics(state, reg).some((a) => a.static.type === 'abareSecondAttack' && a.controller === controller));
+    }
+    case 'firstOwnDestroyed':
+      return state.players[controller].ownDestroyedThisTurn === 1;
     case 'selfAttacking':
       return !!source && state.combat?.attacker === source;
     case 'civsInBattle': {
