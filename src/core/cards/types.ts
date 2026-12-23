@@ -770,7 +770,7 @@ export type EffectDef =
   | { type: 'putSelfIntoBattle' }
   /** 手札を見ないで選んで捨てさせる（self: 自分の手札を相手に選ばせる。perChosen: 直前に選んだ（捨てた）カード1枚につき count 枚） */
   /** to: deckBottom なら捨てずに山札の下に置く（「相手はそれを見せて、山札の下に置く」） */
-  | { type: 'discardRandom'; count: number; self?: boolean; perChosen?: boolean; to?: 'deckBottom'; /** 捨てたカードが直前に選んだ（動かした）カードと同じ名前なら行う */ sameNameThen?: EffectDef[] }
+  | { type: 'discardRandom'; count: number; self?: boolean; perChosen?: boolean; to?: 'deckBottom' | 'mana'; /** 捨てたカードが直前に選んだ（動かした）カードと同じ名前なら行う */ sameNameThen?: EffectDef[] }
   /** 山札の上から count 枚を見て、条件に合うものを pickCount 枚まで pickTo へ。残りは restTo へ */
   | {
       type: 'lookAtTop';
@@ -1053,7 +1053,7 @@ export type EffectDef =
   /** target: 「自分のツインパクトクリーチャー1体の呪文側を」：選んだクリーチャーの呪文側（なければこのクリーチャー） */
   | { type: 'castOwnTwin'; target?: TargetSpec }
   /** 対象のカードを、コストを支払わずに使う（唱える・出す）。「その呪文を」「選んだ呪文を」は target.ref で指す。as: 'spell' は「唱える」（クリーチャー側では使わない） */
-  | { type: 'playFree'; target: TargetSpec; as?: 'spell'; after?: 'deckBottom' | 'shield' }
+  | { type: 'playFree'; target: TargetSpec; as?: 'spell'; after?: 'deckBottom' | 'shield'; /** カードの持ち主が使う */ asOwner?: boolean }
   /** 相手の手札を見る */
   | { type: 'lookAtHand' }
   /** エレメントを1つ選び、持ち主の山札に混ぜて上1枚を表向きにする。エレメントなら出し、違えば山札の下へ */
@@ -1337,6 +1337,8 @@ export const TRIGGER_EVENTS = [
   'onTargeted',
   /** カードがシールドゾーンに置かれた時（who で誰のシールドゾーンか） */
   'onShieldAdded',
+  /** このクリーチャーが表向きでシールドゾーンに加えられた時 */
+  'onSelfFaceUpShield',
   /** 手札を捨てた時（who で誰が捨てたか） */
   'onDiscard',
   /** カードを使った（実行した）時（who で誰が使ったか） */

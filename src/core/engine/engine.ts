@@ -4422,6 +4422,11 @@ export class Ctx {
             this.log(`${s.players[who].name} は ${this.name(pick)} を見せて、山札の下に置いた`, controller);
             continue;
           }
+          if (e.to === 'mana') {
+            this.moveCard(pick, 'mana');
+            picked.push(pick);
+            continue;
+          }
           if (this.holdDiscard(who, pick, { player: controller, source })) {
             picked.push(pick);
             continue;
@@ -6360,7 +6365,7 @@ export class Ctx {
           }
         }
         return this.withTargets(controller, source, e.target, 'コストを支払わずに使う', false, (iid) => {
-          this.useFree(controller, iid, e.after, e.target.filter, e.as === 'spell');
+          this.useFree(e.asOwner ? s.cards[iid].owner : controller, iid, e.after, e.target.filter, e.as === 'spell');
         });
       case 'cancelAttack': {
         // ブロック・バトル・ブレイクの段階を取り除く（攻撃の終わりの処理は残す）
@@ -9620,6 +9625,8 @@ export class Ctx {
           this.moveCard(e.iid, 'shield');
           s.cards[e.iid].faceUp = true;
           this.log(`${this.name(e.iid)} のシールド・ゴー：表向きでシールド化`, s.cards[e.iid].owner);
+          // shortcut: 「表向きでシールドに加えた時」はシールド・ゴーだけで誘発する。ほかの表向きに置く効果も要るなら同じ呼び出しを足す
+          this.triggerFrom(e.iid, 'onSelfFaceUpShield');
         }
         // 「このクリーチャーまたは他のクリーチャーが破壊された時、それより〜」：誘発の原因はこのクリーチャー自身
         this.triggerFrom(e.iid, 'onDestroyed', undefined, e.iid);
