@@ -182,7 +182,7 @@ const PATTERNS: [RegExp, (m: M, kind: Kind) => LineDef | undefined][] = [
   [
     /^このクリーチャーが離れる時、かわりに自分の他の(.+?)を1(?:つ|体)破壊してもよい$/,
     (m) => ({
-      replacements: [{ event: 'leaveBattle', subject: 'self', instead: 'destroyOther', optional: true, anyCard: true, ...(m[1] === 'クリーチャー' ? { anyCard: false } : { otherFilter: { race: m[1] } as CardFilter }) }],
+      replacements: [{ event: 'leaveBattle', subject: 'self', instead: 'destroyOther', optional: true, anyCard: true, ...(m[1] === 'クリーチャー' ? { anyCard: false } : { byFilter: { race: m[1] } as CardFilter }) }],
     }),
   ],
   [

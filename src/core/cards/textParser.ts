@@ -3648,6 +3648,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       if (dash) result.altPlays = result.altPlays?.map((a) => (a.timing === 'attackEndBreak' ? { ...a, reducePerBroken: dash.amount, min: dash.min } : a));
       if (lineDef.evolveSpec) result.evolveSpec = lineDef.evolveSpec;
       if (lineDef.neoEvolution) result.neoEvolution = lineDef.neoEvolution;
+      if (lineDef.neoCostReduce) result.neoCostReduce = lineDef.neoCostReduce;
       if (lineDef.summonFrom) result.summonFrom = lineDef.summonFrom;
       if (lineDef.shieldTriggerIf) result.shieldTriggerIf = lineDef.shieldTriggerIf;
       if (lineDef.foeCostCut) result.foeCostCut = true;

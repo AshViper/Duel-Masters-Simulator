@@ -34,9 +34,11 @@ function parseCivs(s: string): Civilization[] {
 
 const DUELISTS = ['シュタイン', 'バンキッシュ', 'キサラギ', 'ミロク', 'フィオナ'];
 
-function mapType(label: string, hasPower: boolean): CardType {
+function mapType(label: string, hasPower: boolean, twoFaced = false): CardType {
   // D2フィールド・最終禁断フィールドなどのフィールド（禁断の鼓動は別に扱う）
   if (label.includes('フィールド')) return 'field';
+  // 片面だけの禁断の鼓動（《禁断 ～解放せしX～》）：手札から出す置き物
+  if (label.includes('鼓動') && !twoFaced) return 'field';
   // デュエリスト：バトルゾーンに出る、クリーチャーではない置き物
   if (label === 'デュエリスト') return 'field';
   // ドラグハート（ウエポン・フォートレス）：クリーチャーではない置き物。裏面のクリーチャー側は龍解した後に使う
@@ -100,7 +102,7 @@ export function convertOfficialCard(d: OfficialCardDetail): CardDefinition {
   if (!main) throw new Error('カード情報を読み取れませんでした');
   const power = parseNumber(main.power);
   const typeLabel = main.type || '不明';
-  const type = mapType(typeLabel, power !== undefined);
+  const type = mapType(typeLabel, power !== undefined, !!d.faces[1]);
   const set = main.packName.match(/\(?\s*([A-Za-z0-9-]+)/)?.[1];
 
   // ハイパー化のカードは、2面目が同じ名前のクリーチャー（ハイパーモード）
