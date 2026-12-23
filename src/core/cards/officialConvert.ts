@@ -399,7 +399,7 @@ export function applyParsedEffects(card: CardDefinition): CardDefinition {
     psychic,
     summonFrom: main.summonFrom,
     soul: main.soul && hasAny(main.soul) ? compact(main.soul) : undefined,
-    survivor: main.survivor && hasAny(main.survivor) ? compact(main.survivor) : undefined,
+    survivor: main.survivor && hasAny(main.survivor) ? { ...compact(main.survivor), ...(main.survivor.altPlays ? { altPlays: main.survivor.altPlays } : {}), ...(main.survivor.galaxyReturn ? { galaxyReturn: true } : {}) } : undefined,
     altPlays: main.altPlays?.length ? main.altPlays : undefined,
     galaxyReturn: main.galaxyReturn,
     neoCostReduce: main.neoCostReduce,
@@ -437,7 +437,7 @@ export function unifySameName(cards: CardDefinition[]): CardDefinition[] {
 
 type AbilitySet = NonNullable<ParsedAbilities['soul']>;
 function hasAny(a: AbilitySet): boolean {
-  return Object.keys(a.keywords).length > 0 || a.abilities.length > 0 || a.statics.length > 0 || a.replacements.length > 0;
+  return !!(a as { altPlays?: unknown }).altPlays || !!(a as { galaxyReturn?: boolean }).galaxyReturn || Object.keys(a.keywords).length > 0 || a.abilities.length > 0 || a.statics.length > 0 || a.replacements.length > 0;
 }
 /** 空の項目を省いた能力のまとまり */
 function compact(a: AbilitySet): NonNullable<CardDefinition['soul']> {

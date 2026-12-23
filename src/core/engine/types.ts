@@ -19,7 +19,7 @@ export interface CardInstance {
   /** 召喚酔い判定用：バトルゾーンに出たターン番号 */
   enteredTurn: number;
   /** このターンの印（markCreature）。値は付けたターン */
-  marks?: { untapOnTap?: number; untapAfterAttack?: number; destroyAfterAttack?: number };
+  marks?: { untapOnTap?: number; untapAfterAttack?: number; destroyAfterAttack?: number; untapOnFirstAttack?: number };
   /** 最後に墓地に置かれたターン */
   graveTurn?: number;
   /** 次の持ち主のターンのはじめに1回だけアンタップしない */
@@ -133,6 +133,8 @@ export interface PlayerState {
   zones: Record<ZoneName, string[]>;
   chargedThisTurn: boolean;
   /** このターン、次に召喚するクリーチャーのコスト軽減（召喚したら消える） */
+  /** このターン、次に使うカードの軽減（重ねがけする。使ったら消える） */
+  useDiscounts?: { amount: number; min: number; civ?: import('../cards/types').Civilization; altName?: string; turn: number }[];
   nextSummonDiscount?: { amount: number; min: number; filter?: import('../cards/types').CardFilter; grant?: Partial<import('../cards/types').Keywords>; turn: number };
   /** 残りの追加ターン数 */
   extraTurns: number;

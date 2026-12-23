@@ -96,7 +96,7 @@ export interface ParsedAbilities {
   /** 超魂X：このカードが下にあるクリーチャーにも与える能力 */
   soul?: Pick<ParsedAbilities, 'keywords' | 'abilities' | 'statics' | 'replacements'>;
   /** サバイバー：自分の他のサバイバーにも与える能力（{S} の付いた能力） */
-  survivor?: Pick<ParsedAbilities, 'keywords' | 'abilities' | 'statics' | 'replacements'>;
+  survivor?: Pick<ParsedAbilities, 'keywords' | 'abilities' | 'statics' | 'replacements' | 'altPlays' | 'galaxyReturn'>;
   /** 別のコストでの使い方（リサイクル・キリフダッシュ・ギャラクシールドなど） */
   altPlays?: AltPlay[];
   /** 自分のターンのはじめに、表向きで自分のシールドゾーンにあれば召喚する */
@@ -3671,6 +3671,8 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
           dst.abilities.push(...tmp.abilities);
           dst.statics.push(...tmp.statics);
           dst.replacements.push(...tmp.replacements);
+          if (tmp.altPlays) (dst.altPlays ??= []).push(...tmp.altPlays);
+          if (tmp.galaxyReturn) dst.galaxyReturn = true;
         }
       } else {
         // S・トリガー・プラス：相手のターンで、そのターンに自分のシールドが2つ以上ブレイクされている

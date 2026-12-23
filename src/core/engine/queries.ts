@@ -49,6 +49,13 @@ export function def(state: GameState, reg: CardRegistry, iid: string): CardDefin
   const found = baseDef(state, reg, iid);
   const zone = state.cards[iid].zone;
   if (found.keywords?.allCivsInBattleAndGrave && (zone === 'battle' || zone === 'graveyard')) return { ...found, civilizations: ALL_CIVS };
+  if (found.keywords?.allCivsInBattle && zone === 'battle') return { ...found, civilizations: ALL_CIVS };
+  if (found.races.includes('サバイバー') && isCreatureType(found.type)) {
+    const granter = state.players[state.cards[iid].owner].zones.battle.map((b) => baseDef(state, reg, b)).find((d) => d.keywords?.superSurvivor);
+    // oS能力＝サバイバーの能力。手札などでも意味があるのは、出し方とシールドゾーンから召喚する能力
+    const add = granter?.survivor;
+    if (add) return { ...found, altPlays: [...(found.altPlays ?? []), ...(add.altPlays ?? []).filter((a) => !found.altPlays?.some((b) => b.name === a.name))], galaxyReturn: found.galaxyReturn || add.galaxyReturn };
+  }
   // 「自分の〜のクリーチャーはすべて、種族に〜を追加する」（def を呼び直さないように baseDef で見る）
   // 「バトルゾーンと墓地にある」種族の追加は、墓地のカードにも働く
   if (zone === 'graveyard') {
@@ -872,6 +879,11 @@ function effectiveCostImpl(state: GameState, reg: CardRegistry, player: PlayerId
     cost -= nsd.amount;
     floor = Math.min(face.cost, Math.max(floor, nsd.min));
   }
+  for (const u of state.players[player].useDiscounts ?? []) {
+    if (u.turn !== state.turn || u.altName || (u.civ && !face.civilizations.includes(u.civ))) continue;
+    cost -= u.amount;
+    floor = Math.min(face.cost, Math.max(floor, u.min));
+  }
   // G・ゼロ：条件を満たしていればコストを支払わずに使える
   if (side === 'main' && d.gZero && evalCondition(state, reg, player, d.gZero, true, iid)) return 0;
   // このカード自身のコスト軽減（「〜1枚につき1少なくする」）
@@ -1290,6 +1302,10 @@ export function countQuantity(state: GameState, reg: CardRegistry, controller: P
     q.filter?.cardType === 'field' ? state.players[p].zones.battle.filter((iid) => !state.cards[iid].flipped && !!reg[state.cards[iid].cardId]?.forbidden?.final) : [];
   // 「このクリーチャーの下にあるカード」
   // includeSource：「このクリーチャーに含まれるカード」＝下のカードとこのクリーチャー自身（バトルゾーンにある時）
+  if (q.thisTurnLog) {
+    const key = q.thisTurnLog === 'summoned' ? 'smn' : 'in';
+    return players.reduce<number>((a, p) => a + (state.usedThisTurn ?? []).filter((k) => k.startsWith(`${key}:${p}:`)).map((k) => k.slice(key.length + 3)).filter((x) => state.cards[x] && matchFilter(state, reg, x, q.filter)).length, 0);
+  }
   if (q.attacksThisTurn) return players.reduce<number>((a, p) => a + (state.players[p].attacksThisTurn ?? 0), 0);
   if (q.discardedThisTurn) return players.reduce<number>((a, p) => a + (state.players[p].discardedThisTurn ?? 0), 0);
   // 「このターンに使った自分の呪文またはタマシード1枚につき」
@@ -1733,6 +1749,17 @@ function assignCivs(civs: Civilization[], mana: string[], mciv: (m: string) => C
 
 /** 別のコストで使う時に支払うコスト。sacrifice[0] はフシギバースでマナゾーンに置くクリーチャー */
 export function altCost(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, alt: AltPlay, sacrifice: string[] = []): number {
+  let cost = altCostBase(state, reg, player, iid, alt, sacrifice);
+  const civs = def(state, reg, iid).civilizations;
+  for (const u of state.players[player].useDiscounts ?? []) {
+    // 文明指定の軽減は、元のコストから作る値（cost 省略）には effectiveCost で入っている
+    if (u.turn !== state.turn || (u.altName ? u.altName !== alt.name : alt.cost === undefined || !civs.includes(u.civ!))) continue;
+    cost = Math.max(Math.min(cost, u.min), civFloor(alt.civilizations ?? civs), cost - u.amount);
+  }
+  return cost;
+}
+
+function altCostBase(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, alt: AltPlay, sacrifice: string[]): number {
   if (alt.both) return effectiveCost(state, reg, player, iid, 'main') + effectiveCost(state, reg, player, iid, 'twin');
   if (alt.cost === undefined) {
     const k = alt.perDiscarded
@@ -1742,7 +1769,7 @@ export function altCost(state: GameState, reg: CardRegistry, player: PlayerId, i
         : 1;
     const d = def(state, reg, iid);
     const civs = alt.civilizations ?? (alt.twin ? d.twin?.civilizations : undefined) ?? d.civilizations;
-    return Math.max(alt.min ?? 1, civFloor(civs), effectiveCost(state, reg, player, iid, alt.twin ? 'twin' : 'main') - (alt.reduce ?? 0) * k);
+    return Math.max(alt.min ?? 1, civFloor(civs), effectiveCost(state, reg, player, iid, alt.twin ? 'twin' : 'main') - (alt.reduce ?? 0) * k - (alt.reduceIf && evalCondition(state, reg, player, alt.reduceIf.condition, true, iid) ? alt.reduceIf.amount : 0));
   }
   if (alt.fushigi) {
     const sac = sacrifice[0];
@@ -1782,7 +1809,7 @@ export function altUsable(state: GameState, reg: CardRegistry, player: PlayerId,
   if (!inst || inst.owner !== player || graveManaLocked(state, reg, iid)) return false;
   const d = def(state, reg, iid);
   const alt = altPlaysOf(state, reg, iid)[idx];
-  if (!alt || inst.zone !== (alt.from ?? 'hand') || (d.type === 'evolution' && !alt.twin) || (alt.twin && !d.twin)) return false;
+  if (!alt || inst.zone !== (alt.from ?? 'hand') || (d.type === 'evolution' && !alt.twin && !(alt.evolve && evolutionBases(state, reg, player, iid).length)) || (alt.twin && !d.twin)) return false;
   if (alt.condition && !evalCondition(state, reg, player, alt.condition, true, iid)) return false;
   if (alt.onceKey && state.usedThisTurn?.includes(alt.onceKey)) return false;
   if (alt.vivid && inst.vividTurn !== state.turn) return false;

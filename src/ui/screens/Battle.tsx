@@ -1063,6 +1063,12 @@ function Inspector({ g, iid, onClose, act, play, canControl }: {
         }
         return;
       }
+      if (alt.evolve) {
+        for (const b of evolutionBases(g, registry, owner, iid)) {
+          rule.push({ label: `${alt.name}：${cardDef(g, registry, b).name} の上に進化（コスト${altCost(g, registry, owner, iid, alt)}）`, run: () => act({ type: 'PLAY_CARD', player: owner, iid, alt: idx, evolveOn: b }), disabled: !canPlayAlt(g, registry, owner, iid, idx) });
+        }
+        return;
+      }
       const label = alt.name.startsWith('コスト') ? alt.name : `${alt.name}で${alt.toShield ? 'シールドゾーンに置く' : alt.toHyperspatial ? '超次元ゾーンに置く' : '使う'}（コスト${altCost(g, registry, owner, iid, alt)}）`;
       rule.push({ label, run: () => act({ type: 'PLAY_CARD', player: owner, iid, alt: idx }), disabled: !canPlayAlt(g, registry, owner, iid, idx) });
     });

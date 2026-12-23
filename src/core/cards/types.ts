@@ -281,6 +281,8 @@ export interface TargetSpec {
 /** 数を数える式（条件判定用） */
 export interface Quantity {
   playedThisTurn?: boolean;
+  /** このターンにバトルゾーンに出た（entered）／召喚した（summoned）カードを数える（今はいなくても数える） */
+  thisTurnLog?: 'entered' | 'summoned';
   /** any: 両方のプレイヤー */
   who: 'self' | 'opponent' | 'any';
   /** under: 効果の発生源（このクリーチャー）の下にあるカード */
@@ -753,7 +755,7 @@ export type EffectDef =
   /** 自分のシールドを1つ見て、山札の上から1枚目と入れ替えてもよい */
   | { type: 'swapShieldDeckTop'; iid?: string }
   /** 選んだクリーチャーが次にタップした時・次の攻撃の終わりに行う印（このターン） */
-  | { type: 'markCreature'; target: TargetSpec; mark: 'untapOnTap' | 'untapAfterAttack' | 'destroyAfterAttack' }
+  | { type: 'markCreature'; target: TargetSpec; mark: 'untapOnTap' | 'untapAfterAttack' | 'destroyAfterAttack' | 'untapOnFirstAttack' }
   /** 山札の上から count 枚を表向きにし、相手が2つの束に分ける。自分は一方を手札に、もう一方を墓地に */
   | { type: 'splitPiles'; count: number; pile?: string[]; cards?: string[] }
   /** エンジン内部用：S・バック（shield: シールドから手札に加えたカード、spell: S・バックを持つ呪文）。両方が手札にあれば、shield を捨てて spell をコストを支払わずに唱える */
@@ -838,6 +840,27 @@ export type EffectDef =
   | { type: 'loseGame' }
   /** 手札にあるこのカードをバトルゾーンに出す（フィールド） */
   | { type: 'putSelfFromHand' }
+  // ── 公式カードの残り（restC）──
+  /** 超GRの上から count 枚を見て、好きな順序で戻す */
+  | { type: 'reorderGr'; count: number }
+  /** 山札の上から1枚を見る。ビビッドローを持つならコストを支払わずに使ってもよい。そうしないなら手札に加える */
+  | { type: 'peekTopVivid'; iid?: string }
+  /** このターン、次に使う自分のカード（civ の文明／altName の能力）のコストを少なくする。min: 支払うコストの下限 */
+  | { type: 'nextUseDiscount'; amount: number; min: number; civ?: Civilization; altName?: string }
+  /** 自分のマナゾーンのコスト max 以下のオーラを1枚選び、このオーラが付いているクリーチャーに付けてもよい */
+  | { type: 'auraFromMana'; max: number }
+  /** バトルゾーンの自分のオーラを好きな枚数選び、このクリーチャーに付けてもよい */
+  | { type: 'gatherAuras' }
+  /** このオーラを、自分の他のGRクリーチャー1体に付けてもよい */
+  | { type: 'moveAuraToOtherGr' }
+  /** このオーラが付いているクリーチャーを、このブロックの後で破壊する */
+  | { type: 'destroyHostAfterBlock' }
+  /** 山札の上から count 枚を表向きにし、種族がすべて異なるようにクリーチャーを好きな数選んで手札に加える。残りは山札の下 */
+  | { type: 'revealDistinctRaces'; count: number }
+  /** 超バズレンダ等の再使用の印（内部用） */
+  | { type: 'countOlUse' }
+  /** ターンのはじめのアンタップに上限がある時の選択（内部用） */
+  | { type: 'chooseUntap'; candidates: string[]; max: number }
   /**
    * 条件に合うカードが count 枚出るまで、山札の上から表向きにする。出たカードを to へ、残りを restTo へ
    * （「ファイアー・バードが3体出るまで表向きにし、その3体を出す。その後、山札をシャッフルする」）
@@ -923,7 +946,7 @@ export type EffectDef =
   /** 数字を1つ選ぶ。次の自分のターンのはじめまで、相手はそのコストの呪文を唱えられない */
   | { type: 'lockSpellCost' }
   /** 負けるまで相手とガチンコ・ジャッジする。勝った回数だけ、シールドをブレイクする／相手がクリーチャーかシールドをマナに置く */
-  | { type: 'gachinkoRepeat'; power?: boolean; per: 'break' | 'foeToMana' }
+  | { type: 'gachinkoRepeat'; power?: boolean; per: 'break' | 'foeToMana' | 'handBlockers' }
   /** 山札の上から count 枚を表向きにし、カードタイプが異なるものを好きな数手札に加える。残りは山札の下 */
   | { type: 'revealDistinctTypes'; count: number }
   /** このターン、その名前の能力を使ったことを覚える */
@@ -950,6 +973,8 @@ export type EffectDef =
 
 export const TRIGGER_EVENTS = [
   'onSummon',
+  /** 相手が自分のクリーチャーまたはタマシードを選んだ時 */
+  'onOwnTargeted',
   /** 各ターン、自分のN体目のクリーチャー（このクリーチャー自身を含む）が出た時 */
   'onOwnNthEnter',
   /** 自分（または相手）の他のクリーチャーがバトルに勝った時 */
@@ -1333,6 +1358,10 @@ export type StaticAbility = (
   /** 相手のクリーチャーが攻撃する時に起きる効果（期限つきで turnStatic に積む） */
   /** anyPlayer: 自分のクリーチャーが攻撃する時にも */
   | { type: 'onOpponentAttack'; effects: EffectDef[]; anyPlayer?: boolean }
+  /** 「各ターン、はじめて自分の[OL]能力を使った時、それをもう一度使ってもよい」 */
+  | { type: 'repeatFirstOl' }
+  /** 「相手の呪文によって、自分の（filter に合う）クリーチャーは離れない」 */
+  | { type: 'cannotLeaveByFoeSpell'; filter?: CardFilter }
   /** 自分の墓地（alt.from を省くと手札）の条件に合うカードに、別の使い方（ナイトラッシュ）を与える */
   /** oncePerTurn: この能力は各ターンに1度。destroySelf: 使ったら、この能力のクリーチャーを破壊する */
   | { type: 'grantAltPlay'; filter?: CardFilter; alt: AltPlay; oncePerTurn?: boolean; destroySelf?: boolean }
@@ -1564,7 +1593,13 @@ export interface Keywords {
   avertLossShield?: number;
   /** ブレイクしたシールドを手札に加えるかわりに置く場所（墓地は shieldBurn） */
   /** deckFourthSideways: 持ち主の山札の上から4枚目の位置に横向きに刺す（《Q.Q.QX.》の 5.S.D.） */
-  shieldBreakTo?: 'deckBottom' | 'deckTop' | 'deckFourthSideways';
+  shieldBreakTo?: 'deckBottom' | 'deckTop' | 'deckFourthSideways' | 'mana';
+  /** すべての文明を持つ（バトルゾーンにある間） */
+  allCivsInBattle?: boolean;
+  /** バトルするかわりに、その2体を持ち主のマナゾーンに置く */
+  battleBothToMana?: boolean;
+  /** 超サバイバー：すべてのゾーンの自分のサバイバーは、このクリーチャーの oS 能力を得る */
+  superSurvivor?: boolean;
   /** shieldBreakTo の後、各プレイヤーはその数だけカードを引く */
   shieldBreakEachDraws?: boolean;
   /** 唱えた後、墓地のかわりに自分の超次元ゾーンに置く */
@@ -1801,6 +1836,10 @@ export interface AltPlay {
   civilizations?: Civilization[];
   /** 元のコストから少なくする数（B・A・D、J・O・E） */
   reduce?: number;
+  /** 進化クリーチャーをこの使い方で召喚できる（進化元の上に重ねる） */
+  evolve?: boolean;
+  /** 条件を満たせば、さらに amount 少なくする */
+  reduceIf?: { condition: Condition; amount: number };
   /** reduce を「〜unit体につき」で掛ける（無月の影罪：自分の墓地にあるマフィ・ギャング1体につき1少なく） */
   reducePer?: { per: Quantity; unit: number; /** 数に足す（マスターB・A・D の最初の1回分） */ plus?: number };
   /** このターンに捨てた手札の枚数＋今回の1枚を reduce に掛ける（マスターG・O・D・S） */
@@ -2008,7 +2047,7 @@ export interface CardDefinition {
   /** 自分のターンのはじめに、表向きで自分のシールドゾーンにあれば、コストを支払ったものとして召喚する（ギャラクシールド） */
   galaxyReturn?: boolean;
   /** サバイバー：自分の他のサバイバーすべてにも与える能力（{S} の付いた能力） */
-  survivor?: Pick<CardDefinition, 'keywords' | 'abilities' | 'statics' | 'replacements'>;
+  survivor?: Pick<CardDefinition, 'keywords' | 'abilities' | 'statics' | 'replacements' | 'altPlays' | 'galaxyReturn'>;
   /** サイキック・クリーチャー：裏面（覚醒・覚醒リンクした後のクリーチャー）と覚醒リンクの条件 */
   psychic?: PsychicSide;
   support: SupportLevel;
