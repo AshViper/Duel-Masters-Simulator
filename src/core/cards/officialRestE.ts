@@ -42,6 +42,7 @@ const RAW: [string, Def][] = [
   ['こうしてタップした枚数を1000倍した数以下のパワーを持ち、「飛行」を持たないクリーチャーをすべて破壊する。', MERGED],
   ['こうしてタップした枚数4枚ごとに、各プレイヤーは自身のシールドを1つブレイクする。', MERGED],
   ['相手は自身の山札の上から3枚を表向きにし、自分はその中から1枚を選ぶ。その選んだカードとコストが同じ相手のクリーチャーをすべてと、表向きにした3枚を、相手は好きな順序で自身の山札の一番下に置く。', SPELL({ type: 'revealFoePickBury' })],
+  ['相手は自身の山札の上から3枚を表向きにし、自分はその中から1枚を選ぶ。その選んだカードとコストが同じ相手のクリーチャーをすべてと、表向きにした3枚を、相手は好きな順序で山札の下に置く。', SPELL({ type: 'revealFoePickBury' })],
   ['このクリーチャーがバトルゾーンを離れる時、かわりにカードを1枚、自分のシールドゾーンから墓地に置いてもよい。', { replacements: [{ event: 'leaveBattle', subject: 'self', instead: 'shieldToGrave', optional: true }] }],
   ['手札に加える自分の、表向きのシールドカードすべてに「S・トリガー」を与える。', statics({ type: 'shieldTriggerGrant', filter: {}, faceUpOnly: true, allSides: true })],
   [
@@ -105,6 +106,10 @@ const RAW: [string, Def][] = [
   ['このクリーチャーがタップしていれば、自分は攻撃されない。', statics({ type: 'grantKeyword', keywords: { cannotAttackPlayers: true }, appliesTo: { owner: 'opponent' }, condition: { type: 'selfMatches', filter: { tapped: true } } })],
   [
     'このクリーチャーがバトルゾーンに出た時、自分の山札の上から3枚を表向きにする。それがすべてジョーカーズなら、その中からクリーチャーを1体、バトルゾーンに出す。そのターン、そのクリーチャーは、相手プレイヤーを攻撃できる。残りのカードを好きな順序で自分の山札の一番下に置く。',
+    on('このクリーチャーが出た時', [{ type: 'revealAllRacePutOne', count: 3, race: 'ジョーカーズ' }]),
+  ],
+  [
+    'このクリーチャーが出た時、自分の山札の上から3枚を表向きにする。それがすべてジョーカーズなら、その中からクリーチャーを1体出す。そのターン、そのクリーチャーは、相手プレイヤーを攻撃できる。残りのカードを好きな順序で自分の山札の下に置く。',
     on('このクリーチャーが出た時', [{ type: 'revealAllRacePutOne', count: 3, race: 'ジョーカーズ' }]),
   ],
   [
