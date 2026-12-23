@@ -43,6 +43,8 @@ function mapType(label: string, hasPower: boolean): CardType {
   if (label.includes('ドラグハート') && !label.includes('クリーチャー')) return 'field';
   // クロスギア：バトルゾーンに置く、クリーチャーではない置き物（クリーチャーにクロスして使う）
   if (label.includes('クロスギア')) return 'field';
+  // Artifact：クリーチャーではない置き物。土地：マナゾーンに置いて使うカード（バトルゾーンには出ない）
+  if (label.includes('Artifact') || label === '土地') return 'field';
   // オーラ：自分のクリーチャーに付ける置き物。書かれたパワーは付けたクリーチャーに加える（「オーラ/クリーチャー」はクリーチャー）
   if (label.includes('オーラ') && !label.includes('クリーチャー')) return 'field';
   // タマシード（「タマシード/クリーチャー」はクリーチャーとして扱う）
@@ -121,7 +123,7 @@ export function convertOfficialCard(d: OfficialCardDetail): CardDefinition {
       }
     : undefined;
   // サイキック・クリーチャー：2面目は覚醒・覚醒リンクした後のクリーチャー
-  const psychicFace = !hyperFace && !forbiddenFace && /サイキック|ドラグハート|デュエルメイト/.test(typeLabel) && d.faces[1] && /クリーチャー|ウエポン|クロスギア/.test(d.faces[1].type) ? d.faces[1] : undefined;
+  const psychicFace = !hyperFace && !forbiddenFace && /サイキック|ドラグハート|デュエルメイト/.test(typeLabel) && d.faces[1] && /クリーチャー|ウエポン|クロスギア|サイキック・フィールド/.test(d.faces[1].type) ? d.faces[1] : undefined;
   const psychic: PsychicSide | undefined = psychicFace
     ? {
         back: {

@@ -3474,6 +3474,12 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       const tap = pendingTap;
       pendingTap = null;
       const key = [rawLine, ...options.map((o) => `▶${o}`)].join('\n');
+      const own = findLineDef(rawLine, options, kind)?.abilities;
+      if (own) {
+        result.abilities.push(...own.map((a) => (tap.viaEquip ? { ...a, viaEquip: true } : a)));
+        result.parsedLines.push(tap.key, key);
+        continue;
+      }
       const effects = parseOverloadBody(nfkc.replace(/^(?:\{[a-zA-Z]+\}|[a-zA-Z](?![a-zA-Z]))\s*/, ''), options);
       if (effects) {
         result.abilities.push({ when: 'onTapAbility', effects, ...(tap.viaEquip ? { viaEquip: true } : {}) });
@@ -3638,6 +3644,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       const dash = lineDef.dashPerBroken;
       if (dash) result.altPlays = result.altPlays?.map((a) => (a.timing === 'attackEndBreak' ? { ...a, reducePerBroken: dash.amount, min: dash.min } : a));
       if (lineDef.evolveSpec) result.evolveSpec = lineDef.evolveSpec;
+      if (lineDef.neoEvolution) result.neoEvolution = lineDef.neoEvolution;
       if (lineDef.summonFrom) result.summonFrom = lineDef.summonFrom;
       if (lineDef.shieldTriggerIf) result.shieldTriggerIf = lineDef.shieldTriggerIf;
       if (lineDef.foeCostCut) result.foeCostCut = true;

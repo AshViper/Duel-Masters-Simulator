@@ -160,7 +160,7 @@ export function psychicBackDef(d: CardDefinition): CardDefinition {
   let f = psychicCache.get(d);
   if (!f) {
     const c = d.psychic!.back;
-    f = { id: d.id, imageUrl: d.imageUrl, imageRef: d.imageRef ? `${d.imageRef}:b` : undefined, set: d.set, rarity: d.rarity, ...c, power: c.power ?? 0, type: /クロスギア/.test(c.typeLabel ?? '') ? 'field' : 'creature', support: d.support, psychic: d.psychic };
+    f = { id: d.id, imageUrl: d.imageUrl, imageRef: d.imageRef ? `${d.imageRef}:b` : undefined, set: d.set, rarity: d.rarity, ...c, power: c.power ?? 0, type: /クロスギア|フィールド/.test(c.typeLabel ?? '') ? 'field' : 'creature', support: d.support, psychic: d.psychic };
     psychicCache.set(d, f);
   }
   return f;
@@ -258,7 +258,13 @@ export function battleAndFields(state: GameState, reg: CardRegistry, player: Pla
 /** 自分のシールドゾーンに表向きである城（G城）：常在・置換・誘発の発生源になる */
 export function castleShields(state: GameState, reg: CardRegistry, player: PlayerId): string[] {
   // 表向きで置かれた裁きの紋章の能力もシールドゾーンで働く
-  return state.players[player].zones.shield.filter((iid) => state.cards[iid].faceUp && (isCastleDef(reg[state.cards[iid].cardId]) || reg[state.cards[iid].cardId]?.races.includes('裁きの紋章')));
+  // 要塞化した城は、シールドの束に重ねて表向きで置かれている
+  return state.players[player].zones.shield.flatMap((sh) => [sh, ...state.cards[sh].under]).filter((iid) => state.cards[iid].faceUp && (isCastleDef(reg[state.cards[iid].cardId]) || reg[state.cards[iid].cardId]?.races.includes('裁きの紋章')));
+}
+
+/** 城が付いた（要塞化された）シールドか */
+export function isFortified(state: GameState, reg: CardRegistry, shield: string): boolean {
+  return state.cards[shield].under.some((u) => state.cards[u].faceUp && isCastleDef(reg[state.cards[u].cardId]));
 }
 
 export function isCastleDef(d: CardDefinition | undefined): boolean {
@@ -463,6 +469,8 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.sharesCivOwnerMana && !state.players[inst.owner].zones.mana.some((m) => state.cards[m].faceUp !== false && def(state, reg, m).civilizations.some((c) => c !== 'zero' && def(state, reg, iid).civilizations.includes(c)))) return false;
   // 「自分の山札からクリーチャーが出た時」：そのゾーンからバトルゾーンに出たカード
   if (f.enteredFrom && (inst.zone !== 'battle' || inst.enteredFrom !== f.enteredFrom)) return false;
+  if (f.vanilla && (d.text ?? '').trim()) return false;
+  if (f.maxCostPaidMana && d.cost > ((source && state.cards[source]?.paidMana) || 0)) return false;
   if (f.neo && !d.neoEvolution && !d.typeLabel?.includes('NEO')) return false;
   if (f.evolvesOntoSource && !(source && state.cards[source]?.zone === 'battle' && canBeEvolutionSource(state, reg, source, iid))) return false;
   // 「こうして山札の下に置かれたカードの枚数以下のコストを持つ」
@@ -566,6 +574,10 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
 
 /** 「攻撃するかわりに、タップして次の能力を使ってもよい」を、いま使えるか（攻撃できる状態で、能力を持つかクロスしたギアが持つ） */
 export function canTapAbility(state: GameState, reg: CardRegistry, player: PlayerId, iid: string): boolean {
+  const inst = state.cards[iid];
+  // マナゾーンにあるカードの「攻撃の前に、このカードをタップしてもよい」（土地）
+  if (inst?.zone === 'mana')
+    return inst.owner === player && state.activePlayer === player && isIdle(state) && !inst.tapped && inst.faceUp !== false && (state.phase === 'charge' || state.phase === 'main') && (def(state, reg, iid).abilities ?? []).some((a) => a.when === 'onTapAbility' && a.fromMana && (!a.condition || evalCondition(state, reg, player, a.condition, false, iid)));
   if (!canAttackWith(state, reg, player, iid)) return false;
   if ((def(state, reg, iid).abilities ?? []).some((a) => a.when === 'onTapAbility' && !a.viaEquip)) return true;
   return state.players[player].zones.battle.some((b) => state.cards[b].equippedTo === iid && (def(state, reg, b).abilities ?? []).some((a) => a.when === 'onTapAbility' && a.viaEquip));
@@ -588,6 +600,7 @@ export function matchFace(face: PlayFace, d: CardDefinition, f: CardFilter | und
   if (f.race && (face.side === 'twin' || !hasRace(d, f.race))) return false;
   if (f.races && (face.side === 'twin' || !f.races.some((x) => d.races.some((r) => r.includes(x))))) return false;
   if (f.nonEvolution && face.type === 'evolution') return false;
+  if (f.vanilla && (d.text ?? '').trim()) return false;
   if (f.hyperForm && !d.hyperForm) return false;
   if (f.twinpact && !d.twin) return false;
   if (f.multicolor && face.civilizations.length < 2) return false;
@@ -936,7 +949,8 @@ function effectiveCostImpl(state: GameState, reg: CardRegistry, player: PlayerId
     if (s.fromZone && state.cards[iid]?.zone !== s.fromZone) continue;
     if (s.condition && !evalCondition(state, reg, a.controller, s.condition, true, a.source)) continue;
     // 「〜1体につき2少なくなる」（与えた W・シンパシー）
-    cost += s.perCount ? s.amount * countQuantity(state, reg, a.controller, s.perCount, true, a.source) : s.amount;
+    if (s.perCiv) cost += s.amount * civFloor(face.civilizations);
+    else cost += s.perCount ? s.amount * countQuantity(state, reg, a.controller, s.perCount, true, a.source) : s.amount;
     if (s.minCost !== undefined) floor = Math.min(face.cost, Math.max(floor, s.minCost));
   }
   // 「このターン、次に召喚する自分のクリーチャーのコストをN少なくする」
@@ -1210,6 +1224,7 @@ export function playRestriction(state: GameState, reg: CardRegistry, player: Pla
   if (state.usedThisTurn?.includes(`silence:${player}`) && playFace(def(state, reg, iid), side).type === 'spell') return '攻撃中の能力で、呪文を唱えられません';
   const d = def(state, reg, iid);
   const face = playFace(d, side);
+  if (d.typeLabel === '土地') return '土地は使えません（マナゾーンに置いて使います）';
   if (!combined && d.typeLabel === 'キング・セル') return 'キング・セルは単独では使えません';
   if (d.typeLabel?.startsWith('零龍')) return '零龍カードは使えません（ゲーム開始時にバトルゾーンに置きます）';
   if (side === 'twin' && d.twin?.missing) return '呪文側のデータが公式サイトにありません';
@@ -1240,6 +1255,7 @@ export function playRestriction(state: GameState, reg: CardRegistry, player: Pla
     if (s.type === 'cannotCast' && (d.keywords?.ignoreCastLocksSelf || activeStatics(state, reg).some((x) => x.static.type === 'ignoreCastLocks' && x.controller === player && matchFace(face, d, x.static.filter)))) continue;
     const hit = s.who === 'both' || (s.who === 'self') === (a.controller === player);
     if (s.filter?.maxCostCount && face.cost > countQuantity(state, reg, a.controller, s.filter.maxCostCount, true, a.source)) continue;
+    if (s.filter?.costBelowCount && face.cost >= countQuantity(state, reg, a.controller, s.filter.costBelowCount, true, a.source)) continue;
     if (hit && matchFace(face, d, s.filter)) return `${def(state, reg, a.source).name} の効果で${s.type === 'cannotSummon' ? '召喚' : '呪文を唱えることが'}できません`;
   }
   return null;
@@ -1438,7 +1454,7 @@ export function countQuantity(state: GameState, reg: CardRegistry, controller: P
   if (q.distinctCivs) return new Set(hits.flatMap((iid) => def(state, reg, iid).civilizations).filter((c) => c !== 'zero')).size;
   if (q.sumCost) return players.flatMap((p) => (q.zone === 'battle' ? inBattle(p) : state.players[p].zones[q.zone as 'mana'])).filter((x) => matchFilter(state, reg, x, q.filter, source)).reduce((a, x) => a + def(state, reg, x).cost, 0);
   if (q.distinctTypes)
-    return new Set(hits.map((iid) => { const d = def(state, reg, iid); return isCastleDef(d) ? 'castle' : d.type === 'evolution' ? 'creature' : d.type; })).size;
+    return new Set(hits.map((iid) => { const d = def(state, reg, iid); return isCastleDef(d) ? 'castle' : d.type === 'evolution' ? 'creature' : d.type === 'field' ? (d.typeLabel?.match(/クロスギア|オーラ|Artifact|ドラグハート|デュエリスト/)?.[0] ?? 'field') : d.type; })).size;
   if (q.distinctCost) return new Set(hits.map((iid) => def(state, reg, iid).cost)).size;
   return hits.length;
 }
@@ -1598,6 +1614,12 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       return state.players[controller].zones.mana.length > state.players[other(controller)].zones.mana.length;
     case 'soulKinds':
       return new Set((state.cards[source ?? '']?.under ?? []).flatMap((u) => def(state, reg, u).text?.match(/[^【】\s]+・ソウル/g) ?? [])).size >= c.min;
+    case 'goingSecond':
+      return state.firstPlayer !== controller;
+    case 'enteredLastOwnTurn':
+      return !!source && state.cards[source]?.zone === 'battle' && state.cards[source].enteredTurn === state.players[controller].prevOwnTurn;
+    case 'leftByFoeEffect':
+      return !!source && !!state.cards[source]?.leftByFoe;
     case 'ownFirstTurn':
       return state.activePlayer === controller && state.turn <= 2;
     case 'battleWinsThisTurn':

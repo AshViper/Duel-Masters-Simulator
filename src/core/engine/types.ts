@@ -21,6 +21,10 @@ export interface CardInstance {
   returnSpell?: boolean;
   /** バトルゾーンを離れた時にタップしていたか・下にあったカード */
   leftTapped?: boolean;
+  /** 相手の呪文・バトルゾーンにある相手のクリーチャーの能力でバトルゾーンを離れた */
+  leftByFoe?: boolean;
+  /** 唱える時にマナゾーンでタップしたカードの枚数 */
+  paidMana?: number;
   iid: string;
   cardId: string;
   owner: PlayerId;
@@ -214,6 +218,9 @@ export interface PlayerState {
   shieldsAddedThisTurn?: number;
   /** このターンに墓地に置かれたカードの数 */
   gravePutThisTurn?: number;
+  /** いま（直近）の自分のターンの番号と、その前の自分のターンの番号 */
+  ownTurn?: number;
+  prevOwnTurn?: number;
   /** このターンに使った「ダイナモ」の回数 */
   dynamoUsedThisTurn?: number;
   /** このターンに超次元ゾーンから出たカードの数 */
@@ -323,7 +330,7 @@ export type Task =
   /** ブレイクされたシールドのS・トリガーが2枚以上ある時、使う順番をそのプレイヤーが選ぶ（1枚選ぶごとに使うかを聞く） */
   | { kind: 'orderShieldTriggers'; player: PlayerId; iids: string[]; by?: string }
   /** subChecked: 「かわりにこのクリーチャーにバトルさせてもよい」をもう確かめた */
-  | { kind: 'battle'; attacker: string; defender: string; subChecked?: boolean }
+  | { kind: 'battle'; attacker: string; defender: string; subChecked?: boolean; /** battleBecomeTop を行った */ becameTop?: boolean }
   | { kind: 'battleWon'; winner: string; loser: string }
   /** after: 唱えた後、墓地のかわりに置く場所 */
   /** paid: マナゾーンのカードをタップして唱えた */
