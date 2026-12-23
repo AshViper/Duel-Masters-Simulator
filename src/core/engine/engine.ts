@@ -4592,7 +4592,7 @@ export class Ctx {
         return false;
       }
       case 'revealUntilDestroySmaller': {
-        const deck = s.players[controller].zones.deck;
+        const deck = [...s.players[controller].zones.deck].reverse();
         const at = deck.findIndex((x) => isCreatureType(def(s, this.reg, x).type));
         const shown = at < 0 ? [...deck] : deck.slice(0, at + 1);
         if (!shown.length) return false;
@@ -4627,7 +4627,7 @@ export class Ctx {
         return false;
       }
       case 'revealFoePickBury': {
-        const shown = s.players[opp].zones.deck.slice(0, 3);
+        const shown = s.players[opp].zones.deck.slice(-3).reverse();
         if (!shown.length) return false;
         const r = this.takeResponse();
         if (!r) {
@@ -4666,7 +4666,7 @@ export class Ctx {
         return false;
       }
       case 'revealAllRacePutOne': {
-        const shown = s.players[controller].zones.deck.slice(0, e.count);
+        const shown = s.players[controller].zones.deck.slice(-e.count).reverse();
         if (!shown.length) return false;
         const all = shown.every((x) => def(s, this.reg, x).races.includes(e.race));
         const cands = all ? shown.filter((x) => isCreatureType(def(s, this.reg, x).type) && (def(s, this.reg, x).type !== 'evolution' || evolutionBases(s, this.reg, controller, x).length > 0)) : [];
@@ -4749,7 +4749,7 @@ export class Ctx {
       }
       case 'revealSpellsUnderSelf': {
         this.shuffle(controller);
-        const shown = s.players[controller].zones.deck.slice(0, e.count);
+        const shown = s.players[controller].zones.deck.slice(-e.count).reverse();
         if (!shown.length) return false;
         this.log(`山札の上から表向きにした：${shown.map((x) => this.name(x)).join('、')}`, controller);
         for (const x of shown) {
