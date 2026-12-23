@@ -52,6 +52,8 @@ export const ZONE_LABEL: Record<ZoneName, string> = {
 
 /** カードの絞り込み条件（効果の対象・常在効果の範囲などで共用） */
 export interface CardFilter {
+  /** 効果の発生源に付いているオーラ */
+  attachedToSource?: boolean;
   /** 付いているオーラがこの枚数以上 */
   minAuras?: number;
   /** 発生源（クロスギア）をクロスしたクリーチャー以下のパワー */
@@ -332,7 +334,7 @@ export type Condition =
   /** このターン、このプレイヤーが攻撃されたのはこれが1回目 */
   | { type: 'firstAttackOnMe' }
   | { type: 'olCrossed'; n: number } // [OL] 能力の今回の使用が、このターンの n 回目をまたいだ
-  | { type: 'hasAura' } // このクリーチャーにオーラが付いている
+  | { type: 'hasAura'; min?: number; /** この能力のオーラを付けたクリーチャーを数える */ host?: boolean } // このクリーチャーにオーラが付いている
   | { type: 'leftBattleThisTurn'; who: 'self' | 'opponent'; min: number }
   /** rightPlus: 右辺に足す数（「相手のクリーチャーが自分より4体以上多く」） */
   | { type: 'compare'; left: Quantity; op: '>' | '>=' | '<' | '<=' | '=='; right: Quantity | number; rightPlus?: number }
@@ -864,7 +866,7 @@ export type EffectDef =
   /** 種族を選び、名前の違うクリーチャーを最大count体、山札の上に置く */
   | { type: 'raceTopThree'; count: number; race?: string; /** 山札の上ではなく、墓地から手札に戻す */ graveToHand?: boolean }
   /** 直前の効果でカードを1枚以上選んだ（動かした）時だけ続きを処理する（「〜してもよい。そうしたら、〜」）。n: エンジン内部用（選んだ枚数） */
-  | { type: 'ifChosen'; then: EffectDef[]; n?: number; /** この数以上選んでいた時（既定1） */ min?: number; else?: EffectDef[] }
+  | { type: 'ifChosen'; then: EffectDef[]; n?: number; /** いまこのゾーンにあるカードだけ数える */ nowIn?: ZoneName; /** この数以上選んでいた時（既定1） */ min?: number; else?: EffectDef[] }
   /** 自分のシールドを1つ見て、山札の上から1枚目と入れ替えてもよい */
   | { type: 'swapShieldDeckTop'; iid?: string }
   /** 選んだクリーチャーが次にタップした時・次の攻撃の終わりに行う印（このターン） */
@@ -1055,7 +1057,11 @@ export type EffectDef =
   | { type: 'yobinionFor'; race?: string; iid?: string; forced?: boolean }
   | { type: 'evolveOntoSelf'; count: number; nameIncludes: string; /** 山札の上ではなく、手札のこのコスト以下の進化できるクリーチャーから選ぶ */ fromHandMaxCost?: number; fromZone?: 'graveyard'; filter?: CardFilter; ignoreBase?: boolean; destroyAtEnd?: boolean }
   /** 文明を1つ選ぶ。このターン、相手はその文明の呪文を唱えられない */
-  | { type: 'lockSpellCiv' }
+  | { type: 'lockSpellCiv'; /** 呪文ではなく、その文明のクリーチャーが次の自分のターンのはじめまで自分を攻撃できない */ attack?: boolean }
+  /** 自分の墓地のオーラを1枚選ぶ。直前に破壊したクリーチャーよりコストが小さければ出し、そうでなければ手札に加える */
+  | { type: 'graveAuraByDestroyedCost' }
+  /** 自分の超GRの上から1枚目を見て、一番下に置いてもよい */
+  | { type: 'grTopToBottom' }
   /** 奇数か偶数を選ぶ。次の自分のターンのはじめまで、その側のコストの相手のクリーチャーは攻撃もブロックもできない */
   | { type: 'parityLock' }
   /** 数字を1つ選ぶ。次の自分のターンのはじめまで、相手はそのコストの呪文を唱えられない */
@@ -1641,6 +1647,8 @@ export interface ReplacementAbility {
   /** shieldToGrave: かわりに自分のシールドを count 枚（既定1）墓地に置く（「かわりに自分のシールドを1枚墓地に置いてもよい」） */
   /** forbiddenCores: かわりに禁断コアを2枚このカードの下に置き、自分のシールドを1つ墓地に置く（《終焉の禁断 ドルマゲドンX》） */
   /** destroyOwn: かわりに自分の（filter に合う）カードを1つ破壊する。このクリーチャー自身も選べる（event: lose。「かわりに自分のハンターを1つ破壊してもよい」） */
+  /** toGrave：このゾーンから墓地に置かれる時だけ */
+  onlyFrom?: ZoneName;
   /** 離れる先がこのゾーンの時だけ（「手札に戻される時」） */
   onlyTo?: ZoneName;
   instead: 'gearBack' | 'toDeckShuffle' | 'toHand' | 'toMana' | 'toShield' | 'toDeckBottom' | 'toDeckTop' | 'destroySelf' | 'stay' | 'escape' | 'shedUnder' | 'seal' | 'destroyOther' | 'shedTop' | 'unflip' | 'faceUpShieldToGrave' | 'faceUpShieldDown' | 'awakenSelf' | 'detachGear' | 'avertCost' | 'underToDeckBottom' | 'payCards' | 'destroyOwn' | 'discardAllUnder' | 'evolveFromHand' | 'forbiddenCores' | 'shieldToGrave' | 'foeBreaksShield' | 'releaseCellToHyper' | 'millCheck' | 'selfToMana' | 'tapSelf' | 'flipSource';
@@ -1950,6 +1958,10 @@ export interface Keywords {
   crossAltCost?: { cost: number; civ: Civilization };
   /** 相手のカードの効果によってバトルゾーンを離れない */
   cannotLeaveByOpponent?: boolean;
+  /** 墓地以外のゾーンに置かれる時、かわりにバトルゾーンにとどまる */
+  stayUnlessGrave?: boolean;
+  /** ブレイクする時に数字を1つ選び、そのコストのカードを手札に加えるかわりに墓地に置く */
+  breakNumberBurn?: boolean;
   /** 破壊以外の方法でバトルゾーンを離れない */
   cannotLeaveExceptDestroy?: boolean;
   /** 可能なら毎ターン攻撃する（攻撃できる間はターンを終われない） */
@@ -2077,6 +2089,8 @@ export interface AltPlay {
   civilizations?: Civilization[];
   /** 元のコストから少なくする数（B・A・D、J・O・E） */
   reduce?: number;
+  /** オーラ：付けられる自分のクリーチャーの条件 */
+  auraHost?: CardFilter;
   /** 進化クリーチャーをこの使い方で召喚できる（進化元の上に重ねる） */
   evolve?: boolean;
   /** 条件を満たせば、さらに amount 少なくする */

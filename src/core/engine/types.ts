@@ -257,7 +257,7 @@ export type GameEvent =
   | { type: 'PHASE_CHANGED'; phase: Phase }
   | { type: 'CARD_DRAWN'; player: PlayerId; iid: string }
   | { type: 'MANA_CHARGED'; player: PlayerId; iid: string }
-  | { type: 'CARD_PLAYED'; player: PlayerId; iid: string }
+  | { type: 'CARD_PLAYED'; player: PlayerId; iid: string; /** 使った元のゾーン（省略時はいまのゾーン） */ from?: ZoneName }
   /** 画面にカットインを出す見せ場（S・トリガー・G・ストライク・革命チェンジ・侵略・ニンジャ・ストライクなど）。処理には使わない */
   | { type: 'CUT_IN'; player: PlayerId; iid: string; label: string }
   /** 山札の上から表向きにしたカードを見せる（条件に合うものをすべて取る効果は選ぶ画面が出ないため）。picked: 取ったカード、toLabel: その行き先（「手札へ」など）。処理には使わない */

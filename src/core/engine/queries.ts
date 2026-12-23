@@ -433,6 +433,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
     const host = source ? state.cards[source]?.equippedTo : undefined;
     if (!host || power(state, reg, iid) > power(state, reg, host)) return false;
   }
+  if (f.attachedToSource && (!source || state.cards[iid]?.equippedTo !== source || !isAura(reg[state.cards[iid].cardId]))) return false;
   if (f.minAuras !== undefined && Object.values(state.cards).filter((x) => x.zone === 'battle' && x.equippedTo === iid && isAura(reg[x.cardId])).length < f.minAuras) return false;
   if (f.typeLabelExcludes && (d.typeLabel ?? '').includes(f.typeLabelExcludes)) return false;
   if (f.crossed && !gearsOn(state, reg, iid).length) return false;
@@ -1102,12 +1103,13 @@ export function canCross(state: GameState, reg: CardRegistry, player: PlayerId, 
 }
 
 /** 「このクリーチャーは離れない」「破壊以外の方法で離れない」：いまバトルゾーンを離れられないか */
-export function cannotLeaveNow(state: GameState, reg: CardRegistry, iid: string, destroy: boolean): boolean {
+export function cannotLeaveNow(state: GameState, reg: CardRegistry, iid: string, destroy: boolean, to?: GameState['cards'][string]['zone']): boolean {
   const inst = state.cards[iid];
   if (!inst || inst.zone !== 'battle') return false;
   const kw = keywords(state, reg, iid);
   // 「パワーが0以下の間離れない」「パワーが0以下の間破壊されず」
   if ((kw.stayAtZeroPower || (kw.immortalAtZeroPower && destroy)) && power(state, reg, iid) <= 0) return true;
+  if (kw.stayUnlessGrave && to !== undefined && to !== 'graveyard') return true;
   return !!kw.cannotLeave || (!!kw.indestructible && destroy) || (!!kw.cannotLeaveExceptDestroy && !destroy);
 }
 
@@ -1598,8 +1600,10 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       const ps: PlayerId[] = c.who === 'self' ? [controller] : c.who === 'opponent' ? [other(controller)] : [controller, other(controller)];
       return ps.reduce<number>((a, p) => a + (state.players[p].creaturesThisTurn ?? 0), 0) >= c.min;
     }
-    case 'hasAura':
-      return !!source && Object.values(state.cards).some((x) => x.equippedTo === source && x.zone === 'battle' && isAura(reg[x.cardId]));
+    case 'hasAura': {
+      const on = c.host && source ? state.cards[source]?.equippedTo : source;
+      return !!on && Object.values(state.cards).filter((x) => x.equippedTo === on && x.zone === 'battle' && isAura(reg[x.cardId])).length >= (c.min ?? 1);
+    }
     case 'olCrossed': {
       const u = source ? state.cards[source]?.olUses : undefined;
       return !!u && u.turn === state.turn && u.before < c.n && c.n <= u.after;
