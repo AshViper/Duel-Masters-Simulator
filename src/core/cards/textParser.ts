@@ -3726,12 +3726,12 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       result.parsedLines.push(line);
       continue;
     }
-    const link = kind === 'creature' || t.startsWith('合体龍解') ? parseAwakenLink(t) : null;
+    const link = kind === 'creature' || /^(?:合体|スーパー)龍解/.test(t) ? parseAwakenLink(t) : null;
     if (link) {
       result.awakenLink = link;
       // 「自分のターンのはじめに」はその時だけ。そうでなければ条件がそろった時（出た時・他が出た時・ターンのはじめ）に調べる
       const whens: TriggerEvent[] = link.timing === 'turnStart' ? ['onTurnStart'] : ['onSummon', 'onOtherSummon', 'onTurnStart'];
-      for (const when of whens) result.abilities.push({ when, effects: [{ type: 'awakenLink' }], ...(when === 'onOtherSummon' ? { who: 'self' as const } : {}) });
+      for (const when of whens) result.abilities.push({ when, effects: [{ type: 'awakenLink' }], ...(when === 'onOtherSummon' ? { who: 'self' as const, elements: true } : {}) });
       result.parsedLines.push(line);
       continue;
     }
@@ -3960,6 +3960,8 @@ function restore(r: ParsedAbilities, s: Snapshot): void {
  * 「V覚醒リンク?バトルゾーンに自分の《A》と《B》がある時、〜」（いつでも）
  */
 function parseAwakenLink(t: string): ParsedAbilities['awakenLink'] | null {
+  const sup = t.match(/^スーパー龍解[:：]バトルゾーンに自分の((?:《[^》]+》)+)があれば、5枚すべてをそれぞれ1枚ずつ裏返し、このドラグハートとリンクして、タップしていない1体のクリーチャーとする。?$/);
+  if (sup) return { names: [...sup[1].matchAll(/《([^》]+)》/g)].map((x) => x[1]), timing: 'always' };
   const m = t.match(/^[A-Z’']{0,3}覚醒リンク[-?ー―:：]?(自分のターンのはじめに、)?(?:または、自分の《[^》]+》が出た時、)?(?:バトルゾーンに)?自分の((?:《[^》]+》と?)+)(?:があれば|がある時)、(?:(?:その|それらの)クリーチャー|それら1体ずつ)とこのクリーチャーを裏返しリンクさせる。?$/);
   if (!m) {
     const g = t.match(/^合体龍解[:：]自分のターンのはじめに、自分の《([^》]+)》があれば、このドラグハートとその《[^》]+》1つを裏返しリンクさせる。?$/);
@@ -5448,7 +5450,7 @@ function sClassZones(line: string, variant: string): { zones: NonNullable<Attack
 function parseSwapCondition(text: string): CardFilter | null {
   // 「コスト3以上のアーマードまたはコスト3以上のメカ」：それぞれに条件が付いた2つ以上の条件のどれか
   const parts = text.split('または');
-  if (parts.length >= 2 && parts.every((p) => /^(?:コスト|パワー)\d+以[上下]の./.test(p))) {
+  if (parts.length >= 2 && parts.every((p) => /^(?:コスト|パワー)\d+以[上下]の.|^(?:光|水|闇|火|自然)の[^のをにがで]+$/.test(p))) {
     const anyOf = parts.map((p) => parseSwapCondition(p));
     if (anyOf.some((f) => !f)) return null;
     return { anyOf: anyOf as CardFilter[] };

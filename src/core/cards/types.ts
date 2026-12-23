@@ -470,6 +470,9 @@ export type Condition =
   /** このクリーチャーがハイパーモード */
   | { type: 'selfHyper' }
   /** このタマシード・クリーチャーに封印が付いている */
+  | { type: 'selfHasWeapon' } // このクリーチャーにウエポンが装備されている
+  | { type: 'selfFirstTap'; host?: boolean } // このクリーチャー（host: 装備先）がこのターンにタップしたのが1回目
+  | { type: 'selfAttackCount'; min: number; host?: boolean } // このクリーチャー（host: 装備先）がこのターンに min 回以上攻撃した
   | { type: 'selfSealed' }
   /** このターン、そのプレイヤーがマナゾーンにカードを min 枚以上置いた */
   | { type: 'manaPutThisTurn'; min: number; who?: 'opponent' }
@@ -919,7 +922,7 @@ export type EffectDef =
   /** エレメントを1つ選び、持ち主の山札に混ぜて上1枚を表向きにする。エレメントなら出し、違えば山札の下へ */
   | { type: 'shuffleElement' }
   /** このクリーチャーは、次の自分のターンのはじめにアンタップしない */
-  | { type: 'skipNextUntap' }
+  | { type: 'skipNextUntap'; target?: TargetSpec }
   /** 山札から呪文を2枚まで選び、相手が選んだ1枚を墓地に置き、残りをコストを支払わずに唱える */
   | { type: 'deckSpellDuel'; maxCost: number; picked?: string[] }
   /** 相手のシールドか手札を見ないで count 枚選び、呪文は自分が唱えてもよい。残りは相手の墓地へ */
@@ -953,6 +956,9 @@ export type EffectDef =
   /** 名前の違う同じ種族のデュエルメイトが3枚そろったら、裏返してリンクする */
   | { type: 'duelistLink'; race: string }
   /** 自分はゲームに負ける */
+  /** コスト maxCost 以下のドラグハート・クリーチャー（裏面）を1体、自分の超次元ゾーンから裏面で出す */
+  | { type: 'putDragheartCreature'; maxCost: number; keywords?: Keywords }
+  | { type: 'announce'; text: string } // ゲームの処理がない文（握手を求める等）をログに出す
   | { type: 'loseGame' }
   /** 手札にあるこのカードをバトルゾーンに出す（フィールド） */
   | { type: 'putSelfFromHand' }
@@ -1206,6 +1212,8 @@ export const TRIGGER_EVENTS = [
   'onFoeUnblockedAtMe',
   /** 自分のクリーチャー（このクリーチャーも）が相手プレイヤーを攻撃してブロックされなかった時 */
   'onOwnUnblocked',
+  /** 相手のクリーチャーが（クリーチャーかプレイヤーを）攻撃してブロックされなかった時 */
+  'onFoeUnblocked',
   /** 自分のマナゾーンにカードが置かれた時（スペース・チャージ。filter は置かれたカード） */
   'onManaPut',
   /** 他のクリーチャーの攻撃の終わりに */
@@ -1437,7 +1445,7 @@ export type StaticAbility = (
   /** 自分の墓地から唱えた呪文は、唱えた後、墓地のかわりに山札の下に置く（《龍素記号ｗD サイクルペディア》） */
   | { type: 'graveCastToDeckBottom' }
   /** 条件に合う相手のクリーチャーはタップしてバトルゾーンに出る。firstPerTurn: 各ターン、はじめて出る相手のクリーチャーだけ */
-  | { type: 'opponentEntersTapped'; filter?: CardFilter; firstPerTurn?: boolean; /** マナゾーンのカードをタップせずに出る時だけ */ freeOnly?: boolean }
+  | { type: 'opponentEntersTapped'; /** 自分のクリーチャーもタップして出る */ both?: boolean; filter?: CardFilter; firstPerTurn?: boolean; /** マナゾーンのカードをタップせずに出る時だけ */ freeOnly?: boolean }
   /** 各ターン、はじめて自分のクリーチャーがバトルする時、そのクリーチャーはそのバトルに勝つ（《輝く革命 ボルシャック・フレア》） */
   | { type: 'winFirstBattle' }
   /**
@@ -1694,6 +1702,10 @@ export interface Keywords {
   attackPlayersIfAble?: boolean;
   /** 多色ではない呪文・クリーチャーの能力で、相手はこのクリーチャーを選べない */
   untargetableByMono?: boolean;
+  /** この文明を持たない呪文では、相手はこのクリーチャーを選べない */
+  untargetableBySpellNotCiv?: Civilization;
+  /** この種族のクリーチャーだけが、このクリーチャーを攻撃できる */
+  attackedOnlyByRace?: string;
   blocker?: boolean;
   shieldTrigger?: boolean;
   speedAttacker?: boolean;

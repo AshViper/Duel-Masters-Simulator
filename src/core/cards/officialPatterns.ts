@@ -7,6 +7,7 @@ import { BUILT_IN_LINE_DEFS, type LineDef } from './lineDefs';
 import { REST_B } from './officialRestB';
 import { REST_D } from './officialRestD';
 import { restE } from './officialRestE';
+import { X_LINES, X_SENTENCES } from './officialRestX';
 import { CIVILIZATIONS } from './types';
 import type { CardFilter, Civilization, Condition, EffectDef, TriggerEvent, MoveDest, Quantity, StaticAbility, TargetSpec, TriggeredAbility } from './types';
 
@@ -475,6 +476,7 @@ const FOE: TargetSpec = { owner: 'opponent', zone: 'battle', count: 1 };
 const DEST: Record<string, MoveDest> = { 出す: 'battle', 手札に戻す: 'hand', 手札に加える: 'hand', マナゾーンに置く: 'mana' };
 
 const SENTENCES: [RegExp, (m: M) => EffectDef[] | null][] = [
+  ...X_SENTENCES,
 // single2
 // US パンク
 [/^こうして破壊した数だけ、カードを引き、手札からエグザイル・クリーチャーを出す$/, () => [
@@ -1336,6 +1338,7 @@ const CIV_JA: Record<string, 'light' | 'water' | 'darkness' | 'fire' | 'nature'>
 /** 25ex3 の下書き用 */
 const SPELL = (effects: EffectDef[]): LineDef => ({ abilities: [{ when: 'onCast', effects }] });
 const LINES: LineRule[] = [
+  ...X_LINES,
 // single2
 // 正義全帝
 [/^このクリーチャーを表向きでシールドゾーンに置いた時、カードを(\d+)枚引いてもよい$/,

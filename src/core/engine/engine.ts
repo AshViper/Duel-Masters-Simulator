@@ -1015,7 +1015,7 @@ export class Ctx {
     // このクリーチャーがこのターンに攻撃した回数（「最初の攻撃の終わりに」）
     (s.usedThisTurn ??= []).push(`atk:${attacker}`);
     // 攻撃した時のパワー（「このターン、パワー12000以上で攻撃していた自分のクリーチャーがいなければ」）
-    s.usedThisTurn.push(`atkpow:${player}:${power(s, this.reg, attacker)}`);
+    s.usedThisTurn.push(`atkpow:${player}:${power(s, this.reg, attacker)}`, `atkn:${player}:${attacker}`);
     if (target.kind === 'player') s.usedThisTurn.push(`atme:${other(player)}:${attacker}:${s.usedThisTurn.length}`);
     s.players[player].attacksThisTurn = (s.players[player].attacksThisTurn ?? 0) + 1;
     this.emit({ type: 'CREATURE_TAPPED', iid: attacker });
@@ -1709,7 +1709,8 @@ export class Ctx {
         const inst = s.cards[task.iid];
         if (!inst || inst.zone === 'battle') return false;
         const fromZone = inst.zone;
-        if (fromZone === 'hyperspatial') s.players[inst.owner].fromHyperThisTurn = (s.players[inst.owner].fromHyperThisTurn ?? 0) + 1;
+        // クリーチャーだけを数える（ウエポン・フォートレスは「クリーチャーを出した」にならない）
+        if (fromZone === 'hyperspatial' && (task.asBack || isCreatureType(def(s, this.reg, task.iid).type))) s.players[inst.owner].fromHyperThisTurn = (s.players[inst.owner].fromHyperThisTurn ?? 0) + 1;
         if (
           s.activePlayer === inst.owner &&
           fromZone !== 'hyperspatial' &&
@@ -2243,6 +2244,7 @@ export class Ctx {
         s.combat = null;
         if (!c || s.cards[task.attacker]?.zone !== 'battle') return false;
         const defender = other(c.attackingPlayer);
+        if (!c.blocker) for (const iid of battleCards(s, this.reg, defender)) this.triggerFrom(iid, 'onFoeUnblocked', undefined, task.attacker);
         if (c.target.kind === 'creature') {
           if (s.cards[c.target.iid]?.zone === 'battle') {
             // バトル中はパワーアタッカーを有効にするため combat を戻す
@@ -2366,6 +2368,8 @@ export class Ctx {
           pa = def(s, this.reg, attacker).cost;
           pd = def(s, this.reg, defender).cost;
         }
+        // 「攻撃中は破壊されない」は、攻撃の情報を消す前に調べる
+        const safe = [attacker, defender].filter((x) => keywords(s, this.reg, x).indestructible);
         s.combat = null;
         this.log(`バトル：${this.name(attacker)}(${pa}) vs ${this.name(defender)}(${pd})`, s.cards[attacker].owner);
         const losers: string[] = [];
@@ -2404,7 +2408,7 @@ export class Ctx {
           const cap = keywords(s, this.reg, me).battleImmuneVsPowerAtMost;
           if (cap !== undefined && losers.includes(me) && power(s, this.reg, opp) <= cap) losers.splice(losers.indexOf(me), 1);
         }
-        const leaves = losers.map((l): Task => ({ kind: 'leave', iid: l, to: 'graveyard', cause: 'destroy', by: l === attacker ? defender : attacker, ...(byResult.includes(l) ? { inBattle: true } : {}) }));
+        const leaves = losers.filter((l) => !safe.includes(l)).map((l): Task => ({ kind: 'leave', iid: l, to: 'graveyard', cause: 'destroy', by: l === attacker ? defender : attacker, ...(byResult.includes(l) ? { inBattle: true } : {}) }));
         // 「バトルに勝った時」は負けた側の破壊を処理してから誘発させる
         const winner = winsA !== winsD ? (winsA ? attacker : defender) : winsA ? null : pa > pd ? attacker : pd > pa ? defender : null;
         // 「このクリーチャーがバトルに負けた時」：引き分けは両方が負け。event は相手クリーチャー
@@ -6306,6 +6310,10 @@ export class Ctx {
         return false;
       }
       case 'skipNextUntap':
+        if (e.target)
+          return this.withTargets(controller, source, e.target, '次にアンタップしない', true, (iid) => {
+            s.cards[iid].skipUntap = true;
+          });
         if (s.cards[source]?.zone === 'battle') s.cards[source].skipUntap = true;
         return false;
       case 'shuffleElement':
@@ -6665,6 +6673,25 @@ export class Ctx {
         for (const x of picks) if (s.cards[x].zone !== 'battle') this.moveCard(x, 'graveyard');
         return false;
       }
+      case 'putDragheartCreature': {
+        const cands = s.players[controller].zones.hyperspatial.filter((x) => {
+          const back = this.reg[s.cards[x].cardId]?.psychic?.back;
+          return !!back?.typeLabel?.includes('ドラグハート・クリーチャー') && back.cost <= e.maxCost;
+        });
+        if (!cands.length) return false;
+        const r = this.takeResponse();
+        if (!r) {
+          s.pending = { kind: 'selectCards', player: controller, source, prompt: `${this.name(source)}：出すドラグハート・クリーチャーを選んでください`, candidates: cands, min: 1, max: 1, harmful: false, reveal: true };
+          return true;
+        }
+        const iid = r.selected?.[0] ?? cands[0];
+        s.lastChosen = [iid];
+        this.insertFront({ kind: 'enterBattle', player: controller, iid, asBack: true, ...(e.keywords ? { grant: { keywords: e.keywords, by: controller } } : {}) });
+        return false;
+      }
+      case 'announce':
+        this.log(`${this.name(source)}：${e.text}`, controller);
+        return false;
       case 'loseGame':
         this.gameOver(other(controller), `${this.name(source)} の効果`);
         return false;
@@ -8000,12 +8027,14 @@ export class Ctx {
     const d = inst && this.reg[inst.cardId];
     const link = d?.psychic?.link;
     if (!inst || inst.zone !== 'battle' || inst.flipped || !link || inst.owner !== controller) return;
+    if (d.typeLabel?.includes('ドラグハート') && activeStatics(s, this.reg).some((a) => a.static.type === 'cannotDragonSolve' && a.controller !== inst.owner)) return;
     const bz = s.players[controller].zones.battle;
     const norm = (x: string) => x.normalize('NFKC').replace(/[\s　]+/g, '');
     const cells: string[] = [];
     for (const name of link.names) {
       const want = norm(name);
-      const hit = battleCards(s, this.reg, controller).find(
+      // ドラグハート（フォートレス・ウエポン）はクリーチャーではないので battleAndFields から探す
+      const hit = battleAndFields(s, this.reg, controller).find(
         (b) => b !== source && !cells.includes(b) && !s.cards[b].flipped && !!this.reg[s.cards[b].cardId]?.psychic && norm(def(s, this.reg, b).name).startsWith(want),
       );
       if (!hit) return;
@@ -8019,8 +8048,15 @@ export class Ctx {
     // セルのうち1枚でも召喚酔いしていなければ、リンクしたクリーチャーも召喚酔いしない
     inst.enteredTurn = Math.min(inst.enteredTurn, ...cells.map((c) => s.cards[c].enteredTurn));
     inst.tapped = inst.tapped && cells.every((c) => s.cards[c].tapped);
+    if (!isCreatureType(d.type)) {
+      // 合体龍解・スーパー龍解：装備から外れ、このターンに出たクリーチャーとして扱う
+      inst.enteredTurn = s.turn;
+      inst.tapped = false;
+      for (const c of [source, ...cells]) delete s.cards[c].equippedTo;
+    }
     inst.links = cells;
     inst.flipped = true;
+    this.triggerFrom(source, 'onAwaken');
     this.fireHyperspatialTriggers(controller, source, true);
     this.log(`覚醒リンク！ ${[source, ...cells].map((c) => this.reg[s.cards[c].cardId].name).join('・')} が ${def(s, this.reg, source).name} になった`, controller);
   }
@@ -8173,7 +8209,7 @@ export class Ctx {
       spec = { ...spec, sameNameAsChosen: undefined, filter: { ...(spec.filter ?? {}), nameEquals: x ? def(s, this.reg, x).name : '' } };
     }
     if (spec.maxPowerOfChosen) {
-      const x = (s.lastChosen ?? []).find((c) => s.cards[c]?.zone === 'battle');
+      const x = (s.lastChosen ?? []).find((c) => ['battle', 'deck'].includes(s.cards[c]?.zone)); // deck：山札から見せて選んだカード
       spec = { ...spec, maxPowerOfChosen: undefined, filter: { ...(spec.filter ?? {}), maxPower: x ? power(s, this.reg, x) : -1 } };
     }
     if (spec.maxCostOfChosen) {
@@ -8194,7 +8230,9 @@ export class Ctx {
         // 「相手に選ばれない」クリーチャーは、相手が選ぶ効果の候補にしない（「すべて」は選ばないので対象になる）
         !(spec.count !== 'all' && spec.chooser !== 'owner' && s.cards[c].owner !== controller && isUntargetable(s, this.reg, c, spellCost, creatureCost, source)) &&
         // 「多色ではない呪文の効果、または、多色ではないクリーチャーの能力によって選べない」
-        !(spec.count !== 'all' && spec.chooser !== 'owner' && s.cards[c].owner !== controller && keywords(s, this.reg, c).untargetableByMono && src && def(s, this.reg, source).civilizations.length === 1),
+        !(spec.count !== 'all' && spec.chooser !== 'owner' && s.cards[c].owner !== controller && keywords(s, this.reg, c).untargetableByMono && src && def(s, this.reg, source).civilizations.length === 1) &&
+        // 「光以外の呪文によって選べない」
+        !(spec.count !== 'all' && spec.chooser !== 'owner' && s.cards[c].owner !== controller && spellCost !== undefined && ((civ) => civ && !(srcDef!.type === 'spell' ? srcDef! : srcDef!.twin!).civilizations.includes(civ))(keywords(s, this.reg, c).untargetableBySpellNotCiv)),
     );
     if (candidates.length === 0 && spec.refPick) s.lastDid = false;
     if (candidates.length === 0) {
@@ -9140,7 +9178,7 @@ export class Ctx {
     // 「相手のクリーチャーはタップしてバトルゾーンに出る」
     if (to === 'battle' && isCreatureType(def(s, this.reg, iid).type)) {
       for (const a of activeStatics(s, this.reg)) {
-        if (a.static.type !== 'opponentEntersTapped' || a.static.freeOnly || a.controller === inst.owner || !matchFilter(s, this.reg, iid, a.static.filter)) continue;
+        if (a.static.type !== 'opponentEntersTapped' || a.static.freeOnly || (a.controller === inst.owner && !a.static.both) || !matchFilter(s, this.reg, iid, a.static.filter)) continue;
         // 「各ターン、はじめて相手のクリーチャーが出る時」
         if (a.static.firstPerTurn && (s.usedThisTurn ?? []).includes(`entered:${inst.owner}`)) continue;
         inst.tapped = true;

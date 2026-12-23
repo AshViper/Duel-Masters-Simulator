@@ -749,6 +749,8 @@ function mergeKeywords(base: Keywords, add: Keywords | undefined): Keywords {
     if (k === 'breaker') out.breaker = Math.max(out.breaker ?? 1, v as number);
     else if (k === 'lessBreak') out.lessBreak = (out.lessBreak ?? 0) + (v as number);
     else if (k === 'powerAttacker') out.powerAttacker = (out.powerAttacker ?? 0) + (v as number);
+    // 「シールドをさらに1つブレイクする」は重なる
+    else if (k === 'extraBreak') out.extraBreak = (out.extraBreak ?? 0) + (v as number);
     // 「シールドをブレイクできない」（0）や「1枚しかブレイクできない」は値0でも有効。きびしい方を使う
     else if (k === 'maxBreakPerAttack' && typeof v === 'number') out.maxBreakPerAttack = Math.min(out.maxBreakPerAttack ?? Infinity, v);
     else if (v) (out as Record<string, unknown>)[k] = v;
@@ -1297,6 +1299,9 @@ function attackTargetsImpl(state: GameState, reg: CardRegistry, player: PlayerId
   if (machOnly && !kw.machFighter && !kw.untappedTargetsOnEnterTurn) return out;
   for (const t of battleCards(state, reg, other(player))) {
     if (cannotBeAttacked(state, reg, t)) continue;
+    // 「ドラゴンだけが、このクリーチャーを攻撃できる」
+    const only = keywords(state, reg, t).attackedOnlyByRace;
+    if (only && !hasRace(def(state, reg, iid), only)) continue;
     // 「これよりコストが小さいクリーチャーに攻撃されない」
     if (keywords(state, reg, t).cannotBeAttackedBySmallerCost && def(state, reg, iid).cost < def(state, reg, t).cost) continue;
     // 「パワー2000以下のクリーチャーに攻撃またはブロックされない」
@@ -1465,7 +1470,9 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
           : c.what === 'summons'
           ? (p.summonsThisTurn ?? 0)
           : c.what === 'attacks'
-          ? (p.attacksThisTurn ?? 0)
+          ? c.filter
+            ? (state.usedThisTurn ?? []).filter((k) => k.startsWith(`atkn:${c.who === 'self' ? controller : other(controller)}:`)).map((k) => k.slice(7)).filter((x) => state.cards[x] && matchFilter(state, reg, x, c.filter, source, true)).length
+            : (p.attacksThisTurn ?? 0)
           : c.what === 'fromHyper'
             ? (p.fromHyperThisTurn ?? 0)
             : c.what === 'draws'
@@ -1635,6 +1642,14 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       return !!source && state.cards[source]?.zone === 'battle' && state.cards[source].enteredByAlt === c.name;
     case 'selfHyper':
       return !!source && !!state.cards[source]?.hyper;
+    case 'selfHasWeapon':
+      return !!source && Object.values(state.cards).some((x) => x.zone === 'battle' && x.equippedTo === source && /ウエポン/.test(def(state, reg, x.iid).typeLabel ?? ''));
+    case 'selfFirstTap':
+    case 'selfAttackCount': {
+      const who = c.host ? state.cards[source ?? '']?.equippedTo : source;
+      const times = (state.usedThisTurn ?? []).filter((k) => k === `${c.type === 'selfFirstTap' ? 'tap' : 'atk'}:${who}`).length;
+      return !!who && (c.type === 'selfFirstTap' ? times === 1 : times >= c.min);
+    }
     case 'selfSealed':
       return !!source && !!state.cards[source]?.seals?.length;
     case 'manaPutThisTurn':
