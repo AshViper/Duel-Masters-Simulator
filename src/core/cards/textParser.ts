@@ -3377,7 +3377,8 @@ export function splitAbilityLines(text: string): { line: string; options: string
       continue;
     }
     // マーシャル・タッチ・返霊など：補足説明の「このクリーチャーのg能力を使う」が指す、記号で始まる次の行
-    const markRef = last && !last.options.length && last.line.normalize('NFKC').match(/の\s*([a-zA-Z])\s*能力を使う/);
+    // キズナの「P…」の行は、独立の能力として読む
+    const markRef = last && !last.options.length && !/^キズナ/.test(last.line) && last.line.normalize('NFKC').match(/の\s*([a-zA-Z])\s*能力を使う/);
     if (markRef && new RegExp(`^${markRef[1]}\\s*[^a-zA-Z\\s]`).test(raw.normalize('NFKC'))) {
       last.options.push(raw);
       continue;
@@ -3576,12 +3577,18 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       continue;
     }
     // キズナ：「このクリーチャーが出た時、自分のクリーチャーの[P]能力を1つ使う」。[P] で始まる行がその能力
-    if (kind === 'creature' && /^キズナ\s*[（(]このクリーチャーが(?:バトルゾーンに)?出た時、自分のクリーチャーの\[P\]能力を[1１]つ使う[）)]$/.test(nfkc)) {
+    if (kind === 'creature' && /^キズナ\s*[（(]このクリーチャーが(?:バトルゾーンに)?出た時、自分のクリーチャー(?:[1１]体)?の(?:\[P\]|P)能力を(?:[1１]つ)?使う[）)]$/.test(nfkc)) {
       result.abilities.push({ when: 'onSummon', effects: [{ type: 'useAbilityOf', target: { owner: 'self', zone: 'battle', count: 1, filter: { hasAbilityWhen: 'onLabelP' } }, when: 'onLabelP' }] });
       result.parsedLines.push(rawLine);
       continue;
     }
-    const pM = kind === 'creature' && !options.length ? nfkc.match(/^\[P\]\s*([\s\S]+)$/) : null;
+    if (kind === 'creature' && /^キズナプラス\s*[（(].*このクリーチャーと自分の他のクリーチャー[1１]体のP\s*能力を使う[）)]$/.test(nfkc)) {
+      const use = (self: boolean): EffectDef => ({ type: 'useAbilityOf', target: { owner: 'self', zone: 'battle', count: 1, filter: { hasAbilityWhen: 'onLabelP', ...(self ? { selfOnly: true } : { excludeSelf: true }) } }, when: 'onLabelP' });
+      result.abilities.push({ when: 'onAttack', condition: { type: 'compare', left: { who: 'self', zone: 'under' }, op: '>=', right: 1 }, effects: [{ type: 'optional', effects: [{ type: 'discardUnder', count: 1 }, use(true), use(false)] }] });
+      result.parsedLines.push(rawLine);
+      continue;
+    }
+    const pM = kind === 'creature' && !options.length ? nfkc.match((/キズナ|[PＰ]\s*能力/.test(text) ? /^(?:\[P\]|P(?![a-zA-Z0-9]))\s*([\s\S]+)$/ : /^\[P\]\s*([\s\S]+)$/)) : null;
     if (pM) {
       const effects = parseOverloadBody(pM[1], options);
       if (effects) {
@@ -3756,6 +3763,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       const dash = lineDef.dashPerBroken;
       if (dash) result.altPlays = result.altPlays?.map((a) => (a.timing === 'attackEndBreak' ? { ...a, reducePerBroken: dash.amount, min: dash.min } : a));
       if (lineDef.evolveSpec) result.evolveSpec = lineDef.evolveSpec;
+      if (lineDef.attackSwap) result.attackSwap = lineDef.attackSwap;
       if (lineDef.neoEvolution) result.neoEvolution = lineDef.neoEvolution;
       if (lineDef.neoCostReduce) result.neoCostReduce = lineDef.neoCostReduce;
       if (lineDef.summonFrom) result.summonFrom = lineDef.summonFrom;

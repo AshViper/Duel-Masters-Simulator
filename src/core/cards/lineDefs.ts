@@ -20,6 +20,7 @@ import { REST_O } from './officialRestO';
 import { REST_P } from './officialRestP';
 import { REST_EX17 } from './officialRestEx17';
 import { REST_EX01 } from './officialRestEx01';
+import { REST_EXM } from './officialRestExMisc';
 import { REST_EX02 } from './officialRestEx02';
 import { REST_EX03 } from './officialRestEx03';
 import { REST_EX04 } from './officialRestEx04';
@@ -46,6 +47,7 @@ export interface LineDef {
   gZero?: CardDefinition['gZero'];
   foeCostCut?: boolean;
   condCost?: CardDefinition['condCost'];
+  attackSwap?: CardDefinition['attackSwap'];
   evolveSpec?: CardDefinition['evolveSpec'];
   neoEvolution?: CardFilter;
   neoCostReduce?: number;
@@ -99,6 +101,10 @@ const chosenInOppGrave = { owner: 'opponent' as const, zone: 'graveyard' as cons
 
 /** アプリに入っている定義。新しい定義はここに足す */
 export const BUILT_IN_LINE_DEFS: LineDefs = {
+  "このクリーチャーをバトルゾーンに出した時、自分のシールドを３枚まで見る。その中から、コスト３以下のキカイヒーローを１体、バトルゾーンに出してもよい。そうした場合、自分の山札の上から１枚目を、裏向きにして自分のシールドに加える。": {
+    note: 'シールドから踏み倒して、山札の上をシールドに足す',
+    abilities: [{ when: 'onSummon', effects: [{ type: 'move', target: { owner: 'self', zone: 'shield', count: 1, upTo: true, filter: { maxCost: 3, race: 'キカイヒーロー', cardType: 'creature' } }, to: 'battle' }, { type: 'ifChosen', then: [{ type: 'deckTopTo', count: 1, to: 'shield' }] }] }],
+  },
   ...REST_C,
   ...REST_F,
   ...REST_G,
@@ -127,6 +133,7 @@ export const BUILT_IN_LINE_DEFS: LineDefs = {
   ...REST_EX03,
   ...REST_EX02,
   ...REST_EX01,
+  ...REST_EXM,
   'このクリーチャーの攻撃の終わりに、自分のマナゾーンにあるカードの枚数よりコストが小さい、進化ではないクリーチャーを1体、自分のマナゾーンから出してもよい。': {
     note: '轟腕のR ダグラジャパニカン',
     abilities: [

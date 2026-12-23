@@ -489,6 +489,45 @@ const LINES: [RegExp, (m: RegExpMatchArray) => LineDef][] = [
   [/^このクリーチャーが出た時、相手の山札の上から1枚(?:目)?を見る$/, () => on({ when: 'onSummon', effects: [{ type: 'lookAtTop', count: 1, pickCount: 0, pickTo: 'none', restTo: 'top', deckOf: 'opponent' }] })],
   [/^このクリーチャーがクリーチャーを攻撃する時、このターン、このクリーチャーのパワーを\+(\d+)する$/, (m) =>
     on({ when: 'onAttack', condition: { type: 'attackingCreature', filter: {} }, effects: [{ type: 'powerMod', target: 'self', amount: +m[1] }] })],
+  // ── DM-23 ──
+  [/^このクリーチャーが出た時、進化クリーチャーの下にあるカードをすべて、持ち主の墓地に置く$/, () => on({ when: 'onSummon', effects: [{ type: 'stripAllUnder' }] })],
+  [/^自分の山札を見る。その中から好きなカードを1枚、自分の手札に加えてもよい。その後、山札をシャッフルする$/, () => cast({ type: 'move', target: { owner: 'self', zone: 'deck', count: 1, upTo: true }, to: 'hand' }, { type: 'shuffleDeck' })],
+  [/^このクリーチャーがブロックする時、バトルの後、このクリーチャーをアンタップする$/, () => ({ abilities: [{ when: 'onBlock', effects: [{ type: 'atAttackEnd', effects: [{ type: 'selfAction', action: 'untap' }] }] }] })],
+  [/^(?:メテオバーン[:：-])?このクリーチャーがバトルゾーンを離れる時、かわりにこのクリーチャーの下にあるカードを1枚(?:選び)?墓地に置いてもよい。そうしたら、このクリーチャーはバトルゾーンに(?:留まる|とどまる)$/, () =>
+    ({ replacements: [{ event: 'leaveBattle', subject: 'self', instead: 'payCards', pay: { from: 'under', count: 1, to: 'graveyard' }, optional: true }] })],
+  [/^このクリーチャーが出た時、(ティラノ・ドレイク)の上に置いた場合、相手の手札を見てその中から1枚選び、捨てさせる$/, (m) =>
+    on({ when: 'onSummon', condition: { type: 'underHas', filter: { race: m[1] } }, effects: [{ type: 'lookAtHand' }, { type: 'move', target: { owner: 'opponent', zone: 'hand', count: 1, chooser: 'controller' }, to: 'graveyard' }] })],
+  [/^このクリーチャーが攻撃する時、このクリーチャーの下にあるカードをすべて見せてもよい。その中にドラゴンがあれば、相手のアンタップしているクリーチャーを1体破壊する$/, () =>
+    on({ when: 'onAttack', optional: true, condition: { type: 'underHas', filter: { race: 'ドラゴン' } }, effects: [{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { tapped: false } } }] })],
+  [/^このクリーチャーが出た時、自分の(.+?)1体につき相手のクリーチャーを1体選んでもよい$/, (m) =>
+    on({ when: 'onSummon', effects: [{ type: 'repeat', per: { who: 'self', zone: 'battle', filter: { race: m[1] } }, unit: 1, effects: [{ type: 'tap', target: { owner: 'opponent', zone: 'battle', count: 1, upTo: true, filter: { tapped: false } } }] }] })],
+  [/^選んだクリーチャーをすべてタップする$/, () => cast({ type: 'tap', target: { owner: 'opponent', zone: 'battle', count: 'all', ref: 'chosen' } })],
+  [/^このクリーチャーが出た時、自分の(.+?)と同じ数だけ、自分の山札の上にあるカードを見る。その中から1枚を自分の手札に加え、残りを好きな順序で山札の一番下に戻す$/, (m) =>
+    on({ when: 'onSummon', effects: [{ type: 'lookAtTop', count: 0, countOf: { who: 'self', zone: 'battle', filter: { race: m[1] } }, pickCount: 1, mustPick: true, pickTo: 'hand', restTo: 'deckBottom', ordered: true }] })],
+  [/^相手が「S・トリガー」を使った時、カードを2枚まで引いてもよい$/, () => on({ when: 'onShieldTriggerUsed', who: 'opponent', effects: [{ type: 'draw', count: 2, upTo: true }] })],
+  [/^相手が「S・トリガー」を使った時、自分の山札の上から1枚をマナゾーンに置いてもよい$/, () => on({ when: 'onShieldTriggerUsed', who: 'opponent', optional: true, effects: [{ type: 'addManaFromDeck', count: 1 }] })],
+  [/^相手は、自身のシールドの「S・トリガー」を使った時、手札を1枚選び、捨てる$/, () => on({ when: 'onShieldTriggerUsed', who: 'opponent', effects: [{ type: 'move', target: { owner: 'opponent', zone: 'hand', count: 1, chooser: 'owner' }, to: 'graveyard' }] })],
+  [/^このクリーチャーが出た時、ターンの終わりまで、相手のタップしているクリーチャーすべてのパワーを、自分の(.+?)1体につき-(\d+)する$/, (m) =>
+    on({ when: 'onSummon', effects: [{ type: 'powerMod', target: { owner: 'opponent', zone: 'battle', count: 'all', filter: { tapped: true } }, amount: -Number(m[2]), perCount: { who: 'self', zone: 'battle', filter: { race: m[1] } } }] })],
+  [/^このクリーチャーが出た時、相手は種族を1つ選ぶ。選ばれた種族以外のクリーチャーとバトルする時、自分のクリーチャーのパワーを\+(\d+)する$/, (m) =>
+    ({ abilities: [{ when: 'onSummon', effects: [{ type: 'chooseRace', byOpponent: true }] }], statics: [{ type: 'powerMod', amount: +m[1], battleOnly: true, vsNotChosenRace: true, appliesTo: { owner: 'self' } }] })],
+  [/^このクリーチャーが出た時、自分のシールドを3枚まで見る$/, () => on({ when: 'onSummon', effects: [] })],
+  [/^その中から、コスト(\d+)以下の(.+?)を1体、バトルゾーンに出してもよい。そうしたら、自分の山札の上から1枚を、裏向きにして自分のシールドに加える$/, (m) =>
+    cast({ type: 'move', target: { owner: 'self', zone: 'shield', count: 1, upTo: true, filter: { maxCost: +m[1], race: m[2], cardType: 'creature' } }, to: 'battle' }, { type: 'ifChosen', then: [{ type: 'deckTopTo', count: 1, to: 'shield' }] })],
+  [/^自分のマナゾーンのカードが、相手によって墓地に置かれる時、そのカードをマナゾーンに戻してもよい$/, () =>
+    on({ when: 'onManaBuriedByFoe', optional: true, effects: [{ type: 'move', target: { owner: 'self', zone: 'graveyard', count: 'all', ref: 'event' }, to: 'mana' }] })],
+  [/^このクリーチャーが出た時、自分の山札の上から3枚を見る。その中から、コスト(\d+)以下の(.+?)を1体バトルゾーンに出し、残りを好きな順序で山札の上に戻してもよい$/, (m) =>
+    on({ when: 'onSummon', effects: [{ type: 'lookAtTop', count: 3, pickCount: 1, pickFilter: { maxCost: +m[1], race: m[2], cardType: 'creature' }, pickTo: 'battle', restTo: 'top', ordered: true }] })],
+  [/^相手のターン中、自分の他の(.+?)が破壊された時、相手は自身のシールドを1枚選び、持ち主の墓地に置く$/, (m) =>
+    on({ when: 'onOtherDestroyed', who: 'self', filter: { race: m[1] }, condition: { type: 'opponentTurn' }, effects: [{ type: 'move', target: { owner: 'opponent', zone: 'shield', count: 1, chooser: 'owner' }, to: 'graveyard' }] })],
+  [/^このクリーチャーが出た時、コスト(\d+)以下の(.+?)の中から1体を破壊してもよい$/, (m) =>
+    on({ when: 'onSummon', effects: [{ type: 'destroy', target: { owner: 'any', zone: 'battle', count: 1, upTo: true, filter: { maxCost: +m[1], anyOf: m[2].split('、').map((race) => ({ race })) } } }] })],
+  [/^このクリーチャーが出た時、各プレイヤーは自身の山札の上から1枚を、それぞれのマナゾーンに置く$/, () =>
+    on({ when: 'onSummon', effects: [{ type: 'addManaFromDeck', count: 1 }, { type: 'deckTopTo', count: 1, to: 'mana', who: 'opponent' }] })],
+  [/^自分の(.+?)または(.+?)が攻撃してブロックされなかった時、相手は自身の手札を1枚選び、捨てる$/, (m) =>
+    on({ when: 'onOwnUnblocked', filter: { anyOf: [{ race: m[1] }, { race: m[2] }] }, effects: [{ type: 'move', target: { owner: 'opponent', zone: 'hand', count: 1, chooser: 'owner' }, to: 'graveyard' }] })],
+  [/^自分の(.+?)または(.+?)が破壊される時、墓地に置くかわりに自分のマナゾーンに置いてもよい$/, (m) =>
+    ({ replacements: [{ event: 'destroyed', subject: 'anyOwn', filter: { anyOf: [{ race: m[1] }, { race: m[2] }] }, instead: 'toMana', optional: true }] })],
   // ── DM-22 ──
   [/^自分の(ドリームメイト)の召喚コストを(\d+)少なくしてもよい。ただし、コストは1より小さくならない$/, (m) => statics({ type: 'costMod', amount: -Number(m[2]), minCost: 1, appliesTo: { owner: 'self', filter: { race: m[1], cardType: 'creature' } } })],
   [/^進化クリーチャーを1体選び、その下にあるカードをすべて、持ち主の手札に戻す$/, () => cast({ type: 'choose', target: { owner: 'any', zone: 'battle', count: 1, filter: { cardType: 'evolution' } } }, { type: 'returnUnderOfChosen' })],

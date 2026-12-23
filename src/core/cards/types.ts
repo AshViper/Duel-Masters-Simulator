@@ -1276,6 +1276,10 @@ export type EffectDef =
   | { type: 'deckUnderChosen'; count: number }
   /** 自分のシールドをすべて裏向きにしてシャッフルする */
   | { type: 'shuffleShields' }
+  /** いまバトルを始めた2体を手札に戻す */
+  | { type: 'returnBattlers' }
+  /** バトルゾーンの全クリーチャーの下のカードを墓地に置く */
+  | { type: 'stripAllUnder' }
   /** 直前に選んだ進化クリーチャーの下のカードをすべて、持ち主の手札に戻す */
   | { type: 'returnUnderOfChosen' }
   | { type: 'launcherE'; race: string; tapped?: number; step?: number; /** タップしたクリーチャーを「選んだ」ものにして続ける */ then?: EffectDef[] }
@@ -1611,7 +1615,7 @@ export type StaticAbility = (
   /** perCount: amount を「〜1枚につき」の数だけ掛ける */
   | { type: 'drawSecondToMana' } // 相手が引く、そのターン2枚目以降はかわりにマナゾーンへ
   | { type: 'creatureUntapLimit'; who: 'self' | 'opponent' | 'both'; max: number }
-  | { type: 'powerMod'; /** 自分の他のタップしているクリーチャーのパワーを足す */ addOtherTapped?: boolean; addFoeMaxPrinted?: boolean; /** amount を、そのクリーチャーが持つ文明の数だけ掛ける */ perOwnCiv?: boolean; amount: number; appliesTo: Applies; attackingOnly?: boolean; perCount?: Quantity; battleOnly?: boolean; /** この条件を満たす間だけ */ condition?: Condition; /** パワーを2倍にする（amount は使わない） */ double?: boolean }
+  | { type: 'powerMod'; /** 自分の他のタップしているクリーチャーのパワーを足す */ addOtherTapped?: boolean; /** バトル相手が、発生源が選ばせた種族でない時だけ */ vsNotChosenRace?: boolean; addFoeMaxPrinted?: boolean; /** amount を、そのクリーチャーが持つ文明の数だけ掛ける */ perOwnCiv?: boolean; amount: number; appliesTo: Applies; attackingOnly?: boolean; perCount?: Quantity; battleOnly?: boolean; /** この条件を満たす間だけ */ condition?: Condition; /** パワーを2倍にする（amount は使わない） */ double?: boolean }
   | { type: 'grantKeyword'; keywords: Keywords; appliesTo: Applies }
   /**
    * 手札のカードのコストを増減する。コストは minCost（既定1）未満にならない。

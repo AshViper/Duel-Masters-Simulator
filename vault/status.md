@@ -4,6 +4,7 @@ updated: 2026-12-23
 ---
 
 - 2026-12-24：公式カード DMC（c01〜c68）は手動0。詳細は log/2026-12-23.md
+- 2026-12-24：公式カード EX は 23ex3 の1枚（実物の手を使う能力）以外すべて手動0。詳細は log/2026-12-24.md
 # 今の状況
 
 > 作業が終わるたびに更新する。古くなった行は消す（履歴は log/ と git に残る）。
@@ -24,10 +25,12 @@ updated: 2026-12-23
 
 ## やりかけ・気になる点
 - 2026-12-24 X・Rの商品：x26〜x12・r23〜r08s は手動0（`officialRestX.ts` と `officialRestY.ts`、worktree `F:/Git/dm-xr` の `auto-xr`）。実アプリは未確認。次は r08 → x13 → r07。落とし穴は `log/2026-12-24.md`
+- 2026-12-24 旧弾（無印から順）：DM-01〜23 は手動0。次は DM-24（手動64枚。O・ドライブ、マナ8枚タップ、文明を足す能力）。worktree `F:\Git\dm-classic`（ブランチ auto-dm01）。実アプリは未確認。
+- 2026-12-24 X・Rの商品：x26〜x14・r23〜r09 は手動0（`officialRestX.ts` と `officialRestY.ts`、worktree `F:/Git/dm-xr` の `auto-xr`）。実アプリは未確認。次は r08s → x12 → r08。落とし穴は `log/2026-12-24.md`
 - 2026-12-23 rp10 は手動0（`officialRestK.ts`、テスト `cards.restK.test.ts` は1枚ずつエンジンで動かして確認）。実アプリは未確認
 - 2026-12-23 rp09 は手動0（`officialRestL.ts`、テスト `cards.restL.test.ts`）。実アプリは未確認
 - 2026-12-23 rp08 は手動0（`officialRestM.ts`、テスト `cards.restM.test.ts`）。実アプリは未確認
-- 2026-12-23 rp07 は手動0（`officialRestN.ts`、テスト `cards.restN.test.ts`）。実アプリは未確認。rp06 も手動0（2026-12-24、`officialRestO.ts`）。rp05 も手動0（2026-12-24、`officialRestP.ts`）。次は rp04
+- 2026-12-23 rp07 は手動0（`officialRestN.ts`、テスト `cards.restN.test.ts`）。実アプリは未確認。rp06 も手動0（2026-12-24、`officialRestO.ts`）。rp05 も手動0（2026-12-24、`officialRestP.ts`）。次は rp04（rp04s 手動40・rp04m 手動16、キズナの読み取りは修正済み）
 - 2026-12-23 rp11 は手動0（`officialRestJ.ts`、テスト `cards.restJ.test.ts`）。テストは代表の文だけで、実アプリは未確認。超GR3枚召喚の残りの並べ替えは選べない（元の順で下に置く）。`src/__scratch__` の古い調査テストと型エラーは残ったまま
 - **公式カードを新しい商品から順に全自動にしていく（長期）**。手順は [[howto/official-cards]] の「新しい順の確認」、商品ごとの進み具合は [[handoff]]。実アプリは未確認
 - 2026-12-23 依頼の読めない50文を自動化（decisions、テスト `cards.sample31.test.ts`）。実アプリは未確認（山札の上から実行するボタンも）。O・ドライブの支払い時期などは簡略化

@@ -941,6 +941,11 @@ function powerImpl(state: GameState, reg: CardRegistry, iid: string, noAttacker 
   const battling = !!cb && (cb.attacker === iid || cb.blocker === iid || (cb.target.kind === 'creature' && cb.target.iid === iid));
   for (const a of activeStatics(state, reg)) {
     const s = a.static;
+    if (s.type === 'powerMod' && s.vsNotChosenRace) {
+      const foe = cb && (cb.attacker === iid ? (cb.blocker ?? (cb.target.kind === 'creature' ? cb.target.iid : undefined)) : cb.attacker);
+      const race = state.cards[a.source]?.chosenRace;
+      if (!foe || !race || !battling || def(state, reg, foe).races.includes(race)) continue;
+    }
     if (s.type === 'powerMod' && s.addOtherTapped && a.source === iid && (!s.attackingOnly || attacking)) p += battleCards(state, reg, inst.owner).filter((x) => x !== iid && state.cards[x].tapped).reduce((sum, x) => sum + staticPower(state, reg, x), 0);
     if (s.type === 'powerMod' && s.addFoeMaxPrinted && a.source === iid) p += Math.max(0, ...battleCards(state, reg, inst.owner === 0 ? 1 : 0).map((x) => def(state, reg, x).power ?? 0));
     if (s.type === 'powerMod' && (!s.attackingOnly || attacking) && (!s.battleOnly || battling) && appliesToCreature(state, reg, a, s.appliesTo, iid)) {
