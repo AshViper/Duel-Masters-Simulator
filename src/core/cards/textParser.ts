@@ -3536,8 +3536,9 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
   // バズレンダ：「バズレンダ [cc02]」の行と、[OL] で始まる能力の行を組にして読む
   let buzz: { cost: number; key: string } | null = null;
   let drive = false;
+  let oldDrive: { civ: Civilization; amount: number; key: string } | null = null;
   // 「（このクリーチャー／これをクロスしたクリーチャー）で攻撃するかわりに、タップして次の能力を使ってもよい」：次の行がその能力
-  let pendingTap: { viaEquip: boolean; key: string; lendTo?: CardFilter } | null = null;
+  let pendingTap: { viaEquip: boolean; key: string; lendTo?: CardFilter; mana?: number } | null = null;
   // シールド・フォース：{l} で始まる行は、選んだシールドがある間だけ働く
   const labelConds: Record<string, Condition> = {};
   const lines = splitAbilityLines(text);
@@ -3572,7 +3573,9 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       }
       const effects = parseOverloadBody(nfkc.replace(/^(?:\{[a-zA-Z]+\}|[a-zA-Z](?![a-zA-Z]))\s*/, ''), options);
       if (effects) {
-        result.abilities.push(tap.lendTo ? { when: 'onTapLent', filter: tap.lendTo, effects } : { when: 'onTapAbility', effects, ...(tap.viaEquip ? { viaEquip: true } : {}) });
+        result.abilities.push(tap.lendTo ? { when: 'onTapLent', filter: tap.lendTo, effects }
+          : tap.mana ? { when: 'onTapAbility', condition: { type: 'compare', left: { who: 'self', zone: 'mana', filter: { tapped: false } }, op: '>=', right: tap.mana }, effects: [{ type: 'payMana', amount: tap.mana, then: effects }] }
+          : { when: 'onTapAbility', effects, ...(tap.viaEquip ? { viaEquip: true } : {}) });
         result.parsedLines.push(tap.key, key);
       } else result.manualLines.push(tap.key, key);
       continue;
@@ -3656,10 +3659,35 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       pendingTap = { viaEquip: tapM[1] !== 'この', key: rawLine };
       continue;
     }
+    const tapMana = kind === 'creature' && !options.length ? modernWording(nfkc).replace(/\s+/g, '').match(/^このクリーチャーで攻撃する[代か]わりに、このクリーチャーと自分のマナゾーンの、?(?:タップされていない|アンタップしている)カードを?(\d+)枚(?:を)?タップして、次の能力を使ってもよい。?$/) : null;
+    if (tapMana) {
+      pendingTap = { viaEquip: false, key: rawLine, mana: Number(tapMana[1]) };
+      continue;
+    }
     // 「自分の闇のクリーチャーをタップし、攻撃する代わりに次の能力を使ってもよい」：次の行が、他のクリーチャーにも使わせる能力
     const lendM = kind === 'creature' && !options.length ? nfkc.replace(/\s+/g, '').match(/^(?:このクリーチャーがバトルゾーンにある間、)?(?:バトルゾーンにある)?自分の([光水闇火自])然?のクリーチャーをタップし、攻撃する[代か]わりに次の能力を使ってもよい。?$/) : null;
     if (lendM) {
       pendingTap = { viaEquip: false, key: rawLine, lendTo: { civilization: CIV[lendM[1] === '自' ? '自然' : lendM[1]] } };
+      continue;
+    }
+    // 旧い書き方の O・ドライブ：見出し「O・ドライブ 水x4」の次の行が、追加で支払った時の能力
+    const driveHead = nfkc.match(/^O・ドライブ\s*([光水闇火]|自然)x(\d+)/);
+    if (driveHead) {
+      oldDrive = { civ: CIV[driveHead[1]], amount: Number(driveHead[2]), key: rawLine };
+      continue;
+    }
+    if (oldDrive) {
+      const d = oldDrive;
+      oldDrive = null;
+      const body = parseAbilityText(rawLine, kind);
+      if (body.abilities.length && !body.manualLines.length && !body.statics.length && body.abilities.every((a) => a.when === 'onCast' || a.when === 'onSummon')) {
+        result.abilities.push(...body.abilities.map((a) => ({
+          ...a,
+          ...(a.when === 'onSummon' ? { condition: { type: 'entry' as const, self: true, summoned: true } } : {}),
+          effects: [{ type: 'optional' as const, effects: [{ type: 'payMana' as const, amount: d.amount, civs: [d.civ], then: a.effects }] }],
+        })));
+        result.parsedLines.push(d.key, rawLine);
+      } else result.manualLines.push(d.key, rawLine);
       continue;
     }
     // O・ドライブ：「{o} [ll01] このクリーチャーが出た時、〜」の能力は、そのコストを追加で支払った時に得る
@@ -3926,6 +3954,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
   markOnce();
   // [OL] の行がなかったバズレンダ、次の行がなかった「タップして次の能力を使う」は手動
   if (buzz) result.manualLines.push(buzz.key);
+  if (oldDrive) result.manualLines.push(oldDrive.key);
   if (pendingTap) result.manualLines.push(pendingTap.key);
   if (soul) result.soul = { keywords: soul.keywords, abilities: soul.abilities, statics: soul.statics, replacements: soul.replacements };
   return result;
@@ -5550,6 +5579,11 @@ function parseEvolveSpec(t: string): { spec: EvolveSpec; star: boolean; gneo: bo
   else if ((m = body.match(/^コストの合計が(\d+)以上になるように、(?:自分の)?(.+?)1体以上の上に置く$/))) spec = make(['battle'], m[2], 1, { atLeast: true, minCostTotal: n(m[1]) });
   else if ((m = body.match(/^進化元のカードが\d+枚以上になるように、(?:自分の)?(.+?)1体以上の上に置く$/))) spec = make(['battle'], m[1], 1, { atLeast: true });
   else if ((m = body.match(/^(?:自分の)?(.+?)を(\d+)体以上重ねた上に置く$/))) spec = make(['battle'], m[1], n(m[2]), { atLeast: true });
+  // 旧い進化V：「自分の光のクリーチャー1体と自然のクリーチャー1体を重ねた上に置く」
+  else if ((m = body.match(/^自分の(.+?)1体と(.+?)1体を重ねた上に置く$/))) {
+    const slots = [evolveFilter(m[1]), evolveFilter(m[2])];
+    spec = slots[0] && slots[1] ? { zones: ['battle'], count: 2, slots: slots as CardFilter[] } : null;
+  }
   else if ((m = body.match(/^(.+?)(?:いずれか)?(\d+)体を重ねた上に置く$/))) spec = make(['battle'], m[1], n(m[2]));
   else if ((m = body.match(/^(?:自分の)?(.+?)(\d+)体(以上)?の上に置く$/))) spec = make(['battle'], m[1], n(m[2]), m[3] ? { atLeast: true } : {});
   return spec && { spec, star: label.includes('スター'), gneo: label.includes('G-NEO') };

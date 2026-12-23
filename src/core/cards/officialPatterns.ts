@@ -485,6 +485,8 @@ const DEST: Record<string, MoveDest> = { 出す: 'battle', 手札に戻す: 'han
 
 const SENTENCES: [RegExp, (m: M) => EffectDef[] | null][] = [
   ...X_SENTENCES,
+[/^相手もカードを1枚、自身のマナゾーンから手札に戻す$/, () => [{ type: 'move', target: { owner: 'opponent', zone: 'mana', count: 1, chooser: 'opponent' }, to: 'hand' }]],
+[/^パワーが(\d+)より大きい相手のクリーチャーを1体選び、持ち主の手札に戻す$/, (m) => [{ type: 'move', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { minPower: +m[1] + 1 } }, to: 'hand' }]],
 // single2
 // US パンク
 [/^こうして破壊した数だけ、カードを引き、手札からエグザイル・クリーチャーを出す$/, () => [

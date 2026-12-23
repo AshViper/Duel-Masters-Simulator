@@ -508,6 +508,8 @@ export type Condition =
   | { type: 'paidWithRace'; race: string }
   /** バトルゾーンにあるカード（両方のプレイヤー）の文明の種類が min 以上（「バトルゾーンに5文明すべてのカードがそろっていれば」） */
   /** manaOf: バトルゾーンのかわりに、そのプレイヤーのマナゾーンのカードの文明を数える（「自分のマナゾーンにすべての文明が揃っていれば」） */
+  /** バトルゾーンのクリーチャーの文明の数が、相手より多い */
+  | { type: 'moreCivsThanFoe' }
   | { type: 'civsInBattle'; min: number; manaOf?: 'self' | 'opponent' }
   /** シールド・フォースで選んだシールドが、まだシールドゾーンにある */
   | { type: 'shieldForce' }
@@ -677,6 +679,8 @@ export type EffectDef =
   | { type: 'revealMatching'; count: number; filter: CardFilter; allBonus?: boolean; /** 表向きにしたカードがすべて filter に合えば行う */ allThen?: { filter: CardFilter; effects: EffectDef[] } }
   /** upTo: 0〜count 枚の範囲で引く枚数を選ぶ（「N枚まで引く」） */
   /** who: chosenOwner は直前に選んだカードの持ち主が引く（「その持ち主は、それを山札の下に置き、カードを1枚引く」） */
+  /** 山札の上 count 枚を表向きにし、filter に合う1枚につき、このターン自分のパワーを amount 上げる。その後、好きな順で上に戻す */
+  | { type: 'powerPerTop'; count: number; filter: CardFilter; amount: number }
   | { type: 'draw'; count: number; upTo?: boolean; /** both: 各プレイヤー（ターンプレイヤーから） */ who?: 'chosenOwner' | 'both' | 'opponent'; noReplace?: boolean }
   | { type: 'addManaFromDeck'; count: number }
   | { type: 'addShieldFromDeck'; count: number; faceUp?: boolean }
@@ -867,7 +871,7 @@ export type EffectDef =
   | { type: 'keepOneEachToDeck'; /** 残さなかったカードは破壊する */ destroy?: boolean; step?: number; kept?: string[]; moved?: string[] }
   /** 山札の上から1枚目を公開し、クリーチャーなら出してもよい／呪文なら唱えてもよい／それ以外は otherwise へ */
   /** mustPlay: クリーチャーなら確認せずに出す（「それがクリーチャーなら、バトルゾーンに出す」） */
-  | { type: 'revealTopCard'; /** elseHand：進化クリーチャーは出さず手札へ */ nonEvolutionOnly?: boolean; ifCreature?: 'battle'; ifSpell?: 'cast'; /** mana：クリーチャーでなければ。hand：呪文でなければ */ otherwise?: 'mana' | 'hand'; mustPlay?: boolean; /** この種族なら出してもよい、違えばマナゾーンへ */ ifRace?: string; /** ifRace に合わない時の行き先（既定はマナゾーン） */ ifRaceElse?: 'hand'; /** クリーチャーでなければ手札に加える */ elseHand?: boolean; /** ifCreature をエレメント（フィールド・タマシード・進化も）に広げる */ elements?: boolean }
+  | { type: 'revealTopCard'; /** 相手の山札の上を使う。呪文なら自分が唱え、そうでなければ山札の下 */ foe?: boolean; /** elseHand：進化クリーチャーは出さず手札へ */ nonEvolutionOnly?: boolean; ifCreature?: 'battle'; ifSpell?: 'cast'; /** mana：クリーチャーでなければ。hand：呪文でなければ */ otherwise?: 'mana' | 'hand'; mustPlay?: boolean; /** この種族なら出してもよい、違えばマナゾーンへ */ ifRace?: string; /** ifRace に合わない時の行き先（既定はマナゾーン） */ ifRaceElse?: 'hand'; /** クリーチャーでなければ手札に加える */ elseHand?: boolean; /** ifCreature をエレメント（フィールド・タマシード・進化も）に広げる */ elements?: boolean }
   /** 相手に自分のシールドを1つ選ばせて見る。呪文ならコストを支払わずに唱えてもよい（ラッキー・ダーツ） */
   | { type: 'shieldGamble' }
   /** 超魂レイド：山札の上から3枚を表向きにし、このクリーチャーの進化元になれるカードを1枚この下に置いてもよい。残りは山札の下へ */
@@ -1330,6 +1334,7 @@ export const TRIGGER_EVENTS = [
   'onTurnEnd',
   'onBlock',
   'onBattleWin',
+  'onBattle',
   /** このクリーチャーの [OL] 能力（バズレンダ）を使った時 */
   'onBuzzRenda',
   /** 「ムゲンクライム」でこのクリーチャーをタップした時 */
@@ -1834,7 +1839,7 @@ export type StaticAbility = (
   /** filter: そのカードを実行する（支払う）時だけ（「自分の生徒会組カードを実行する時、〜すべての文明を持つかのようにタップしてもよい」） */
   /** which: マナゾーンのカードのうち、これに合うものだけ（「自分のマナゾーンにあるツインパクトカードを、すべての文明のカードとして扱う」） */
   /** zone: そのゾーンのカードを実行する時だけ */
-  | { type: 'manaAllCivs'; filter?: CardFilter; which?: CardFilter; /** マナゾーンにあるこのカードだけ（このカード自身の能力） */ inMana?: boolean; zone?: 'hyperspatial' }
+  | { type: 'manaAllCivs'; /** すべてではなく、この文明だけを足す */ only?: Civilization[]; filter?: CardFilter; which?: CardFilter; /** マナゾーンにあるこのカードだけ（このカード自身の能力） */ inMana?: boolean; zone?: 'hyperspatial' }
   /** このクリーチャーが出た時に選んだ名前（chooseName）を持つクリーチャーの能力をすべて無視する（《神聖龍 エモーショナル・ハードコア》） */
   | { type: 'ignoreNamed' }
   /** 相手のクリーチャーがシールドを1つ以上ブレイクする時、かわりにこの（城の）シールドをブレイクさせてもよい（《我竜塔第一層 セイント・キャッスル》） */
@@ -1988,6 +1993,8 @@ export interface ReplacementAbility {
   instead: 'foeTopParity' | 'effects' | 'discardSelf' | 'revealOdd' | 'gearBack' | 'toDeckShuffle' | 'toHand' | 'toMana' | 'toShield' | 'toDeckBottom' | 'toDeckTop' | 'destroySelf' | 'stay' | 'escape' | 'shedUnder' | 'seal' | 'destroyOther' | 'shedTop' | 'unflip' | 'faceUpShieldToGrave' | 'faceUpShieldDown' | 'awakenSelf' | 'detachGear' | 'avertCost' | 'underToDeckBottom' | 'payCards' | 'destroyOwn' | 'discardAllUnder' | 'evolveFromHand' | 'forbiddenCores' | 'shieldToGrave' | 'foeBreaksShield' | 'releaseCellToHyper' | 'millCheck' | 'selfToMana' | 'tapSelf' | 'tapSource' | 'flipSource' | 'underSource';
   /** unflip: 下のカードをすべて墓地に置いてから裏返す */
   discardUnder?: boolean;
+  /** 離れる代わりの移動の前に、下のカードをこのゾーンに置く */
+  underTo?: 'mana';
   /** instead: 'toMana'：タップして置く */
   tapped?: boolean;
   /** millCheck：山札の上から1枚を墓地に置き、それが millFilter に合えばバトルゾーンにとどまる（《インフィニティ・ドラゴン》） */

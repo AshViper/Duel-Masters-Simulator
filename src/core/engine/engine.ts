@@ -2509,7 +2509,8 @@ export class Ctx {
           task.announced = true;
           const watch = [task.attacker, task.defender].flatMap((x) => battleAndFields(s, this.reg, s.cards[x].owner).filter((b) => def(s, this.reg, b).abilities?.some((ab) => ab.when === 'onOwnBattle')).map((b) => [b, x]));
           const attacking = s.combat?.attacker === task.attacker;
-          if (watch.length || attacking) {
+          const own = [task.attacker, task.defender].filter((x) => def(s, this.reg, x).abilities?.some((ab) => ab.when === 'onBattle'));
+          if (watch.length || attacking || own.length) {
             this.insertFront(task);
             const losing = (x: string) => {
               const y = x === task.attacker ? task.defender : task.attacker;
@@ -2520,6 +2521,7 @@ export class Ctx {
             };
             // バイオ・T：自分のクリーチャーが攻撃してバトルが始まった時
             if (attacking) this.offerHandTriggers(s.cards[task.attacker].owner, (ht) => ht.when === 'ownBattle' && matchFilter(s, this.reg, task.attacker, ht.filter), task.attacker);
+            for (const x of own) this.triggerFrom(x, 'onBattle');
             for (const [b, x] of watch) this.triggerFrom(b, 'onOwnBattle', (ab) => matchFilter(s, this.reg, x, ab.filter, b) && (!ab.ifLosing || losing(x)), x);
             this.flushTriggers();
             return false;
@@ -4010,6 +4012,11 @@ export class Ctx {
             this.placeOnShield(task.iid);
             this.emit({ type: 'CREATURE_LEFT', player: inst.owner, iid: task.iid, to: 'shield' });
             return false;
+          }
+          if (ability.underTo) for (const u of [...inst.under]) {
+            inst.under.splice(inst.under.indexOf(u), 1);
+            s.cards[u].zone = ability.underTo;
+            s.players[s.cards[u].owner].zones[ability.underTo].push(u);
           }
           const to: ZoneName = ability.instead === 'toHand' ? 'hand' : ability.instead === 'toMana' ? 'mana' : ability.instead === 'toShield' ? 'shield' : 'deck';
           this.moveCard(task.iid, to, { toTop: ability.instead !== 'toDeckBottom' });
@@ -8433,12 +8440,24 @@ export class Ctx {
         this.log(`${d.name} を手札に加えた`, controller);
         return false;
       }
+      case 'powerPerTop': {
+        const tops = s.players[controller].zones.deck.slice(-e.count);
+        const hit = tops.filter((x) => matchFilter(s, this.reg, x, e.filter, source)).length;
+        this.log(`山札の上から ${tops.map((x) => this.name(x)).join('、')} を公開`, controller);
+        this.insertFront(...this.effectTasks(controller, source, [{ type: 'powerMod', target: 'self', amount: e.amount * hit }, { type: 'lookAtTop', count: e.count, pickCount: 0, pickTo: 'none', restTo: 'top' }]));
+        return false;
+      }
       case 'revealTopCard': {
-        const top = this.topOfDeck(controller);
+        const top = this.topOfDeck(e.foe ? other(controller) : controller);
         if (!top) return false;
         const d = def(s, this.reg, top);
         s.cards[top].faceUp = true;
         this.log(`山札の上から ${d.name} を公開`, controller);
+        if (e.foe) {
+          if (d.type === 'spell') this.playFree(controller, top, 'spell');
+          else this.moveCard(top, 'deck');
+          return false;
+        }
         if (e.elseHand) {
           if (isCreatureType(d.type) && !(e.nonEvolutionOnly && d.type === 'evolution')) {
             this.playFree(controller, top, 'creature');
@@ -9765,7 +9784,7 @@ export class Ctx {
       case 'CARD_DRAWN': {
         const drawn = s.players[e.player].drawnThisTurn ?? 1;
         if (s.cards[e.iid]?.zone === 'hand') this.triggerFrom(e.iid, 'onSelfDrawn');
-        for (const iid of battleAll()) this.triggerFrom(iid, 'onDraw', (ab) => this.whoMatches(ab.who, s.cards[iid].owner, e.player) && drawn >= (ab.minDrawCount ?? 1) && (!ab.firstDrawOwnTurn || (drawn === 1 && e.player === s.activePlayer)) && !(ab.exceptTurnDraw && drawn === 1 && e.player === s.activePlayer));
+        for (const iid of battleAll()) this.triggerFrom(iid, 'onDraw', (ab) => this.whoMatches(ab.who, s.cards[iid].owner, e.player) && drawn >= (ab.minDrawCount ?? 1) && (!ab.firstDrawOwnTurn || (drawn === 1 && e.player === s.activePlayer)) && !(ab.exceptTurnDraw && drawn === 1 && e.player === s.activePlayer), e.iid);
         break;
       }
       case 'CREATURE_SUMMONED':

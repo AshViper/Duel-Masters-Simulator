@@ -418,11 +418,11 @@ const ALL_CIVS: Civilization[] = ['light', 'water', 'darkness', 'fire', 'nature'
 export function manaHasAllCivs(state: GameState, reg: CardRegistry, player: PlayerId, forIid?: string, manaIid?: string): boolean {
   // filter つき：そのカードを支払う時だけ（「自分の生徒会組カードを実行する時」）
   // 「マナゾーンにあるこのカードをすべての文明を持つかのようにタップしてもよい」：そのカード自身の能力
-  if (manaIid && forIid && def(state, reg, manaIid).statics?.some((x) => x.type === 'manaAllCivs' && x.inMana && (!x.filter || matchFilter(state, reg, forIid, x.filter, manaIid, true)))) return true;
+  if (manaIid && forIid && def(state, reg, manaIid).statics?.some((x) => x.type === 'manaAllCivs' && !x.only && x.inMana && (!x.filter || matchFilter(state, reg, forIid, x.filter, manaIid, true)))) return true;
   return state.players[player].zones.battle.some(
     (b) =>
       !!reg[state.cards[b].cardId]?.statics?.some(
-        (x) => x.type === 'manaAllCivs' && !x.inMana && (!x.zone || (!!forIid && state.cards[forIid]?.zone === x.zone)) && (!x.filter || (!!forIid && matchFilter(state, reg, forIid, x.filter, b, true))) && (!x.which || (!!manaIid && matchFilter(state, reg, manaIid, x.which, b, true))),
+        (x) => x.type === 'manaAllCivs' && !x.only && !x.inMana && (!x.zone || (!!forIid && state.cards[forIid]?.zone === x.zone)) && (!x.filter || (!!forIid && matchFilter(state, reg, forIid, x.filter, b, true))) && (!x.which || (!!manaIid && matchFilter(state, reg, manaIid, x.which, b, true))),
       ),
   );
 }
@@ -431,7 +431,11 @@ export function manaHasAllCivs(state: GameState, reg: CardRegistry, player: Play
 function payCivs(state: GameState, reg: CardRegistry, m: string, allCivs: boolean): Civilization[] {
   if (allCivs || (state.cards[m].zone === 'battle' && keywords(state, reg, m).tapAsMana) || manaHasAllCivs(state, reg, state.cards[m].owner, undefined, m)) return ALL_CIVS;
   // 裏向きのマナ（水晶チャージャー）は文明を持たない
-  return state.cards[m].faceUp === false ? [] : manaCivilizations(def(state, reg, m));
+  if (state.cards[m].faceUp === false) return [];
+  // 「マナゾーンにある自然のカードは、光または火のカードでもある」
+  const added = state.players[state.cards[m].owner].zones.battle.flatMap((b) => (reg[state.cards[b].cardId]?.statics ?? []).flatMap((x) => (x.type === 'manaAllCivs' && x.only && (!x.which || matchFilter(state, reg, m, x.which, b)) ? x.only : [])));
+  const own = manaCivilizations(def(state, reg, m));
+  return added.length ? [...new Set([...own, ...added])] : own;
 }
 
 /** 種族の条件。「マジック＋アビス・メクレイド」の「+」はどれか1つを含めばよい（保存済みカードの解析結果もこの形） */
@@ -1775,6 +1779,10 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       return state.players[controller].ownDestroyedThisTurn === 1;
     case 'selfAttacking':
       return !!source && state.combat?.attacker === source;
+    case 'moreCivsThanFoe': {
+      const kinds = (p: PlayerId) => new Set(state.players[p].zones.battle.flatMap((b) => def(state, reg, b).civilizations).filter((cv) => cv !== 'zero')).size;
+      return kinds(controller) > kinds(other(controller));
+    }
     case 'civsInBattle': {
       const civs = new Set<string>();
       // 「自分のマナゾーンにすべての文明が揃っていれば」：そのプレイヤーのマナゾーン（裏向きのカードは文明を持たない）
