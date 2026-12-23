@@ -1078,7 +1078,7 @@ export class Ctx {
     return this.s.players[player].zones.mana.filter((m) => !this.s.cards[m].tapped && this.s.cards[m].faceUp === false);
   }
 
-  private offerHandTriggers(player: PlayerId, match: (ht: HandTrigger, iid: string) => boolean): void {
+  private offerHandTriggers(player: PlayerId, match: (ht: HandTrigger, iid: string) => boolean, eventIid?: string): void {
     const s = this.s;
     for (const z of ['hand', 'graveyard', 'mana', 'shield'] as const) {
       for (const h of [...s.players[player].zones[z]]) {
@@ -1104,7 +1104,7 @@ export class Ctx {
           // 革命0トリガー：手札から見せて、このカードの効果を使ってもよい
           if (ht.effects) {
             const cutIn = ht.cutIn ?? '革命0トリガー';
-            this.addTrigger(player, h, this.effectTasks(player, h, [{ type: 'optional', effects: ht.effects, ...(cutIn ? { cutIn } : {}) }]));
+            this.addTrigger(player, h, this.effectTasks(player, h, [{ type: 'optional', effects: ht.effects.map((x) => (x.type === 'sabakiZ' ? { ...x, iid: eventIid } : x)), ...(cutIn ? { cutIn } : {}) }]));
             continue;
           }
           this.addTrigger(
@@ -1527,7 +1527,7 @@ export class Ctx {
             });
         }
         // 卍 新世壊 卍：「自分の魔導具呪文を唱えた時、唱えた後で墓地に置くかわりに、このフィールドの下に置いてカードを1枚引いてもよい」
-        const host = activeStatics(s, this.reg).find((a) => a.static.type === 'spellToUnder' && a.controller === owner && s.cards[a.source]?.zone === 'battle' && matchFilter(s, this.reg, task.iid, a.static.filter));
+        const host = activeStatics(s, this.reg).find((a) => a.static.type === 'spellToUnder' && a.controller === owner && s.cards[a.source]?.zone === 'battle' && (!a.static.fromHandOnly || (task.from ?? 'hand') === 'hand') && matchFilter(s, this.reg, task.iid, a.static.filter));
         const castUnder = this.reg[s.cards[task.iid].cardId].keywords?.castUnderName;
         const under = castUnder ? battleAndFields(s, this.reg, owner).find((x) => def(s, this.reg, x).name === castUnder) : undefined;
         if (under) {
@@ -1544,7 +1544,7 @@ export class Ctx {
         if (host && host.static.type === 'spellToUnder') {
           const draw = host.static.draw;
           opts.push({
-            label: `${this.name(host.source)} の下に置いて、カードを${draw}枚引く`,
+            label: draw ? `${this.name(host.source)} の下に置いて、カードを${draw}枚引く` : `${this.name(host.source)} の下に置く`,
             optional: true,
             apply: () => {
               const list = s.players[owner].zones.hand;
@@ -2434,6 +2434,14 @@ export class Ctx {
             for (const x of pile) s.cards[x].faceUp = true;
             this.log(`${this.name(task.source)}：シールドをブレイクするかわりに表向きにした`, task.defender);
             return false;
+          });
+        }
+        if (activeStatics(s, this.reg).some((a) => a.static.type === 'faceUpFlipInsteadOfBreak' && a.controller === task.defender)) {
+          chosen = chosen.filter((sh) => {
+            const up = [sh, ...s.cards[sh].under].filter((x) => s.cards[x].faceUp);
+            for (const x of up) s.cards[x].faceUp = false;
+            if (up.length) this.log(`シールドをブレイクするかわりに、表向きのカードを裏返した`, task.defender);
+            return !up.length;
           });
         }
         // シールド・プラス：束になったシールドは、下のカードもすべて一緒にブレイクされる
@@ -4657,6 +4665,127 @@ export class Ctx {
         this.insertFront(...picked.map((x) => this.putIntoBattle(x, controller)).filter((t): t is Task => !!t));
         return false;
       }
+      case 'revealAllRacePutOne': {
+        const shown = s.players[controller].zones.deck.slice(0, e.count);
+        if (!shown.length) return false;
+        const all = shown.every((x) => def(s, this.reg, x).races.includes(e.race));
+        const cands = all ? shown.filter((x) => isCreatureType(def(s, this.reg, x).type) && (def(s, this.reg, x).type !== 'evolution' || evolutionBases(s, this.reg, controller, x).length > 0)) : [];
+        if (e.picked === undefined) this.log(`山札の上から表向きにした：${shown.map((x) => this.name(x)).join('、')}`, controller);
+        let pick = e.picked || (cands.length === 1 ? cands[0] : '');
+        if (!pick && cands.length) {
+          const r = this.takeResponse();
+          if (!r) {
+            e.picked = '';
+            s.pending = { kind: 'selectCards', player: controller, source, prompt: `${this.name(source)}：出すクリーチャーを選んでください`, candidates: cands, min: 1, max: 1, harmful: false, reveal: true };
+            return true;
+          }
+          pick = r.selected?.[0] && cands.includes(r.selected[0]) ? r.selected[0] : cands[0];
+        }
+        const rest = shown.filter((x) => x !== pick);
+        if (pick) {
+          const t = this.putIntoBattle(pick, controller);
+          s.cards[pick].keywordsTurn = { ...s.cards[pick].keywordsTurn, attackPlayersOnEnterTurn: true };
+          s.lastChosen = [pick];
+          this.insertFront(...(t ? [t] : []), ...this.effectTasks(controller, source, [{ type: 'grantKeyword', target: { owner: 'self', zone: 'battle', count: 'all', iids: [pick] }, keywords: { attackPlayersOnEnterTurn: true } }, ...(rest.length ? [{ type: 'buryOrdered' as const, iids: rest, deckToo: true }] : [])]));
+        } else if (rest.length) this.insertFront(...this.effectTasks(controller, source, [{ type: 'buryOrdered', iids: rest, deckToo: true }]));
+        return false;
+      }
+      case 'holdInHyperspatial':
+        return this.withTargets(controller, source, { owner: 'opponent', zone: 'battle', count: 1, element: true, filter: { anyOf: [{ cardType: 'creature' }, { cardType: 'evolution' }, { cardType: 'tamaseed' }] } }, '超次元ゾーンに置く', true, (iid) => {
+          if (s.cards[source]) s.cards[source].heldIid = iid;
+          return { kind: 'leave', iid, to: 'hyperspatial', cause: 'effect', by: source };
+        });
+      case 'returnHeld': {
+        const held = s.cards[source]?.heldIid;
+        if (!held || s.cards[held]?.zone !== 'hyperspatial') return false;
+        delete s.cards[source].heldIid;
+        const t = this.putIntoBattle(held, s.cards[held].owner);
+        if (t) this.insertFront(t);
+        return false;
+      }
+      case 'equipFromHyper': {
+        const P = s.players[controller];
+        const gears = (host: string) => P.zones.hyperspatial.filter((x) => /ウエポン|クロスギア/.test(def(s, this.reg, x).typeLabel ?? '') && def(s, this.reg, x).cost < def(s, this.reg, host).cost);
+        if (!e.host) {
+          const hosts = P.zones.battle.filter((x) => isCreatureType(def(s, this.reg, x).type));
+          if (!hosts.length) return false;
+          const r = this.takeResponse();
+          if (!r) {
+            s.pending = { kind: 'selectCards', player: controller, source, prompt: `${this.name(source)}：装備・クロスするクリーチャーを選んでください`, candidates: hosts, min: 1, max: 1, harmful: false };
+            return true;
+          }
+          const host = r.selected?.[0] && hosts.includes(r.selected[0]) ? r.selected[0] : hosts[0];
+          if (gears(host).length) this.insertFront(...this.effectTasks(controller, source, [{ type: 'equipFromHyper', host }]));
+          return false;
+        }
+        const cands = gears(e.host);
+        if (!cands.length || s.cards[e.host]?.zone !== 'battle') return false;
+        const r = this.takeResponse();
+        if (!r) {
+          s.pending = { kind: 'selectCards', player: controller, source, prompt: `${this.name(source)}：出すウエポン・クロスギアを選んでください`, candidates: cands, min: 1, max: 1, harmful: false, reveal: true };
+          return true;
+        }
+        const gear = r.selected?.[0] && cands.includes(r.selected[0]) ? r.selected[0] : cands[0];
+        this.insertFront({ kind: 'enterBattle', player: controller, iid: gear, equipTo: e.host });
+        return false;
+      }
+      case 'chooseRace': {
+        const races = [...new Set(Object.values(s.cards).flatMap((c) => this.reg[c.cardId]?.races ?? []))].filter((x) => x !== e.except).sort();
+        if (!races.length) return false;
+        const r = this.takeResponse();
+        if (!r) {
+          s.pending = { kind: 'chooseMode', player: controller, source, prompt: `${this.name(source)}：種族を1つ選ぶ`, options: races };
+          return true;
+        }
+        const race = races[Number(r.selected?.[0])] ?? races[0];
+        this.log(`${this.name(source)}：「${race}」を選んだ`, controller);
+        if (!e.tap) {
+          if (s.cards[source]) s.cards[source].chosenRace = race;
+          return false;
+        }
+        const n = s.players[controller].zones.battle.filter((x) => isCreatureType(def(s, this.reg, x).type) && def(s, this.reg, x).races.includes(race)).length;
+        if (n) this.insertFront(...this.effectTasks(controller, source, [{ type: 'tap', target: { owner: 'opponent', zone: 'battle', count: n, upTo: true, filter: { cardType: 'creature' } } }]));
+        return false;
+      }
+      case 'revealSpellsUnderSelf': {
+        this.shuffle(controller);
+        const shown = s.players[controller].zones.deck.slice(0, e.count);
+        if (!shown.length) return false;
+        this.log(`山札の上から表向きにした：${shown.map((x) => this.name(x)).join('、')}`, controller);
+        for (const x of shown) {
+          const d = def(s, this.reg, x);
+          if ((d.type === 'spell' || d.twin) && s.cards[source]?.zone === 'battle') this.putUnder(x, source, controller);
+          else this.moveCard(x, 'graveyard');
+        }
+        return false;
+      }
+      case 'castSpellUnderSelf': {
+        const civs = new Set(s.players[controller].zones.mana.flatMap((m) => def(s, this.reg, m).civilizations));
+        const cands = (s.cards[source]?.zone === 'battle' ? s.cards[source].under : []).filter((x) => {
+          const d = def(s, this.reg, x);
+          return (d.type === 'spell' || !!d.twin) && (d.type === 'spell' ? d.civilizations : d.twin!.civilizations).some((c) => c !== 'zero' && civs.has(c));
+        });
+        if (!cands.length) return false;
+        const r = this.takeResponse();
+        if (!r) {
+          s.pending = { kind: 'selectCards', player: controller, source, prompt: `${this.name(source)}：下にある呪文を1枚、コストを支払わずに唱えてもよい`, candidates: cands, min: 0, max: 1, harmful: false, reveal: true };
+          return true;
+        }
+        const pick = r.selected?.[0];
+        if (!pick || !cands.includes(pick)) return false;
+        s.cards[source].under = s.cards[source].under.filter((x) => x !== pick);
+        this.playFree(controller, pick, 'spell');
+        return false;
+      }
+      case 'sabakiZ': {
+        if (!e.iid || s.cards[e.iid]?.zone !== 'hand' || s.cards[source]?.zone !== 'hand') return false;
+        this.moveCard(e.iid, 'graveyard');
+        this.playFree(controller, source, 'creature');
+        return false;
+      }
+      case 'tamaseedsBecomeCreatures':
+        s.players[controller].tamaseedCreatureTurn = s.turn;
+        return false;
       case 'civBury': {
         const civs = ['light', 'water', 'darkness', 'fire', 'nature'] as const;
         const picked = [...(e.picked ?? [])];
@@ -5172,7 +5301,7 @@ export class Ctx {
         // 「好きな数の自分のクリーチャーの能力を使う」：2体目以降は、それぞれの最初の能力を使う
         const others = picked.slice(1).flatMap((x) => {
           const extra = (def(s, this.reg, x).abilities ?? []).find((a) => a.when === e.when);
-          return extra ? this.abilityTasks({ ...extra, condition: undefined }, controller, x) : [];
+          return extra ? this.abilityTasks({ ...extra, condition: undefined }, controller, e.asSelf ? source : x) : [];
         });
         // 「その後、相手はそのカードを山札の下に置く」：能力を使った後（使える能力がなくても）
         const tail: Task[] = e.thenDeckBottom
@@ -5196,7 +5325,7 @@ export class Ctx {
           return false;
         }
         this.log(`${this.name(iid)} の能力を使う`, controller);
-        this.insertFront(...this.abilityTasks({ ...ab, condition: undefined }, controller, iid), ...others, ...tail);
+        this.insertFront(...this.abilityTasks({ ...ab, condition: undefined }, controller, e.asSelf ? source : iid), ...others, ...tail);
         return false;
       }
       case 'godLink': {
@@ -7649,7 +7778,14 @@ export class Ctx {
     }
   }
 
-  private triggerFrom(iid: string, when: TriggeredAbility['when'], extra?: (ab: TriggeredAbility) => boolean, subject?: string): void {
+  private doublesLeave(iid: string, when: TriggeredAbility['when']): boolean {
+    if (!['onDestroyed', 'onLeave', 'onOtherDestroyed', 'onOtherLeave', 'onBattleDestroyed'].includes(when)) return false;
+    const c = this.s.cards[iid];
+    return !!c && isCreatureType(def(this.s, this.reg, iid).type) && activeStatics(this.s, this.reg).some((a) => a.static.type === 'doubleLeaveTriggers' && a.controller === c.owner);
+  }
+
+  private triggerFrom(iid: string, when: TriggeredAbility['when'], extra?: (ab: TriggeredAbility) => boolean, subject?: string, again?: boolean): void {
+    if (!again && this.doublesLeave(iid, when)) this.triggerFrom(iid, when, extra, subject, true);
     const s = this.s;
     const inst = s.cards[iid];
     if (!inst || isIgnored(s, this.reg, iid)) return;
@@ -7990,7 +8126,7 @@ export class Ctx {
       case 'SHIELD_LEFT':
         s.players[e.player].shieldsLeftThisTurn = (s.players[e.player].shieldsLeftThisTurn ?? 0) + 1;
         // サバキZ：指定のカードがシールドから手札に加わった時
-        if (s.cards[e.iid]?.zone === 'hand') this.offerHandTriggers(e.player, (ht, h) => ht.when === 'ownShieldToHand' && h !== e.iid && matchFilter(s, this.reg, e.iid, ht.filter));
+        if (s.cards[e.iid]?.zone === 'hand') this.offerHandTriggers(e.player, (ht, h) => ht.when === 'ownShieldToHand' && h !== e.iid && matchFilter(s, this.reg, e.iid, ht.filter), e.iid);
         for (const iid of battleAll()) {
           this.triggerFrom(iid, 'onShieldLeft', (ab) => this.whoMatches(ab.who, s.cards[iid].owner, e.player) && (!ab.movedTo || s.cards[e.iid]?.zone === ab.movedTo) && (!ab.exShieldOnly || !!s.cards[e.iid]?.exShield), e.iid);
           const bi = s.cards[iid];
@@ -8357,6 +8493,7 @@ export class Ctx {
     if (to === 'battle') {
       const seen = (s.players[inst.owner].enteredNames ??= []);
       const name = def(s, this.reg, iid).name;
+      delete inst.chosenRace;
       inst.firstOfName = !seen.includes(name);
       if (inst.firstOfName) seen.push(name);
     }

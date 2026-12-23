@@ -3510,7 +3510,9 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       const and = (c?: Condition): Condition => (c ? { type: 'and', conditions: [cond, c] } : cond);
       const tmp = empty();
       const key = [rawLine, ...options.map((o) => `▶${o}`)].join('\n');
-      const ok = (applyKeywordLine(labeled[2], tmp.keywords) || parseLine(labeled[2], options, kind, tmp)) && !JSON.stringify(tmp.abilities).includes('"type":"manual"');
+      const own = findLineDef(labeled[2], options, kind);
+      if (own?.replacements) tmp.replacements.push(...own.replacements);
+      const ok = (own?.replacements || applyKeywordLine(labeled[2], tmp.keywords) || parseLine(labeled[2], options, kind, tmp)) && !JSON.stringify(tmp.abilities).includes('"type":"manual"');
       if (ok) {
         if (Object.keys(tmp.keywords).length) result.statics.push({ type: 'grantKeyword', keywords: tmp.keywords, appliesTo: { owner: 'self', onlySelf: true }, condition: cond });
         for (const st of tmp.statics) result.statics.push({ ...st, condition: and(st.condition) });
@@ -3632,6 +3634,8 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       if (lineDef.selfCost) result.selfCost = lineDef.selfCost;
       if (lineDef.condCost) result.condCost = lineDef.condCost;
       if (lineDef.gZero) result.gZero = lineDef.gZero;
+      const dash = lineDef.dashPerBroken;
+      if (dash) result.altPlays = result.altPlays?.map((a) => (a.timing === 'attackEndBreak' ? { ...a, reducePerBroken: dash.amount, min: dash.min } : a));
       if (lineDef.evolveSpec) result.evolveSpec = lineDef.evolveSpec;
       if (lineDef.summonFrom) result.summonFrom = lineDef.summonFrom;
       if (lineDef.shieldTriggerIf) result.shieldTriggerIf = lineDef.shieldTriggerIf;

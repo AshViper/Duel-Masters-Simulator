@@ -211,6 +211,8 @@ export interface CardFilter {
   nameEquals?: string;
   /** 発生源が「選んだ名前」のカード */
   nameIsChosen?: boolean;
+  /** 発生源が選んだ種族を持つ */
+  raceIsChosen?: boolean;
   /** 発生源が出る時にシールド化したカード（《秘王邪伏 メモッタ》） */
   copyShield?: boolean;
   /** シールド：下に重ねたカードも含めて、表向きのカードがない */
@@ -372,6 +374,8 @@ export type Condition =
   | { type: 'hostAlsoGear'; nameIncludes: string }
   /** このクリーチャーは、持ち主がこのゲーム中に最初にバトルゾーンに出したこの名前のカード */
   | { type: 'firstOfName' }
+  /** 自分の他のクリーチャーに、クロスギアかウエポンが付いている */
+  | { type: 'otherEquipped' }
   /** このカード（クロスギア）がクリーチャーにクロスされている（「このカードがどのクリーチャーにもクロスされていない時」は not で包む） */
   /** hostFilter: クロスしているクリーチャーがこの条件に合う時だけ（「このカードがドラゴンまたはサムライにクロスされている時」） */
   | { type: 'gearAttached'; hostFilter?: CardFilter }
@@ -495,6 +499,24 @@ export type EffectDef =
   /** 相手のカードを各文明1枚ずつ選び、持ち主が好きな順序で山札の下に置く */
   | { type: 'civBury'; step?: number; picked?: string[] }
   // ── officialRestE の効果 ──
+  /** 山札の上3枚を表向き。すべて race を持てば、その中のクリーチャー1体を出し（そのターン相手プレイヤーを攻撃できる）、残りを山札の下へ */
+  | { type: 'revealAllRacePutOne'; count: number; race: string; picked?: string }
+  /** 相手のクリーチャー1体かタマシード1枚を超次元ゾーンに置き、このカードに覚えておく */
+  | { type: 'holdInHyperspatial' }
+  /** holdInHyperspatial で置いたカードを、持ち主が超次元ゾーンから出す */
+  | { type: 'returnHeld' }
+  /** 自分のクリーチャーを1体選び、それよりコストが小さいウエポンかクロスギアを超次元ゾーンから装備（クロス）して出す */
+  | { type: 'equipFromHyper'; host?: string }
+  /** 種族を1つ選び、このカードに覚える。tap: 選んだ種族の自分のクリーチャー1体につき相手を1体タップしてもよい */
+  | { type: 'chooseRace'; except?: string; tap?: boolean }
+  /** 山札をシャッフルし、上から count 枚を表向き。呪文はこのクリーチャーの下へ、残りは墓地へ */
+  | { type: 'revealSpellsUnderSelf'; count: number }
+  /** このクリーチャーの下の、自分のマナにある文明を持つ呪文を1枚、コストを支払わずに唱えてもよい */
+  | { type: 'castSpellUnderSelf' }
+  /** サバキZ：手札に加えた裁きの紋章（iid）を捨て、このクリーチャーをコストを支払わずに召喚する */
+  | { type: 'sabakiZ'; iid?: string }
+  /** このターン、自分のクリーチャーではないタマシードはクリーチャー（W・ブレイカー、パワー8000）でもある */
+  | { type: 'tamaseedsBecomeCreatures' }
   /** ブロックした相手（攻撃中のクリーチャー）のパワーをこのターン下げる */
   | { type: 'blockedFoeDown'; amount: number }
   /** 山札の上からクリーチャーが出るまで表向き。それよりパワーが小さいクリーチャーをすべて破壊し、表向きのカードは墓地へ */
@@ -971,7 +993,7 @@ export type EffectDef =
   /** thenDeckBottom: その後、選んだカードを持ち主の山札の下に置く（能力がなくても置く。《深淵の壊炉 マーダン=ロウ》） */
   /** メクレイドし終えた：「自分がメクレイドした時」を誘発させる（パーサーがメクレイドの後ろに足す） */
   | { type: 'mekuraidDone' }
-  | { type: 'useAbilityOf'; target: TargetSpec; when: TriggerEvent; jbig?: boolean; thenDeckBottom?: boolean }
+  | { type: 'useAbilityOf'; /** その能力の「このクリーチャー」を、能力を使う側にする */ asSelf?: boolean; target: TargetSpec; when: TriggerEvent; jbig?: boolean; thenDeckBottom?: boolean }
   /**
    * 「〜1体につき、〜する」：数えた数だけ effects を行う（引く枚数・選ぶ数は掛け算にする）。
    * per: 'chosen' は直前の効果で選んだ（動かした）カードの数（「こうして破壊したクリーチャー1体につき」）。n: エンジン内部用
@@ -1230,6 +1252,10 @@ export interface Applies {
 export type StaticAbility = (
   /** 相手が自分のシールドを選ぶ時、かわりに自分が選ぶ */
   | { type: 'chooseOwnShields' }
+  /** 自分の表向きのカードを含むシールドがブレイクされる時、かわりに表向きのカードをすべて裏返す */
+  | { type: 'faceUpFlipInsteadOfBreak' }
+  /** 自分のクリーチャーの「破壊された時」「離れた時」の能力は2度トリガーする */
+  | { type: 'doubleLeaveTriggers' }
   /** 手札以外からマナゾーンに置かれる時、かわりにバトルゾーンに出す（バトルゾーンからならとどまる） */
   | { type: 'manaToBattle' }
   /** 相手の呪文・クリーチャーの能力では、自分の山札からカードが離れない */
@@ -1304,7 +1330,7 @@ export type StaticAbility = (
   /** そのプレイヤーは、自身の山札を見たり、順番を入れ替えたりできない（シャッフルしない・山札を見る効果は何もしない） */
   | { type: 'deckLocked'; who: 'self' | 'opponent' }
   /** 自分の（filter に合う）呪文を唱えた後、墓地に置くかわりにこのフィールドの下に置いて draw 枚引いてもよい（卍 新世壊 卍） */
-  | { type: 'spellToUnder'; filter?: CardFilter; draw: number }
+  | { type: 'spellToUnder'; /** 手札から唱えた呪文だけ */ fromHandOnly?: boolean; filter?: CardFilter; draw: number }
   /** 自分の（filter に合う）呪文を唱えられなくする効果を無視する */
   | { type: 'ignoreCastLocks'; filter?: CardFilter }
   /** 自分の墓地から唱えた呪文は、唱えた後、墓地のかわりに山札の下に置く（《龍素記号ｗD サイクルペディア》） */
@@ -1952,6 +1978,8 @@ export interface AltPlay {
   timing?: 'attackEndBreak' | 'ownAttack';
   /** 攻撃中のクリーチャーのコストの数だけ少なくする（min より少なくならない。「そのコストを攻撃中のクリーチャーのコストの数少なくする」） */
   reduceByAttacker?: boolean;
+  /** このターンにブレイクされたシールド1つにつき、cost を少なくする数（下限は min） */
+  reducePerBroken?: number;
 }
 
 /**

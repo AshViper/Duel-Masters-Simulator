@@ -7,6 +7,10 @@ export const other = (p: PlayerId): PlayerId => (p === 0 ? 1 : 0);
 export interface CardInstance {
   /** このゲームで持ち主が最初に出した、この名前のカード */
   firstOfName?: boolean;
+  /** 「種族を1つ選ぶ」で選んだ種族 */
+  chosenRace?: string;
+  /** 超次元ゾーンに置いて覚えているカード */
+  heldIid?: string;
   /** foeCostCut の呪文を唱える時に選んだ、相手のクリーチャー */
   costFoe?: string;
   olUses?: { turn: number; before: number; after: number };
@@ -130,6 +134,8 @@ export interface CardInstance {
 export interface PlayerState {
   /** このゲーム中にバトルゾーンに出したカードの名前 */
   enteredNames?: string[];
+  /** このターン番号の間、タマシードがクリーチャーになっている */
+  tamaseedCreatureTurn?: number;
   ownDestroyedThisTurn?: number;
   id: PlayerId;
   name: string;

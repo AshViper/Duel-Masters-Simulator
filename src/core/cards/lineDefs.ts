@@ -23,7 +23,8 @@ export interface LineDef {
   summonFrom?: CardDefinition['summonFrom'];
   /** メモ（どのカードの文か、など。処理には使わない） */
   note?: string;
-  gZero?: Condition;
+  /** 先に読んだ「キリフダッシュ」のコストを、ブレイクされたシールド1つにつき amount 少なくする */
+  dashPerBroken?: { amount: number; min: number };
 }
 
 export type LineDefs = Record<string, LineDef>;

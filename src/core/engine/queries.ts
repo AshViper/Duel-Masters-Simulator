@@ -80,6 +80,7 @@ function baseDef(state: GameState, reg: CardRegistry, iid: string): CardDefiniti
   let base = inst.flipped && d.psychic ? psychicBackDef(d) : inst.hyper && d.hyperForm ? hyperDef(d) : d;
   // タマシード/クリーチャー：条件を満たさなければ、バトルゾーンではタマシードとして扱う
   if (inst.zone === 'battle' && base.creatureIf && !creatureIfMet(state, reg, inst.owner, base.creatureIf)) base = asTamaseed(base);
+  if (inst.zone === 'battle' && base.type === 'tamaseed' && state.players[inst.owner].tamaseedCreatureTurn === state.turn) base = { ...base, type: 'creature', power: 8000, keywords: { ...base.keywords, breaker: 2 } };
   // 超魂X：下にあるカードの能力も持つ
   if (inst.zone === 'battle' && inst.under.length) {
     const souls = inst.under.map((u) => state.cards[u] && reg[state.cards[u].cardId]).filter((u): u is CardDefinition => !!u?.soul);
@@ -391,6 +392,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.selfOnly && iid !== source) return false;
   if (f.noFaceUpShield && [iid, ...inst.under].some((x) => state.cards[x]?.faceUp)) return false;
   if (f.faceDown && inst.faceUp !== false) return false;
+  if (f.raceIsChosen && !d.races.includes((source && state.cards[source]?.chosenRace) || '')) return false;
   if (f.nameIsChosen && d.name !== (source ? state.cards[source]?.chosenName : undefined)) return false;
   if (f.copyShield && (!source || state.cards[source]?.copyShield !== iid)) return false;
   // 表向きのカード：バトルゾーンのカードと、表向きにしたシールドなど
@@ -1480,6 +1482,8 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       const host = source ? state.cards[source]?.equippedTo : undefined;
       return !!host && Object.values(state.cards).some((x) => x.iid !== source && x.zone === 'battle' && x.equippedTo === host && def(state, reg, x.iid).name.includes(c.nameIncludes));
     }
+    case 'otherEquipped':
+      return Object.values(state.cards).some((x) => x.zone === 'battle' && x.equippedTo && x.equippedTo !== source && state.cards[x.equippedTo]?.owner === controller && !isAura(reg[x.cardId]));
     case 'firstOfName':
       return !!(source && state.cards[source]?.firstOfName);
     case 'gearAttached': {
@@ -1787,6 +1791,10 @@ export function altCost(state: GameState, reg: CardRegistry, player: PlayerId, i
 
 function altCostBase(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, alt: AltPlay, sacrifice: string[]): number {
   if (alt.both) return effectiveCost(state, reg, player, iid, 'main') + effectiveCost(state, reg, player, iid, 'twin');
+  if (alt.reducePerBroken && alt.cost !== undefined) {
+    const broken = state.players.reduce((a, p) => a + (p.shieldsBrokenThisTurn ?? 0), 0);
+    return Math.max(alt.min ?? 1, alt.cost - alt.reducePerBroken * broken);
+  }
   if (alt.cost === undefined) {
     const k = alt.perDiscarded
       ? (state.players[player].discardedThisTurn ?? 0) + 1
