@@ -82,6 +82,8 @@ function baseDef(state: GameState, reg: CardRegistry, iid: string): CardDefiniti
   // タマシード/クリーチャー：条件を満たさなければ、バトルゾーンではタマシードとして扱う
   if (inst.zone === 'battle' && base.creatureIf && !creatureIfMet(state, reg, inst.owner, base.creatureIf)) base = asTamaseed(base);
   if (inst.zone === 'battle' && base.type === 'tamaseed' && state.players[inst.owner].tamaseedCreatureTurn === state.turn) base = { ...base, type: 'creature', power: 8000, keywords: { ...base.keywords, breaker: 2 } };
+  // 借りている能力（《MAX-Gジョラゴン》）
+  if (inst.zone === 'battle' && inst.borrowed?.length) base = withSouls(base, inst.borrowed.map((b) => reg[b.cardId]).filter((x): x is CardDefinition => !!x).map(asSoul));
   // 超魂X：下にあるカードの能力も持つ
   if (inst.zone === 'battle' && inst.under.length) {
     const souls = inst.under.map((u) => state.cards[u] && reg[state.cards[u].cardId]).filter((u): u is CardDefinition => !!u?.soul);
@@ -151,6 +153,13 @@ export function psychicBackDef(d: CardDefinition): CardDefinition {
     psychicCache.set(d, f);
   }
   return f;
+}
+
+const borrowCache = new WeakMap<CardDefinition, CardDefinition>();
+function asSoul(d: CardDefinition): CardDefinition {
+  let out = borrowCache.get(d);
+  if (!out) borrowCache.set(d, (out = { ...d, id: `borrow:${d.id}`, soul: { keywords: d.keywords ?? {}, abilities: d.abilities ?? [], statics: d.statics ?? [], replacements: d.replacements ?? [] } }));
+  return out;
 }
 
 const soulCache = new WeakMap<CardDefinition, Map<string, CardDefinition>>();
@@ -1692,10 +1701,14 @@ export function evolutionBases(state: GameState, reg: CardRegistry, player: Play
   const bases = [...battleCards(state, reg, player), ...state.players[player].zones.battle.filter((b) => !isCreatureType(def(state, reg, b).type) && def(state, reg, b).keywords?.shinkarize)];
   if (d.neoEvolution) return bases.filter((b) => matchFilter(state, reg, b, d.neoEvolution, undefined, true));
   if (d.type !== 'evolution') return [];
-  return bases.filter((b) => matchesEvolvesFrom(def(state, reg, b), d) || wildBase(state, reg, b, d));
+  return bases.filter((b) => matchesEvolvesFrom(def(state, reg, b), d) || wildBase(state, reg, b, d) || anyRaceBase(state, reg, b, d));
 }
 
 const wildBase = (state: GameState, reg: CardRegistry, b: string, d: CardDefinition) => !!def(state, reg, b).keywords?.anyEvolutionBase && d.races.some((r) => r.includes('フェニックス'));
+
+/** 「好きな種族であるかのように」：種族の条件だけを満たしたことにする */
+const anyRaceBase = (state: GameState, reg: CardRegistry, b: string, d: CardDefinition) =>
+  !!keywords(state, reg, b).anyRaceEvolutionBase && matchesEvolvesFrom(def(state, reg, b), { ...d, evolvesFrom: { ...d.evolvesFrom, race: undefined } });
 
 function matchesEvolvesFrom(bd: CardDefinition, d: CardDefinition): boolean {
   const cond = d.evolvesFrom ?? {};

@@ -23,6 +23,47 @@ const castTriggerFromGrave = (when: 'onSummon' | 'onAttack'): TriggeredAbility =
 });
 
 export const REST_G: LineDefs = {
+  'このクリーチャーの上に、どの種族の進化クリーチャーを置いてもよい。': { keywords: { anyRaceEvolutionBase: true } },
+  'これをクロスしたクリーチャーが好きな種族であるかのように、その上に進化クリーチャーを置いてもよい。': {
+    statics: [{ type: 'grantKeyword', keywords: { anyRaceEvolutionBase: true }, appliesTo: { owner: 'self', equipped: true } }],
+  },
+  'このターン中に一度、自分がゲームに負ける時、かわりに負けない。': spell({ type: 'turnStatic', static: { type: 'cannotLose', who: 'self', once: true } }),
+  '龍魂回避：このクリーチャーが離れる時、かわりにそのドラグハート・セルの中から１つを選んで超次元ゾーンに戻し、残りのカードを裏返す。': {
+    replacements: [{ event: 'leaveBattle', subject: 'self', instead: 'releaseCellToHyper' }],
+  },
+  'このクリーチャーが進化する時、このカードをクロスギア側に裏返し、その進化クリーチャーにクロスする。(ゲーム開始時、サイキック・クリーチャーは山札には含めず、自分の超次元ゾーンに置き、バトルゾーン以外のゾーンに行った場合、そこに戻す）': { keywords: { gearOnEvolve: true } },
+  'このターン、次に自分のクリーチャーが出て、それの能力がトリガーする時、１度のかわりに２度トリガーする。': spell({ type: 'doubleNextEnterTrigger' }),
+  'クリーチャーが自分を攻撃する時、シールドが１つもないプレイヤーがいて、自分の《悪夢神バロム・ナイトメア》がなければ、このクリーチャーを手札から見せ、自分の山札の一番下のカードを墓地に置いてもよい。それが進化ではないデーモン・コマンドなら出し、これをその上に置く。': {
+    handTriggers: [{
+      when: 'attackedPlayer',
+      condition: { type: 'and', conditions: [
+        { type: 'or', conditions: [{ type: 'compare', left: { who: 'self', zone: 'shield' }, op: '==', right: 0 }, { type: 'compare', left: { who: 'opponent', zone: 'shield' }, op: '==', right: 0 }] },
+        { type: 'compare', left: { who: 'self', zone: 'battle', filter: { nameEquals: '悪夢神バロム・ナイトメア' } }, op: '==', right: 0 },
+      ] },
+      effects: [{ type: 'bottomThenEvolveSelf', filter: { ...creature, nonEvolution: true, race: 'デーモン・コマンド' } }],
+      cutIn: '',
+    }],
+  },
+  'これを装備したクリーチャーがバトルに勝った時、負けたクリーチャーと同じ文明を持つクリーチャーではないカードを１枚、自分の超次元ゾーンから出してもよい。': on({
+    when: 'onBattleWin',
+    viaEquip: true,
+    subjectFromEvent: true,
+    effects: [
+      { type: 'choose', target: { owner: 'any', zone: 'battle', count: 'all', ref: 'event', anyZone: true } },
+      { type: 'move', target: { owner: 'self', zone: 'hyperspatial', count: 1, upTo: true, filter: { refCivs: true, not: { anyOf: [{ cardType: 'creature' }, { cardType: 'evolution' }] } } }, to: 'battle' },
+    ],
+  }),
+  'このクリーチャーが召喚によって出た時、または自分のターンのはじめに、カードを１枚引き、その後、自分の手札を１枚マナゾーンに置く。こうしてマナゾーンに置いたカードが、ジョーカーズまたはレクスターズの、クリーチャーまたはタマシードなら、次の、相手のターンの終わりまで、その置いたカードが持つ能力をすべて、このクリーチャーに与える。': on(
+    ...(['onSummon', 'onTurnStart'] as const).map((when): TriggeredAbility => ({
+      when,
+      ...(when === 'onSummon' ? { condition: { type: 'entry', self: true, summoned: true } } : {}),
+      effects: [
+        { type: 'draw', count: 1 },
+        { type: 'move', target: { owner: 'self', zone: 'hand', count: 1 }, to: 'mana' },
+        { type: 'borrowAbilities', filter: { anyOf: [{ race: 'ジョーカーズ' }, { race: 'レクスターズ' }], not: { anyOf: [{ cardType: 'spell' }, { cardType: 'field' }] } } },
+      ],
+    })),
+  ),
   'このクリーチャーは、コスト４以下の呪文によって相手に選ばれない。': { keywords: { untargetableBySpellCost: 4 } },
   'このクリーチャーが離れる時、かわりにこのクリーチャーの下にあるカードをすべて墓地に置き、このクリーチャーをクロスギア側に裏返す。': {
     replacements: [{ event: 'leaveBattle', subject: 'self', instead: 'unflip', discardUnder: true }],

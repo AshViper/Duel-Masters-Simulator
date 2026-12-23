@@ -36,6 +36,8 @@ export interface CardInstance {
   skipUntap?: boolean;
   /** このカードがバトルゾーンにある間、アンタップしない */
   noUntapWhile?: string;
+  /** 借りている能力（カードの id）と、その期限のターン番号 */
+  borrowed?: { cardId: string; until: number }[];
   /** その攻撃の終わりに消える能力 */
   attackGrant?: (keyof import('../cards/types').Keywords)[];
   /** ターン終了時に消えるパワー修正 */
@@ -434,6 +436,8 @@ export interface GameState {
   /** 召喚する進化元のコストの合計（ソウルシフト） */
   evolveCostHint?: number;
   evolveBaseHint?: string[];
+  /** 「次に出る自分のクリーチャーの能力は2度トリガーする」を持つプレイヤー */
+  doubleNextEnter?: PlayerId[];
   afterAttackPlays?: { player: PlayerId; iid: string }[];
   manualResume?: boolean;
   config: GameConfig;

@@ -553,6 +553,12 @@ export type EffectDef =
   | { type: 'underShield'; target: TargetSpec; /** 山札の上ではなく、唱えた呪文（発生源）を表向きでシールドの束に重ねる */ spellSelf?: boolean; card?: string }
   /** 対象は、発生源がバトルゾーンにある間アンタップしない */
   | { type: 'noUntapWhileSource'; target: TargetSpec }
+  /** 山札の下の1枚を墓地に置き、それが filter に合えば出して、手札のこのクリーチャーをその上に置く */
+  | { type: 'bottomThenEvolveSelf'; filter: CardFilter }
+  /** このターン、次に自分のクリーチャーが出て能力がトリガーする時、2度トリガーする */
+  | { type: 'doubleNextEnterTrigger' }
+  /** 直前に選んだ（マナに置いた）カードが filter に合えば、次の相手のターンの終わりまで、その能力をすべてこのクリーチャーに与える */
+  | { type: 'borrowAbilities'; filter: CardFilter }
   /** 墓地から各文明1枚ずつ選び、選んだクリーチャーをすべて出して残りを手札に加える。picked・rest はエンジン内部用 */
   | { type: 'pickEachCivFromGrave'; picked?: string[]; rest?: Civilization[] }
   /** 山札の上から count 枚を表向きにする。合うカードを手札に加え、残りは好きな順序で山札の下。
@@ -1234,6 +1240,8 @@ export interface TriggeredAbility {
   underReach?: number;
   /** 発動条件（「〜なら」） */
   condition?: Condition;
+  /** viaEquip：ref: 'event' を装備先ではなく出来事の相手（バトルで負けたクリーチャー）にする */
+  subjectFromEvent?: boolean;
   /** onManaPut：相手が、手札以外から自身のマナゾーンに置いた時 */
   foeNonHand?: boolean;
   /** onSelfMoved：移る前・移った後のゾーン（どちらも省略できる） */
@@ -1467,7 +1475,7 @@ export type StaticAbility = (
    * そのプレイヤーはゲームに負けない（「自分はゲームに負けない」「相手はゲームに勝てない」はどちらも who: self）。
    * deckOutOnly: 山札がなくなった時だけ（「自分の山札にカードがなくなっても、自分はゲームに負けない」）
    */
-  | { type: 'cannotLose'; who: 'self' | 'opponent' | 'both'; /** ダイレクトアタックでは負ける */ exceptAttack?: boolean; deckOutOnly?: boolean }
+  | { type: 'cannotLose'; who: 'self' | 'opponent' | 'both'; /** 一度だけ（「このターン中に一度、〜かわりに負けない」） */ once?: boolean; /** ダイレクトアタックでは負ける */ exceptAttack?: boolean; deckOutOnly?: boolean }
   /** 相手の呪文の効果やクリーチャーの能力によって、自分の手札は捨てられない */
   | { type: 'handProtected' }
   /** 相手の墓地・マナゾーンのカードは離れない（そこから唱えることもできない） */
@@ -1581,7 +1589,7 @@ export interface ReplacementAbility {
   /** destroyOwn: かわりに自分の（filter に合う）カードを1つ破壊する。このクリーチャー自身も選べる（event: lose。「かわりに自分のハンターを1つ破壊してもよい」） */
   /** 離れる先がこのゾーンの時だけ（「手札に戻される時」） */
   onlyTo?: ZoneName;
-  instead: 'gearBack' | 'toDeckShuffle' | 'toHand' | 'toMana' | 'toShield' | 'toDeckBottom' | 'toDeckTop' | 'destroySelf' | 'stay' | 'escape' | 'shedUnder' | 'seal' | 'destroyOther' | 'shedTop' | 'unflip' | 'faceUpShieldToGrave' | 'faceUpShieldDown' | 'awakenSelf' | 'detachGear' | 'avertCost' | 'underToDeckBottom' | 'payCards' | 'destroyOwn' | 'discardAllUnder' | 'evolveFromHand' | 'forbiddenCores' | 'shieldToGrave' | 'foeBreaksShield' | 'millCheck' | 'selfToMana' | 'tapSelf' | 'flipSource';
+  instead: 'gearBack' | 'toDeckShuffle' | 'toHand' | 'toMana' | 'toShield' | 'toDeckBottom' | 'toDeckTop' | 'destroySelf' | 'stay' | 'escape' | 'shedUnder' | 'seal' | 'destroyOther' | 'shedTop' | 'unflip' | 'faceUpShieldToGrave' | 'faceUpShieldDown' | 'awakenSelf' | 'detachGear' | 'avertCost' | 'underToDeckBottom' | 'payCards' | 'destroyOwn' | 'discardAllUnder' | 'evolveFromHand' | 'forbiddenCores' | 'shieldToGrave' | 'foeBreaksShield' | 'releaseCellToHyper' | 'millCheck' | 'selfToMana' | 'tapSelf' | 'flipSource';
   /** unflip: 下のカードをすべて墓地に置いてから裏返す */
   discardUnder?: boolean;
   /** instead: 'toMana'：タップして置く */
@@ -1824,6 +1832,8 @@ export interface Keywords {
   leaveOnlyByBattle?: boolean;
   /** どの文明・種族でもあるかのように、フェニックスの進化元にできる */
   anyEvolutionBase?: boolean;
+  /** どの種族の進化クリーチャーでも上に置ける */
+  anyRaceEvolutionBase?: boolean;
   /** 自分のシールドが離れる時、下のカードをすべて墓地に置いて守ってもよい */
   shieldSaveByUnder?: boolean;
   /** このターン、クリーチャーではないカードを実行していなければ召喚できない */
@@ -1872,6 +1882,8 @@ export interface Keywords {
   evolveFromDiscount?: { amount: number; civ: Civilization };
   /** このクリーチャーを召喚する時、自分のマナゾーンにあるゴッドのマナの数字は2になる */
   godManaDouble?: boolean;
+  /** このクリーチャーが進化する時、このカードをクロスギア側に裏返し、進化クリーチャーにクロスする */
+  gearOnEvolve?: boolean;
   /** このクロスギアは、この文明を含む cost マナでもクロスできる */
   crossAltCost?: { cost: number; civ: Civilization };
   /** 相手のカードの効果によってバトルゾーンを離れない */
