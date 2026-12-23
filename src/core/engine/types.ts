@@ -267,7 +267,7 @@ export type GameEvent =
   /** from: 唱えた時にカードがあったゾーン（手札・墓地・シールドなど。わからなければ省略） */
   | { type: 'SPELL_CAST'; player: PlayerId; iid: string; from?: ZoneName; side?: 'main' | 'twin'; /** マナゾーンのカードをタップせずに唱えた */ free?: boolean }
   | { type: 'CREATURE_DESTROYED'; player: PlayerId; iid: string; by?: string; /** 効果で破壊した時、その効果の発生源 */ effectSource?: string }
-  | { type: 'CREATURE_LEFT'; player: PlayerId; iid: string; to: ZoneName }
+  | { type: 'CREATURE_LEFT'; player: PlayerId; iid: string; to: ZoneName; byFoe?: boolean }
   | { type: 'ATTACK_DECLARED'; player: PlayerId; attacker: string; target: AttackTarget }
   | { type: 'BLOCKED'; blocker: string; attacker: string }
   /** バトルゾーンのクリーチャーがタップした（攻撃・効果） */

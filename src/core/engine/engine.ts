@@ -456,9 +456,12 @@ export class Ctx {
           s.phase = 'attack';
           this.emit({ type: 'PHASE_CHANGED', phase: 'attack' });
         }
-        s.cards[a.iid].tapped = true;
-        this.emit({ type: 'CREATURE_TAPPED', iid: a.iid });
-        this.log(`${this.name(a.iid)} は攻撃するかわりにタップして能力を使う`, a.player);
+        if (def(s, this.reg, a.iid).abilities?.some((x) => x.when === 'onTapAbility' && x.noTap)) this.log(`${this.name(a.iid)} の能力を使う`, a.player);
+        else {
+          s.cards[a.iid].tapped = true;
+          this.emit({ type: 'CREATURE_TAPPED', iid: a.iid });
+          this.log(`${this.name(a.iid)} は攻撃するかわりにタップして能力を使う`, a.player);
+        }
         this.triggerFrom(a.iid, 'onTapAbility');
         return this.run();
       }
@@ -3143,6 +3146,8 @@ export class Ctx {
     return battleCards(s, this.reg, player).filter((h) => {
       if (h === iid) return false;
       // 名前の指定があれば、その名前のクリーチャー（まだ同じ側にリンクしていないもの）にだけつながる
+      // 4枚のG・リンク：リンクしているどれかの名前が合い、自分の位置が空いていればよい
+      if (names && /^(top|bottom)/.test(kind)) return [h, ...(s.cards[h].godLinks ?? [])].some((g) => names.includes(this.reg[s.cards[g].cardId].name)) && !godLinkKinds(s, this.reg, h).includes(kind);
       if (names && !this.reg[s.cards[iid].cardId]?.keywords?.gLinkAny) return names.includes(def(s, this.reg, h).name) && !(s.cards[h].godLinks ?? []).some((g) => this.reg[s.cards[g].cardId]?.keywords?.gLink === kind);
       if (names?.includes(def(s, this.reg, h).name)) return true;
       const kinds = godLinkKinds(s, this.reg, h);
@@ -3646,7 +3651,7 @@ export class Ctx {
     if (task.faceDown && task.to === 'mana') inst.faceUp = false;
     if (task.inBattle && (s.cards[task.iid].zone as string) === 'graveyard') for (const x of battleAndFields(s, this.reg, inst.owner)) this.triggerFrom(x, 'onBattleDestroyed', undefined, task.iid);
     if (task.cause === 'destroy') this.emit({ type: 'CREATURE_DESTROYED', player: inst.owner, iid: task.iid, ...(task.by ? { by: task.by } : {}), ...(task.effectSource ? { effectSource: task.effectSource } : {}) });
-    this.emit({ type: 'CREATURE_LEFT', player: inst.owner, iid: task.iid, to: task.to });
+    this.emit({ type: 'CREATURE_LEFT', player: inst.owner, iid: task.iid, to: task.to, ...(task.byPlayer !== undefined && task.byPlayer !== inst.owner ? { byFoe: true } : {}) });
     return false;
   }
 
@@ -3696,6 +3701,8 @@ export class Ctx {
     }
     const handKey = `${iid}:kw-leaveToHand`;
     if (!used.includes(handKey) && keywords(s, this.reg, iid).leaveToHand) out.push({ source: iid, ability: { event: 'leaveBattle', subject: 'self', instead: 'toHand' }, key: handKey });
+    const manaKey = `${iid}:kw-destroyToMana`;
+    if (cause === 'destroy' && !used.includes(manaKey) && keywords(s, this.reg, iid).destroyToMana) out.push({ source: iid, ability: { event: 'destroyed', subject: 'self', instead: 'toMana' }, key: manaKey });
     // 他のカードから与えられた「エスケープ」
     const kwKey = `${iid}:kw-escape`;
     if (cause === 'destroy' && !used.includes(kwKey) && keywords(s, this.reg, iid).escape && s.players[owner].zones.shield.length > 0 && !out.some((x) => x.source === iid && x.ability.instead === 'escape'))
@@ -4416,9 +4423,12 @@ export class Ctx {
                 : 0
               : countQuantity(s, this.reg, controller, e.per, false, source);
         const times = Math.floor(total / e.unit) + (e.plus ?? 0);
-        if (times <= 0) return false;
+        if (times <= 0) {
+          if (e.first) this.insertFront(...this.effectTasks(controller, source, e.first));
+          return false;
+        }
         // 引く枚数・選ぶ数は掛け算にし、それ以外の効果は回数だけくり返す
-        const scaled: EffectDef[] = [];
+        const scaled: EffectDef[] = [...(e.first ?? [])];
         for (const x of e.effects) {
           if (x.type === 'draw' || x.type === 'deckTopTo' || x.type === 'discardRandom' || x.type === 'breakShields') scaled.push({ ...x, count: x.count * times });
           else if ('target' in x && typeof x.target === 'object' && typeof x.target.count === 'number' && !x.target.ref) scaled.push({ ...x, target: { ...x.target, count: x.target.count * times } } as EffectDef);
@@ -7037,8 +7047,11 @@ export class Ctx {
       case 'putIntoBattle':
         return false;
       case 'destroy': {
+        // 「《X》の能力によってパワー6000以下を破壊する時、かわりにパワー12000以下を破壊する」
+        const up = e.target.filter?.maxPower === undefined ? undefined : activeStatics(s, this.reg).find((a) => a.static.type === 'destroyLimitUp' && a.controller === controller && a.static.from === e.target.filter!.maxPower && def(s, this.reg, source).name === a.static.name)?.static;
+        const target = up?.type === 'destroyLimitUp' ? { ...e.target, filter: { ...e.target.filter, maxPower: up.to } } : e.target;
         const prev = s.lastChosen;
-        const waiting = this.withTargets(controller, source, e.target, '破壊する', true, (iid) =>
+        const waiting = this.withTargets(controller, source, target, '破壊する', true, (iid) =>
           s.cards[iid].zone === 'battle' ? { kind: 'leave', iid, to: 'graveyard', cause: 'destroy', by: source } : this.moveCard(iid, 'graveyard'),
         );
         if (!waiting && e.keepChosen) s.lastChosen = prev;
@@ -8750,7 +8763,7 @@ export class Ctx {
         if (ld.keywords?.megaLastBurst && ld.twin && (e.to === 'hand' || e.to === 'mana' || e.to === 'graveyard') && s.cards[e.iid]?.zone === e.to) {
           this.addTrigger(s.cards[e.iid].owner, e.iid, this.effectTasks(s.cards[e.iid].owner, e.iid, [{ type: 'playRevealed', iid: e.iid, as: 'spell' }]));
         }
-        this.triggerFrom(e.iid, 'onLeave', (ab) => !ab.movedTo || ab.movedTo === e.to);
+        this.triggerFrom(e.iid, 'onLeave', (ab) => (!ab.movedTo || ab.movedTo === e.to) && (!ab.byFoe || !!e.byFoe));
         this.triggerOthers(e.iid, 'onOtherLeave', e.player);
         if (e.to === 'graveyard' && s.cards[e.iid]?.zone === 'graveyard') this.triggerFrom(e.iid, 'onToGraveFromBattle');
         break;

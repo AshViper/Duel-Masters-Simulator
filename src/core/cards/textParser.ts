@@ -4546,7 +4546,7 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
     const selfRef = (e: EffectDef): boolean => e.type === 'selfAction' || (('target' in e) && e.target === 'self') || e.type === 'manual';
     // 置換効果は「このクリーチャーが〜時、かわりに〜」の形だけ、装備先にかかる置換にする（「かわりにこのクリーチャーを破壊する」などは読まない）
     if (tmp.replacements.some((r) => r.subject !== 'self' || r.instead === 'destroySelf' || r.instead === 'stay') || tmp.abilities.some((a) => a.effects.some(selfRef))) return false;
-    if (tmp.statics.some((st) => !('appliesTo' in st) || !st.appliesTo.onlySelf)) return false;
+    if (tmp.statics.some((st) => !('appliesTo' in st) || !st.appliesTo?.onlySelf)) return false;
     for (const r of tmp.replacements) out.replacements.push({ ...r, subject: 'equipped' });
     const appliesTo: Applies = { owner: 'self', equipped: true };
     if (Object.keys(tmp.keywords).length) out.statics.push({ type: 'grantKeyword', keywords: tmp.keywords, appliesTo });
