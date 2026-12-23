@@ -428,6 +428,8 @@ export interface CombatState {
   noBattle?: boolean;
   /** 必ずこのクリーチャーがブロックする */
   forcedBlocker?: string;
+  /** forcedBlocker のほかにはブロックされない */
+  onlyForced?: boolean;
   /** S級侵略：攻撃する時に墓地・マナゾーン・バトルゾーンにあったS級侵略のカード */
   sClassEligible?: string[];
 }

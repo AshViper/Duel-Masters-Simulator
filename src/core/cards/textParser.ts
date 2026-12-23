@@ -3293,6 +3293,7 @@ function parseGrantFrame(line: string): { condition: Condition; label: string } 
   const raw = line.normalize('NFKC').replace(/[\s　]+/g, '');
   const m = raw.match(/^([^()。、:]{2,20})\((.+?)、?(?:このクリーチャー(?:は次の.?能力を得る|に次の.?能力を与える)|以下の能力が与えられる)\)$/);
   if (!m) return null;
+  if (m[1] === 'ターボラッシュ') return { condition: { type: 'otherBrokeThisTurn' }, label: m[1] };
   const c = splitCondition(`${normalizeText(m[2])}、x`);
   return c.condition && c.body === 'x' ? { condition: c.condition, label: m[1] } : null;
 }
@@ -3619,8 +3620,15 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       const rest: string[] = [];
       while (lines[li + 1]?.line.startsWith('、')) rest.push(lines[++li].line);
       body += rest.join('');
-      const ok = kind !== 'other' && waveBodies(body).every((b) => applyKeywordLine(b, tmp.keywords) || parseLine(b, options, kind, tmp)) && !tmp.replacements.length && !tmp.abilities.some((a) => a.effects.some((e) => e.type === 'manual'));
+      const readable = () => kind !== 'other' && waveBodies(body).every((b) => applyKeywordLine(b, tmp.keywords) || parseLine(b, options, kind, tmp)) && !tmp.replacements.length && !tmp.abilities.some((a) => a.effects.some((e) => e.type === 'manual'));
       const key = [rawLine, ...rest, ...options.map((o) => `▶${o}`)].join('\n');
+      let ok = readable();
+      if (!ok) {
+        // ふつうの1行の能力として読み直す
+        const r = parseAbilityLines([body, ...options.map((o) => `▶${o}`)].join('\n'), kind);
+        ok = !r.manualLines.length && !r.replacements.length && !JSON.stringify(r.abilities).includes('"type":"manual"');
+        if (ok) Object.assign(tmp, { keywords: r.keywords, abilities: r.abilities, statics: r.statics });
+      }
       if (ok) {
         const and = (c?: Condition): Condition => (c ? { type: 'and', conditions: [frame.condition, c] } : frame.condition);
         if (Object.keys(tmp.keywords).length) result.statics.push({ type: 'grantKeyword', keywords: tmp.keywords, appliesTo: { owner: 'self', onlySelf: true }, condition: frame.condition });

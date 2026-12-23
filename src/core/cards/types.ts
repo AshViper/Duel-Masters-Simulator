@@ -119,6 +119,8 @@ export interface CardFilter {
   /** 持ち主のクリーチャーの中で一番パワーが大きい（highest）／小さい（lowest） */
   /** extremePower をアンタップしているクリーチャーの中で比べる */
   extremeAmongUntapped?: boolean;
+  /** extremePower を両者のクリーチャーの中で比べる（targetCandidates が owner: 'any' の時に付ける） */
+  extremeAmongBoth?: boolean;
   extremePower?: 'highest' | 'lowest';
   /** 効果の発生源（このクリーチャー）とパワー・コストを比べる（「このクリーチャーよりパワーが小さい」） */
   relativeToSource?: { stat: 'power' | 'cost'; cmp: 'less' | 'greater' | 'le' };
@@ -225,6 +227,8 @@ export interface CardFilter {
   nameIsChosen?: boolean;
   /** 発生源が選んだ種族を持つ */
   raceIsChosen?: boolean;
+  /** 種族の名前がちょうどこれ（エンジン内部用：raceIsChosen を、選んだ種族に決めたもの） */
+  raceEquals?: string;
   /** 発生源が出る時にシールド化したカード（《秘王邪伏 メモッタ》） */
   copyShield?: boolean;
   /** シールド：下に重ねたカードも含めて、表向きのカードがない */
@@ -375,6 +379,8 @@ export type Condition =
   | { type: 'extraTurnNow' }
   /** このターンにそのプレイヤーが呪文を唱えていた（「そのターン自分が呪文を唱えていれば」） */
   | { type: 'castThisTurn'; who: 'self' | 'opponent' }
+  /** このターン、自分の他のクリーチャーがシールドをブレイクした（ターボラッシュ） */
+  | { type: 'otherBrokeThisTurn' }
   /**
    * このターンに、そのプレイヤーが min 回以上〜した（attacks: クリーチャーが攻撃した、draws: カードを引いた、played: filter に合うカードを使った）
    * 「このターンに他のクリーチャーが攻撃していなければ」「このターンに自分がカードを2枚以上引いていなければ」は not で包む
@@ -859,7 +865,8 @@ export type EffectDef =
   | { type: 'revealUntilSameCost'; count: number }
   | { type: 'conditional'; condition: Condition; then: EffectDef[]; else?: EffectDef[] }
   /** 今の攻撃を、このクリーチャーでブロックする（「ブロッカー」がなくてもよい） */
-  | { type: 'forceBlock' }
+  /** chosen: 直前に選んだクリーチャーがこの攻撃をブロックし、ほかのクリーチャーはブロックできない */
+  | { type: 'forceBlock'; chosen?: boolean }
   /** モード選択（「次の中から1つ選ぶ」） */
   /** times: 選ぶ回数（「次の中から2回選ぶ」）。distinct: 同じものは選べない */
   /** bothIf: この条件を満たしていれば、すべての選択肢を選んでもよい（「〜があれば、両方選んでもよい」） */
@@ -1316,6 +1323,8 @@ export const TRIGGER_EVENTS = [
   'onManaBuriedByFoe',
   /** このクリーチャーがブレイクしたシールドの「S・トリガー」を相手が使った時 */
   'onBrokenTriggerUsed',
+  /** 「S・トリガー」が使われた時（who で誰が使ったか） */
+  'onShieldTriggerUsed',
 ] as const;
 export type TriggerEvent = (typeof TRIGGER_EVENTS)[number];
 
@@ -1404,6 +1413,10 @@ export interface Applies {
 export type StaticAbility = (
   /** 相手が自分のシールドを選ぶ時、かわりに自分が選ぶ */
   | { type: 'chooseOwnShields' }
+  /** turnStatic で使う：このターン、合うクリーチャーは能力・置換効果・種族を得る。chosenOnly: 直前に選んだカードだけ（iids はエンジン内部用） */
+  | { type: 'turnGrant'; appliesTo: Applies; abilities?: TriggeredAbility[]; replacements?: ReplacementAbility[]; addRace?: string; chosenOnly?: boolean; iids?: string[] }
+  /** 自分が「S・トリガー」を使って唱えた呪文は、墓地のかわりに手札に戻る */
+  | { type: 'triggerSpellToHand' }
   /** 自分の表向きのカードを含むシールドがブレイクされる時、かわりに表向きのカードをすべて裏返す */
   | { type: 'faceUpFlipInsteadOfBreak' }
   /** 自分のクリーチャーの「破壊された時」「離れた時」の能力は2度トリガーする */
@@ -1714,7 +1727,8 @@ export interface ReplacementAbility {
   /** toGrave: このクリーチャーと一緒に、自分の墓地も山札に加える */
   withGrave?: boolean;
   /** self: このクリーチャー / otherOwn: 自分の他のクリーチャー / anyOwn: 自分のクリーチャー / equipped: これ（クロスギア・ウエポン）をクロス・装備したクリーチャー */
-  subject: 'self' | 'otherOwn' | 'anyOwn' | 'equipped';
+  /** anyOther: 他のクリーチャー（相手のものも） */
+  subject: 'self' | 'otherOwn' | 'anyOwn' | 'equipped' | 'anyOther';
   filter?: CardFilter;
   /** destroySelf: かわりにこのクリーチャーを破壊する（セイバー） / stay: とどまる */
   /** escape: かわりに自分のシールドを1つ手札に加える（エスケープ）。shedUnder: かわりに下のカードすべてが離れる（G-NEO進化） */
@@ -1744,6 +1758,8 @@ export interface ReplacementAbility {
   pay?: { from: 'mana' | 'hand' | 'graveyard' | 'deckTop' | 'shield' | 'battle'; count: number; filter?: CardFilter; to: 'graveyard' | 'deckBottom' | 'deckShuffle' | 'deckBottomShuffled' | 'hand' | 'faceUp' | 'hyperspatial' };
   /** payCards：支払った後、このカードを山札の一番下に置く */
   thenSelf?: 'deckBottom';
+  /** 手札・マナゾーンなどに置いた後の効果（「そうしたら、自分の手札を1枚捨てる」） */
+  then?: EffectDef[];
   /** 各ターンに1度だけ */
   oncePerTurn?: boolean;
   /** avertCost：かわりに墓地に置いてもよいシールドの数 */
@@ -1833,6 +1849,10 @@ export interface Keywords {
   battleWinBreak?: boolean;
   /** 自分の他のアンタップしているクリーチャーをこの数タップしなければ、攻撃できない */
   tapOthersToAttack?: number;
+  /** 自分の手札をこの数捨てなければ、攻撃できない */
+  discardToAttack?: number;
+  /** クリーチャーを攻撃する時、ブロックされない */
+  unblockableVsCreature?: boolean;
   /** 自分の他のクリーチャーをこの数破壊しなければ、攻撃できない */
   destroyOthersToAttack?: number;
   /** 条件に合うクリーチャーだけを攻撃できる（プレイヤーは攻撃できない） */
