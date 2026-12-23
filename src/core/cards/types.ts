@@ -2062,6 +2062,10 @@ export interface Keywords {
   crossOnTrigger?: boolean;
   /** 手札から唱えた後、墓地のかわりにシールドゾーンに表向きで置く */
   spellToShield?: boolean;
+  /** 唱えた後、裏向きで自分のシールドに加え、その後シールドを1つ墓地に置く */
+  spellToShieldDown?: boolean;
+  /** この城のシールドがブレイクされる時、かわりに他の自分のシールド1つを手札に加えてもよい（城が1枚の時） */
+  breakSwap?: boolean;
   /** 手札から唱えた後、表向きで自分のシールド1つの上に置く */
   spellToShieldTop?: boolean;
   /** 手札から召喚できない */
@@ -2503,7 +2507,7 @@ export interface TwinSide {
   cost: number;
   civilizations: Civilization[];
   text: string;
-  keywords?: Pick<Keywords, 'shieldTrigger' | 'charger' | 'crystalCharger' | 'chargerTapped' | 'manaTapped' | 'spellToHand' | 'spellToHyperspatial' | 'spellToShield' | 'spellToBattle' | 'spellToShieldTop' | 'spellUnderName' | 'noSummonFromHand' | 'battleFoeDown' | 'battleDeathBreak' | 'allCivsInBattleAndGrave' | 'untapReveal' | 'attackLureCreature' | 'breakShieldizes' | 'spellToDeck'>;
+  keywords?: Pick<Keywords, 'shieldTrigger' | 'charger' | 'crystalCharger' | 'chargerTapped' | 'manaTapped' | 'spellToHand' | 'spellToHyperspatial' | 'spellToShield' | 'spellToShieldDown' | 'breakSwap' | 'spellToBattle' | 'spellToShieldTop' | 'spellUnderName' | 'noSummonFromHand' | 'battleFoeDown' | 'battleDeathBreak' | 'allCivsInBattleAndGrave' | 'untapReveal' | 'attackLureCreature' | 'breakShieldizes' | 'spellToDeck'>;
   abilities?: TriggeredAbility[];
   /** この呪文を唱えるコストを少なくする（「相手のクリーチャー1体につき、この呪文を唱えるコストを1少なくする」） */
   selfCost?: CardDefinition['selfCost'];

@@ -1668,6 +1668,12 @@ export class Ctx {
           this.insertFront({ kind: 'enterBattle', player: owner, iid: task.iid });
           return false;
         }
+        if (kw?.spellToShieldDown) {
+          this.moveCard(task.iid, 'shield');
+          this.log(`${this.name(task.iid)} を裏向きでシールドに加えた`, owner);
+          this.insertFront(...this.effectTasks(owner, task.iid, [{ type: 'move', target: { owner: 'self', zone: 'shield', count: 1 }, to: 'graveyard' }]));
+          return false;
+        }
         if (kw?.spellToShieldTop && (task.from ?? 'hand') === 'hand' && s.players[owner].zones.shield.length)
           opts.push({
             label: 'シールドの上に置く',
@@ -2950,6 +2956,31 @@ export class Ctx {
               for (const x of picks) this.emit({ type: 'SHIELD_BROKEN', player: task.defender, iid: x });
               this.insertFront(...picks.flatMap((x) => this.effectTasks(s.cards[task.source].owner, task.source, [{ type: 'playFree', as: 'spell', target: { owner: 'opponent', zone: 'shield', count: 'all', iids: [x] } }])), ...(rest.length ? [{ ...task, chosen: rest, count: rest.length }] : []));
               return false;
+            }
+          }
+        }
+        // 城の身代わり：ブレイクされるかわりに、他の自分のシールドを1つ手札に加えてもよい
+        // shortcut: 1回のブレイクで身代わりは1枚。城が複数付いたシールドでは使えない（公式どおり）
+        if (!task.swapAsked && s.cards[task.source]?.zone === 'battle' && s.cards[task.source].owner !== task.defender) {
+          const castled = chosen.find((sh) => {
+            const c = s.cards[sh].under.filter((u) => s.cards[u].faceUp && isCastleDef(this.reg[s.cards[u].cardId]));
+            return c.length === 1 && !!def(s, this.reg, c[0]).keywords?.breakSwap;
+          });
+          const others = s.players[task.defender].zones.shield.filter((x) => !chosen.includes(x));
+          if (castled && others.length) {
+            const r = this.takeResponse();
+            if (!r) {
+              task.chosen = chosen;
+              s.pending = { kind: 'selectCards', player: task.defender, source: task.source, prompt: 'かわりに手札に加えるシールドを選んでください（加えないなら選ばずに決定）', candidates: others, min: 0, max: 1 };
+              return true;
+            }
+            task.swapAsked = true;
+            const y = (r.selected ?? []).find((x) => others.includes(x));
+            if (y) {
+              chosen = chosen.filter((x) => x !== castled);
+              task.chosen = chosen;
+              this.moveCard(y, 'hand');
+              this.log('城の身代わりに、別のシールドを手札に加えた', task.defender);
             }
           }
         }
