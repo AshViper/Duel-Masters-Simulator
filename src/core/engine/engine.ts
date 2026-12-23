@@ -5185,7 +5185,7 @@ export class Ctx {
         const named = e.chosenName ? s.cards[source]?.chosenName : undefined;
         for (let i = deck.length - 1; i >= 0 && hits.length < count; i--) {
           revealed.push(deck[i]);
-          if (e.chosenName ? this.reg[s.cards[deck[i]].cardId]?.name === named : matchFilter(s, this.reg, deck[i], e.filter, source)) hits.push(deck[i]);
+          if ((e.chosenName ? this.reg[s.cards[deck[i]].cardId]?.name === named : matchFilter(s, this.reg, deck[i], e.filter, source)) && (e.costPlusChosen === undefined || def(s, this.reg, deck[i]).cost === (s.lastChosen ?? []).reduce((a, x) => a + (s.cards[x] ? def(s, this.reg, x).cost : 0), 0) + e.costPlusChosen)) hits.push(deck[i]);
         }
         this.log(`山札の上から${revealed.length}枚を表向きにした：${revealed.map((x) => this.name(x)).join('、') || 'なし'}`, controller);
         if (e.allToHand) {
@@ -9855,6 +9855,7 @@ export class Ctx {
         // 「相手の墓地に、どこからでもカードが置かれた時」：置かれたカード1枚ごとに誘発する
         if (e.to === 'graveyard' && e.from !== 'graveyard' && s.cards[e.iid]?.zone === 'graveyard') {
           const gOwner = s.cards[e.iid].owner;
+          this.triggerFrom(e.iid, 'onSelfGravePut');
           for (const b of battleAll()) this.triggerFrom(b, 'onGravePut', (ab) => this.whoMatches(ab.who, s.cards[b].owner, gOwner) && (!ab.movedFrom || ab.movedFrom === e.from) && matchFilter(s, this.reg, e.iid, ab.filter, b), e.iid);
         }
         if (e.from === 'graveyard' && e.to !== 'graveyard' && s.cards[e.iid]) {
@@ -9887,7 +9888,7 @@ export class Ctx {
           const owner = s.cards[e.iid].owner;
           for (const b of [...s.players[owner].zones.battle]) this.triggerFrom(b, 'onManaPut', (ab) => !ab.foeNonHand && ab.who !== 'opponent' && (!ab.movedFrom || ab.movedFrom === e.from) && matchFilter(s, this.reg, e.iid, ab.filter, b), e.iid);
           if (e.from !== 'hand') for (const b of [...s.players[other(owner)].zones.battle]) this.triggerFrom(b, 'onManaPut', (ab) => !!ab.foeNonHand, e.iid);
-          for (const b of [...s.players[other(owner)].zones.battle]) this.triggerFrom(b, 'onManaPut', (ab) => ab.who === 'opponent' && matchFilter(s, this.reg, e.iid, ab.filter, b), e.iid);
+          for (const b of [...s.players[other(owner)].zones.battle]) this.triggerFrom(b, 'onManaPut', (ab) => ab.who === 'opponent' && (!ab.movedFrom || ab.movedFrom === e.from) && matchFilter(s, this.reg, e.iid, ab.filter, b), e.iid);
         }
         break;
       case 'CREATURE_LEFT': {
@@ -9998,6 +9999,7 @@ export class Ctx {
           wp.battleWinsThisTurn = (wp.battleWinsThisTurn ?? 0) + 1;
         }
         if (s.cards[e.winner]?.zone === 'battle' && keywords(s, this.reg, e.winner).untapOnBattleWin) s.cards[e.winner].tapped = false;
+        if (s.cards[e.winner]?.zone === 'battle' && keywords(s, this.reg, e.winner).untapOnWin) s.cards[e.winner].tapped = false;
         this.triggerFrom(e.winner, 'onBattleWin', (ab) => !ab.asBlockerKill || (!!e.blocked && s.cards[e.loser]?.zone !== 'battle'), e.loser);
         if (keywords(s, this.reg, e.winner).battleWinBreak) this.addTrigger(s.cards[e.winner].owner, e.winner, this.effectTasks(s.cards[e.winner].owner, e.winner, [{ type: 'breakShields', count: 1 }]));
         // 「自分のクリーチャーがバトルに勝った時」：他のクリーチャーと、「他の」でなければ勝ったクリーチャー自身も

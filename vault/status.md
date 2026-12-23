@@ -23,7 +23,7 @@ updated: 2026-12-23
 - 見せ場のカットイン（S・トリガー・G・ストライク・革命チェンジ・侵略・ニンジャ・ストライクなど。エンジンの `CUT_IN` イベント）（2026-12-01）
 
 ## やりかけ・気になる点
-- 2026-12-24 X・Rの商品：x26〜x15・r23〜r10 は手動0（`officialRestX.ts` と `officialRestY.ts`、worktree `F:/Git/dm-xr` の `auto-xr`）。実アプリは未確認。次は r09 → x14 → r08s。落とし穴は `log/2026-12-24.md`
+- 2026-12-24 X・Rの商品：x26〜x14・r23〜r09 は手動0（`officialRestX.ts` と `officialRestY.ts`、worktree `F:/Git/dm-xr` の `auto-xr`）。実アプリは未確認。次は r08s → x12 → r08。落とし穴は `log/2026-12-24.md`
 - 2026-12-23 rp10 は手動0（`officialRestK.ts`、テスト `cards.restK.test.ts` は1枚ずつエンジンで動かして確認）。実アプリは未確認
 - 2026-12-23 rp09 は手動0（`officialRestL.ts`、テスト `cards.restL.test.ts`）。実アプリは未確認
 - 2026-12-23 rp08 は手動0（`officialRestM.ts`、テスト `cards.restM.test.ts`）。実アプリは未確認

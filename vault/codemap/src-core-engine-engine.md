@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-23
 ---
-# src/core/engine/engine.ts（10824行）
+# src/core/engine/engine.ts（10826行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -24,7 +24,7 @@ generated: 2026-12-23
 - L327 fn `bindEvent`
 - L363 fn `bindChosen`
 - L372 **export** class `Ctx`
-- L10819 **export** fn `cancelableSource`
+- L10821 **export** fn `cancelableSource`
 
 ## メソッド
 
@@ -123,24 +123,24 @@ generated: 2026-12-23
 - L9684 `triggerOthers`
 - L9692 `whoMatches`
 - L9697 `emit`
-- L10090 `random`
-- L10096 `shuffle`
-- L10111 `topOfDeck`
-- L10116 `draw`
-- L10178 `deckToGrave`
-- L10188 `shieldStays`
-- L10192 `moveCard`
-- L10510 `deckLockedBy`
-- L10515 `checkStateBased`
-- L10580 `gameOver`
-- L10606 `sendUnderToDeckBottom`
-- L10621 `avertLossFromHand`
-- L10644 `avertLossDestroySelf`
-- L10699 `avertLossDestroyOwn`
-- L10745 `avertLossUnder`
-- L10761 `avertLoss`
-- L10805 `name`
-- L10813 `log`
+- L10092 `random`
+- L10098 `shuffle`
+- L10113 `topOfDeck`
+- L10118 `draw`
+- L10180 `deckToGrave`
+- L10190 `shieldStays`
+- L10194 `moveCard`
+- L10512 `deckLockedBy`
+- L10517 `checkStateBased`
+- L10582 `gameOver`
+- L10608 `sendUnderToDeckBottom`
+- L10623 `avertLossFromHand`
+- L10646 `avertLossDestroySelf`
+- L10701 `avertLossDestroyOwn`
+- L10747 `avertLossUnder`
+- L10763 `avertLoss`
+- L10807 `name`
+- L10815 `log`
 
 ## switch の case（`ラベル:行`）
 
@@ -163,5 +163,5 @@ draw:4140 · addManaFromDeck:4173 · addShieldFromDeck:4175 · choose:4183 · ne
 abyss:8659 · battle:8668 · under:8688 · deckTop:8691 · deckBottom:8703 · shieldTop:8705
 
 ### emit
-CARD_DRAWN:9703 · CREATURE_SUMMONED:9709 · CREATURE_DESTROYED:9803 · CARD_MOVED:9854 · CREATURE_LEFT:9893 · ATTACK_DECLARED:9905 · CREATURE_TAPPED:9936 · SHIELD_LEFT:9951 · UNDER_LEFT:9966 · CARD_TARGETED:9973 · BLOCKED:9980 · BATTLE_WON:9994 · TURN_STARTED:10010 · TURN_ENDED:10013 · BROKE_SHIELDS:10016 · SHIELD_BROKEN:10024 · SHIELD_ADDED:10029 · CARD_DISCARDED:10036 · CARD_PLAYED:10063 · SPELL_CAST:10073
+CARD_DRAWN:9703 · CREATURE_SUMMONED:9709 · CREATURE_DESTROYED:9803 · CARD_MOVED:9854 · CREATURE_LEFT:9894 · ATTACK_DECLARED:9906 · CREATURE_TAPPED:9937 · SHIELD_LEFT:9952 · UNDER_LEFT:9967 · CARD_TARGETED:9974 · BLOCKED:9981 · BATTLE_WON:9995 · TURN_STARTED:10012 · TURN_ENDED:10015 · BROKE_SHIELDS:10018 · SHIELD_BROKEN:10026 · SHIELD_ADDED:10031 · CARD_DISCARDED:10038 · CARD_PLAYED:10065 · SPELL_CAST:10075
 

@@ -1170,7 +1170,7 @@ export type EffectDef =
    * countChosen: 数は直前の効果で選んだカードのうち、実際にバトルゾーンを離れた数（「〜をすべて破壊する。その後、それと同じ数の〜が出るまで」）。
    * chosen: エンジン内部用（直前に選んだカード）
    */
-  | { type: 'revealUntil'; /** 直前に選んだカードの持ち主／相手が自身の山札で行う */ who?: 'chosenOwner' | 'opponent'; filter: CardFilter; count: number; /** 直前に選んだ名前（chooseName）のカードが出るまで */ chosenName?: boolean; /** 表向きにしたカードをすべて手札に加える */ allToHand?: boolean; to: 'hand' | 'battle' | 'under' | 'mana' | 'graveyard'; restTo: 'graveyard' | 'shuffle' | 'deckBottom' | 'mana' | 'battle'; countChosen?: boolean; chosen?: string[];
+  | { type: 'revealUntil'; /** コストが直前に選んだカードのコスト+この数のものを探す */ costPlusChosen?: number; /** 直前に選んだカードの持ち主／相手が自身の山札で行う */ who?: 'chosenOwner' | 'opponent'; filter: CardFilter; count: number; /** 直前に選んだ名前（chooseName）のカードが出るまで */ chosenName?: boolean; /** 表向きにしたカードをすべて手札に加える */ allToHand?: boolean; to: 'hand' | 'battle' | 'under' | 'mana' | 'graveyard'; restTo: 'graveyard' | 'shuffle' | 'deckBottom' | 'mana' | 'battle'; countChosen?: boolean; chosen?: string[];
       /** こうして出したクリーチャーが filter に合えば、この呪文を唱えた後、墓地のかわりに to に置く */
       spellAfterIfHit?: { filter: CardFilter; to: 'deckBottom' | 'hand' | 'mana' } }
   /**
@@ -1426,6 +1426,8 @@ export const TRIGGER_EVENTS = [
   'onStacked',
   /** カードが墓地に置かれた時（who で誰の墓地か。どこからでも、1枚ごとに誘発する） */
   'onGravePut',
+  /** このクリーチャーがどこからでも墓地に置かれた時 */
+  'onSelfGravePut',
   /** 自分の（filter に合う）カードの「ニンジャ・ストライク」能力を使った時（使うと決めた時。そのカードはまだ手札にある） */
   'onNinjaStrike',
   /** このクリーチャーの下のカードが underReach 枚になった時（下に置かれた時） */
@@ -1618,6 +1620,8 @@ export type StaticAbility = (
   | { type: 'manaSpellsStayTapped' }
   /** どのプレイヤーの山札からも、手札以外にカードを置けない（かわりに山札をシャッフルする） */
   | { type: 'deckStays' }
+  /** 自分のクリーチャーがブレイクするシールドの数を2倍にする */
+  | { type: 'breakDouble' }
   /** シールド・ゴーの表向きカードが付いたシールドがブレイクされる時、かわりに他のシールドを手札に加えてもよい */
   | { type: 'sgShieldSwap' }
   /** 相手のクリーチャーが出て、相手のクリーチャーの能力がトリガーする時、かわりにその能力はトリガーしない */
@@ -2337,6 +2341,8 @@ export interface Keywords {
   noGStrikeAgainst?: boolean;
   /** シールド・セイバー：自分のシールドがブレイクされる時、かわりにこのクリーチャーを破壊してもよい */
   shieldSaver?: boolean;
+  /** バトルに勝った時、アンタップする */
+  untapOnWin?: boolean;
   /** ウェーブストライカーを持つ（数えるための印） */
   waveStriker?: boolean;
   /** シンカライズ：クリーチャーであるかのように、この上に進化クリーチャーを置いてもよい（タマシード） */

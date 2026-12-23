@@ -968,6 +968,7 @@ export function breakerCount(state: GameState, reg: CardRegistry, iid: string): 
   }
   // 「シールドをさらに1枚ブレイクする」
   base += kw.extraBreak ?? 0;
+  if (activeStatics(state, reg).some((a) => a.static.type === 'breakDouble' && a.controller === state.cards[iid].owner)) base *= 2;
   // 「パワーが6000以上の時、「W・ブレイカー」を得る」
   if (!ignored && kw.breakerAtPower && power(state, reg, iid) >= kw.breakerAtPower.min) base = Math.max(base, kw.breakerAtPower.breaker);
   // パワード・ブレイカー：パワー6000ごとに1つ多くブレイクする
