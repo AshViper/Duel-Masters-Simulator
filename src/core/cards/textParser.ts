@@ -3565,7 +3565,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       } else result.manualLines.push(rawLine);
       continue;
     }
-    const buzzM = kind === 'creature' && !options.length ? nfkc.match(/^バズレンダ\s*\[cc0*(\d+)\]/) : null;
+    const buzzM = (kind === 'creature' || kind === 'spell') && !options.length ? nfkc.match(/^バズレンダ\s*\[cc0*(\d+)\]/) : null;
     if (buzzM) {
       if (buzz) result.manualLines.push(buzz.key);
       buzz = { cost: Number(buzzM[1]), key: rawLine };
@@ -3576,7 +3576,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       const key = [rawLine, ...options.map((o) => `▶${o}`)].join('\n');
       const effects = buzz ? parseOverloadBody(olM[1], options) : null;
       if (buzz && effects) {
-        result.abilities.push({ when: 'onSummon', effects: [{ type: 'buzzRenda', cost: buzz.cost, effects }] });
+        result.abilities.push({ when: kind === 'spell' ? 'onCast' : 'onSummon', effects: [{ type: 'buzzRenda', cost: buzz.cost, effects }] });
         result.parsedLines.push(buzz.key, key);
       } else result.manualLines.push(...(buzz ? [buzz.key] : []), key);
       buzz = null;

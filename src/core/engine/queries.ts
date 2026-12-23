@@ -376,6 +376,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.altPlayName && !d.altPlays?.some((a) => a.name.includes(f.altPlayName!))) return false;
   if (f.nameInBattle && !state.players.some((p) => p.zones.battle.some((b) => b !== iid && reg[state.cards[b].cardId]?.name === d.name))) return false;
   if (f.untappedAtStart && !state.untappedAtStart?.includes(iid)) return false;
+  if (f.enteredByAlt && state.cards[iid]?.enteredByAlt !== f.enteredByAlt) return false;
   if (f.untappedThisTurn && !state.untappedThisTurn?.includes(iid)) return false;
   const inst = state.cards[iid];
   if (f.excludeSelf && iid === source) return false;
@@ -576,7 +577,7 @@ export function activeStatics(state: GameState, reg: CardRegistry): ActiveStatic
 function activeStaticsImpl(state: GameState, reg: CardRegistry): ActiveStatic[] {
   const out: ActiveStatic[] = [];
   for (const p of state.players) {
-    const shields = p.zones.shield.filter((x) => state.cards[x].faceUp && !isCastleDef(reg[state.cards[x].cardId]) && reg[state.cards[x].cardId]?.statics?.some((s) => s.inShield));
+    const shields = faceUpShieldsIgnored(state, reg, p.id) ? [] : p.zones.shield.filter((x) => state.cards[x].faceUp && !isCastleDef(reg[state.cards[x].cardId]) && reg[state.cards[x].cardId]?.statics?.some((s) => s.inShield));
     for (const iid of [...battleAndFields(state, reg, p.id), ...castleShields(state, reg, p.id), ...shields]) {
       if (abilitiesIgnored(state, reg, iid)) continue;
       for (const s of def(state, reg, iid).statics ?? []) {
@@ -598,10 +599,16 @@ function activeStaticsImpl(state: GameState, reg: CardRegistry): ActiveStatic[] 
  */
 export function abilitiesIgnored(state: GameState, reg: CardRegistry, iid: string): boolean {
   const inst = state.cards[iid];
+  if (inst?.zone === 'shield' && inst.faceUp && faceUpShieldsIgnored(state, reg, inst.owner)) return true;
   if (!inst || inst.zone !== 'battle') return false;
   if (namedIgnored(state, reg, iid)) return true;
   if (isCreatureType(def(state, reg, iid).type) && permanentIgnores(state, reg).some((g) => g.source !== iid && (!g.static.filter || matchFilter(state, reg, iid, g.static.filter, g.source, true)))) return true;
   return turnIgnored(state, reg, iid);
+}
+
+/** 「相手のシールドゾーンにある表向きのカードの能力を無視する」が owner のシールドに効いているか（activeStatics を使わない：循環する） */
+function faceUpShieldsIgnored(state: GameState, reg: CardRegistry, owner: PlayerId): boolean {
+  return battleCards(state, reg, other(owner)).some((b) => def(state, reg, b).statics?.some((s) => s.type === 'ignoreFoeFaceUpShields') && !abilitiesIgnored(state, reg, b));
 }
 
 function turnIgnored(state: GameState, reg: CardRegistry, iid: string): boolean {
@@ -880,6 +887,7 @@ function effectiveCostImpl(state: GameState, reg: CardRegistry, player: PlayerId
     // 「各ターンに一度」：この能力をこのターンにまだ使っていない時だけ
     if (s.oncePerTurn && (state.usedThisTurn ?? []).includes(`cmod:${a.source}${s.onceKey ?? ''}`)) continue;
     if (s.handOnly && state.cards[iid]?.zone !== 'hand') continue;
+    if (s.afterFirstPerTurn && !(state.players[player].playedThisTurn ?? []).some((x) => state.cards[x] && matchFace(playFace(def(state, reg, x)), def(state, reg, x), s.appliesTo.filter))) continue;
     if (s.fromZone && state.cards[iid]?.zone !== s.fromZone) continue;
     if (s.condition && !evalCondition(state, reg, a.controller, s.condition, true, a.source)) continue;
     // 「〜1体につき2少なくなる」（与えた W・シンパシー）
@@ -1068,7 +1076,7 @@ export function forcedAttackers(state: GameState, reg: CardRegistry, player: Pla
 }
 
 /** 「〜を出せない」：このクリーチャーをバトルゾーンに出せない理由（出せるなら null） */
-export function entryBlocked(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, summoned = false): string | null {
+export function entryBlocked(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, summoned = false, free = false): string | null {
   for (const a of activeStatics(state, reg)) {
     const s = a.static;
     if (s.type === 'noHyperspatialEntry') {
@@ -1077,7 +1085,8 @@ export function entryBlocked(state: GameState, reg: CardRegistry, player: Player
       continue;
     }
     if (s.type !== 'cannotEnter') continue;
-    if ((s.ownTurnOnly && state.activePlayer !== player) || (s.exceptSummon && summoned)) continue;
+    if ((s.ownTurnOnly && state.activePlayer !== player) || (s.exceptSummon && summoned) || (s.freeOnly && !free)) continue;
+    if (s.fromZones && !s.fromZones.includes(state.cards[iid].zone)) continue;
     const hit = s.who === 'both' || (s.who === 'self') === (a.controller === player);
     if (hit && a.source !== iid && matchFilter(state, reg, iid, s.filter, a.source, true)) return `${def(state, reg, a.source).name} の効果で出せません`;
   }
@@ -1234,7 +1243,7 @@ function attackTargetsImpl(state: GameState, reg: CardRegistry, player: PlayerId
       continue;
     }
     // マッハファイター：出たターンはアンタップのクリーチャーも攻撃できる（スピードアタッカーを持っていても）
-    if (state.cards[t].tapped || kw.attackUntapped || kw.attackUntappedCivs?.some((civ) => def(state, reg, t).civilizations.includes(civ)) || machOnly || (kw.machFighter && state.cards[iid].enteredTurn === state.turn) || (kw.attackUntappedCrossed && gearsOn(state, reg, t).length)) out.push({ kind: 'creature', iid: t });
+    if (state.cards[t].tapped || kw.attackUntapped || (kw.attackUntappedMinPower !== undefined && power(state, reg, t) >= kw.attackUntappedMinPower) || kw.attackUntappedCivs?.some((civ) => def(state, reg, t).civilizations.includes(civ)) || machOnly || (kw.machFighter && state.cards[iid].enteredTurn === state.turn) || (kw.attackUntappedCrossed && gearsOn(state, reg, t).length)) out.push({ kind: 'creature', iid: t });
   }
   // 「相手のクリーチャーが攻撃するなら、可能ならこのクリーチャーを攻撃する」：攻撃できるなら攻撃先はそれに限られる
   const firstAttack = (state.players[player].attacksThisTurn ?? 0) === 0;
@@ -1526,6 +1535,8 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       return state.activePlayer !== controller;
     case 'inExtraTurn':
       return !!state.inExtraTurn;
+    case 'firstAttackOnMe':
+      return (state.usedThisTurn ?? []).filter((k) => k.startsWith(`atme:${controller}:`)).length === 1;
     case 'shieldsBrokenThisTurn':
       return (state.players[c.who === 'self' ? controller : other(controller)].shieldsBrokenThisTurn ?? 0) >= c.min;
     case 'playedFreeThisTurn': {
@@ -1678,6 +1689,7 @@ export function canBeEvolutionSource(state: GameState, reg: CardRegistry, iid: s
  * 各文明について1枚ずつ別々のマナを割り当てる（小さな二部マッチング）。
  */
 export function choosePayment(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, preferred?: string[], side: 'main' | 'twin' = 'main', sacrifice: string[] = [], neo = false): string[] | null {
+  if (spellUnpayable(state, reg, player, iid, side) && effectiveCost(state, reg, player, iid, side, sacrifice, neo) > 0) return null;
   const face = playFace(def(state, reg, iid), side);
   const cost = effectiveCost(state, reg, player, iid, side, sacrifice, neo);
   return payMana(state, reg, player, cost, face.civilizations, preferred, iid);
@@ -1803,10 +1815,16 @@ function altCostBase(state: GameState, reg: CardRegistry, player: PlayerId, iid:
 }
 
 export function altPayment(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, alt: AltPlay, preferred?: string[], sacrifice: string[] = []): string[] | null {
+  if (spellUnpayable(state, reg, player, iid, alt.twin ? 'twin' : 'main') && altCost(state, reg, player, iid, alt, sacrifice) > 0) return null;
   return payMana(state, reg, player, altCost(state, reg, player, iid, alt, sacrifice), (alt.both ? [...new Set([...def(state, reg, iid).civilizations, ...(def(state, reg, iid).twin?.civilizations ?? [])])] : alt.civilizations) ?? (alt.twin ? def(state, reg, iid).twin?.civilizations : undefined) ?? def(state, reg, iid).civilizations, preferred, iid);
 }
 
 /** その使い方の条件（ゾーン・条件・使用制限・支払い）を満たしているか。タイミングは見ない */
+/** 「相手の呪文を唱えるコストは無限のマナを必要とする」 */
+function spellUnpayable(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, side: 'main' | 'twin'): boolean {
+  return playFace(def(state, reg, iid), side).type === 'spell' && activeStatics(state, reg).some((a) => a.static.type === 'spellsUnpayable' && a.controller !== player);
+}
+
 export function altPlaysOf(state: GameState, reg: CardRegistry, iid: string): AltPlay[] {
   const own = def(state, reg, iid).altPlays ?? [];
   const inst = state.cards[iid];
