@@ -156,8 +156,12 @@ export function parseOptions(html: string): OfficialOptions {
       .map((o) => ({ value: decodeEntities(o[1]), label: htmlToText(o[2]) }))
       .filter((o) => o.value !== '');
   }
+  // 商品名はパックだけにする（デッキ・プロモ・神アートは外す。DMX のデッキビルダーはデッキ）
+  if (out.products) out.products = out.products.filter((o) => PACK_LABEL.test(o.label) && !o.label.includes('デッキビルダー'));
   return out;
 }
+
+const PACK_LABEL = /^DM(\d\d-)?(RP|EX)|^DM(R|X)?-\d|パック/;
 
 /** 公式フォームと同じ形式（name[]=値）の POST 本文を作る */
 export function buildSearchBody(q: OfficialSearchQuery): URLSearchParams {

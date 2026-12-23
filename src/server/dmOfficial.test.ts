@@ -53,6 +53,13 @@ describe('公式カード検索の解析', () => {
     expect(o.cardtype).toEqual([{ value: '呪文', label: '呪文' }]);
   });
 
+  it('商品名はパックだけ残す', () => {
+    const labels = ['DM26-RP4 弾', 'DM26-EX5 コラボパック', 'DMRP-22 弾', 'DMR-23 最終章', 'DM-01', 'DMX-18 龍解オールスターズ', 'DMC-66 超BESTパック',
+      'DM26-BD1 デッキ', 'DMSD-21 スタートデッキ', 'DMX-10 デッキビルダー鬼DX', 'DMPCD-01 コラボデッキ', 'DMART-01 神アート', 'プロモ限定カード 25期'];
+    const o = parseOptions(`<select name="products">${labels.map((l, i) => `<option value="${i}">${l}</option>`).join('')}</select>`);
+    expect(o.products.map((p) => p.label)).toEqual(labels.slice(0, 7));
+  });
+
   it('公式フォームと同じ形式の本文を作る（キーワード対象はキーワードがある時だけ）', () => {
     const b = buildSearchBody({ keyword: ' 竜 ', keywordTypes: ['card_name'], civilizations: ['火', '水'], costMin: 3, page: 2 });
     expect(b.getAll('keyword_type[]')).toEqual(['card_name']);
