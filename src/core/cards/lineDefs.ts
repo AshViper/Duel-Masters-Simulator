@@ -846,7 +846,7 @@ export const BUILT_IN_LINE_DEFS: LineDefs = {
   },
   '自分のクロスギアをジェネレートしたりクロスするコストは1少なくなる。ただし、コストは0以下にはならない。': {
     note: '竜装 ゴウソク・タキオンアーマー',
-    statics: [{ type: 'costMod', amount: -1, appliesTo: { owner: 'self', filter: { typeLabelIncludes: 'クロスギア' } }, minCost: 1 }],
+    statics: [{ type: 'costMod', amount: -1, appliesTo: { owner: 'self', filter: { typeLabelIncludes: 'クロスギア' } }, minCost: 1 }, { type: 'crossDiscount', on: 'gear', amount: 1, allOwn: true }],
   },
   'このカードがドラゴンまたはサムライにクロスされている時、バトルゾーンにある自分のドラゴンとサムライ・クリーチャーのパワーは+2000され、「スピードアタッカー」を得る。': {
     note: '竜装 ザンゲキ・マッハアーマー',

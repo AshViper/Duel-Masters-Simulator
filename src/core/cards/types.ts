@@ -233,6 +233,8 @@ export interface CardFilter {
   nameIsChosen?: boolean;
   /** この種族（部分一致）のクリーチャーから進化する進化クリーチャー */
   evolvesFromRace?: string;
+  /** 発生源のクリーチャーにクロスしているクロスギア */
+  crossedToSource?: boolean;
   /** 発生源が選んだ種族を持つ */
   raceIsChosen?: boolean;
   /** 種族の名前がちょうどこれ（エンジン内部用：raceIsChosen を、選んだ種族に決めたもの） */
@@ -922,6 +924,14 @@ export type EffectDef =
   | { type: 'forceBlock'; chosen?: boolean }
   /** 直前に選んだ（出した）クリーチャーが、このクリーチャーのかわりにブロックしてバトルする */
   | { type: 'swapBlocker' }
+  /** このクリーチャーにクロスしてあったクロスギアをすべて、自分のクリーチャー1体にクロスする */
+  | { type: 'crossFormerGears' }
+  /** すべてのクロスギアをクリーチャーから外す */
+  | { type: 'uncrossAll' }
+  /** 山札の上から1枚目を墓地に置き、直前に選んだクリーチャーのコストのほうが小さければ破壊する */
+  | { type: 'millDestroyCheaper' }
+  /** discardShield を使うか聞く（使わなければ effect を行う） */
+  | { type: 'askDiscardShield'; effect: EffectDef; by: { controller: 0 | 1; source: string } }
   /** クロスギアを1枚選んで動かし、それをクロスしていた（パワー maxPower 以下の）クリーチャーも動かす */
   | { type: 'gearAndHost'; owner: 'opponent' | 'any'; to: 'graveyard' | 'hand'; maxPower?: number }
   /** モード選択（「次の中から1つ選ぶ」） */
@@ -957,7 +967,7 @@ export type EffectDef =
   /** upTo: 下にあるカードを0枚から好きな数まで選んで墓地に置く（「好きな数、墓地に置いてもよい」） */
   /** 下にあるカードを1枚相手に見ないで選ばせ墓地に置く。火のクリーチャーなら墓地から出す（愛銀河マーズ） */
   | { type: 'underRandomToGrave' }
-  | { type: 'discardUnder'; count: number; upTo?: boolean }
+  | { type: 'discardUnder'; count: number; upTo?: boolean; /** 墓地のかわりに置く先（battle: 出す） */ to?: 'hand' | 'battle'; /** 進化クリーチャーではないカードだけ */ nonEvolution?: boolean }
   /** 捨てた下のカードが最後の1枚で、この種族なら勝つ */
   | { type: 'winIfLastUnder'; race: string }
   /** 墓地か自分の下のカードを好きな数、選んだクリーチャーの下に置く */
@@ -1171,7 +1181,7 @@ export type EffectDef =
    * per: 'chosen' は直前の効果で選んだ（動かした）カードの数（「こうして破壊したクリーチャー1体につき」）。n: エンジン内部用
    */
   /** per 'hostAuras'：発生源のオーラを付けたクリーチャーに付いているオーラの数（「そのクリーチャーに付いているオーラ1つにつき」） */
-  | { type: 'repeat'; per: Quantity | 'chosen' | 'hostAuras' | 'formerAuras' | 'brokeThisAttack'; /** 回数に足す */ plus?: number; unit: number; effects: EffectDef[]; n?: number; /** per: 'chosen' で数えるカードの条件（「こうして捨てた、名前に《ボルシャック》とあるカード1枚につき」） */ chosenFilter?: CardFilter }
+  | { type: 'repeat'; per: Quantity | 'chosen' | 'hostAuras' | 'formerAuras' | 'formerGears' | 'brokeThisAttack'; /** 回数に足す */ plus?: number; unit: number; effects: EffectDef[]; n?: number; /** per: 'chosen' で数えるカードの条件（「こうして捨てた、名前に《ボルシャック》とあるカード1枚につき」） */ chosenFilter?: CardFilter }
   /** マナを支払う（タップする）。払えなければ何もしない（「[dd02]支払って」） */
   | { type: 'payMana'; amount: number; civs?: Civilization[]; /** 支払えた時だけ行う */ then?: EffectDef[]; /** 支払えなかった時に行う */ else?: EffectDef[] }
   /** 「そのクリーチャーは進化元になれる〜の上に置く」：手札にあるこのカードを、条件に合う自分のクリーチャーの上に置いてもよい */
@@ -1673,6 +1683,18 @@ export type StaticAbility = (
   | { type: 'onPlayThisTurn'; filter: CardFilter; effects: EffectDef[] }
   /** 自分の墓地に置かれるカード（発生源以外）は、かわりにタップしてマナゾーンに置く */
   | { type: 'graveToMana' }
+  /** 手札をマナゾーンに置けない */
+  | { type: 'noHandToMana'; who: 'self' | 'opponent' }
+  /** 相手のターン中、自分の手札を捨てる時、かわりにこのクリーチャーを破壊してもよい */
+  | { type: 'discardShield' }
+  /** 各プレイヤーは山札の上から1枚目を表向きにしておく（公開情報にするだけ） */
+  | { type: 'openDeckTops' }
+  /** 呪文の効果が実行される時、このクリーチャーの下のカードを1枚墓地に置いて、その効果を失わせてもよい */
+  | { type: 'meteorCounterSpell' }
+  /** 自分が唱える呪文はすべて「サイクロン」を持つ */
+  | { type: 'ownSpellsCyclone' }
+  /** 自分の（条件に合う）クリーチャーは、シールドをブレイクするかわりに effects を行う */
+  | { type: 'breakBecomes'; filter?: CardFilter; effects: EffectDef[] }
   /** 自分のクリーチャーがブレイクしたシールドを、相手は見せる */
   | { type: 'revealBroken' }
   | { type: 'onBreakThisTurn'; effects: EffectDef[]; chosenOnly?: boolean; iids?: string[]; /** 相手のクリーチャーが自分のシールドをブレイクした時 */ foe?: boolean }
@@ -1870,7 +1892,7 @@ export interface ReplacementAbility {
   millFilter?: CardFilter;
   /** instead: 'toMana' の時、裏向きで置く */
   faceDown?: boolean;
-  pay?: { from: 'mana' | 'hand' | 'graveyard' | 'deckTop' | 'shield' | 'battle'; count: number; filter?: CardFilter; to: 'graveyard' | 'deckBottom' | 'deckShuffle' | 'deckBottomShuffled' | 'hand' | 'faceUp' | 'hyperspatial' | 'under' };
+  pay?: { from: 'mana' | 'hand' | 'graveyard' | 'deckTop' | 'shield' | 'battle' | 'under'; count: number; filter?: CardFilter; to: 'graveyard' | 'deckBottom' | 'deckShuffle' | 'deckBottomShuffled' | 'hand' | 'faceUp' | 'hyperspatial' | 'under' };
   /** payCards：支払った後、このカードを山札の一番下に置く */
   thenSelf?: 'deckBottom';
   /** 手札・マナゾーンなどに置いた後の効果（「そうしたら、自分の手札を1枚捨てる」） */
@@ -2283,6 +2305,8 @@ export interface Keywords {
   attackUntappedFilter?: CardFilter;
   /** このクリーチャーがブレイクしたシールドの「S・トリガー」は、誰も使えない */
   breakNoTrigger?: boolean;
+  /** このクリーチャーにクロスしてあるクロスギアを、相手は選べない */
+  gearsUntargetable?: boolean;
   /** 「このクリーチャーは攻撃できない」を無効にする */
   ignoreCannotAttack?: boolean;
   /** パワーが0以下の間、破壊されず、すべてのバトルに勝つ */
@@ -2519,6 +2543,8 @@ export interface HandTrigger {
 export interface EvolveSpec {
   /** 進化元にできるカードのあるゾーン */
   zones: ('battle' | 'mana' | 'graveyard' | 'hand' | 'shield')[];
+  /** 進化クロスギア：バトルゾーンの自分のクロスギアに重ねる（クロスされていれば、そのままクロスされる） */
+  gear?: boolean;
   /** 進化元の条件 */
   filter?: CardFilter;
   /** 必要な枚数（進化V は2、進化GV は3） */

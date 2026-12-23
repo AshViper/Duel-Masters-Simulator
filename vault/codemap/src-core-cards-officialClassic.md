@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-23
 ---
-# src/core/cards/officialClassic.ts（659行）
+# src/core/cards/officialClassic.ts（870行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -10,9 +10,9 @@ generated: 2026-12-23
 
 ## トップレベル
 
-- L195 **export** const `classicRewrite`
-- L622 **export** const `classicText`
-- L629 **export** fn `classicFix`
-- L642 **export** fn `classicLineDef`
-- L652 fn `findLine`
+- L225 **export** const `classicRewrite`
+- L833 **export** const `classicText`
+- L840 **export** fn `classicFix`
+- L853 **export** fn `classicLineDef`
+- L863 fn `findLine`
 

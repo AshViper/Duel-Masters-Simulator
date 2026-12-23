@@ -104,7 +104,7 @@ export function def(state: GameState, reg: CardRegistry, iid: string): CardDefin
     if (inGrave.length) return { ...found, races: [...found.races, ...inGrave] };
   }
   if (zone === 'battle' && isCreatureType(found.type)) {
-    const added = state.players.flatMap((p) => p.zones.battle).flatMap((b) => (baseDef(state, reg, b).statics ?? []).flatMap((st) => (st.type === 'addRace' && (!st.onlySelf || b === iid) && (!st.ifCount || raceCount(state, reg, b, st.ifCount) >= st.ifCount.min) && (st.foeShieldsMax === undefined || state.players[other(state.cards[b].owner)].zones.shield.length <= st.foeShieldsMax) && (!st.ifOwn || ownHas(state, reg, state.cards[b].owner, st.ifOwn)) && (!st.equipped || state.cards[b].equippedTo === iid) && (st.both || state.cards[b].owner === state.cards[iid].owner) && (st.maxCost === undefined || found.cost <= st.maxCost) && (!st.civilization || found.civilizations.includes(st.civilization)) && (!st.ofRace || found.races.includes(st.ofRace)) ? [st.race] : [])));
+    const added = state.players.flatMap((p) => p.zones.battle).flatMap((b) => (baseDef(state, reg, b).statics ?? []).flatMap((st) => (st.type === 'addRace' && (!st.onlySelf || b === iid) && (st.condition?.type !== 'crossed' || gearsOn(state, reg, b).length > 0) && (!st.ifCount || raceCount(state, reg, b, st.ifCount) >= st.ifCount.min) && (st.foeShieldsMax === undefined || state.players[other(state.cards[b].owner)].zones.shield.length <= st.foeShieldsMax) && (!st.ifOwn || ownHas(state, reg, state.cards[b].owner, st.ifOwn)) && (!st.equipped || state.cards[b].equippedTo === iid) && (st.both || state.cards[b].owner === state.cards[iid].owner) && (st.maxCost === undefined || found.cost <= st.maxCost) && (!st.civilization || found.civilizations.includes(st.civilization)) && (!st.ofRace || found.races.includes(st.ofRace)) ? [st.race] : [])));
     added.push(...(state.cards[iid].racesTurn ?? []));
     if (added.length) return { ...found, races: [...found.races, ...added] };
   }
@@ -341,7 +341,7 @@ export function canSummonFromZone(state: GameState, reg: CardRegistry, player: P
 export function canChargeCard(state: GameState, reg: CardRegistry, player: PlayerId, iid: string): boolean {
   const inst = state.cards[iid];
   if (!inst || inst.owner !== player) return false;
-  if (inst.zone === 'hand') return true;
+  if (inst.zone === 'hand') return !activeStatics(state, reg).some((a) => a.static.type === 'noHandToMana' && (a.controller === player) === (a.static.who === 'self'));
   return inst.zone === 'graveyard' && !graveManaLocked(state, reg, iid) && activeStatics(state, reg).some((a) => a.static.type === 'chargeFromGrave' && a.controller === player);
 }
 
@@ -439,7 +439,7 @@ function hasRace(d: CardDefinition, race: string): boolean {
   return race.split('+').some((x) => (x === 'GR' ? /GR/.test(d.typeLabel ?? '') : d.races.some((r) => r.includes(x))));
 }
 
-export function matchFilter(state: GameState, reg: CardRegistry, iid: string, f: CardFilter | undefined, source?: string, noPower = false): boolean {
+export function matchFilter(state: GameState, reg: CardRegistry, iid: string, f: CardFilter | undefined, source?: string, noPower: boolean | 'static' = false): boolean {
   if (!f) return true;
   const d = def(state, reg, iid);
   if (matchFilterImpl(state, reg, iid, f, source, noPower, d)) return true;
@@ -449,7 +449,7 @@ export function matchFilter(state: GameState, reg: CardRegistry, iid: string, f:
 }
 
 /** ツインパクトの呪文側が条件に合うか（条件なしなら合う） */
-export function matchTwinSpellSide(state: GameState, reg: CardRegistry, iid: string, f: CardFilter | undefined, source?: string, noPower = false): boolean {
+export function matchTwinSpellSide(state: GameState, reg: CardRegistry, iid: string, f: CardFilter | undefined, source?: string, noPower: boolean | 'static' = false): boolean {
   const d = def(state, reg, iid);
   const t = d.twin;
   if (!t) return false;
@@ -458,7 +458,7 @@ export function matchTwinSpellSide(state: GameState, reg: CardRegistry, iid: str
   return matchFilterImpl(state, reg, iid, f, source, noPower, spellSide);
 }
 
-function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: CardFilter, source: string | undefined, noPower: boolean, d: CardDefinition): boolean {
+function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: CardFilter, source: string | undefined, noPower: boolean | 'static', d: CardDefinition): boolean {
   if (f.altPlayName && !d.altPlays?.some((a) => a.name.includes(f.altPlayName!))) return false;
   if (f.nameInBattle && !state.players.some((p) => p.zones.battle.some((b) => b !== iid && reg[state.cards[b].cardId]?.name === d.name))) return false;
   if (f.untappedAtStart && !state.untappedAtStart?.includes(iid)) return false;
@@ -576,7 +576,8 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.race && !hasRace(d, f.race)) return false;
   if (f.races && !f.races.some((x) => d.races.some((r) => r.includes(x)))) return false;
   if (f.evolvesFromRace && !(d.type === 'evolution' && d.evolvesFrom?.race?.includes(f.evolvesFromRace))) return false;
-  if (f.nonEvolution && (d.type === 'evolution' || (inst.zone === 'battle' && inst.under.length > 0))) return false;
+  if (f.crossedToSource && !(source && inst.equippedTo === source)) return false;
+  if (f.nonEvolution && (d.type === 'evolution' || !!d.evolveSpec?.gear || (inst.zone === 'battle' && inst.under.length > 0))) return false;
   if (f.hyperForm && !d.hyperForm) return false;
   if (f.hyperMode && !inst.hyper) return false;
   if (f.twinpact && !d.twin) return false;
@@ -631,10 +632,11 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
     if (f.refCostPlus !== undefined && d.cost !== rd.cost + f.refCostPlus) return false;
     if (f.refCivs && !refs.some((x) => def(state, reg, x).civilizations.some((c) => c !== 'zero' && d.civilizations.includes(c)))) return false;
   }
+  if (f.sameNameAsChosen && !(state.lastChosen ?? []).some((x) => state.cards[x] && def(state, reg, x).name === d.name)) return false;
   if (f.tapped && !inst.tapped) return false;
   if (f.untapped && inst.tapped) return false;
   if (f.maxPower !== undefined || f.minPower !== undefined) {
-    const p = inst.zone === 'battle' && !noPower ? power(state, reg, iid) : (d.power ?? 0);
+    const p = inst.zone !== 'battle' ? (d.power ?? 0) : !noPower ? power(state, reg, iid) : noPower === 'static' ? staticPower(state, reg, iid) : (d.power ?? 0);
     if (f.maxPower !== undefined && p > f.maxPower) return false;
     if (f.minPower !== undefined && p < f.minPower) return false;
   }
@@ -675,7 +677,7 @@ export function matchFace(face: PlayFace, d: CardDefinition, f: CardFilter | und
   if (f.civilizations && !f.civilizations.some((c) => face.civilizations.includes(c))) return false;
   if (f.race && (face.side === 'twin' || !hasRace(d, f.race))) return false;
   if (f.races && (face.side === 'twin' || !f.races.some((x) => d.races.some((r) => r.includes(x))))) return false;
-  if (f.nonEvolution && face.type === 'evolution') return false;
+  if (f.nonEvolution && (face.type === 'evolution' || d.evolveSpec?.gear)) return false;
   if (f.textIncludes && !((face.side === 'twin' ? d.twin?.text : d.text) ?? '').includes(f.textIncludes)) return false;
   if (f.vanilla && (d.text ?? '').trim()) return false;
   if (f.hyperForm && !d.hyperForm) return false;
@@ -833,7 +835,7 @@ function appliesToCreature(state: GameState, reg: CardRegistry, a: ActiveStatic,
   if (!ownerMatches(applies.owner, a.controller, inst.owner)) return false;
   if (applies.excludeSelf && iid === a.source) return false;
   if (applies.onlySelf && iid !== a.source) return false;
-  return matchFilter(state, reg, iid, applies.filter, a.source, true);
+  return matchFilter(state, reg, iid, applies.filter, a.source, a.static.type === 'grantKeyword' ? 'static' : true);
 }
 
 function mergeKeywords(base: Keywords, add: Keywords | undefined): Keywords {
@@ -900,7 +902,19 @@ export function power(state: GameState, reg: CardRegistry, iid: string): number 
   return cached(state, `pw:${iid}`, () => powerImpl(state, reg, iid));
 }
 
-function powerImpl(state: GameState, reg: CardRegistry, iid: string): number {
+let inStaticPower = false;
+/** 能力を与える効果の「パワーN以上」用：攻撃中のパワーアタッカーを除いたパワー（能力→パワー→能力の循環を1段で止める） */
+function staticPower(state: GameState, reg: CardRegistry, iid: string): number {
+  if (inStaticPower) return def(state, reg, iid).power ?? 0;
+  inStaticPower = true;
+  try {
+    return powerImpl(state, reg, iid, true);
+  } finally {
+    inStaticPower = false;
+  }
+}
+
+function powerImpl(state: GameState, reg: CardRegistry, iid: string, noAttacker = false): number {
   const inst = state.cards[iid];
   const d = def(state, reg, iid);
   const zeroed = inst.zone === 'battle' && state.players[inst.owner].powerZeroTurn === state.turn;
@@ -919,7 +933,7 @@ function powerImpl(state: GameState, reg: CardRegistry, iid: string): number {
       p += s.perCount ? s.amount * countQuantity(state, reg, a.controller, s.perCount, true, a.source) : s.perOwnCiv ? s.amount * d.civilizations.filter((cv) => cv !== 'zero').length : s.amount;
     }
   }
-  if (attacking) p += keywords(state, reg, iid).powerAttacker ?? 0;
+  if (attacking && !noAttacker) p += keywords(state, reg, iid).powerAttacker ?? 0;
   // 付いているオーラのパワー
   for (const pl of state.players) for (const b of pl.zones.battle) if (state.cards[b].equippedTo === iid && isAura(reg[state.cards[b].cardId])) p += reg[state.cards[b].cardId]?.power ?? 0;
   return Math.max(0, p * times);
@@ -968,6 +982,7 @@ export function isUntargetable(state: GameState, reg: CardRegistry, iid: string,
   if (creatureCost !== undefined && kw.untargetableByCreatureCost !== undefined && creatureCost <= kw.untargetableByCreatureCost) return true;
   // 「各ターン、はじめて相手が使ったカードの効果で選べない」。shortcut: 同じカードが離れて使わずに出直しても同じカード扱い
   if (kw.untargetableByFirstUsed && bySource && state.usedThisTurn?.includes(`first:${other(inst.owner)}:${bySource}`)) return true;
+  if (inst.equippedTo && keywords(state, reg, inst.equippedTo).gearsUntargetable) return true;
   return !!kw.untargetable || (!!kw.justDiver && justDiving(state, inst));
 }
 
@@ -1204,6 +1219,11 @@ export function canCross(state: GameState, reg: CardRegistry, player: PlayerId, 
   return crossPayment(state, reg, player, gear, target) !== null;
 }
 
+/** 山札の上から1枚目が表向きなら、そのカード（《ラグーン・マーメイド》） */
+export function openDeckTop(state: GameState, reg: CardRegistry, player: PlayerId): string | undefined {
+  return activeStatics(state, reg).some((a) => a.static.type === 'openDeckTops') ? state.players[player].zones.deck.at(-1) : undefined;
+}
+
 /** 「このクリーチャーは離れない」「破壊以外の方法で離れない」：いまバトルゾーンを離れられないか */
 export function cannotLeaveNow(state: GameState, reg: CardRegistry, iid: string, destroy: boolean, to?: GameState['cards'][string]['zone']): boolean {
   const inst = state.cards[iid];
@@ -1292,7 +1312,8 @@ export function freeCross(state: GameState, reg: CardRegistry, gear: string, tar
 /** クロスするのに支払うコスト */
 export function crossCost(state: GameState, reg: CardRegistry, player: PlayerId, gear: string, target: string): number {
   if (freeCross(state, reg, gear, target)) return 0;
-  const cost = effectiveCost(state, reg, player, gear);
+  // 使うコストの増減（costMod）はジェネレートだけ。クロスは crossDiscount で下げる
+  const cost = def(state, reg, gear).cost;
   let less = 0;
   for (const a of activeStatics(state, reg)) {
     const s = a.static;
@@ -1658,7 +1679,7 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       return (state.players[state.activePlayer].attacksThisTurn ?? 0) === 1;
     case 'crossed': {
       const gears = [...state.players[0].zones.battle, ...state.players[1].zones.battle].filter((b) => state.cards[b].equippedTo && isCrossGear(reg[state.cards[b].cardId]));
-      return c.any ? gears.some((b) => state.cards[state.cards[b].equippedTo!]?.owner === controller) : !!source && gears.filter((b) => state.cards[b].equippedTo === source).length >= (c.min ?? 1);
+      return c.any ? gears.some((b) => state.cards[state.cards[b].equippedTo!]?.owner === controller) : !!source && (state.cards[source]?.zone === 'battle' ? gears.filter((b) => state.cards[b].equippedTo === source) : (state.cards[source]?.formerGears ?? [])).length >= (c.min ?? 1);
     }
     case 'entry': {
       const who = c.self ? source : c.iid;
@@ -1850,7 +1871,7 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
 /** 進化元として選べるクリーチャー */
 /** バトルゾーンのクリーチャー1体だけを進化元にする指定か（ふつうの進化と同じ流れで処理できる） */
 function simpleSpec(spec: EvolveSpec | undefined): boolean {
-  return !!spec && !spec.deckTop && !spec.eachZone && !spec.atLeast && spec.count === 1 && spec.zones.length === 1 && spec.zones[0] === 'battle';
+  return !!spec && !spec.gear && !spec.deckTop && !spec.eachZone && !spec.atLeast && spec.count === 1 && spec.zones.length === 1 && spec.zones[0] === 'battle';
 }
 
 /** 進化元を何枚も・バトルゾーン以外から選ぶ進化の指定（なければ undefined） */
@@ -1864,7 +1885,7 @@ export function evolveSourceCandidates(state: GameState, reg: CardRegistry, play
   if (!spec || spec.deckTop) return [];
   const out: string[] = [];
   for (const z of spec.zones) {
-    const list = z === 'battle' ? [...battleCards(state, reg, player), ...state.players[player].zones.battle.filter((b) => !isCreatureType(def(state, reg, b).type) && def(state, reg, b).keywords?.shinkarize)] : zoneList(state, player, z);
+    const list = spec.gear ? state.players[player].zones.battle.filter((b) => isCrossGear(reg[state.cards[b].cardId])) : z === 'battle' ? [...battleCards(state, reg, player), ...state.players[player].zones.battle.filter((b) => !isCreatureType(def(state, reg, b).type) && def(state, reg, b).keywords?.shinkarize)] : zoneList(state, player, z);
     // 裏向きのシールドは中身を見ずに選ぶので、条件なしの時だけ進化元にできる
     // 「すべての文明を持つかのように」：自分のクリーチャーは文明の条件を見ない
     const anyCiv = z === 'battle' && spec.filter && activeStatics(state, reg).some((a) => a.static.type === 'evolveAnyCiv' && a.controller === player);
