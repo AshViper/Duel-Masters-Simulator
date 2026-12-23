@@ -887,7 +887,8 @@ export type EffectDef =
   /** エンジン内部用：ニンジャ・チェンジ（手札の iid と、自分の filter に合うクリーチャー1体を入れ替えてもよい） */
   | { type: 'ninjaChange'; iid: string; filter: CardFilter }
   /** GR召喚：自分の超GRゾーンの上から count 枚を、1枚ずつ召喚する */
-  | { type: 'grSummon'; count: number }
+  /** tapped: タップして出る。speed: 「スピードアタッカー」を与える。endOfTurn: そのターンの終わりに離れる */
+  | { type: 'grSummon'; count: number; tapped?: boolean; speed?: boolean; endOfTurn?: EndOfTurnLeave }
   /** 「その攻撃の後、〜」：いまの攻撃が終わった後に行う */
   | { type: 'afterAttack'; effects: EffectDef[] }
   /** 数字を1つ選ぶ（後の文の「その数字と同じコストの」で使う） */
@@ -1203,6 +1204,8 @@ export const TRIGGER_EVENTS = [
   'onSelfDiscardedByFoe',
   /** 相手のクリーチャーが自分を攻撃してブロックされなかった時 */
   'onFoeUnblockedAtMe',
+  /** 自分のクリーチャー（このクリーチャーも）が相手プレイヤーを攻撃してブロックされなかった時 */
+  'onOwnUnblocked',
   /** 自分のマナゾーンにカードが置かれた時（スペース・チャージ。filter は置かれたカード） */
   'onManaPut',
   /** 他のクリーチャーの攻撃の終わりに */
@@ -1505,7 +1508,7 @@ export type StaticAbility = (
   /** 相手の墓地のカードは墓地を離れない */
   | { type: 'graveLocked'; who: 'opponent' }
   /** 相手は墓地から呪文を唱えられない */
-  | { type: 'cannotCastFromGrave'; who: 'opponent' }
+  | { type: 'cannotCastFromGrave'; who: 'opponent' | 'both' }
   /** 自分のクリーチャーは封印されない */
   | { type: 'cannotBeSealed'; who: 'self' }
   /** 条件に合う自分のカードは超次元ゾーンに置かれない */

@@ -882,8 +882,8 @@ function setRaces(filter: CardFilter, text: string): void {
   else filter.races = races;
 }
 /** 「タマシード」「クリーチャーまたはタマシード」のように、カードの種類がもう決まっている条件か（クリーチャーで上書きしない） */
-const mixedTypes = (f: CardFilter) => !!f.cardType || !!f.anyOf?.some((x) => x.cardType && x.cardType !== 'creature');
-const TYPE_WORD: Record<string, CardFilter> = { '': { cardType: 'creature' }, クリーチャー: { cardType: 'creature' }, タマシード: { cardType: 'tamaseed' }, 呪文: { cardType: 'spell' }, フィールド: { cardType: 'field' }, NEO: { typeLabelIncludes: 'NEO' }, 進化: { cardType: 'evolution' }, 多色エレメント: { multicolor: true }, ドラグハート: { typeLabelIncludes: 'ドラグハート' } };
+const mixedTypes = (f: CardFilter) => !!f.cardType || f.typeLabelIncludes === 'オーラ' || !!f.anyOf?.some((x) => x.cardType && x.cardType !== 'creature');
+const TYPE_WORD: Record<string, CardFilter> = { オーラ: { typeLabelIncludes: 'オーラ' }, '': { cardType: 'creature' }, クリーチャー: { cardType: 'creature' }, タマシード: { cardType: 'tamaseed' }, 呪文: { cardType: 'spell' }, フィールド: { cardType: 'field' }, NEO: { typeLabelIncludes: 'NEO' }, 進化: { cardType: 'evolution' }, 多色エレメント: { multicolor: true }, ドラグハート: { typeLabelIncludes: 'ドラグハート' } };
 
 const ZONE_WORD: Record<string, TargetSpec['zone']> = { 墓地: 'graveyard', マナゾーン: 'mana', 手札: 'hand', シールドゾーン: 'shield', 山札: 'deck', 超次元ゾーン: 'hyperspatial' };
 
@@ -3108,7 +3108,7 @@ function parseStatic(t: string): StaticAbility[] | null {
   if (m) return [{ type: 'costMod', amount: -n(m[2]), appliesTo: { owner: 'self', filter: { race: m[1] } }, oncePerTurn: true }];
   // 「自分のジャイアントを使うコストを1少なくする。ただし、コストは0以下にはならない」（《アシステスト・シネラリア》）：種族を持つカードすべて（クリーチャー以外も）
   m = t.match(/^自分の([ァ-ヶー・]+)を使うコストを(\d+)少なくする(?:。ただし、?コストは0以下に(?:は)?ならない)?$/);
-  if (m && !/クリーチャー|カード|呪文|クロスギア|タマシード|フィールド/.test(m[1])) return [{ type: 'costMod', amount: -n(m[2]), appliesTo: { owner: 'self', filter: { race: m[1] } } }];
+  if (m && !/クリーチャー|カード|呪文|クロスギア|タマシード|フィールド/.test(m[1])) return [{ type: 'costMod', amount: -n(m[2]), appliesTo: { owner: 'self', filter: TYPE_WORD[m[1]] ?? { race: m[1] } } }];
   // 「各ターン、自分の闇のクリーチャー1体目の召喚コストを1少なくしてもよい」「各ターンに1度、自分の、名前に《X》とあるカードの実行コストを1少なくしてもよい」
   m = t.match(/^各ターン(?:に1度)?、(自分|相手)の、?(.+?)(?:1体目|1枚目)?の(?:召喚|実行|使用)コストを(\d+)少なく(?:してもよい|する)(?:。ただし、?コストは(\d+)(以下|より少なく)(?:には|に)?ならない)?$/);
   if (m) {

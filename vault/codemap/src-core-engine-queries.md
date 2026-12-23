@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-23
 ---
-# src/core/engine/queries.ts（2063行）
+# src/core/engine/queries.ts（2064行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -91,56 +91,56 @@ generated: 2026-12-23
 - L1132 **export** fn `forcedAttackers`
 - L1138 **export** fn `entryBlocked`
 - L1156 **export** fn `useBlocked`
-- L1175 **export** fn `freeCross`
-- L1180 **export** fn `crossCost`
-- L1192 **export** fn `crossPayment`
-- L1202 **export** fn `playRestriction`
-- L1241 **export** fn `isSummoningSick`
-- L1250 **export** fn `canAttackWith`
-- L1254 fn `canAttackWithImpl`
-- L1273 **export** fn `attackTargets`
-- L1281 fn `attackTargetsImpl`
-- L1328 **export** fn `blockersFor`
-- L1358 fn `wantsPermanent`
-- L1362 **export** fn `targetCandidates`
-- L1391 **export** fn `countQuantity`
-- L1426 **export** fn `evalCondition`
-- L1655 fn `simpleSpec`
-- L1660 **export** fn `multiEvolveSpec`
-- L1665 **export** fn `evolveSourceCandidates`
-- L1683 fn `slotsMatch`
-- L1689 **export** fn `validEvolveSources`
-- L1701 **export** fn `defaultEvolveSources`
-- L1729 **export** fn `evolutionBases`
-- L1751 fn `matchesEvolvesFrom`
-- L1760 **export** fn `canBeEvolutionSource`
-- L1774 **export** fn `choosePayment`
-- L1782 **export** fn `untappedPaySources`
-- L1790 **export** fn `manaNumber`
-- L1796 **export** fn `payMana`
-- L1849 fn `assignCivs`
-- L1867 **export** fn `altCost`
-- L1878 fn `altCostBase`
-- L1905 **export** fn `altPayment`
-- L1912 fn `spellUnpayable`
-- L1916 **export** fn `altPlaysOf`
-- L1933 **export** fn `altUsable`
-- L1949 **export** fn `canPlayAlt`
-- L1957 **export** fn `fushigiCandidates`
-- L1961 **export** fn `canPlay`
-- L1965 fn `canPlayImpl`
-- L1986 **export** fn `untappedManaCount`
-- L1991 **export** fn `resolvingSpells`
-- L1998 **export** fn `handCards`
-- L2005 **export** fn `zoneList`
-- L2009 **export** fn `isIdle`
-- L2013 **export** fn `instancesIn`
-- L2018 **export** fn `swapOf`
-- L2027 **export** fn `attackSwapCandidates`
-- L2059 **export** fn `sClassCards`
+- L1176 **export** fn `freeCross`
+- L1181 **export** fn `crossCost`
+- L1193 **export** fn `crossPayment`
+- L1203 **export** fn `playRestriction`
+- L1242 **export** fn `isSummoningSick`
+- L1251 **export** fn `canAttackWith`
+- L1255 fn `canAttackWithImpl`
+- L1274 **export** fn `attackTargets`
+- L1282 fn `attackTargetsImpl`
+- L1329 **export** fn `blockersFor`
+- L1359 fn `wantsPermanent`
+- L1363 **export** fn `targetCandidates`
+- L1392 **export** fn `countQuantity`
+- L1427 **export** fn `evalCondition`
+- L1656 fn `simpleSpec`
+- L1661 **export** fn `multiEvolveSpec`
+- L1666 **export** fn `evolveSourceCandidates`
+- L1684 fn `slotsMatch`
+- L1690 **export** fn `validEvolveSources`
+- L1702 **export** fn `defaultEvolveSources`
+- L1730 **export** fn `evolutionBases`
+- L1752 fn `matchesEvolvesFrom`
+- L1761 **export** fn `canBeEvolutionSource`
+- L1775 **export** fn `choosePayment`
+- L1783 **export** fn `untappedPaySources`
+- L1791 **export** fn `manaNumber`
+- L1797 **export** fn `payMana`
+- L1850 fn `assignCivs`
+- L1868 **export** fn `altCost`
+- L1879 fn `altCostBase`
+- L1906 **export** fn `altPayment`
+- L1913 fn `spellUnpayable`
+- L1917 **export** fn `altPlaysOf`
+- L1934 **export** fn `altUsable`
+- L1950 **export** fn `canPlayAlt`
+- L1958 **export** fn `fushigiCandidates`
+- L1962 **export** fn `canPlay`
+- L1966 fn `canPlayImpl`
+- L1987 **export** fn `untappedManaCount`
+- L1992 **export** fn `resolvingSpells`
+- L1999 **export** fn `handCards`
+- L2006 **export** fn `zoneList`
+- L2010 **export** fn `isIdle`
+- L2014 **export** fn `instancesIn`
+- L2019 **export** fn `swapOf`
+- L2028 **export** fn `attackSwapCandidates`
+- L2060 **export** fn `sClassCards`
 
 ## switch の case（`ラベル:行`）
 
 ### evalCondition
-not:1428 · and:1430 · or:1432 · compare:1434 · attackedThisTurn:1439 · linkedWith:1441 · extraTurnNow:1447 · selfIsEvolution:1449 · summonedThisTurn:1455 · castThisTurn:1457 · turnTally:1459 · chosenDistinctNames:1475 · didNot:1479 · leftBattleThisTurn:1481 · shieldLeftThisTurn:1483 · gravePutThisTurn:1485 · enteredFreeThisTurn:1487 · nthAttackThisTurn:1489 · enteredNamedThisTurn:1491 · firstAttackThisTurn:1493 · crossed:1495 · entry:1499 · godLinked:1508 · shieldForce:1510 · selfPower:1514 · paidWithRace:1519 · hadUnderCost:1521 · godLinkCount:1523 · selfMatches:1525 · attackingPlayer:1527 · shieldAddedThisTurn:1529 · discardedThisTurn:1531 · destroyedThisTurn:1533 · attackingCreature:1535 · abareAttack:1537 · firstOwnDestroyed:1541 · selfAttacking:1543 · civsInBattle:1545 · hostAlsoGear:1557 · otherEquipped:1561 · firstOfName:1563 · gearAttached:1565 · ownPowerLargest:1569 · underHas:1573 · leftTapped:1575 · manaMoreThanFoe:1577 · soulKinds:1579 · ownFirstTurn:1581 · battleWinsThisTurn:1583 · brokeShieldThisTurn:1585 · selfTapped:1587 · wonBattleThisTurn:1589 · selfEnteredThisTurn:1591 · attackedWithPower:1593 · subjectEnteredFree:1597 · enteredThisTurn:1599 · hasAura:1603 · olCrossed:1607 · underCount:1611 · opponentTurn:1613 · inExtraTurn:1615 · firstAttackOnMe:1617 · shieldsBrokenThisTurn:1619 · playedFreeThisTurn:1621 · enteredByRevolution:1625 · usedThisTurn:1627 · chosenMatches:1629 · selfEnteredByAlt:1633 · selfHyper:1635 · selfSealed:1637 · manaPutThisTurn:1639 · selfUntappedAtStart:1641 · firstTapThisTurn:1643
+not:1429 · and:1431 · or:1433 · compare:1435 · attackedThisTurn:1440 · linkedWith:1442 · extraTurnNow:1448 · selfIsEvolution:1450 · summonedThisTurn:1456 · castThisTurn:1458 · turnTally:1460 · chosenDistinctNames:1476 · didNot:1480 · leftBattleThisTurn:1482 · shieldLeftThisTurn:1484 · gravePutThisTurn:1486 · enteredFreeThisTurn:1488 · nthAttackThisTurn:1490 · enteredNamedThisTurn:1492 · firstAttackThisTurn:1494 · crossed:1496 · entry:1500 · godLinked:1509 · shieldForce:1511 · selfPower:1515 · paidWithRace:1520 · hadUnderCost:1522 · godLinkCount:1524 · selfMatches:1526 · attackingPlayer:1528 · shieldAddedThisTurn:1530 · discardedThisTurn:1532 · destroyedThisTurn:1534 · attackingCreature:1536 · abareAttack:1538 · firstOwnDestroyed:1542 · selfAttacking:1544 · civsInBattle:1546 · hostAlsoGear:1558 · otherEquipped:1562 · firstOfName:1564 · gearAttached:1566 · ownPowerLargest:1570 · underHas:1574 · leftTapped:1576 · manaMoreThanFoe:1578 · soulKinds:1580 · ownFirstTurn:1582 · battleWinsThisTurn:1584 · brokeShieldThisTurn:1586 · selfTapped:1588 · wonBattleThisTurn:1590 · selfEnteredThisTurn:1592 · attackedWithPower:1594 · subjectEnteredFree:1598 · enteredThisTurn:1600 · hasAura:1604 · olCrossed:1608 · underCount:1612 · opponentTurn:1614 · inExtraTurn:1616 · firstAttackOnMe:1618 · shieldsBrokenThisTurn:1620 · playedFreeThisTurn:1622 · enteredByRevolution:1626 · usedThisTurn:1628 · chosenMatches:1630 · selfEnteredByAlt:1634 · selfHyper:1636 · selfSealed:1638 · manaPutThisTurn:1640 · selfUntappedAtStart:1642 · firstTapThisTurn:1644
 

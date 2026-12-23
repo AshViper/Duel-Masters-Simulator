@@ -1159,6 +1159,7 @@ export function useBlocked(state: GameState, reg: CardRegistry, player: PlayerId
   for (const a of activeStatics(state, reg)) {
     const s = a.static;
     if (s.type === 'castOnlyFromHand' && face.type === 'spell' && a.controller !== player && state.cards[iid].zone !== 'hand') return `${def(state, reg, a.source).name} の効果で、手札以外から呪文を唱えられません`;
+    if (s.type === 'cannotCastFromGrave' && face.type === 'spell' && (s.who === 'both' || a.controller !== player) && state.cards[iid].zone === 'graveyard') return `${def(state, reg, a.source).name} の効果で、墓地から呪文を唱えられません`;
     if (s.type !== 'cannotUse') continue;
     if (s.nonCreature && isCreatureType(face.type)) continue;
     // 呪文を唱えられなくする効果を無視するカード（卍 新世壊 卍など）

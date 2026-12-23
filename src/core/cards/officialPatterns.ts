@@ -1902,10 +1902,10 @@ const LINES: LineRule[] = [
 [/^自分のターンの終わりに、すべてのシールドゾーンにある表向きのカードの合計が(\d+)枚以上なら、このクリーチャーを破壊してもよい。そうしたら、光のドラゴンを1体、自分の手札から出す$/,
   (m) => ({ abilities: [{ when: 'onTurnEnd', optional: true, condition: { type: 'compare', left: { who: 'any', zone: 'shield', filter: { faceUp: true } }, op: '>=', right: n(m[1]) },
     effects: [{ type: 'selfAction', action: 'destroy' }, { type: 'move', target: { owner: 'self', zone: 'hand', count: 1, filter: { civilization: 'light', race: 'ドラゴン', cardType: 'creature' } }, to: 'battle' }] }] })],
-[/^自分のメタリカが(\d+)体以上あれば、自分の他のメタリカすべてに「ウルトラ・セイバー:マスター・ドラゴン」を与える$/,
+[/^(?:バトルゾーンに)?自分のメタリカが(\d+)体以上あれば、自分の他のメタリカすべてに「ウルトラ・セイバー:マスター・ドラゴン」を与える$/,
   (m) => ({ replacements: [{ event: 'leaveBattle', subject: 'anyOwn', filter: { cardType: 'creature', race: 'マスター・ドラゴン' }, instead: 'destroyOther', byFilter: { cardType: 'creature', race: 'メタリカ', excludeSelf: true }, optional: true,
     condition: { type: 'compare', left: { who: 'self', zone: 'battle', filter: { cardType: 'creature', race: 'メタリカ' } }, op: '>=', right: n(m[1]) } }] })],
-[/^超天フィーバー:自分のメタリカが(\d+)体以上あれば、このクリーチャーのパワーを\+(\d+)し、「ブロッカー」と「W・ブレイカー」を与え、自分のターンの終わりにアンタップする$/,
+[/^超天フィーバー:(?:バトルゾーンに)?自分のメタリカが(\d+)体以上あれば、このクリーチャーのパワーを\+(\d+)し、「ブロッカー」と「W・ブレイカー」を与え、自分のターンの終わりにアンタップする$/,
   (m) => {
     const condition: Condition = { type: 'compare', left: { who: 'self', zone: 'battle', filter: { cardType: 'creature', race: 'メタリカ' } }, op: '>=', right: n(m[1]) };
     return {

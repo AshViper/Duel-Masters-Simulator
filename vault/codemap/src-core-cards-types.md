@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-23
 ---
-# src/core/cards/types.ts（2354行）
+# src/core/cards/types.ts（2357行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -28,25 +28,25 @@ generated: 2026-12-23
 - L489 **export** type `MoveDest`
 - L492 type `PlayerIndex`
 - L493 **export** type `EffectDef`
-- L1108 **export** const `TRIGGER_EVENTS`
-- L1251 **export** type `TriggerEvent`
-- L1253 **export** interface `TriggeredAbility`
-- L1324 **export** interface `Applies`
-- L1335 **export** type `StaticAbility`
-- L1624 **export** interface `ReplacementAbility`
-- L1685 **export** interface `Keywords`
-- L2035 **export** interface `ForbiddenSide`
-- L2048 **export** interface `TwinSide`
-- L2064 **export** interface `AttackSwap`
-- L2077 **export** interface `AltPlay`
-- L2152 **export** interface `ZoneGate`
-- L2164 **export** interface `HandTrigger`
-- L2208 **export** interface `EvolveSpec`
-- L2230 **export** interface `CardDefinition`
-- L2318 **export** interface `PsychicSide`
-- L2324 **export** fn `isCreatureType`
-- L2329 **export** fn `isNonCreaturePermanent`
-- L2334 **export** fn `manaCivilizations`
-- L2339 **export** interface `PlayFace`
-- L2348 **export** fn `playFace`
+- L1109 **export** const `TRIGGER_EVENTS`
+- L1254 **export** type `TriggerEvent`
+- L1256 **export** interface `TriggeredAbility`
+- L1327 **export** interface `Applies`
+- L1338 **export** type `StaticAbility`
+- L1627 **export** interface `ReplacementAbility`
+- L1688 **export** interface `Keywords`
+- L2038 **export** interface `ForbiddenSide`
+- L2051 **export** interface `TwinSide`
+- L2067 **export** interface `AttackSwap`
+- L2080 **export** interface `AltPlay`
+- L2155 **export** interface `ZoneGate`
+- L2167 **export** interface `HandTrigger`
+- L2211 **export** interface `EvolveSpec`
+- L2233 **export** interface `CardDefinition`
+- L2321 **export** interface `PsychicSide`
+- L2327 **export** fn `isCreatureType`
+- L2332 **export** fn `isNonCreaturePermanent`
+- L2337 **export** fn `manaCivilizations`
+- L2342 **export** interface `PlayFace`
+- L2351 **export** fn `playFace`
 

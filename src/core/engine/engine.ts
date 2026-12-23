@@ -2260,6 +2260,7 @@ export class Ctx {
         // 「このクリーチャーが相手プレイヤーを攻撃してブロックされなかった時」：ブレイクの前に解決する
         this.triggerFrom(task.attacker, 'onUnblocked');
         for (const iid of battleCards(s, this.reg, defender)) this.triggerFrom(iid, 'onFoeUnblockedAtMe', undefined, task.attacker);
+        for (const iid of battleCards(s, this.reg, c.attackingPlayer)) this.triggerFrom(iid, 'onOwnUnblocked', undefined, task.attacker);
         if (s.cards[task.attacker]) this.offerHandTriggers(s.cards[task.attacker].owner, (ht) => ht.when === 'ownUnblocked' && matchFilter(s, this.reg, task.attacker, ht.filter));
         return false;
       }
@@ -3583,7 +3584,7 @@ export class Ctx {
   private payCandidates(owner: PlayerId, pay: NonNullable<ReplacementAbility['pay']>, source: string): string[] {
     const s = this.s;
     if (pay.from === 'deckTop') return s.players[owner].zones.deck.slice(-pay.count).reverse();
-    return s.players[owner].zones[pay.from].filter((x) => x !== source && matchFilter(s, this.reg, x, pay.filter, source, true));
+    return s.players[owner].zones[pay.from].filter((x) => (x !== source || pay.filter?.selfOnly) && matchFilter(s, this.reg, x, pay.filter, source, true));
   }
 
   private findReplacements(iid: string, cause: LeaveCause, used: string[], substitute?: boolean): { source: string; ability: ReplacementAbility; key: string }[] {
@@ -6141,7 +6142,7 @@ export class Ctx {
         // 超GRゾーンの上から1枚ずつ召喚する（GRクリーチャーがなければ何もしない）
         const gz = s.players[controller].zones.grZone;
         const tasks: Task[] = [];
-        for (const iid of gz.slice(-e.count).reverse()) tasks.push({ kind: 'enterBattle', player: controller, iid, summoned: true });
+        for (const iid of gz.slice(-e.count).reverse()) tasks.push({ kind: 'enterBattle', player: controller, iid, summoned: true, ...(e.tapped ? { tapped: true } : {}), ...(e.endOfTurn ? { endOfTurn: e.endOfTurn } : {}), ...(e.speed ? { grant: { keywords: { speedAttacker: true }, by: controller } } : {}) });
         if (!tasks.length) this.log(`${this.name(source)}：超GRゾーンにカードがありません`, controller);
         else this.log(`GR召喚を${tasks.length}回する`, controller);
         s.lastChosen = tasks.map((t) => (t.kind === 'enterBattle' ? t.iid : ''));
@@ -6621,7 +6622,7 @@ export class Ctx {
         return false;
       }
       case 'formerAurasToHand':
-        for (const a of s.cards[source]?.formerAuras ?? []) if (s.cards[a] && s.cards[a].zone !== 'hand') this.moveCard(a, 'hand');
+        for (const a of s.cards[s.cards[source]?.formerHost ?? source]?.formerAuras ?? []) if (s.cards[a] && s.cards[a].zone !== 'hand') this.moveCard(a, 'hand');
         return false;
       case 'grPickSummon': {
         const gz = s.players[controller].zones.grZone;
@@ -6932,7 +6933,9 @@ export class Ctx {
           } else {
             // 「相手のカードによる攻撃できない効果を無視して攻撃できる」クリーチャーには、攻撃の制限を与えない
             const add = controller !== inst.owner && inst.zone === 'battle' && ignoresAttackLocks(s, this.reg, iid) ? withoutAttackLocks(e.keywords) : e.keywords;
-            inst.keywordsTurn = { ...(inst.keywordsTurn ?? {}), ...add };
+            // 「シールドをさらに1つブレイクする」は、重ねて得た分だけ増える
+            const extra = (inst.keywordsTurn?.extraBreak ?? 0) + (add.extraBreak ?? 0);
+            inst.keywordsTurn = { ...(inst.keywordsTurn ?? {}), ...add, ...(extra ? { extraBreak: extra } : {}) };
             this.log(`${this.name(iid)} はこのターン能力を得た`, controller);
           }
         };
@@ -8414,8 +8417,10 @@ export class Ctx {
       this.addTrigger(user, iid, this.abilityTasks(ab, user, iid, subject));
     });
     // 装備しているドラグハート・ウエポンの「これを装備したクリーチャーが〜時」
-    for (const w of [...s.players[inst.owner].zones.battle]) {
-      if (s.cards[w].equippedTo !== iid) continue;
+    // 付けていたクリーチャーが離れると、オーラも先に離れている：付いていたオーラの分も見る
+    const gone = when === 'onDestroyed' || when === 'onLeave' ? (inst.formerAuras ?? []).filter((w) => s.cards[w]?.formerHost === iid) : [];
+    for (const w of [...s.players[inst.owner].zones.battle, ...gone]) {
+      if (s.cards[w].equippedTo !== iid && !gone.includes(w)) continue;
       for (const ab of def(s, this.reg, w).abilities ?? []) {
         if (ab.viaEquip && ab.when === when) this.addTrigger(s.cards[w].owner, w, this.abilityTasks(ab, s.cards[w].owner, w, ab.subjectFromEvent ? subject : iid));
       }
@@ -9190,6 +9195,7 @@ export class Ctx {
         if (isAura(this.reg[s.cards[w].cardId])) {
           this.log(`${this.name(w)} は付けていたクリーチャーが離れたので墓地に置いた`, s.cards[w].owner);
           this.moveCard(w, 'graveyard');
+          s.cards[w].formerHost = iid;
           this.triggerFrom(w, 'onLeave');
           continue;
         }
