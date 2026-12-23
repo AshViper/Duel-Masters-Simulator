@@ -1724,6 +1724,8 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       return state.activePlayer !== controller;
     case 'inExtraTurn':
       return !!state.inExtraTurn;
+    case 'selfUnattackedThisTurn':
+      return !(state.usedThisTurn ?? []).includes(`attacked:${source}`);
     case 'firstAttackOnMe':
       return (state.usedThisTurn ?? []).filter((k) => k.startsWith(`atme:${controller}:`)).length === 1;
     case 'shieldsBrokenThisTurn':

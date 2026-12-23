@@ -507,6 +507,8 @@ const KEYWORD_LINES: [string | string[] | RegExp, Keywords | ((m: RegExpMatchArr
     (m) => {
       // 「デーモン・コマンドまたはドラゴン・クリーチャーとバトルする時」：どれかの種族
       const races = m[1].split('または').map((r) => r.replace(/・?クリーチャー$/, ''));
+      const civ = races.length === 1 && races[0].match(/^(光|水|闇|火|自然)の?$/);
+      if (civ) return { battlePowerVs: { race: '', civilization: CIV[civ[1]], amount: Number(m[2]) } };
       return { battlePowerVs: { race: races[0], ...(races.length > 1 ? { races } : {}), amount: Number(m[2]) } };
     },
   ],

@@ -144,6 +144,42 @@ const T = {
   greed: spell('強欲の開拓', '種族を１つ選ぶ。その種族のクリーチャーを自分の手札から好きな枚数選び、自分のマナゾーンに置いてもよい。', { civ: '自然' }),
   jagal: c('紅神龍ジャガルザー', 'W(ダブル)・ブレイカー\n\nターボラッシュ(自分の他のクリーチャーがシールドをブレイクしたあと、そのターンが終わるまで、このクリーチャーは次の能力を得る)\n\nこのクリーチャーがバトルゾーンにある間、バトルゾーンにある自分のクリーチャーはすべて「スピードアタッカー」を得る。(「スピードアタッカー」を持つクリーチャーは召喚酔いしない)', { civ: '火', race: 'ボルケーノ・ドラゴン', power: '6000' }),
   dragonoid: c('ドラゴノイド', [], { race: 'ドラゴノイド', civ: '火' }),
+  // DM-10
+  elixia: c('聖断の精霊エリクシア', 'このクリーチャーのパワーは、自分のマナゾーンにあるカードの文明１つにつき+3000される。\n\nこのクリーチャーは、パワーが6000以上の時、「W・ブレイカー」を得る。\n\nこのクリーチャーは、パワーが15000以上の時、「T・ブレイカー」を得る。', { civ: '光', race: 'エンジェル・コマンド', power: '1000' }),
+  crawler: c('ハリケーン・クロウラー', 'このクリーチャーをバトルゾーンに出した時、自分の手札をすべて自分のマナゾーンに置く。その後、同じ枚数のカードを自分のマナゾーンから自分の手札に戻す。', { civ: '水', race: 'アースイーター', power: '4000' }),
+  furaku: c('不落の超人', 'W・ブレイカー(このクリーチャーはシールドを２枚ブレイクする)\n\n相手のターン中、このクリーチャーがタップされていて、そのターンにまだ攻撃を受けていない場合、相手のクリーチャーは可能ならこのクリーチャーを攻撃する。', { civ: '自然', race: 'ジャイアント', power: '12000' }),
+  dakma: c('緑神龍ダクマバルガロウ', 'このクリーチャーのパワーは、自分と相手のシールド１枚につき+2000される。\n\nこのクリーチャーは、パワーが6000以上の時、「W・ブレイカー」を得る。\n\nこのクリーチャーは、パワーが15000以上の時、「T・ブレイカー」を得る。', { civ: '自然', race: 'アース・ドラゴン', power: '1000' }),
+  melkis: c('陽炎の守護者ブルー・メルキス', 'マナゾーンに置く時、このカードはタップして置く。\n\nこのクリーチャーが相手のシールドをブレイクする時、相手はそのシールドを手札に加えるかわりに表向きにする。それが「S・トリガー」を持つ呪文なら、自分がコストを支払わずに唱え、その後持ち主の墓地に置く。それ以外のカードであれば、持ち主の手札に加える。\n\nW・ブレイカー', { civ: '光/水', race: 'ガーディアン', power: '8500' }),
+  ryud: c('光器リュドミーラ', 'このクリーチャーのパワーは、バトルゾーンにある自分の他のタップされていないクリーチャー１体につき+2000される。\n\nこのクリーチャーが破壊される時、墓地に置くかわりに自分の山札に戻す。その後、山札をシャッフルする。', { civ: '光', race: 'メカ・デル・ソル', power: '2000' }),
+  gejira: c('災厄秘宝ゲジラ', 'W・ブレイカー\n\nサイレントスキル(自分のターンのはじめに、このクリーチャーがタップされていたら、アンタップするかわりに次の能力を使ってもよい)\n\nこのクリーチャーは、相手のシールドを２枚ブレイクする。', { race: 'パンドラボックス', power: '6000' }),
+  tendo: c('天動の化身', 'W・ブレイカー(このクリーチャーはシールドを２枚ブレイクする)\n\nこのクリーチャーをバトルゾーンに出した時、自分のマナゾーンにあるカードをすべて自分の手札に戻し、同時に、自分の手札をすべて自分のマナゾーンにタップして置く。', { civ: '自然', race: 'ミステリー・トーテム', power: '7000' }),
+  tanza: c('覚醒のタンザナイト', 'マナゾーンに置く時、このカードはタップして置く。\n\nW・ブレイカー\n\nこのクリーチャーで攻撃するかわりに、タップして次の能力を使ってもよい。\n\n自分の墓地からクリーチャーを１体選ぶ。そのクリーチャーと同じ名前のクリーチャーをすべて、自分の墓地から自分の手札に戻す。', { civ: '水/闇', race: 'スピリット・クォーツ', power: '9000' }),
+  bolbal: c('無双竜機ボルバルザーク', 'マナゾーンに置く時、このカードはタップして置く。\n\nこのクリーチャーをバトルゾーンに出した時、他のパワー6000のクリーチャーをすべて破壊する。その後、このターンの後にもう一度自分のターンを行う。そのターンの終わりに、自分はゲームに負ける。\n\nスピードアタッカー(このクリーチャーは召喚酔いしない)\n\nW・ブレイカー', { civ: '火/自然', race: 'アーマード・ドラゴン/アース・ドラゴン', power: '6000' }),
+  grice: c('聖天使グライス・メジキューラ', '進化-自分のイニシエート１体の上に置く。\n\n自分のシールドがブレイクされる時、自分の手札を２枚捨ててもよい。そうした場合、そのシールドはブレイクされない。', { civ: '光', type: '進化クリーチャー', race: 'イニシエート', power: '5500' }),
+  isaac: c('粛清者アイザク', 'ブロッカー\n\nこのクリーチャーは、相手プレイヤーを攻撃できない。　\n\nこのクリーチャーがブロックする時、バトルゾーンにある自分のクリーチャーを１体選んでもよい。このクリーチャーのバトルの後、選んだクリーチャーをアンタップする。', { civ: '光', race: 'ソルトルーパー', power: '4000' }),
+  silentM: c('サイレント・マジシャン', '自分の「サイレントスキル」を持つクリーチャーは、タップしてバトルゾーンに置かれる。　\n\n自分の「サイレントスキル」を持つクリーチャーが破壊される時、墓地に置くかわりに自分の手札に戻す。', { civ: '水', race: 'マーフォーク', power: '3000' }),
+  partan: c('パルタン', '自分のサイバー・ウイルスをバトルゾーンに出した時、自分の手札を２枚まで捨ててもよい。捨てたカード１枚につきクリーチャーを１体バトルゾーンから選び、持ち主の手札に戻す。', { civ: '水', race: 'サイバーロード', power: '3000' }),
+  tensei10: spell('転生プログラム', 'S・トリガー\n\nクリーチャーを１体選び、破壊する。そうした場合、そのクリーチャーの持ち主は、自分自身の山札の上から進化クリーチャーでないクリーチャーが出るまでカードを表向きにする。そのプレイヤーは、出たクリーチャーをバトルゾーンに出し、表向きにしたそれ以外のカードを持ち主の墓地に置く。', { civ: '水' }),
+  gigan: c('ギガンデュラ', 'このクリーチャーをバトルゾーンに出した時、相手の手札を見る。その中から１枚選び、持ち主のマナゾーンに置いてもよい。そうした場合、相手のマナゾーンからカードを１枚選び、持ち主の手札に戻す。', { race: 'キマイラ', power: '3000' }),
+  maten: spell('魔天降臨', 'S・トリガー(この呪文をシールドゾーンから手札に加える時、コストを支払わずにすぐ唱えてもよい)　\n\n各プレイヤーは自分自身のマナゾーンにあるカードをすべてそれぞれの手札に戻し、同時に、自分自身の手札をすべてタップしてそれぞれのマナゾーンに置く。'),
+  burnmelt: c('バーンメルト・リザード', 'バトルゾーンにある自分の「サイレントスキル」を持つクリーチャーは、「スピードアタッカー」を得る。(「スピードアタッカー」を持つクリーチャーは召喚酔いしない)', { civ: '火', race: 'メルト・ウォリアー', power: '4000' }),
+  gatsun: c('砕神兵ガッツンダー', 'このクリーチャーは、タップされていないクリーチャーを攻撃できる。　\n\nこのクリーチャーがパワー6000以上のクリーチャーを攻撃する時、そのターンの終わりまで、このクリーチャーのパワーは+9000される。', { civ: '火', race: 'アーマロイド', power: '1000' }),
+  eco: c('エコロバルーン・ビートル', '自分のクリーチャーが攻撃された時、自分の手札を１枚捨ててもよい。そうした場合、そのターンの終わりまで、そのクリーチャーのパワーは+3000される。', { civ: '自然', race: 'ジャイアント・インセクト', power: '4000' }),
+  dolm: c('腐敗勇騎ドルマークス', 'マナゾーンに置く時、このカードはタップして置く。\n\nこのクリーチャーをバトルゾーンに出した時、バトルゾーンにある自分のクリーチャー１体と、自分のマナゾーンからカードを１枚選び、自分の墓地に置く。その後、相手はバトルゾーンにある自分自身のクリーチャー１体と、自分自身のマナゾーンからカードを１枚選び、持ち主の墓地に置く。', { civ: '闇/火', race: 'ゴースト/ヒューマノイド', power: '4000' }),
+  colos: spell('バトル・コロシアム', '各プレイヤーは、バトルゾーンにある自分自身のクリーチャーを１体ずつ選ぶ。その後、バトルゾーンにあるその他のクリーチャーをすべてタップする。', { civ: '光' }),
+  messa: c('雲海の守護者メッサ・バーナ', 'ブロッカー\n\nこのクリーチャーは、相手プレイヤーを攻撃できない。\n\n相手のクリーチャーが攻撃する時、このクリーチャーは可能ならブロックする。', { civ: '光', race: 'ガーディアン', power: '5000' }),
+  possest: c('ポゼスト・マフラー', '相手のターンのはじめに、相手はバトルゾーンにある自分自身の攻撃できるクリーチャーを１体選ぶ。そのクリーチャーは、可能であればそのターン攻撃する。', { race: 'ブレインジャッカー', power: '2000' }),
+  wyvern: c('バトルトラップ・ワイバーン', '相手のターン中、このクリーチャーがタップされていたら、相手のクリーチャーはすべて、可能なら攻撃する。', { civ: '火', race: 'アーマード・ワイバーン', power: '3000' }),
+  uret: c('不屈のウレックス', 'マナゾーンに置く時、このカードはタップして置く。\n\n相手はこのクリーチャーをタップできない。', { civ: '闇/火', race: 'スピリット・クォーツ', power: '3000' }),
+  sunfist: c('無頼聖者サンフィスト', 'ブロッカー　\n\nマナゾーンに置く時、このカードはタップして置く。\n\n相手のターン中、このクリーチャーが自分の手札から捨てられる時、墓地に置くかわりにバトルゾーンに出してもよい。', { civ: '光/自然', race: 'ビーストフォーク/イニシエート', power: '3000' }),
+  analyzer: c('アクア・アナライザー', 'このクリーチャーをバトルゾーンに出した時、自分の山札の上から５枚まで見て、好きな順番で山札に戻す。', { civ: '水', race: 'リキッド・ピープル', power: '2000' }),
+  broken: c('憔悴の影ブロークン・ヘッド', 'このクリーチャーで攻撃するかわりに、タップして次の能力を使ってもよい。\n\n各プレイヤーは、相手の手札を１枚見ないで選び、捨てさせる。', { race: 'ゴースト', power: '1000' }),
+  tajmar: c('電脳聖者タージマル', 'ブロッカー\n\nマナゾーンに置く時、このカードはタップして置く。\n\nこのクリーチャーは、相手プレイヤーを攻撃できない。\n\n火のクリーチャーとバトルする時、このクリーチャーのパワーは+4000される。', { civ: '光/水', race: 'イニシエート/リキッド・ピープル', power: '4000' }),
+  milporo: c('ミルポロ', 'サイレントスキル(自分のターンのはじめに、このクリーチャーがタップされていたら、アンタップするかわりに次の能力を使ってもよい)\n\nカードを１枚引く。', { civ: '水', race: 'サイバーロード', power: '3000' }),
+  six: c('ろくせん', [], { power: '6000' }),
+  fire10: c('ひのこ', [], { civ: '火', power: '5000' }),
+  dark6: c('やみのこ', [], { power: '5000' }),
+  tapAll: spell('たっぷ', '相手のクリーチャーをすべてタップする。'),
 };
 const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(T)]);
 const filler = Array.from({ length: 40 }, () => 'S01-043');
@@ -894,5 +930,231 @@ describe('DM-09 の古い言い回し', () => {
     expect([s.cards[sc].zone, power(s, reg, bf), s.players[0].zones.hand.length]).toEqual(['hand', before + 2000, 1]);
     expect(cast(structuredClone(s0), T.sprite.id).players[0].zones.hand).toHaveLength(2);
     expect(cast(setup(), T.sprite.id).players[0].zones.hand).toHaveLength(0);
+  });
+});
+
+/** 手札から、コストを支払わずにバトルゾーンに出す */
+const enter = (s: GameState, id: string, pick?: Pick) => {
+  const x = new Ctx(structuredClone(s), reg);
+  x.s.queue.push({ kind: 'enterBattle', player: 0, iid: put(x.s, 0, id, 'hand') });
+  x.run();
+  return settle(x.s, pick);
+};
+/** 相手のターンにして、相手のクリーチャーで攻撃する */
+const foeTurn = (s: GameState) => endTurn(s);
+const foeAttack = (s: GameState, iid: string, target?: string, pick?: Pick) =>
+  settle(act(s, { type: 'ATTACK', player: 1, attacker: iid, target: target ? { kind: 'creature', iid: target } : { kind: 'player' } }), pick);
+const foeHits = (s: GameState, iid: string) => attackTargets(s, reg, 1, iid).map((t) => (t.kind === 'player' ? 'player' : t.iid));
+
+describe('DM-10 の古い言い回し', () => {
+  it('マナゾーンの文明・タップしているカード・シールドの数でパワーが変わる', () => {
+    const s = newGame();
+    const [e, d] = [put(s, 0, T.elixia.id, 'battle'), put(s, 0, T.dakma.id, 'battle')];
+    const [e0, d0] = [power(s, reg, e), power(s, reg, d)];
+    put(s, 0, T.body.id, 'mana');
+    put(s, 0, T.body.id, 'mana');
+    put(s, 0, T.light.id, 'mana');
+    put(s, 0, T.body.id, 'shield');
+    put(s, 1, T.body.id, 'shield');
+    expect([power(s, reg, e) - e0, power(s, reg, d) - d0]).toEqual([6000, 4000]);
+  });
+  it('手札をすべてマナに置き、同じ数をマナから手札に戻す', () => {
+    const s0 = setup(6);
+    const h = [put(s0, 0, T.big.id, 'hand'), put(s0, 0, T.big.id, 'hand')];
+    const s = cast(s0, T.crawler.id);
+    expect([s.players[0].zones.hand.length, s.players[0].zones.mana.length, h.length]).toEqual([2, 6, 2]);
+  });
+  it('手札とマナゾーンのカードを同時に入れ替える', () => {
+    const s0 = setup(7);
+    const m = [...s0.players[0].zones.mana];
+    const h = put(s0, 0, T.big.id, 'hand');
+    const f = [put(s0, 1, T.big.id, 'hand'), put(s0, 1, T.big.id, 'mana')];
+    const s = cast(structuredClone(s0), T.maten.id);
+    expect([...zone(s, h, ...f), s.cards[h].tapped, s.players[0].zones.hand.sort()]).toEqual(['mana', 'mana', 'hand', true, m.sort()]);
+    const t = cast(structuredClone(s0), T.tendo.id);
+    expect(zone(t, h, ...f)).toEqual(['mana', 'hand', 'mana']);
+  });
+  it('このターンまだ攻撃されていない間だけ、相手はこのクリーチャーを攻撃する', () => {
+    let s = newGame();
+    const f = put(s, 0, T.furaku.id, 'battle');
+    const [a, b] = [put(s, 1, T.light.id, 'battle'), put(s, 1, T.light.id, 'battle')];
+    s.cards[f].tapped = true;
+    s = foeTurn(s);
+    s.cards[f].tapped = true;
+    expect(foeHits(s, a)).toEqual([f]);
+    s = foeAttack(s, a, f);
+    expect(foeHits(s, b)).toContain('player');
+  });
+  it('ブレイクしたS・トリガー呪文を、自分が唱える', () => {
+    const s0 = newGame();
+    const m = put(s0, 0, T.melkis.id, 'battle');
+    const [st, x] = [put(s0, 1, T.st.id, 'shield'), put(s0, 1, T.body.id, 'shield')];
+    const s = attack(s0, m);
+    expect([...zone(s, st, x), s.players[0].zones.hand.length, s.players[1].zones.hand.length]).toEqual(['graveyard', 'hand', 1, 1]);
+  });
+  it('破壊されると山札に戻る', () => {
+    const s0 = newGame();
+    const r = put(s0, 0, T.ryud.id, 'battle');
+    expect(kill(s0, r).cards[r].zone).toBe('deck');
+  });
+  it('サイレントスキル：アンタップするかわりにブレイクする・引く', () => {
+    let s = newGame();
+    const [g, m] = [put(s, 0, T.gejira.id, 'battle'), put(s, 0, T.milporo.id, 'battle')];
+    for (let i = 0; i < 3; i++) put(s, 1, T.body.id, 'shield');
+    s.cards[g].tapped = s.cards[m].tapped = true;
+    s = settle(act(foeTurn(s), { type: 'END_TURN', player: 1 }));
+    expect([s.players[1].zones.shield.length, s.cards[g].tapped, s.cards[m].tapped, s.players[0].zones.hand.length]).toEqual([1, true, true, 2]);
+  });
+  it('サイレントスキルを持つクリーチャーだけ、タップして出て、手札に戻り、すぐ攻撃できる', () => {
+    const s0 = setup(4);
+    put(s0, 0, T.silentM.id, 'battle');
+    put(s0, 0, T.burnmelt.id, 'battle');
+    const s = cast(s0, T.milporo.id);
+    const m = s.players[0].zones.battle.find((x) => s.cards[x].cardId === T.milporo.id)!;
+    expect([s.cards[m].tapped, !!keywords(s, reg, m).speedAttacker, kill(structuredClone(s), m).cards[m].zone]).toEqual([true, true, 'hand']);
+    const t = cast(setup(4), T.body.id);
+    expect(t.players[0].zones.battle.every((x) => !t.cards[x].tapped)).toBe(true);
+    const u = put(s0, 1, T.milporo.id, 'battle');
+    expect(kill(structuredClone(s0), u).cards[u].zone).toBe('graveyard');
+  });
+  it('墓地の同じ名前のクリーチャーをすべて手札に戻す', () => {
+    const s0 = newGame();
+    const t = put(s0, 0, T.tanza.id, 'battle');
+    const g = [T.body, T.body, T.light].map((x) => put(s0, 0, x.id, 'graveyard'));
+    const s = tap(s0, t, (p) => (p.candidates?.includes(g[0]) ? [g[0]] : undefined));
+    expect(zone(s, ...g)).toEqual(['hand', 'hand', 'graveyard']);
+  });
+  it('ボルバルザーク：パワー6000を破壊し、追加ターンの終わりに負ける', () => {
+    const s0 = setup(7);
+    const [six, b] = [put(s0, 1, T.six.id, 'battle'), put(s0, 1, T.body.id, 'battle')];
+    const s = enter(s0, T.bolbal.id);
+    expect(zone(s, six, b)).toEqual(['graveyard', 'battle']);
+    const t = endTurn(s);
+    expect([t.activePlayer, t.winner ?? null]).toEqual([0, null]);
+    expect(endTurn(t).winner).toBe(1);
+  });
+  it('手札を2枚捨てるごとにシールド1つを守る', () => {
+    let s = newGame();
+    put(s, 0, T.grice.id, 'battle');
+    const sh = put(s, 0, T.body.id, 'shield');
+    const h = [put(s, 0, T.body.id, 'hand'), put(s, 0, T.body.id, 'hand')];
+    const a = put(s, 1, T.body.id, 'battle');
+    s = foeTurn(s);
+    expect(zone(foeAttack(structuredClone(s), a), sh, ...h)).toEqual(['shield', 'graveyard', 'graveyard']);
+    expect(zone(foeAttack(structuredClone(s), a, undefined, (p) => (p.kind === 'selectCards' && p.candidates?.includes(h[0]) ? [h[0]] : undefined)), sh, ...h)).toEqual(['hand', 'hand', 'hand']);
+  });
+  it('ブロックしたバトルの後、選んだクリーチャーをアンタップする', () => {
+    let s = newGame();
+    const [i, b] = [put(s, 0, T.isaac.id, 'battle'), put(s, 0, T.body.id, 'battle')];
+    const a = put(s, 1, T.light.id, 'battle');
+    s = foeTurn(s);
+    s.cards[b].tapped = true;
+    s = foeAttack(s, a, undefined, (p) => (p.kind === 'block' ? [i] : p.candidates?.includes(b) ? [b] : undefined));
+    expect(s.cards[b].tapped).toBe(false);
+  });
+  it('捨てた枚数だけクリーチャーを手札に戻す', () => {
+    const s0 = setup();
+    put(s0, 0, T.partan.id, 'battle');
+    const h = [put(s0, 0, T.big.id, 'hand'), put(s0, 0, T.big.id, 'hand')];
+    const f = [1, 2, 3].map(() => put(s0, 1, T.body.id, 'battle'));
+    const s = cast(s0, T.sprite.id, (p) => (p.candidates?.includes(f[0]) ? f.slice(0, 2) : undefined));
+    expect(zone(s, ...h, ...f)).toEqual(['graveyard', 'graveyard', 'hand', 'hand', 'battle']);
+  });
+  it('破壊したクリーチャーの持ち主が、山札から次のクリーチャーを出す', () => {
+    const s0 = setup();
+    const x = put(s0, 1, T.big.id, 'battle');
+    const [k, sp] = [put(s0, 1, T.light.id, 'hand'), put(s0, 1, T.st.id, 'hand')];
+    for (const y of [k, sp]) new Ctx(s0, reg).moveCard(y, 'deck', { toTop: true });
+    const s = cast(s0, T.tensei10.id, (p) => (p.candidates?.includes(x) ? [x] : undefined));
+    expect(zone(s, x, sp, k)).toEqual(['graveyard', 'graveyard', 'battle']);
+    expect(cast(setup(), T.tensei10.id).players[0].zones.graveyard).toHaveLength(1);
+  });
+  it('相手の手札とマナを1枚入れ替える', () => {
+    const s0 = setup(5);
+    const [h, m] = [put(s0, 1, T.big.id, 'hand'), put(s0, 1, T.body.id, 'mana')];
+    const s = cast(s0, T.gigan.id, (p) => (p.candidates?.includes(h) && !p.candidates.includes(m) ? [h] : p.candidates?.includes(m) ? [m] : undefined));
+    expect(zone(s, h, m)).toEqual(['mana', 'hand']);
+    const n = cast(setup(5), T.gigan.id);
+    expect(n.pending).toBeFalsy();
+  });
+  it('パワー6000以上を攻撃する時だけ+9000', () => {
+    const s0 = newGame();
+    const g = put(s0, 0, T.gatsun.id, 'battle');
+    const [b, w] = [put(s0, 1, T.big.id, 'battle'), put(s0, 1, T.body.id, 'battle')];
+    const p0 = power(s0, reg, g);
+    expect(power(attack(s0, g, b), reg, g)).toBe(p0 + 9000);
+    expect(power(attack(s0, g, w), reg, g)).toBe(p0);
+  });
+  it('自分のクリーチャーが攻撃されたら、手札を捨てて強化する', () => {
+    let s = newGame();
+    put(s, 0, T.eco.id, 'battle');
+    const [b, h] = [put(s, 0, T.body.id, 'battle'), put(s, 0, T.body.id, 'hand')];
+    const a = put(s, 1, T.lightBlk.id, 'battle');
+    s = foeTurn(s);
+    s.cards[b].tapped = true;
+    expect(zone(foeAttack(structuredClone(s), a, b), b, a, h)).toEqual(['battle', 'graveyard', 'graveyard']);
+    expect(zone(foeAttack(structuredClone(s), a, b, (p) => (p.kind === 'confirm' ? false : undefined)), b, a, h)).toEqual(['graveyard', 'battle', 'hand']);
+  });
+  it('お互いにクリーチャーとマナを1つずつ失う', () => {
+    const s0 = setup(6);
+    put(s0, 0, T.body.id, 'battle');
+    const [x, m] = [put(s0, 1, T.body.id, 'battle'), put(s0, 1, T.body.id, 'mana')];
+    const s = enter(s0, T.dolm.id);
+    expect([...zone(s, x, m), s.players[0].zones.battle.length, s.players[0].zones.mana.length]).toEqual(['graveyard', 'graveyard', 1, 5]);
+  });
+  it('1体ずつ選び、残りをすべてタップする', () => {
+    const s0 = setup();
+    const mine = [1, 2, 3].map(() => put(s0, 0, T.body.id, 'battle'));
+    const his = [1, 2].map(() => put(s0, 1, T.body.id, 'battle'));
+    const s = cast(s0, T.colos.id, (p) => (p.candidates?.includes(mine[1]) ? [mine[1]] : p.candidates?.includes(his[1]) ? [his[1]] : undefined));
+    expect([...mine, ...his].map((x) => s.cards[x].tapped)).toEqual([true, false, true, true, false]);
+  });
+  it('可能ならブロックする・相手にタップされない', () => {
+    let s = newGame();
+    const m = put(s, 0, T.messa.id, 'battle');
+    const a = put(s, 1, T.light.id, 'battle');
+    s = foeAttack(foeTurn(s), a);
+    expect(s.cards[m].tapped || s.cards[m].zone === 'graveyard').toBe(true);
+    const s1 = setup();
+    const [u, b] = [put(s1, 1, T.uret.id, 'battle'), put(s1, 1, T.body.id, 'battle')];
+    const t = cast(s1, T.tapAll.id);
+    expect([t.cards[u].tapped, t.cards[b].tapped]).toEqual([false, true]);
+  });
+  it('相手に攻撃させる', () => {
+    let s = newGame();
+    const w = put(s, 0, T.wyvern.id, 'battle');
+    const [x, y] = [put(s, 1, T.body.id, 'battle'), put(s, 1, T.body.id, 'battle')];
+    const on = (g: GameState) => [x, y].map((i) => !!keywords(g, reg, i).mustAttack);
+    s = foeTurn(s);
+    expect(on(s)).toEqual([false, false]);
+    s.cards[w].tapped = true;
+    expect(on(s)).toEqual([true, true]);
+    const p = newGame();
+    put(p, 0, T.possest.id, 'battle');
+    const [q, r] = [put(p, 1, T.body.id, 'battle'), put(p, 1, T.body.id, 'battle')];
+    const t = settle(act(p, { type: 'END_TURN', player: 0 }), (k) => (k.candidates?.includes(r) ? [r] : undefined));
+    expect([q, r].map((i) => !!keywords(t, reg, i).mustAttack)).toEqual([false, true]);
+  });
+  it('相手のターンに捨てられたら場に出る・お互いに手札を捨てる', () => {
+    const s0 = setup();
+    const [sf, h] = [put(s0, 1, T.sunfist.id, 'hand'), put(s0, 0, T.big.id, 'hand')];
+    const b = put(s0, 0, T.broken.id, 'battle');
+    const s = tap(s0, b);
+    expect(zone(s, sf, h)).toEqual(['battle', 'graveyard']);
+  });
+  it('山札の上から5枚を並べ替える', () => {
+    const s0 = setup(6);
+    let top: string[] = [];
+    const s = cast(s0, T.analyzer.id, (p) => (p.candidates?.length === 5 ? (top = [...p.candidates].reverse()) : undefined));
+    expect(s.players[0].zones.deck.slice(-5)).toEqual(top);
+  });
+  it('火のクリーチャーとバトルする時だけパワーが上がる・攻撃中のマナ', () => {
+    let s = newGame();
+    const j = put(s, 0, T.tajmar.id, 'battle');
+    const [f, d] = [put(s, 1, T.fire10.id, 'battle'), put(s, 1, T.dark6.id, 'battle')];
+    s = foeTurn(s);
+    s.cards[j].tapped = true;
+    expect(zone(foeAttack(structuredClone(s), f, j), f, j)).toEqual(['graveyard', 'battle']);
+    expect(zone(foeAttack(structuredClone(s), d, j), d, j)).toEqual(['battle', 'graveyard']);
   });
 });

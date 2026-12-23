@@ -355,6 +355,8 @@ export type Condition =
   /** このターンに、そのプレイヤーのクリーチャーが min 体以上バトルゾーンを離れた */
   /** このターン、このプレイヤーが攻撃されたのはこれが1回目 */
   | { type: 'firstAttackOnMe' }
+  /** このクリーチャーは、このターンまだ攻撃されていない */
+  | { type: 'selfUnattackedThisTurn' }
   | { type: 'olCrossed'; n: number } // [OL] 能力の今回の使用が、このターンの n 回目をまたいだ
   | { type: 'hasAura'; min?: number; /** この能力のオーラを付けたクリーチャーを数える */ host?: boolean } // このクリーチャーにオーラが付いている
   | { type: 'leftBattleThisTurn'; who: 'self' | 'opponent'; min: number }
@@ -955,6 +957,8 @@ export type EffectDef =
   | { type: 'destroyTopCard'; target?: TargetSpec; iid?: string; to?: 'mana' }
   /** 手札をすべて山札に加えてシャッフルし、同じ枚数を引く */
   | { type: 'redrawHand'; who: 'self' | 'both' }
+  /** 手札とマナゾーンのカードをすべて、同時に入れ替える（マナゾーンにはタップして置く） */
+  | { type: 'swapHandMana'; who: 'self' | 'both' }
   /** この攻撃では、ブロックしてもバトルをしない（両方タップしたまま） */
   | { type: 'skipBattle' }
   /**
@@ -1228,6 +1232,8 @@ export const TRIGGER_EVENTS = [
   'onTap',
   /** このクリーチャーが攻撃された時 */
   'onAttacked',
+  /** クリーチャーが攻撃された時（who で持ち主を絞る。自分自身も含む。event は攻撃されたクリーチャー） */
+  'onAnyAttacked',
   /** このクリーチャーが相手に選ばれた時（相手の能力の対象として選ばれた） */
   'onTargeted',
   /** カードがシールドゾーンに置かれた時（who で誰のシールドゾーンか） */
@@ -1522,7 +1528,7 @@ export type StaticAbility = (
   /** 自分の墓地から唱えた呪文は、唱えた後、墓地のかわりに山札の下に置く（《龍素記号ｗD サイクルペディア》） */
   | { type: 'graveCastToDeckBottom' }
   /** 条件に合う相手のクリーチャーはタップしてバトルゾーンに出る。firstPerTurn: 各ターン、はじめて出る相手のクリーチャーだけ */
-  | { type: 'opponentEntersTapped'; /** 自分のクリーチャーもタップして出る */ both?: boolean; filter?: CardFilter; firstPerTurn?: boolean; /** マナゾーンのカードをタップせずに出る時だけ */ freeOnly?: boolean }
+  | { type: 'opponentEntersTapped'; /** 自分のクリーチャーもタップして出る */ both?: boolean; /** 自分のクリーチャーだけがタップして出る */ ownOnly?: boolean; filter?: CardFilter; firstPerTurn?: boolean; /** マナゾーンのカードをタップせずに出る時だけ */ freeOnly?: boolean }
   /** 各ターン、はじめて自分のクリーチャーがバトルする時、そのクリーチャーはそのバトルに勝つ（《輝く革命 ボルシャック・フレア》） */
   | { type: 'winFirstBattle' }
   /**
@@ -1537,7 +1543,7 @@ export type StaticAbility = (
   /** シールドがブレイクされる時、かわりに自分のクリーチャーを1体タップしてもよい */
   | { type: 'tapInsteadOfBreak' }
   /** シールドがブレイクされるかわりに、手札を1枚捨ててもよい（シールド1つにつき1枚） */
-  | { type: 'discardInsteadOfBreak' }
+  | { type: 'discardInsteadOfBreak'; /** シールド1つを守るのに捨てる枚数（既定1） */ cost?: number }
   /** アバレチェーンの「最初の攻撃」を「最初または2度目の攻撃」にする */
   | { type: 'abareSecondAttack' }
   /** 相手のマナゾーンのカードは離れない */
@@ -1701,7 +1707,7 @@ export type StaticAbility = (
   /** 相手は呪文をコストを支払って唱えられない（唱えるコストは無限のマナが必要） */
   | { type: 'spellsUnpayable' }
   /** 相手の呪文・能力によって、自分のクリーチャーはタップされない */
-  | { type: 'tapProtected' }
+  | { type: 'tapProtected'; /** このクリーチャーだけ */ onlySelf?: boolean }
   /** 自分のクリーチャーがタップして出る時、かわりにアンタップして出る */
   | { type: 'entersUntapped' }
   /** 自分のターン中の1枚目のドローは、かわりに手札を山札の下に置き、その枚数+1枚引く */
@@ -1983,6 +1989,10 @@ export interface Keywords {
   justDiver?: boolean;
   /** G・ストライク：シールドから手札に加える時、相手のクリーチャーを1体選んでもよい。このターンそれは攻撃できない */
   gStrike?: boolean;
+  /** ブレイクしたシールドが「S・トリガー」を持つ呪文なら、相手が使うかわりに、自分がコストを支払わずに唱える */
+  stealTriggerSpell?: boolean;
+  /** 相手のクリーチャーが攻撃する時、可能ならブロックする */
+  mustBlock?: boolean;
   /** ブレイクしたシールドを、相手は手札に加えるかわりに墓地に置く */
   shieldBurn?: boolean;
   /** EXライフ：出る時に山札の上から1枚（エクストラEXライフは2枚）をシールド化し、離れる時かわりにそのシールドを1つ墓地に置く */
@@ -2083,7 +2093,7 @@ export interface Keywords {
   zeroManaOnly?: boolean;
   /** 出たターン、シールドが偶数のプレイヤーか偶数コストのクリーチャーを攻撃できる */
   attackEvenOnEnterTurn?: boolean;
-  battlePowerVs?: { race: string; races?: string[]; amount: number; hasKeyword?: 'blocker'; notMulticolor?: boolean };
+  battlePowerVs?: { race: string; /** race の代わりに、この文明のクリーチャー */ civilization?: Civilization; races?: string[]; amount: number; hasKeyword?: 'blocker'; notMulticolor?: boolean };
   /** バトルゾーンを離れない（破壊・手札に戻すなど、どの方法でも。パワー0以下でも破壊されない） */
   cannotLeave?: boolean;
   /** このクリーチャーから進化する civ のクリーチャーの召喚コストを amount 少なくする */
