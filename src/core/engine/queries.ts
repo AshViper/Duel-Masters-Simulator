@@ -65,6 +65,7 @@ export function def(state: GameState, reg: CardRegistry, iid: string): CardDefin
   }
   if (found.keywords?.allCivsInBattleAndGrave && (zone === 'battle' || zone === 'graveyard')) return { ...found, civilizations: ALL_CIVS };
   if (found.keywords?.allCivsInBattle && zone === 'battle') return { ...found, civilizations: ALL_CIVS };
+  if ((zone === 'battle' || zone === 'deck') && state.players[state.cards[iid].owner].zones.battle.some((b) => (baseDef(state, reg, b).statics ?? []).some((st) => st.type === 'allCivsBattleDeck'))) found = { ...found, civilizations: ALL_CIVS };
   if (found.races.includes('サバイバー') && isCreatureType(found.type)) {
     const granter = state.players[state.cards[iid].owner].zones.battle.map((b) => baseDef(state, reg, b)).find((d) => d.keywords?.superSurvivor);
     // oS能力＝サバイバーの能力。手札などでも意味があるのは、出し方とシールドゾーンから召喚する能力
@@ -1014,7 +1015,7 @@ function effectiveCostImpl(state: GameState, reg: CardRegistry, player: PlayerId
   if (side === 'main' && (neo || face.type === 'evolution')) {
     const off = (b: string) => {
       const k = state.cards[b]?.zone === 'battle' ? keywords(state, reg, b).evolveFromDiscount : undefined;
-      return k && face.civilizations.includes(k.civ) ? k.amount : 0;
+      return k && (!k.civ || face.civilizations.includes(k.civ)) ? k.amount : 0;
     };
     const less = state.evolveBaseHint ? state.evolveBaseHint.reduce((n, b) => n + off(b), 0) : Math.max(0, ...evolutionBases(state, reg, player, iid).map(off));
     if (less) {

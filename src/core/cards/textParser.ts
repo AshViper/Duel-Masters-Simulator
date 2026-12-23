@@ -3523,7 +3523,8 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       const key = [rawLine, ...options.map((o) => `▶${o}`)].join('\n');
       const own = findLineDef(labeled[2], options, kind);
       if (own?.replacements) tmp.replacements.push(...own.replacements);
-      const ok = (own?.replacements || applyKeywordLine(labeled[2], tmp.keywords) || parseLine(labeled[2], options, kind, tmp)) && !JSON.stringify(tmp.abilities).includes('"type":"manual"');
+      if (own?.statics) tmp.statics.push(...own.statics);
+      const ok = (own?.replacements || own?.statics || applyKeywordLine(labeled[2], tmp.keywords) || parseLine(labeled[2], options, kind, tmp)) && !JSON.stringify(tmp.abilities).includes('"type":"manual"');
       if (ok) {
         if (Object.keys(tmp.keywords).length) result.statics.push({ type: 'grantKeyword', keywords: tmp.keywords, appliesTo: { owner: 'self', onlySelf: true }, condition: cond });
         for (const st of tmp.statics) result.statics.push({ ...st, condition: and(st.condition) });

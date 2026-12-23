@@ -616,7 +616,7 @@ export type EffectDef =
   /** who: chosenOwner は直前に選んだカードの持ち主の山札（「そのプレイヤーは自身の山札の上から〜」）。shieldTop は表向きにして自分のシールド1つの上に置く */
   /** fromBottom: 山札の一番下から（「自分の山札の一番下のカードを墓地に置く」） */
   /** countUnder: 枚数の代わりに、この能力の発生源に含まれるカード（自身と下のカード）の枚数（「このクリーチャーに含まれるカードの枚数まで」）。upTo: 0 枚から、その枚数までを選ぶ */
-  | { type: 'deckTopTo'; /** 選んだ数字の枚数（count のかわり） */ chosenNumber?: boolean; /** このカードのコストの枚数（count のかわり） */ target?: TargetSpec; /** シールドを表向きで置く */ faceUp?: boolean; count: number; to: 'graveyard' | 'mana' | 'shield' | 'hand' | 'under' | 'shieldTop' | 'hyperspatial'; who?: 'self' | 'opponent' | 'chosenOwner'; tapped?: boolean; fromBottom?: boolean; countUnder?: boolean; upTo?: boolean; /** 山札の上1枚を表向きにし、そのコストを枚数の上限にする */ topCost?: boolean; /** 枚数は、直前に選んだ（捨てた）カードのコストの合計 */ chosenCost?: boolean; /** マナゾーンに裏向きで置く */ faceDown?: boolean }
+  | { type: 'deckTopTo'; /** shieldTop: 直前に置いたシールドの上に、裏向きで重ねる */ ontoChosen?: boolean; /** 選んだ数字の枚数（count のかわり） */ chosenNumber?: boolean; /** このカードのコストの枚数（count のかわり） */ target?: TargetSpec; /** シールドを表向きで置く */ faceUp?: boolean; count: number; to: 'graveyard' | 'mana' | 'shield' | 'hand' | 'under' | 'shieldTop' | 'hyperspatial'; who?: 'self' | 'opponent' | 'chosenOwner'; tapped?: boolean; fromBottom?: boolean; countUnder?: boolean; upTo?: boolean; /** 山札の上1枚を表向きにし、そのコストを枚数の上限にする */ topCost?: boolean; /** 枚数は、直前に選んだ（捨てた）カードのコストの合計 */ chosenCost?: boolean; /** マナゾーンに裏向きで置く */ faceDown?: boolean }
   /** カードを選ぶだけ（動かさない）。選んだカードは後の文の「それ」「その2体」で指す。reveal: 選んだカードを見る（シールドなど） */
   | { type: 'choose'; target: TargetSpec; reveal?: boolean }
   /** その名前の能力をこのターンに使ったことを記録する（usedThisTurn で調べる） */
@@ -812,7 +812,7 @@ export type EffectDef =
    * 手札から条件に合うカードを1枚、コストを支払わずに使ってもよい（maxCostHandSize: コストが手札の枚数以下）。
    * zones: 手札以外からも使える（「自分の手札または墓地から」）。spellAfter: 唱えた呪文を墓地のかわりに置く場所（山札の下・手札）
    */
-  | { type: 'playFromHandFree'; /** 使わなかった時に行う効果（「そうしなければ、〜」） */ otherwise?: EffectDef[]; filter?: CardFilter; maxCostHandSize?: boolean; zones?: Array<'hand' | 'graveyard' | 'mana' | 'hyperspatial'>; spellAfter?: 'deckBottom' | 'hand' | 'hyperspatial' | 'mana'; /** 実行されたカードと同じカードタイプだけ */ sameTypeAsSubject?: boolean; subjectIid?: string; /** 使うカードの{xB}能力を、自分のシールドがないものとして使ってもよい */ superBack?: boolean; /** 相手の墓地などからも選ぶ（「いずれかのプレイヤーの墓地から」） */ anyOwner?: boolean; /** 相手の墓地などだけから選ぶ */ opponentOwner?: boolean }
+  | { type: 'playFromHandFree'; /** 使わなかった時に行う効果（「そうしなければ、〜」） */ otherwise?: EffectDef[]; filter?: CardFilter; maxCostHandSize?: boolean | 'less'; /** less: 手札の枚数より小さい */ zones?: Array<'hand' | 'graveyard' | 'mana' | 'hyperspatial'>; spellAfter?: 'deckBottom' | 'hand' | 'hyperspatial' | 'mana'; /** 実行されたカードと同じカードタイプだけ */ sameTypeAsSubject?: boolean; subjectIid?: string; /** 使うカードの{xB}能力を、自分のシールドがないものとして使ってもよい */ superBack?: boolean; /** 相手の墓地などからも選ぶ（「いずれかのプレイヤーの墓地から」） */ anyOwner?: boolean; /** 相手の墓地などだけから選ぶ */ opponentOwner?: boolean }
   /** 同じ名前のカードが2枚以上あるものをすべて、バトルゾーンなら破壊し、マナゾーンなら持ち主の墓地に置く */
   | { type: 'destroyDuplicates'; zone: 'battle' | 'mana' }
   /** エンジン内部用：公開したカードを出す／唱える（てもよい）。しなければそのまま */
@@ -1570,7 +1570,7 @@ export type StaticAbility = (
   /** 常在の条件を満たせばゲームに勝つ */
   | { type: 'winWhen' }
   /** turnStatic：iids のシールドは、発生源がタップしていれば離れない（iids はエンジン内部用） */
-  | { type: 'shieldsStay'; iids?: string[] }
+  | { type: 'shieldsStay'; iids?: string[]; /** 自分のシールドゾーンのカードすべて */ allOwn?: boolean }
   /** このターン、自分が filter に合うカードを使った時 */
   /** turnStatic で与える誘発（「次の自分のターンのはじめまで、〜が出た時・タップした時」）。能力は when・who・filter だけを見る */
   | { type: 'turnTrigger'; ability: TriggeredAbility & { when: 'onOtherSummon' | 'onOtherTap' } }
@@ -1702,6 +1702,8 @@ export type StaticAbility = (
   | { type: 'entersUntapped' }
   /** 自分のターン中の1枚目のドローは、かわりに手札を山札の下に置き、その枚数+1枚引く */
   | { type: 'firstDrawReshuffle' }
+  /** バトルゾーンと山札にある自分のカードを、すべての文明のカードとして扱う */
+  | { type: 'allCivsBattleDeck' }
   /** 相手のカードがバトルゾーンを離れる時、かわりに持ち主のマナゾーンに置いてもよい */
   | { type: 'foeLeaveToMana' }
 ) & {
@@ -2079,7 +2081,7 @@ export interface Keywords {
   /** バトルゾーンを離れない（破壊・手札に戻すなど、どの方法でも。パワー0以下でも破壊されない） */
   cannotLeave?: boolean;
   /** このクリーチャーから進化する civ のクリーチャーの召喚コストを amount 少なくする */
-  evolveFromDiscount?: { amount: number; civ: Civilization };
+  evolveFromDiscount?: { amount: number; civ?: Civilization };
   /** このクリーチャーを召喚する時、自分のマナゾーンにあるゴッドのマナの数字は2になる */
   godManaDouble?: boolean;
   /** このクリーチャーが進化する時、このカードをクロスギア側に裏返し、進化クリーチャーにクロスする */

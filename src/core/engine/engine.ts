@@ -4027,6 +4027,7 @@ export class Ctx {
           if (top) s.cards[top].faceUp = false;
         }
         // 動かしたカードは、後の文の「そのカード」で指せる
+        const prevChosen = s.lastChosen ?? [];
         s.lastChosen = [];
         for (let i = 0; i < count; i++) {
           // 「自分の山札の一番下のカードを墓地に置く」
@@ -4049,7 +4050,9 @@ export class Ctx {
             continue;
           }
           if (e.to === 'shieldTop') {
-            this.placeOnShield(top);
+            const onto = e.ontoChosen ? prevChosen.find((x) => s.cards[x]?.zone === 'shield') : undefined;
+            if (e.ontoChosen && !onto) break;
+            this.placeOnShield(top, onto, !e.ontoChosen);
             continue;
           }
           this.moveCard(top, e.to === 'under' ? 'graveyard' : e.to);
@@ -7741,7 +7744,7 @@ export class Ctx {
       }
       case 'playFromHandFree': {
         const hand = handCards(s, controller);
-        const limit = e.maxCostHandSize ? hand.length : Infinity;
+        const limit = e.maxCostHandSize ? hand.length - (e.maxCostHandSize === 'less' ? 1 : 0) : Infinity;
         const owners: PlayerId[] = e.anyOwner ? [controller, other(controller)] : [e.opponentOwner ? other(controller) : controller];
         const pool = (e.zones ?? ['hand']).flatMap((z) => owners.flatMap((p) => zoneList(s, p, z)));
         const candidates = pool.filter((iid) => iid !== source && matchFilter(s, this.reg, iid, e.filter, source) && def(s, this.reg, iid).cost <= limit && (!e.subjectIid || def(s, this.reg, iid).type === def(s, this.reg, e.subjectIid).type));
@@ -8053,7 +8056,7 @@ export class Ctx {
    * 表向きにして、持ち主のシールド1つの上に置く（シールドがなければ表向きの新しいシールドにする）。
    * 上に置いたカードがシールドとして数えられ、元のシールドはその下に入る。どのシールドの上に置くかは、重なりが一番少ないものを選ぶ
    */
-  private placeOnShield(iid: string, onto?: string): void {
+  private placeOnShield(iid: string, onto?: string, faceUp = true): void {
     const s = this.s;
     const inst = s.cards[iid];
     const shields = s.players[inst.owner].zones.shield;
@@ -8063,7 +8066,7 @@ export class Ctx {
       for (const u of inst.under) this.moveCard(u, 'graveyard');
       inst.under = [];
     }
-    this.moveCard(iid, 'shield', { faceUp: true });
+    this.moveCard(iid, 'shield', { faceUp });
     if (!host) {
       this.log(`${this.name(iid)} を表向きにして新しいシールドとして置いた`, inst.owner);
       return;
@@ -8073,7 +8076,7 @@ export class Ctx {
     shields[shields.indexOf(host)] = iid;
     inst.under = [host, ...s.cards[host].under];
     s.cards[host].under = [];
-    this.log(`${this.name(iid)} を表向きにしてシールド1つの上に置いた`, inst.owner);
+    this.log(faceUp ? `${this.name(iid)} を表向きにしてシールド1つの上に置いた` : '1枚を裏向きでシールド1つの上に置いた', inst.owner);
   }
 
   private putUnder(iid: string, host: string, controller: PlayerId): void {
@@ -9357,7 +9360,7 @@ export class Ctx {
 
   /** resolving: 唱え終わった呪文を置く（手札を経由しているが、手札から置いたのではない） */
   private shieldStays(iid: string): boolean {
-    return activeStatics(this.s, this.reg).some((a) => a.static.type === 'shieldsStay' && !!a.static.iids?.includes(iid) && this.s.cards[a.source]?.zone === 'battle' && this.s.cards[a.source].tapped && !abilitiesIgnored(this.s, this.reg, a.source));
+    return activeStatics(this.s, this.reg).some((a) => a.static.type === 'shieldsStay' && (a.static.allOwn ? a.controller === this.s.cards[iid].owner : !!a.static.iids?.includes(iid) && this.s.cards[a.source]?.zone === 'battle' && this.s.cards[a.source].tapped && !abilitiesIgnored(this.s, this.reg, a.source)));
   }
 
   moveCard(iid: string, to: ZoneName, opts: { toTop?: boolean; deckPos?: number; sideways?: boolean; resolving?: boolean; faceUp?: boolean } = {}): void {
