@@ -171,19 +171,19 @@ export function readLabelFrame(lines: Line[], i: number, kind: 'creature' | 'spe
   }
 
   // バイオ・K／バイオ・T：手札から捨てて使う
-  const bio = cur.match(/^バイオ・([KT])\s*-\s*自分の(.+?)が(?:相手プレイヤーを攻撃してブロックされなかった時|攻撃して、バトルが始まった時)、このカードを自分の手札から捨ててもよい。そうした場合、(.+)$/);
+  const bio = cur.match(/^バイオ・([KT])\s*-\s*自分の(.+?)が(?:相手プレイヤーを攻撃してブロックされなかった時|攻撃して、バトルが始まった時)、このカードを(?:自分の)?手札から捨ててもよい。そうした場合、(.+)$/);
   if (bio) {
     const effects: EffectDef[] | null =
       bio[1] === 'K'
         ? (() => {
             const max = bio[3].match(/^相手クリーチャーをパワーの合計が(\d+)以下になるように好きな数選び、破壊する。?$/);
             return max ? [{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 'all', upTo: true, maxTotalPower: Number(max[1]) } }] : null;
-          })()
+          })() ?? classicBioK(bio[3])
         : (() => {
             const per = bio[3].match(/^そのターンの終わりまで、攻撃している自分のクリーチャーのパワーは自分の手札1枚につき\+(\d+)される。?$/);
             return per
               ? [{ type: 'powerMod', target: { owner: 'self', zone: 'battle', count: 1, filter: { race: bio[2] } }, amount: Number(per[1]), perCount: { who: 'self', zone: 'hand' } }]
-              : null;
+              : classicBioT(bio[3]);
           })();
     if (!effects) return 0;
     (out.handTriggers ??= []).push({
@@ -196,13 +196,13 @@ export function readLabelFrame(lines: Line[], i: number, kind: 'creature' | 'spe
   }
 
   // L・ゲート：破壊される時、かわりに指定のカードを墓地から戻し、このクリーチャーは山札の下へ
-  const gate = kind === 'creature' ? cur.match(/^L・ゲート:(.+?)\s*\(このクリーチャーが破壊される時/) : null;
+  const gate = kind === 'creature' ? cur.match(/^(?:G・)?L・ゲート:([^()]+?)\s*(?:\(.*)?$/) : null;
   if (gate) {
     out.replacements.push({
       event: 'destroyed',
       subject: 'self',
       instead: 'payCards',
-      pay: { from: 'graveyard', count: 1, filter: { race: gate[1] }, to: 'hand' },
+      pay: { from: 'graveyard', ...gatePay(gate[1]), to: 'hand' },
       thenSelf: 'deckBottom',
       optional: true,
     });
@@ -644,5 +644,41 @@ function launcherThen(text: string, race: string): EffectDef[] | null {
     return [{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, maxPowerSumOfChosen: true } }];
   if (/^この呪文を唱えた時タップした.+?1体につき1枚、自分の山札の上から1枚をマナゾーンに加える/.test(text))
     return each({ type: 'addManaFromDeck', count: 1 });
+  return null;
+}
+
+const gatePay = (text: string): { count: number; filter: { anyOf?: { race: string }[]; race?: string } } => {
+  const races = text.split(/と|、/);
+  return races.length === 1 ? { count: 1, filter: { race: races[0] } } : { count: races.length > 2 ? races.length : 1, filter: { anyOf: races.map((race) => ({ race })) } };
+};
+
+const attacker = { owner: 'self' as const, zone: 'battle' as const, count: 'all' as const, ref: 'event' as const };
+
+function classicBioK(t: string): EffectDef[] | null {
+  if (/^自分の山札を見る。その中から、攻撃している自分のクリーチャーと同じ名前のクリーチャーを1体選び、相手に見せてから手札に加える/.test(t))
+    return [
+      { type: 'choose', target: attacker },
+      { type: 'move', target: { owner: 'self', zone: 'deck', count: 1, upTo: true, sameNameAsChosen: true, filter: { cardType: 'creature' } }, to: 'hand' },
+      { type: 'shuffleDeck' },
+    ];
+  if (/^カードを2枚まで引いてもよい/.test(t)) return [{ type: 'draw', count: 2, upTo: true }];
+  if (/^(?:このターン|そのターンの終わりまで)、攻撃している自分のクリーチャーは「W・ブレイカー」を得る/.test(t)) return [{ type: 'grantKeyword', target: attacker, keywords: { breaker: 2 } }];
+  if (/^光の呪文を2枚まで、自分の墓地から手札に戻す/.test(t))
+    return [{ type: 'move', target: { owner: 'self', zone: 'graveyard', count: 2, upTo: true, filter: { cardType: 'spell', civilization: 'light' } }, to: 'hand' }];
+  return null;
+}
+
+function classicBioT(t: string): EffectDef[] | null {
+  const body = t.replace(/^(?:このターン|そのターンの終わりまで)、/, '');
+  const up = body.match(/^攻撃している自分のクリーチャーのパワー(?:は|を)\+(\d+)(?:され|し)(る|、ターンの終わりにアンタップされる|.*アンタップする)/);
+  if (up)
+    return [
+      { type: 'powerMod', target: attacker, amount: Number(up[1]) },
+      ...(body.includes('アンタップ') ? [{ type: 'atTurnEnd' as const, effects: [{ type: 'untap' as const, target: attacker }] }] : []),
+    ];
+  if (/^攻撃している自分のクリーチャーは「スレイヤー」を得る/.test(body)) return [{ type: 'grantKeyword', target: attacker, keywords: { slayer: true } }];
+  const pa = body.match(/^攻撃している自分のクリーチャーは「パワーアタッカー\+(\d+)」を得る/);
+  if (pa) return [{ type: 'grantKeyword', target: attacker, keywords: { powerAttacker: Number(pa[1]) } }];
+  if (/それぞれ持ち主の手札に戻す/.test(body)) return [{ type: 'returnBattlers' }];
   return null;
 }

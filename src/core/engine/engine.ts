@@ -2435,7 +2435,7 @@ export class Ctx {
         this.triggerFrom(task.attacker, 'onUnblocked');
         for (const iid of battleCards(s, this.reg, defender)) this.triggerFrom(iid, 'onFoeUnblockedAtMe', undefined, task.attacker);
         for (const iid of battleCards(s, this.reg, c.attackingPlayer)) this.triggerFrom(iid, 'onOwnUnblocked', (ab) => !ab.filter || matchFilter(s, this.reg, task.attacker, ab.filter, iid), task.attacker);
-        if (s.cards[task.attacker]) this.offerHandTriggers(s.cards[task.attacker].owner, (ht) => ht.when === 'ownUnblocked' && matchFilter(s, this.reg, task.attacker, ht.filter));
+        if (s.cards[task.attacker]) this.offerHandTriggers(s.cards[task.attacker].owner, (ht) => ht.when === 'ownUnblocked' && matchFilter(s, this.reg, task.attacker, ht.filter), task.attacker);
         return false;
       }
 
@@ -2507,7 +2507,8 @@ export class Ctx {
         if (!task.announced) {
           task.announced = true;
           const watch = [task.attacker, task.defender].flatMap((x) => battleAndFields(s, this.reg, s.cards[x].owner).filter((b) => def(s, this.reg, b).abilities?.some((ab) => ab.when === 'onOwnBattle')).map((b) => [b, x]));
-          if (watch.length) {
+          const attacking = s.combat?.attacker === task.attacker;
+          if (watch.length || attacking) {
             this.insertFront(task);
             const losing = (x: string) => {
               const y = x === task.attacker ? task.defender : task.attacker;
@@ -2516,6 +2517,8 @@ export class Ctx {
               const total = (a: string, b: string, k: ReturnType<typeof keywords>) => (k.infinitePower ? Infinity : power(s, this.reg, a) + this.battleBonus(a, b));
               return total(x, y, kx) <= total(y, x, ky);
             };
+            // バイオ・T：自分のクリーチャーが攻撃してバトルが始まった時
+            if (attacking) this.offerHandTriggers(s.cards[task.attacker].owner, (ht) => ht.when === 'ownBattle' && matchFilter(s, this.reg, task.attacker, ht.filter), task.attacker);
             for (const [b, x] of watch) this.triggerFrom(b, 'onOwnBattle', (ab) => matchFilter(s, this.reg, x, ab.filter, b) && (!ab.ifLosing || losing(x)), x);
             this.flushTriggers();
             return false;
@@ -6194,6 +6197,22 @@ export class Ctx {
         }
         this.shuffle(controller);
         this.insertFront(...tasks);
+        return false;
+      }
+      case 'returnBattlers': {
+        const c = s.combat;
+        const foe = c?.blocker ?? (c?.target.kind === 'creature' ? c.target.iid : undefined);
+        for (const x of [c?.attacker, foe]) if (x && s.cards[x]?.zone === 'battle') this.insertFront({ kind: 'leave', iid: x, to: 'hand', cause: 'effect' });
+        return false;
+      }
+      case 'stripAllUnder': {
+        for (const p of [0, 1] as PlayerId[])
+          for (const h of s.players[p].zones.battle) {
+            const inst = s.cards[h];
+            const under = inst.under;
+            inst.under = [];
+            for (const x of under) this.moveCard(x, 'graveyard');
+          }
         return false;
       }
       case 'shuffleShields': {
@@ -10027,11 +10046,6 @@ export class Ctx {
         if (s.cards[e.blocker]) this.offerHandTriggers(s.cards[e.blocker].owner, (ht) => ht.when === 'ownBlockOrAttacked' && matchFilter(s, this.reg, e.blocker, ht.filter), e.blocker);
         // ニンジャ・ストライク：相手のクリーチャーがブロックした時
         if (s.cards[e.blocker]) this.offerHandTriggers(other(s.cards[e.blocker].owner), (ht) => ht.when === 'opponentAttackOrBlock');
-        // バイオ・T：自分のクリーチャーが攻撃してバトルが始まった時
-        if (s.cards[e.blocker] && s.combat) {
-          const attacker = s.combat.attacker;
-          this.offerHandTriggers(other(s.cards[e.blocker].owner), (ht) => ht.when === 'ownBattle' && matchFilter(s, this.reg, attacker, ht.filter));
-        }
         break;
       case 'BATTLE_WON': {
         if (s.cards[e.winner]) (s.usedThisTurn ??= []).push(`bwin:${s.cards[e.winner].owner}:${(s.usedThisTurn ?? []).length}`);

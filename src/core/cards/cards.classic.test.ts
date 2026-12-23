@@ -477,6 +477,10 @@ const T = {
   geograb22: c('ジオ', '攻撃中、タップしている自分の他のクリーチャーすべてのパワーを、このクリーチャーのパワーに加える。', { power: '2000' }),
   evo22: c('しんか', '進化-自分のテスト1体の上に置く。', { type: '進化クリーチャー', power: '5000' }),
   timech22: c('タイム', 'このクリーチャーが出た時、自分の進化クリーチャーを1体選ぶ。そうしたら、自分の山札を見てその中からクリーチャーを2体まで選び、相手に見せてから、選んだ進化クリーチャーの下に置いてもよい。その後、山札をシャッフルする。'),
+  bioK23: c('バイオK', 'バイオ・K-自分のテストが相手プレイヤーを攻撃してブロックされなかった時、このカードを自分の手札から捨ててもよい。そうした場合、カードを２枚まで引いてもよい。'),
+  bioT23: c('バイオT', 'バイオ・T-自分のテストが攻撃して、バトルが始まった時、このカードを自分の手札から捨ててもよい。そうした場合、そのターンの終わりまで、攻撃している自分のクリーチャーのパワーは+2000される。'),
+  strip23: c('サナトス', 'このクリーチャーが出た時、進化クリーチャーの下にあるカードをすべて、持ち主の墓地に置く。'),
+  vs23: c('フォルス', 'このクリーチャーが出た時、相手は種族を1つ選ぶ。選ばれた種族以外のクリーチャーとバトルする時、自分のクリーチャーのパワーは+6000される。', { power: '2000' }),
 };
 const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(T)]);
 const filler = Array.from({ length: 40 }, () => 'S01-043');
@@ -3014,5 +3018,42 @@ describe('DM-22 の古い言い回し', () => {
     s.cards[sh].faceUp = true;
     mana(s, 4);
     expect(cast(s, T.casket22.id).cards[sh].faceUp).toBe(false);
+  });
+});
+
+describe('DM-23 の古い言い回し', () => {
+  // テストのカードは id が DM-01 扱いで、無印向けの読み替え（墓地に置く→破壊）がかかるので戻す
+  for (const x of [T.bioK23, T.bioT23]) (x.handTriggers![0].effects![0] as { action: string }).action = 'graveyard';
+  it('バイオ・K：ブロックされなかった時に捨てて引く／バイオ・T：バトル開始時にパワーを足す', () => {
+    const s = newGame();
+    const a = put(s, 0, T.body.id, 'battle');
+    const k = put(s, 0, T.bioK23.id, 'hand');
+    put(s, 1, T.body.id, 'shield');
+    const r = attack(s, a);
+    expect(r.cards[k].zone).toBe('graveyard');
+    expect(r.players[0].zones.hand).toHaveLength(2);
+    const s2 = newGame();
+    const a2 = put(s2, 0, T.body.id, 'battle');
+    const t = put(s2, 0, T.bioT23.id, 'hand');
+    const foe = put(s2, 1, T.tyr.id, 'battle');
+    s2.cards[foe].tapped = true;
+    const r2 = attack(s2, a2, foe);
+    expect([r2.cards[t].zone, r2.cards[a2].zone, r2.cards[foe].zone]).toEqual(['graveyard', 'battle', 'graveyard']);
+  });
+
+  it('下のカードを墓地に置く／選ばれた種族以外とのバトルで+6000', () => {
+    const s = newGame();
+    const e = put(s, 0, T.evo22.id, 'battle');
+    const u = put(s, 0, T.body.id, 'graveyard');
+    s.players[0].zones.graveyard = [];
+    s.cards[u].zone = 'battle';
+    s.cards[e].under = [u];
+    mana(s, 8);
+    expect(cast(structuredClone(s), T.strip23.id).cards[u].zone).toBe('graveyard');
+    const d = put(s, 1, T.tyr.id, 'battle');
+    const r = cast(s, T.vs23.id, (p) => (p.kind === 'chooseMode' ? [String((p as { options?: string[] }).options!.indexOf('テスト'))] : undefined));
+    const v = r.players[0].zones.battle.find((x) => r.cards[x].cardId === T.vs23.id)!;
+    r.combat = { attacker: v, attackingPlayer: 0, target: { kind: 'creature', iid: d } } as GameState['combat'];
+    expect(power(r, reg, v)).toBe(8000);
   });
 });

@@ -101,6 +101,10 @@ const chosenInOppGrave = { owner: 'opponent' as const, zone: 'graveyard' as cons
 
 /** アプリに入っている定義。新しい定義はここに足す */
 export const BUILT_IN_LINE_DEFS: LineDefs = {
+  "このクリーチャーをバトルゾーンに出した時、自分のシールドを３枚まで見る。その中から、コスト３以下のキカイヒーローを１体、バトルゾーンに出してもよい。そうした場合、自分の山札の上から１枚目を、裏向きにして自分のシールドに加える。": {
+    note: 'シールドから踏み倒して、山札の上をシールドに足す',
+    abilities: [{ when: 'onSummon', effects: [{ type: 'move', target: { owner: 'self', zone: 'shield', count: 1, upTo: true, filter: { maxCost: 3, race: 'キカイヒーロー', cardType: 'creature' } }, to: 'battle' }, { type: 'ifChosen', then: [{ type: 'deckTopTo', count: 1, to: 'shield' }] }] }],
+  },
   ...REST_C,
   ...REST_F,
   ...REST_G,
