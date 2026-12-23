@@ -1245,6 +1245,24 @@ const CIV_JA: Record<string, 'light' | 'water' | 'darkness' | 'fire' | 'nature'>
 const SPELL = (effects: EffectDef[]): LineDef => ({ abilities: [{ when: 'onCast', effects }] });
 const LINES: LineRule[] = [
 // 22rp2
+[/^このクリーチャーが出た時、自分の手札が4枚以下なら、5枚になるようカードを引く$/,
+  () => ({ abilities: [{ when: 'onSummon', effects: Array.from({ length: 5 }, (): EffectDef => ({ type: 'conditional', condition: cmp('self', 'hand', '<=', 4), then: [{ type: 'draw', count: 1 }] })) }] })],
+[/^相手のターンのはじめに、自分のシールドが相手よりも多ければ、相手のクリーチャーを2体選んでタップする$/,
+  () => ({ abilities: [{ when: 'onTurnStart', who: 'opponent', condition: { type: 'compare', left: { who: 'self', zone: 'shield' }, op: '>', right: { who: 'opponent', zone: 'shield' } }, effects: [{ type: 'tap', target: { owner: 'opponent', zone: 'battle', count: 2 } }] }] })],
+[/^自分の手札を捨てた時、このクリーチャーが自分の墓地にあれば、手札に戻してもよい$/,
+  () => ({ abilities: [{ when: 'onDiscard', who: 'self', fromGrave: true, optional: true, effects: [{ type: 'move', target: { owner: 'self', zone: 'graveyard', count: 1, filter: { selfOnly: true } }, to: 'hand' }] }] })],
+[/^各ターンの終わりに、そのターン中に破壊されたドラゴンを1体、自分の墓地から手札に戻してもよい$/,
+  () => ({ abilities: [{ when: 'onTurnEnd', who: 'any', effects: [{ type: 'move', target: { owner: 'self', zone: 'graveyard', count: 1, upTo: true, filter: { destroyedThisTurn: true, race: 'ドラゴン', cardType: 'creature' } }, to: 'hand' }] }] })],
+[/^相手のターンの終わりに、そのターン、クリーチャーが1体も攻撃していなければ、カードを1枚引いてもよい$/,
+  () => ({ abilities: [{ when: 'onTurnEnd', who: 'opponent', optional: true, condition: { type: 'compare', left: { who: 'opponent', zone: 'battle', attacksThisTurn: true }, op: '==', right: 0 }, effects: [{ type: 'draw', count: 1 }] }] })],
+[/^このターン中に自分のクリーチャーが1体でも離れていたら、カードを1枚引いてもよい$/,
+  () => SPELL([{ type: 'conditional', condition: { type: 'leftBattleThisTurn', who: 'self', min: 1 }, then: [{ type: 'optional', effects: [{ type: 'draw', count: 1 }] }] }])],
+[/^自分のクリーチャーが離れる時、かわりにタップしてマナゾーンに置いてもよい。この能力は、各ターン1度しか使えない$/,
+  () => ({ replacements: [{ event: 'leaveBattle', subject: 'anyOwn', filter: { cardType: 'creature' }, instead: 'toMana', tapped: true, optional: true, oncePerTurn: true }] })],
+[/^自分のクリーチャーまたはタマシードが破壊される時、墓地に置くかわりにシールド化してもよい。この能力は各ターン1度しか使えない$/,
+  () => ({ replacements: [{ event: 'destroyed', subject: 'anyOwn', filter: { anyOf: [{ cardType: 'creature' }, { cardType: 'evolution' }, { cardType: 'tamaseed' }] }, instead: 'toShield', optional: true, oncePerTurn: true }] })],
+[/^このクリーチャーが出た時、クリーチャーを2体選ぶ。この2体をバトルさせる$/,
+  () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'fightPair', target: { owner: 'any', zone: 'battle', count: 2, filter: { cardType: 'creature' } } }] }] })],
 [/^(?:シビルカウント\d+[:：])?(自分の.+?タマシードが合計\d+つ以上あれば)、この呪文をコストを支払わずに唱えてもよい$/, (m) => {
   const c = officialCondition(m[1] + '、x');
   return c ? { altPlays: [{ name: 'シビルカウント', cost: 0, civilizations: [], condition: c.condition }] } : null;
