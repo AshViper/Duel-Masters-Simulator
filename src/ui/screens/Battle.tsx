@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEven
 import { CARD_TYPE_LABEL, CIV_LABEL, CIVILIZATIONS, isCreatureType, isNonCreaturePermanent, ZONE_LABEL, type CardDefinition, type ZoneName } from '../../core/cards/types';
 import { getLegalActions } from '../../core/engine/legal';
 import { cancelableSource, pendingEffectList } from '../../core/engine/engine';
-import { activeStatics, altCost, altPlaysOf, cardLabel, battleCards, canCross, crossCost,canTapAbility, isCrossGear, isGrCard, evolveSourceCandidates, multiEvolveSpec, validEvolveSources, attackTargets, canAttackWith, canPlay, canSummonFromZone, canChargeCard, canPlayAlt, choosePayment, fushigiCandidates, effectiveCost, evolutionBases, hyperizeCandidates, handCards, isIdle, resolvingSpells, isIgnored, keywords as cardKeywords, minimalSacrifice, sasageruCandidates, usesHyperEnergy, tapDiscount, sealForQueries, def as cardDef, power, untappedManaCount, untappedPaySources } from '../../core/engine/queries';
+import { activeStatics, altCost, altPlaysOf, cardLabel, battleCards, canCross, crossCost, canTapAbility, tapAbilitySources, isCrossGear, isGrCard, evolveSourceCandidates, multiEvolveSpec, validEvolveSources, attackTargets, canAttackWith, canPlay, canSummonFromZone, canChargeCard, canPlayAlt, choosePayment, fushigiCandidates, effectiveCost, evolutionBases, hyperizeCandidates, handCards, isIdle, resolvingSpells, isIgnored, keywords as cardKeywords, minimalSacrifice, sasageruCandidates, usesHyperEnergy, tapDiscount, sealForQueries, def as cardDef, power, untappedManaCount, untappedPaySources } from '../../core/engine/queries';
 import { other, PHASE_LABEL, type Action, type GameState, type PlayerId } from '../../core/engine/types';
 import { useApp } from '../../store/appStore';
 import { isCpuTurnPlayer, useBattle } from '../../store/battleStore';
@@ -1083,12 +1083,11 @@ function Inspector({ g, iid, onClose, act, play, canControl }: {
     }
   }
   // 「攻撃するかわりに、タップして次の能力を使ってもよい」（このクリーチャーの能力か、クロスしたクロスギアの能力）
-  const hasTapAbility =
-    (d.abilities ?? []).some((a) => a.when === 'onTapAbility' && !a.viaEquip) ||
-    g.players[owner].zones.battle.some((b) => g.cards[b].equippedTo === iid && (cardDef(g, registry, b).abilities ?? []).some((a) => a.when === 'onTapAbility' && a.viaEquip));
-  if (inst.zone === 'battle' && hasTapAbility) {
+  if (inst.zone === 'mana' && (d.abilities ?? []).some((a) => a.when === 'onTapAbility')) rule.push({ label: 'タップして能力を使う', run: () => act({ type: 'TAP_ABILITY', player: owner, iid }), disabled: !canControl(owner) || !canTapAbility(g, registry, owner, iid) });
+  for (const via of inst.zone === 'battle' ? tapAbilitySources(g, registry, owner, iid) : []) {
     const usable = canControl(owner) && isIdle(g) && g.activePlayer === owner && ['charge', 'main', 'attack'].includes(g.phase) && canTapAbility(g, registry, owner, iid);
-    rule.push({ label: (d.abilities ?? []).some((a) => a.when === 'onTapAbility' && a.noTap) ? '能力を使う' : '攻撃するかわりにタップして能力を使う', run: () => act({ type: 'TAP_ABILITY', player: owner, iid }), disabled: !usable });
+    const lent = via === iid ? {} : { via };
+    rule.push({ label: (cardDef(g, registry, via).abilities ?? []).some((a) => a.when === 'onTapAbility' && a.noTap) ? '能力を使う' : `攻撃するかわりにタップして${via === iid ? '' : `${cardDef(g, registry, via).name} の`}能力を使う`, run: () => act({ type: 'TAP_ABILITY', player: owner, iid, ...lent }), disabled: !usable });
   }
   if (inst.zone === 'battle' && d.hyper && !inst.hyper) {
     rule.push({ label: 'ハイパー化する', run: () => act({ type: 'HYPERIZE', player: owner, iid }), disabled: !canControl(owner) || !hyperizeCandidates(g, registry, owner, iid) });

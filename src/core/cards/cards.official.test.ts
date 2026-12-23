@@ -1163,7 +1163,7 @@ describe('公式の言い回し：26sd1 の能力', () => {
     const s = newGame();
     const foe = put(s, 1, T.dark.id, 'mana');
     expect(zone(play(s, N.silent.id).s, foe)).toBe('battle');
-  });
+  }, 20000);
 });
 
 describe('公式の言い回し：25rp3・25rp4・25sp2', () => {

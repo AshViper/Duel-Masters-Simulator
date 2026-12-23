@@ -7,6 +7,7 @@ import { BUILT_IN_LINE_DEFS, type LineDef } from './lineDefs';
 import { REST_B } from './officialRestB';
 import { REST_D } from './officialRestD';
 import { restE } from './officialRestE';
+import { CIV, X_LINES, X_REWRITES, X_SENTENCES } from './officialRestX';
 import { CIVILIZATIONS } from './types';
 import type { CardFilter, Civilization, Condition, EffectDef, TriggerEvent, MoveDest, Quantity, StaticAbility, TargetSpec, TriggeredAbility } from './types';
 
@@ -18,6 +19,7 @@ const n = Number;
 
 /** 種族などに読み違えやすい言い回しの言い換え。いつもかける */
 const FIXES: [RegExp, string][] = [
+  [/クリ[-ー]チャ[-ー]/g, 'クリーチャー'],
   [/タップしてその\s*\{TT\}\s*能力を使ってもよい/g, 'タップして次の能力を使ってもよい'],
   [/\{t\}\s*/g, ''],
   [/そのドラゴン(?=に「|を破壊)/g, 'そのクリーチャー'],
@@ -47,6 +49,7 @@ const REWRITES: [RegExp, string][] = [
   [/バトルゾーンにある、/g, ''],
   [/^いずれかのプレイヤーが、マナゾーンのカードをタップせずに、クリーチャーまたはクロスギア/, 'マナゾーンのカードをタップせずに、誰かがクリーチャーまたはクロスギア'],
   [/自分の超次元ゾーンから好きな数のサイキック・クリーチャーをコストの合計が(\d+)以下になるように選び、(?:バトルゾーンに)?出す/g, 'コストの合計が$1以下になるよう、サイキック・クリーチャーを99体まで選び、自分の超次元ゾーンからバトルゾーンに出す'],
+  ...X_REWRITES,
   [/(その中から[^。]*?クリーチャーを1体)選んで出す/g, '$1出す'],
   [/名前に《([^》]+)》とある自分のクリーチャーがあれば/g, '自分の名前に《$1》とあるクリーチャーがあれば'],
   [/クリーチャーをすべて持ち主の/g, 'クリーチャーをすべて、持ち主の'],
@@ -480,6 +483,7 @@ const FOE: TargetSpec = { owner: 'opponent', zone: 'battle', count: 1 };
 const DEST: Record<string, MoveDest> = { 出す: 'battle', 手札に戻す: 'hand', 手札に加える: 'hand', マナゾーンに置く: 'mana' };
 
 const SENTENCES: [RegExp, (m: M) => EffectDef[] | null][] = [
+  ...X_SENTENCES,
 // single2
 // US パンク
 [/^こうして破壊した数だけ、カードを引き、手札からエグザイル・クリーチャーを出す$/, () => [
@@ -1191,6 +1195,8 @@ function body(text: string): Pick<TriggeredAbility, 'effects' | 'optional'> | nu
   const r = sub(`このクリーチャーが攻撃する時、${text.replace(/▶/g, '\n▶')}${text.includes('▶') ? '' : '。'}`, 'creature');
   return r?.abilities.length === 1 && !r.abilities[0].condition ? { effects: r.abilities[0].effects, ...(r.abilities[0].optional ? { optional: true } : {}) } : null;
 }
+/** 後の行の「このようにして出したら」のために、選んだカードを変えない */
+const keepChosen = (e: EffectDef): EffectDef => (e.type === 'move' ? { ...e, keepChosen: true } : e.type === 'optional' ? { ...e, effects: e.effects.map(keepChosen) } : e);
 const statics = (...s: StaticAbility[]): LineDef => ({ statics: s });
 
 type LineRule = [RegExp, (m: M, kind: Kind) => LineDef | null | undefined];
@@ -1341,6 +1347,37 @@ const CIV_JA: Record<string, 'light' | 'water' | 'darkness' | 'fire' | 'nature'>
 /** 25ex3 の下書き用 */
 const SPELL = (effects: EffectDef[]): LineDef => ({ abilities: [{ when: 'onCast', effects }] });
 const LINES: LineRule[] = [
+  ...X_LINES,
+  // 「自分のクリーチャーすべてのパワーを+5000する」（フィールドの常在能力）
+  [/^自分のクリーチャーすべてのパワーを\+(\d+)する$/, (m, kind) => (kind === 'other' ? { statics: [{ type: 'powerMod', amount: Number(m[1]), appliesTo: { owner: 'self', filter: { cardType: 'creature' } } }] } : null)],
+  // 「自分の手札を2枚まで相手に見せてもよい。それらのカードの文明にAとBがあれば、〜」
+  [
+    /^このクリーチャーが(?:バトルゾーンに)?出た時、自分の手札を(\d+)枚まで相手に見せてもよい。それらのカードの文明に(光|水|闇|火|自然)と(光|水|闇|火|自然)があれば、(.+)$/,
+    (m) => {
+      const b = body(m[4]);
+      const has = (c: string): Condition => ({ type: 'chosenMatches', any: true, filter: { civilization: CIV_JA[c] } });
+      return b && { abilities: [{ when: 'onSummon', effects: [{ type: 'choose', reveal: true, target: { owner: 'self', zone: 'hand', count: Number(m[1]), upTo: true } }, { type: 'conditional', condition: { type: 'and', conditions: [has(m[2]), has(m[3])] }, then: b.effects }] }] };
+    },
+  ],
+  // 呪文の「マナ武装 4：〜枚以上あれば、（さらに）〜」
+  [
+    /^(?:マナ武装\s*\d+[:：])?自分のマナゾーンに多色カードが(\d+)枚以上あれば、(.+)$/,
+    (m, kind) => {
+      const b = kind === 'spell' ? body(m[2].replace(/さらに/, '')) : null;
+      const then: EffectDef[] = !b ? [] : b.optional ? [{ type: 'optional', effects: b.effects }] : b.effects;
+      return b && { abilities: [{ when: 'onCast', effects: [{ type: 'conditional', condition: { type: 'compare', left: { who: 'self', zone: 'mana', filter: { multicolor: true } }, op: '>=', right: Number(m[1]) }, then }] }] };
+    },
+  ],
+  // 超次元の呪文：「このようにして光のサイキック・クリーチャーを出したら、〜」
+  [
+    /^(?:このように|こう)して(光|水|闇|火|自然)のサイキック・クリーチャーを(?:バトルゾーンに)?出し(?:たら|た場合)、(.+)$/,
+    (m) => {
+      const b = body(m[2]);
+      if (!b) return null;
+      const then: EffectDef[] = b.optional ? [{ type: 'optional', effects: b.effects }] : b.effects;
+      return { abilities: [{ when: 'onCast', effects: [{ type: 'conditional', condition: { type: 'chosenMatches', any: true, filter: { civilization: CIV[m[1]] } }, then: then.map(keepChosen) }] }] };
+    },
+  ],
 // single2
 // 正義全帝
 [/^このクリーチャーを表向きでシールドゾーンに置いた時、カードを(\d+)枚引いてもよい$/,
@@ -3344,7 +3381,7 @@ const LINES: LineRule[] = [
     ] }] }),
   ],
   [
-    /^このクリーチャーが出た時、自分の手札を(\d+)枚、表向きまたは裏向きでシールド化してもよい。そうしたら、自分のシールドを1つ手札に加える。その「S・トリガー」は使えない$/,
+    /^このクリーチャーが(?:バトルゾーンに)?出た時、自分の手札を(\d+)枚、表向きまたは裏向きでシールド化してもよい。そうしたら、自分のシールドを1つ手札に加える。その「S・トリガー」は使えない$/,
     (m) => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'optional', effects: [{ type: 'chooseOne', options: [true, false].map((faceUp) => ({ label: faceUp ? '表向きでシールド化' : '裏向きでシールド化', effects: [
       { type: 'move' as const, target: { owner: 'self' as const, zone: 'hand' as const, count: n(m[1]) }, to: 'shield' as const, faceUp },
       { type: 'move' as const, target: { owner: 'self' as const, zone: 'shield' as const, count: 1 }, to: 'hand' as const },

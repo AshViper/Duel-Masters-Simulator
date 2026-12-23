@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-23
 ---
-# コード地図（193ファイル）
+# コード地図（191ファイル）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -11,36 +11,13 @@ generated: 2026-12-23
 | ファイル | 行 | 中身（先頭コメント / export / describe） | 地図 |
 |---|---|---|---|
 | `e2e/smoke.spec.ts` | 18 |  |  |
-| `src/__scratch__/b4probe.test.ts` | 14 |  |  |
-| `src/__scratch__/b5.test.ts` | 15 |  |  |
-| `src/__scratch__/b5probe.test.ts` | 9 |  |  |
-| `src/__scratch__/b6parse.test.ts` | 14 |  |  |
-| `src/__scratch__/b6probe.test.ts` | 13 |  |  |
-| `src/__scratch__/b7parse.test.ts` | 16 |  |  |
-| `src/__scratch__/b7probe.test.ts` | 15 |  |  |
-| `src/__scratch__/cover.test.ts` | 49 |  |  |
-| `src/__scratch__/dbg.test.ts` | 23 |  |  |
-| `src/__scratch__/diag.test.ts` | 28 |  |  |
-| `src/__scratch__/fetch.test.ts` | 34 |  |  |
-| `src/__scratch__/jenny.test.ts` | 28 |  |  |
-| `src/__scratch__/jprobe.test.ts` | 24 |  |  |
-| `src/__scratch__/keys.test.ts` | 27 |  |  |
-| `src/__scratch__/madogu.test.ts` | 19 |  |  |
-| `src/__scratch__/measure.test.ts` | 33 |  |  |
-| `src/__scratch__/measureSd1.test.ts` | 32 |  |  |
-| `src/__scratch__/nown.test.ts` | 11 |  |  |
-| `src/__scratch__/p30.test.ts` | 17 |  |  |
-| `src/__scratch__/probe.test.ts` | 20 |  |  |
-| `src/__scratch__/probe29.test.ts` | 14 |  |  |
-| `src/__scratch__/sd1fetch.test.ts` | 26 |  |  |
-| `src/__scratch__/sim.test.ts` | 81 |  |  |
-| `src/__scratch__/snapshot.test.ts` | 22 |  |  |
 | `src/core/ai/agentPick.ts` | 11 | vite.config から読まれるので、エンジンを import しない（エンジンを編集するたびに開発サーバーが再起動してしまう） |  |
 | `src/core/ai/agentView.test.ts` | 102 | 外部AIとの対戦 |  |
 | `src/core/ai/agentView.ts` | 173 | 外部のAI（Muse・Claude など）に渡す盤面。見えてよい情報だけを文にし、取れる行動は番号つきの選択肢にする。 |  |
 | `src/core/ai/cpu.ts` | 251 | CPU AI。ゲーム状態を見て合法なアクションを1つ返す（1回の呼び出しで1手）。 | [[codemap/src-core-ai-cpu\|地図]] |
 | `src/core/cards/abilityWordList.ts` | 35 | 能力語の一覧（design/ability-coverage.md の「特殊能力」352種から作った、並びは文字コード順）。 |  |
 | `src/core/cards/cards.basic.test.ts` | 1324 | textParser / 能力テキストの読み取り / 読み取った効果がエンジンで動く / 能力テキストの読み取り（公式の書式・キーワード・フィルター） | [[codemap/src-core-cards-cards.basic.test\|地図]] |
+| `src/core/cards/cards.classic.test.ts` | 1508 | 古い言い回しの読み取り / DM-06 の古い言い回し / DM-07 の古い言い回し / DM-08 の古い言い回し | [[codemap/src-core-cards-cards.classic.test\|地図]] |
 | `src/core/cards/cards.deck13.test.ts` | 101 | ウラギリダムスの読み取り / ウラギリダムスの処理 / 追加の言い回し |  |
 | `src/core/cards/cards.decks.test.ts` | 565 | deckCards / デッキのカードがすべて自動処理になる / savedCards / 読み取り | [[codemap/src-core-cards-cards.decks.test\|地図]] |
 | `src/core/cards/cards.diagnose.test.ts` | 23 | 手動の能力の診断（diagnoseManualLine） |  |
@@ -52,6 +29,11 @@ generated: 2026-12-23
 | `src/core/cards/cards.restC.test.ts` | 356 | 公式カードの残り（restC） | [[codemap/src-core-cards-cards.restC.test\|地図]] |
 | `src/core/cards/cards.restD.test.ts` | 387 | 残りの公式の文（D） | [[codemap/src-core-cards-cards.restD.test\|地図]] |
 | `src/core/cards/cards.restE.test.ts` | 325 | 残りの公式の文（E） | [[codemap/src-core-cards-cards.restE.test\|地図]] |
+| `src/core/cards/cards.restEx14.test.ts` | 414 | ex13・ex14 | [[codemap/src-core-cards-cards.restEx14.test\|地図]] |
+| `src/core/cards/cards.restEx15.test.ts` | 369 | ex15 | [[codemap/src-core-cards-cards.restEx15.test\|地図]] |
+| `src/core/cards/cards.restEx16.test.ts` | 256 | ex16 | [[codemap/src-core-cards-cards.restEx16.test\|地図]] |
+| `src/core/cards/cards.restEx17.test.ts` | 367 | ex17 | [[codemap/src-core-cards-cards.restEx17.test\|地図]] |
+| `src/core/cards/cards.restEx18.test.ts` | 462 | ex18 | [[codemap/src-core-cards-cards.restEx18.test\|地図]] |
 | `src/core/cards/cards.restF.test.ts` | 314 | 残りの公式の文（F） / 残りの公式の文（F）その2 | [[codemap/src-core-cards-cards.restF.test\|地図]] |
 | `src/core/cards/cards.restG.test.ts` | 309 | 残りの公式の文（G） | [[codemap/src-core-cards-cards.restG.test\|地図]] |
 | `src/core/cards/cards.restH.test.ts` | 279 | 残りの公式の文（H） | [[codemap/src-core-cards-cards.restH.test\|地図]] |
@@ -59,6 +41,11 @@ generated: 2026-12-23
 | `src/core/cards/cards.restJ.test.ts` | 240 | rp11 / rp11 エンジンの追加 |  |
 | `src/core/cards/cards.restK.test.ts` | 549 | rp10 | [[codemap/src-core-cards-cards.restK.test\|地図]] |
 | `src/core/cards/cards.restL.test.ts` | 456 | rp09 | [[codemap/src-core-cards-cards.restL.test\|地図]] |
+| `src/core/cards/cards.restM.test.ts` | 564 | rp08 | [[codemap/src-core-cards-cards.restM.test\|地図]] |
+| `src/core/cards/cards.restN.test.ts` | 557 | rp07 | [[codemap/src-core-cards-cards.restN.test\|地図]] |
+| `src/core/cards/cards.restX.test.ts` | 921 | officialRestX（DMX-26） / officialRestX（DMX-25・DMR-23・DMX-24） | [[codemap/src-core-cards-cards.restX.test\|地図]] |
+| `src/core/cards/cards.restX2.test.ts` | 520 | DMR-22 / DMX-23 / 種族として読み違えていた条件 | [[codemap/src-core-cards-cards.restX2.test\|地図]] |
+| `src/core/cards/cards.restX3.test.ts` | 618 | DMR-21 / DMR-20 | [[codemap/src-core-cards-cards.restX3.test\|地図]] |
 | `src/core/cards/cards.ruling.test.ts` | 15 | 各ターンに一度（公式Q&A 44212：使わなければ次の機会に使える） |  |
 | `src/core/cards/cards.sample10.test.ts` | 308 | 例文10の読み取り / 例文10の動作 | [[codemap/src-core-cards-cards.sample10.test\|地図]] |
 | `src/core/cards/cards.sample11.test.ts` | 303 | 例文11の読み取り / 例文11の動作 | [[codemap/src-core-cards-cards.sample11.test\|地図]] |
@@ -98,14 +85,20 @@ generated: 2026-12-23
 | `src/core/cards/grammar.ts` | 2626 | 能力テキストの構文解析：字句解析（lexer.ts）で分けた語の並びを、誘発・条件・目的語・動詞の部品として読み、効果定義を組み立てる。 | [[codemap/src-core-cards-grammar\|地図]] |
 | `src/core/cards/labelFrames.ts` | 618 | 能力語の行と、その本文の行（または同じ行の続き）を組にして読む。 | [[codemap/src-core-cards-labelFrames\|地図]] |
 | `src/core/cards/lexer.ts` | 503 | 能力テキストの字句解析：カードの能力の文を「語」に分け、語ごとに品詞（種類）と意味を付ける。 | [[codemap/src-core-cards-lexer\|地図]] |
-| `src/core/cards/lineDefs.ts` | 1383 | 能力の文ごとの効果定義。 | [[codemap/src-core-cards-lineDefs\|地図]] |
+| `src/core/cards/lineDefs.ts` | 1401 | 能力の文ごとの効果定義。 | [[codemap/src-core-cards-lineDefs\|地図]] |
 | `src/core/cards/linePatterns.ts` | 1264 | 能力の文の「形」ごとの効果定義。lineDefs が1文ずつの定義なのに対し、こちらは枚数・コスト・文明・種族を文から取る。 | [[codemap/src-core-cards-linePatterns\|地図]] |
-| `src/core/cards/officialConvert.ts` | 478 | 公式カード検索の詳細（OfficialCardDetail）を、デッキ構築・対戦で使うカード定義に変換する。 | [[codemap/src-core-cards-officialConvert\|地図]] |
-| `src/core/cards/officialPatterns.ts` | 5087 | 公式カード検索で見つかった「まだ読めない言い回し」を足す場所。 | [[codemap/src-core-cards-officialPatterns\|地図]] |
+| `src/core/cards/officialClassic.ts` | 533 | 初期の商品（DM-01〜）の古い言い回し。ほかの読み方で読めない行だけに使う（textParser の parseAbilityText・findLineDef）。 | [[codemap/src-core-cards-officialClassic\|地図]] |
+| `src/core/cards/officialConvert.ts` | 488 | 公式カード検索の詳細（OfficialCardDetail）を、デッキ構築・対戦で使うカード定義に変換する。 | [[codemap/src-core-cards-officialConvert\|地図]] |
+| `src/core/cards/officialPatterns.ts` | 5124 | 公式カード検索で見つかった「まだ読めない言い回し」を足す場所。 | [[codemap/src-core-cards-officialPatterns\|地図]] |
 | `src/core/cards/officialRestB.ts` | 161 | 手動が残っていた公式カードの文（残り分B）。キーは lineDefKey(文) |  |
 | `src/core/cards/officialRestC.ts` | 66 | 手動が残っていた公式カードの文（残り分C）。BUILT_IN_LINE_DEFS に混ぜる（キーは lineDefKey で正規化される） |  |
 | `src/core/cards/officialRestD.ts` | 72 | 手動が残っていた公式カードの文（新しい仕組みが要ったもの）。キーは lineDefKey(文) |  |
 | `src/core/cards/officialRestE.ts` | 241 | 手動が残っていた公式カードの文（新しい仕組みが要ったもの）。キーは lineDefKey(文) |  |
+| `src/core/cards/officialRestEx14.ts` | 160 | 手動が残っていた公式カードの文（ex13・ex14）。BUILT_IN_LINE_DEFS に混ぜる |  |
+| `src/core/cards/officialRestEx15.ts` | 132 | 手動が残っていた公式カードの文（ex15）。BUILT_IN_LINE_DEFS に混ぜる |  |
+| `src/core/cards/officialRestEx16.ts` | 180 | 手動が残っていた公式カードの文（ex16）。BUILT_IN_LINE_DEFS に混ぜる |  |
+| `src/core/cards/officialRestEx17.ts` | 350 | 手動が残っていた公式カードの文（ex17）。BUILT_IN_LINE_DEFS に混ぜる | [[codemap/src-core-cards-officialRestEx17\|地図]] |
+| `src/core/cards/officialRestEx18.ts` | 255 | 手動が残っていた公式カードの文（ex18）。BUILT_IN_LINE_DEFS に混ぜる | [[codemap/src-core-cards-officialRestEx18\|地図]] |
 | `src/core/cards/officialRestF.ts` | 235 | 手動が残っていた公式カードの文（残り分F）。BUILT_IN_LINE_DEFS に混ぜる（キーは lineDefKey で正規化される） |  |
 | `src/core/cards/officialRestG.ts` | 158 | 手動が残っていた公式カードの文（残り分G）。BUILT_IN_LINE_DEFS に混ぜる（キーは lineDefKey で正規化される） |  |
 | `src/core/cards/officialRestH.ts` | 183 | 手動が残っていた公式カードの文（残り分H）。BUILT_IN_LINE_DEFS に混ぜる（キーは lineDefKey で正規化される） |  |
@@ -113,9 +106,13 @@ generated: 2026-12-23
 | `src/core/cards/officialRestJ.ts` | 141 | 手動が残っていた公式カードの文（rp11）。BUILT_IN_LINE_DEFS に混ぜる |  |
 | `src/core/cards/officialRestK.ts` | 145 | 手動が残っていた公式カードの文（rp10）。BUILT_IN_LINE_DEFS に混ぜる |  |
 | `src/core/cards/officialRestL.ts` | 100 | 手動が残っていた公式カードの文（rp09）。BUILT_IN_LINE_DEFS に混ぜる |  |
+| `src/core/cards/officialRestM.ts` | 160 | 手動が残っていた公式カードの文（rp08）。BUILT_IN_LINE_DEFS に混ぜる |  |
+| `src/core/cards/officialRestN.ts` | 142 | 手動が残っていた公式カードの文（rp07）。BUILT_IN_LINE_DEFS に混ぜる |  |
+| `src/core/cards/officialRestX.ts` | 772 | DMX・DMR（2011〜2017年の商品）で手動が残っていた公式カードの文。 | [[codemap/src-core-cards-officialRestX\|地図]] |
+| `src/core/cards/officialRestate.ts` | 42 | 公式の文のうち、言い回しだけが違うものを、すでに読める文に言い換える表（1行まるごと。textParser の parseAbilityText が、読めない行だけに使う） |  |
 | `src/core/cards/registry.ts` | 93 | カードIDからカード定義を引く辞書。エンジン・UI 共通で使う。 |  |
-| `src/core/cards/textParser.ts` | 5646 | 公式カードの能力テキスト（日本語）を、エンジンが処理できる効果定義に変換する。 | [[codemap/src-core-cards-textParser\|地図]] |
-| `src/core/cards/types.ts` | 2357 | カードの基本情報（カードデータ）の型定義。 | [[codemap/src-core-cards-types\|地図]] |
+| `src/core/cards/textParser.ts` | 5722 | 公式カードの能力テキスト（日本語）を、エンジンが処理できる効果定義に変換する。 | [[codemap/src-core-cards-textParser\|地図]] |
+| `src/core/cards/types.ts` | 2569 | カードの基本情報（カードデータ）の型定義。 | [[codemap/src-core-cards-types\|地図]] |
 | `src/core/deck/deckShare.test.ts` | 35 | デッキの URL 共有 |  |
 | `src/core/deck/deckShare.ts` | 75 | デッキ構成を URL で共有する。deckToText のテキストを URL のハッシュ（#deck=…）に入れる。 |  |
 | `src/core/deck/deckText.test.ts` | 106 | parseDeckText / カード名の照合 / deckToText |  |
@@ -128,20 +125,21 @@ generated: 2026-12-23
 | `src/core/deck/rules.ts` | 156 | デッキ構成ルール。フォーマットごとに差し替えられる。 |  |
 | `src/core/engine/effects.test.ts` | 425 | 常在効果 / 置換効果 / 誘発タイミング / ツインパクト | [[codemap/src-core-engine-effects.test\|地図]] |
 | `src/core/engine/engine.test.ts` | 451 | ゲーム開始 / ターン進行 / 終わらない処理 / 誘発を1つずつ解決 | [[codemap/src-core-engine-engine.test\|地図]] |
-| `src/core/engine/engine.ts` | 9517 | ゲームエンジン本体。applyAction(state, action) で新しい状態を返す純粋な入口を持ち、 | [[codemap/src-core-engine-engine\|地図]] |
-| `src/core/engine/legal.ts` | 74 | 入力待ちでない時にターンプレイヤーが取れる合法アクションの一覧。 |  |
+| `src/core/engine/engine.ts` | 10110 | ゲームエンジン本体。applyAction(state, action) で新しい状態を返す純粋な入口を持ち、 | [[codemap/src-core-engine-engine\|地図]] |
+| `src/core/engine/legal.ts` | 76 | 入力待ちでない時にターンプレイヤーが取れる合法アクションの一覧。 |  |
 | `src/core/engine/loop.test.ts` | 55 | ループ証明 |  |
 | `src/core/engine/loop.ts` | 121 | ループ証明：1周分の操作を記録し、もう1周同じ操作ができて増減が同じなら、相手の承認を得て勝敗がつくまでくり返す |  |
 | `src/core/engine/order.test.ts` | 165 | 効果の処理順 / 各ターンに一度（公式Q&A 44212） / 置換効果が2つ以上ある時 |  |
-| `src/core/engine/queries.ts` | 2064 | ゲーム状態を読むだけの関数群（状態を変更しない）。UI・AI・エンジンで共用する。 | [[codemap/src-core-engine-queries\|地図]] |
+| `src/core/engine/queries.ts` | 2209 | ゲーム状態を読むだけの関数群（状態を変更しない）。UI・AI・エンジンで共用する。 | [[codemap/src-core-engine-queries\|地図]] |
 | `src/core/engine/rng.ts` | 10 | 決定的な乱数（mulberry32）。状態を GameState に保存するので保存・復元・リプレイで再現できる。 |  |
 | `src/core/engine/setup.ts` | 130 | PlayerSetup, NewGameOptions, createGame |  |
 | `src/core/engine/simRegression.test.ts` | 75 | 大量対戦で見つかった不具合 / 身代わり |  |
 | `src/core/engine/timing.test.ts` | 191 | 総合ルールの処理順 / 手動操作 |  |
-| `src/core/engine/types.ts` | 550 | 対戦中のカード個体。同名カードでも iid で個別に識別する。 | [[codemap/src-core-engine-types\|地図]] |
+| `src/core/engine/types.ts` | 566 | 対戦中のカード個体。同名カードでも iid で個別に識別する。 | [[codemap/src-core-engine-types\|地図]] |
 | `src/core/print/proxyPdf.test.ts` | 59 | proxyLayout / buildPdf |  |
 | `src/core/print/proxyPdf.ts` | 184 | プロキシカード印刷用の A4 レイアウトと、最小限の PDF 書き出し（外部ライブラリなし）。 |  |
 | `src/core/testing/abilitySamples.ts` | 86 | 能力テキストの例文集（ユーザーが挙げた実際のカードの文）。 |  |
+| `src/core/testing/cardHarness.ts` | 117 | FaceOpt, face, c, two, spell, lineFinder |  |
 | `src/core/testing/fixtureCards.ts` | 243 | テスト専用のカード（アプリには含めない）。 |  |
 | `src/db/backup.test.ts` | 61 | backup |  |
 | `src/db/backup.ts` | 154 | カード・画像・デッキを1つの JSON ファイルに書き出し、別のブラウザ（GitHub Pages 版など）で読み込む。 |  |
@@ -189,7 +187,7 @@ generated: 2026-12-23
 | `src/ui/officialApi.ts` | 45 | 公式カード検索の中継（/dm-api/*）を呼ぶ小さなヘルパー |  |
 | `src/ui/officialBridge.ts` | 259 | 中継サーバーのない環境（GitHub Pages 版）で公式カード検索を使うための「ブリッジ」。 | [[codemap/src-ui-officialBridge\|地図]] |
 | `src/ui/proxyPrint.ts` | 204 | デッキからプロキシ印刷用の A4 PDF を作る。 |  |
-| `src/ui/screens/Battle.tsx` | 1549 | BattleScreen | [[codemap/src-ui-screens-Battle\|地図]] |
+| `src/ui/screens/Battle.tsx` | 1548 | BattleScreen | [[codemap/src-ui-screens-Battle\|地図]] |
 | `src/ui/screens/BattleSetup.tsx` | 115 | BattleSetupScreen |  |
 | `src/ui/screens/Coverage.tsx` | 117 | CoverageScreen |  |
 | `src/ui/screens/DeckBuilder.tsx` | 439 | DeckBuilderScreen | [[codemap/src-ui-screens-DeckBuilder\|地図]] |

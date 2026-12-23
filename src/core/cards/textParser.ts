@@ -26,6 +26,8 @@ import { readLabelFrame } from './labelFrames';
 import { asMove, move } from './effects';
 import { allLineDefs, type LineDef } from './lineDefs';
 import { patternLineDef } from './linePatterns';
+import { classicLineDef, classicRewrite } from './officialClassic';
+import { RESTATE } from './officialRestate';
 import { fixWording, officialCondition, officialLineDef, officialRewrite, officialSentence } from './officialPatterns';
 import { diagnoseFirstSentence, parseByGrammar, parseSentenceByGrammar, probeGrammar, setSentenceFallback } from './grammar';
 
@@ -127,7 +129,7 @@ const CIV: Record<string, Civilization> = { 光: 'light', 水: 'water', 闇: 'da
 
 /** 全角→半角、空白除去、カッコ内の補足説明（リマインダー）を除く */
 export function normalizeText(s: string): string {
-  let t = s.normalize('NFKC').replace(/[\s　]+/g, '').replace(/[−‐－–]/g, '-').replace(/をー(?=\d)/g, 'を-').replace(/[︎️]/g, '');
+  let t = s.normalize('NFKC').replace(/[\s　]+/g, '').replace(/[−‐－–―—]/g, '-').replace(/をー(?=\d)/g, 'を-').replace(/[︎️]/g, '');
   // 「次の中から2回選ぶ。（同じものを選んでもよい）」：カッコの中が大事な指定なので、カッコを消す前に文にする
   t = t.replace(/。?\(同じものを選んでもよい\)。?/g, (m: string, off: number, str: string) => `。同じものを選んでもよい${off + m.length < str.length ? '。' : ''}`);
   // 「自分のシールドを1つ選び、自分の手札に加える。（その「S・トリガー」を使ってもよい）」：カッコの中が大事な指定なので文にする
@@ -368,7 +370,15 @@ function findLineDef(line: string, options: string[], kind: 'creature' | 'spell'
     lineDefTable = { revision, map: new Map(Object.entries(defs).map(([k, v]) => [lineDefKey(k), v])) };
   }
   const key = lineDefKey(line, options);
-  return lineDefTable.map.get(key) ?? patternLineDef(key, kind) ?? officialLineDef(key, kind, useOfficial);
+  return lineDefTable.map.get(key) ?? patternLineDef(key, kind) ?? officialLineDef(key, kind, useOfficial) ?? (useOfficial ? classicLineDef(key) : undefined);
+}
+
+/** 1行まるごとの言い換え（officialRestate.ts）。なければ undefined */
+let restateTable: Map<string, string> | undefined;
+function restate(line: string): string | undefined {
+  restateTable ??= new Map(Object.entries(RESTATE).map(([k, v]) => [lineDefKey(k), v]));
+  const [head, ...options] = line.split('\n▶');
+  return restateTable.get(lineDefKey(head, options));
 }
 
 /** 能力の頭に付くアイコン（{2W} W・ブレイカーなど、キーワードの名前と同じ意味のもの） */
@@ -497,6 +507,8 @@ const KEYWORD_LINES: [string | string[] | RegExp, Keywords | ((m: RegExpMatchArr
     (m) => {
       // 「デーモン・コマンドまたはドラゴン・クリーチャーとバトルする時」：どれかの種族
       const races = m[1].split('または').map((r) => r.replace(/・?クリーチャー$/, ''));
+      const civs = races.map((r) => r.match(/^(光|水|闇|火|自然)の?$/)?.[1]).filter((x) => !!x);
+      if (civs.length === races.length) return { battlePowerVs: { race: '', civilizations: civs.map((x) => CIV[x!]), amount: Number(m[2]) } };
       return { battlePowerVs: { race: races[0], ...(races.length > 1 ? { races } : {}), amount: Number(m[2]) } };
     },
   ],
@@ -800,6 +812,7 @@ function parseMods(mods: string, filter: CardFilter): boolean {
     [/^これを(?:クロス|装備)したクリーチャーと同じ種族の/, () => (filter.sameRaceAsEquipped = true)],
     [/^これを(?:クロス|装備)したクリーチャーと同じ名前の/, () => (filter.sameNameAsEquipped = true)],
     [/^アンタップしている/, () => (filter.untapped = true)],
+    [/^(光|水|闇|火|自然)と(光|水|闇|火|自然)を両方持つ/, (x) => (filter.civilizationsAll = [CIV[x[1]], CIV[x[2]]])],
     [/^(光|水|闇|火|自然)の/, (x) => (filter.civilization = CIV[x[1]])],
     [/^((?:光|水|闇|火|自然)(?:または(?:光|水|闇|火|自然))+)の/, (x) => (filter.civilizations = x[1].split('または').map((c) => CIV[c]))],
     [/^進化(?:クリーチャー)?で(?:は)?ない/, () => (filter.nonEvolution = true)],
@@ -3274,11 +3287,11 @@ function parseZoneGate(t: string): ZoneGate | null {
     setRaces(filter, jgate[2].replace(/カード|・クリーチャー/g, ''));
     return { label: jgate[1], on: ['turnEnd'], zones: ['hand', 'graveyard'], materials: { filter, total: n(jgate[4]) }, mugetsu: true };
   }
-  const back = t.match(/^(.+?時(?:とき)?)、このクリーチャーを自分の(墓地|手札)から(?:バトルゾーンに)?(タップして)?(?:バトルゾーンに)?出してもよい。?$/);
+  const back = t.match(/^(.+?時(?:とき)?)、このクリーチャーを自分の(墓地|手札|手札または墓地)から(?:バトルゾーンに)?(タップして)?(?:バトルゾーンに)?出してもよい。?$/);
   if (back) {
     const trig = parseGateTrigger(back[1]);
     if (!trig) return null;
-    return { label: '能力', ...trig, zones: [back[2] === '墓地' ? 'graveyard' : 'hand'], ...(back[3] ? { tapped: true } : {}) };
+    return { label: '能力', ...trig, zones: back[2] === '手札または墓地' ? ['hand', 'graveyard'] : [back[2] === '墓地' ? 'graveyard' : 'hand'], ...(back[3] ? { tapped: true } : {}) };
   }
   return null;
 }
@@ -3289,8 +3302,9 @@ function parseZoneGate(t: string): ZoneGate | null {
  */
 function parseGrantFrame(line: string): { condition: Condition; label: string } | null {
   const raw = line.normalize('NFKC').replace(/[\s　]+/g, '');
-  const m = raw.match(/^([^()。、:]{2,20})\((.+?)、?(?:このクリーチャー(?:は次の.?能力を得る|に次の.?能力を与える)|以下の能力が与えられる)\)$/);
+  const m = raw.match(/^([^()。、:]{2,20})\((.+?)、?(?:(?:このクリーチャー|この呪文)(?:は次の.?能力を得る|に次の.?能力を与える)|以下の能力が与えられる)\)$/);
   if (!m) return null;
+  if (m[1] === 'ターボラッシュ') return { condition: { type: 'otherBrokeThisTurn' }, label: m[1] };
   const c = splitCondition(`${normalizeText(m[2])}、x`);
   return c.condition && c.body === 'x' ? { condition: c.condition, label: m[1] } : null;
 }
@@ -3302,6 +3316,8 @@ const OLD_SHIELD_FORCE = /(シールド・フォース\s*[（(][^()（）]*次�
 export function splitAbilityLines(text: string): { line: string; options: string[] }[] {
   // 「（補足説明）**Dスイッチ：〜」「（補足説明）Dスイッチ：〜」：改行がなくても、補足説明の後の能力語は別の行
   const paras = text
+    // 公式データに残ったふりがなの印「覚醒 (ruby:サイキック)リンク」
+    .replace(/\s*[(（]ruby:[^()（）]*[)）]\s*/g, '')
     // 「その後、こうして山札の下に置かれたカードの枚数…」は前の行の続き（分けると枚数が分からない）
     .replace(/。\s*\n+(?=その後、こうして山札の下に)/g, "。")
     // 「（…選んだカード4枚につき、このクリーチャーの能力を使う）」：次の行がその能力（記号のない古い書式）
@@ -3331,7 +3347,7 @@ export function splitAbilityLines(text: string): { line: string; options: string
       continue;
     }
     // 「→」：古い書式の選択肢（「次の中から2回選ぶ。」の後の行）
-    const arrow = /^→/.test(raw.normalize('NFKC').trim()) && !!last && (last.options.length > 0 || /選ぶ。?(?:[(（][^()（）]*[)）])?$/.test(last.line.normalize('NFKC').trim()));
+    const arrow = /^→/.test(raw.normalize('NFKC').trim()) && !!last && (last.options.length > 0 || /選(?:ぶ|んでもよい)。?(?:[(（][^()（）]*[)）])?$/.test(last.line.normalize('NFKC').trim()));
     if ((/^[▶►■・▼▽]/.test(raw.normalize('NFKC').replace(/[︎️]/g, '').trim()) || arrow) && last) {
       last.options.push(...(parts.length > 1 ? parts : [raw.replace(/^[\s▶►■・▼▽→︎️]+/, '')]));
       continue;
@@ -3372,14 +3388,44 @@ export function splitAbilityLines(text: string): { line: string; options: string
  * @param kind creature: クリーチャー（誘発・常在） / spell: 呪文（誘発のない文は唱えた時の効果） / other: その他（キーワードのみ）
  */
 /** 種族ではない語を種族として読んでしまった能力（読めていないのに自動と表示しないため、手動に戻す） */
-const BOGUS_RACE = /"races?":\[?"(?:それら|[^"]*カードタイプ|[^"]*文明と[^"]*|[^"]*クリーチャー[^"]*|[^"]*[ァ-ヶー・][^"+]*と[ァ-ヶー・][^"]*|[^"]*いずれか|進化[^"]*|無色|エレメント|クロスギア|闇|光|火|水|自然|[^"]*モード状態|ゴッドクリエイター[^"]*)"/;
+const BOGUS_RACE = /"races?":\[?"(?:それら?|[^"]*カードタイプ|[^"]*文明と[^"]*|[^"]*クリーチャー[^"]*|[^"]*[ァ-ヶー・][^"+]*と[ァ-ヶー・][^"]*|[^"]*いずれか|進化[^"]*|無色|エレメント|クロスギア|闇|光|火|水|自然|[^"]*モード状態|ゴッドクリエイター[^"]*|封印|シールドカード|残り|\d枚選び|(?:光|水|闇|火|自然)の|[^"]*以外|多色[^"]*|タップし[^"]*)"/;
+
+const FIELD_RACE = /^(?:D2|禁断)フィールド$/;
+/** 種族として読んだ語のうち、カードの種類・色などを正しい条件に直す（「D2フィールドを1枚」「多色ドラゴンを1体」など） */
+function fixRaces<T>(x: T): T {
+  if (Array.isArray(x)) return x.map(fixRaces) as T;
+  if (!x || typeof x !== 'object') return x;
+  const o = Object.fromEntries(Object.entries(x).map(([k, v]) => [k, fixRaces(v)])) as Record<string, unknown>;
+  const race = typeof o.race === 'string' && !('amount' in o) && !('type' in o) ? o.race : '';
+  if (race) {
+    const psychic = race.match(/^(.+)・サイキック$/);
+    const name = race.match(/^名前に《(.+?)》を持つクリーチャー$/);
+    const multi = race.match(/^多色(.*)$/);
+    const set = (r: string | undefined, more: object) => {
+      if (r) o.race = r;
+      else delete o.race;
+      Object.assign(o, more);
+    };
+    if (FIELD_RACE.test(race)) {
+      delete o.cardType;
+      set(undefined, { typeLabelIncludes: race });
+    } else if (race === 'エグザイル') set(undefined, { typeLabelIncludes: race });
+    else if (psychic) set(psychic[1], { typeLabelIncludes: 'サイキック' });
+    else if (name) set(undefined, { nameIncludes: name[1] });
+    else if (multi) set(multi[1], { multicolor: true });
+    else if (/^[ァ-ヶー・]+(?:か|または|および)[ァ-ヶー・]+$/.test(race)) set(race.replace(/か|または|および/, '+'), {});
+  }
+  // 数える時：フィールドはクリーチャーではないカードも含めて数える
+  if (o.zone === 'battle' && 'who' in o && FIELD_RACE.test((o.filter as { typeLabelIncludes?: string } | undefined)?.typeLabelIncludes ?? '')) o.withPermanents = true;
+  return o as T;
+}
 
 function dropMisread(r: ParsedAbilities, lines: string[], kind: 'creature' | 'spell' | 'other'): ParsedAbilities {
   const bad = (x: unknown) => BOGUS_RACE.test(JSON.stringify(x) ?? '');
   if (!bad(r)) return r;
   const out: ParsedAbilities = { ...r, abilities: r.abilities.filter((x) => !bad(x)), statics: r.statics.filter((x) => !bad(x)), replacements: r.replacements.filter((x) => !bad(x)) };
   if (bad(out.selfCost)) delete out.selfCost;
-  const wrong = lines.filter((x) => r.parsedLines.includes(x) && bad(parseAbilityLines(x, kind)));
+  const wrong = lines.filter((x) => r.parsedLines.includes(x) && bad(fixRaces(parseAbilityLines(x, kind))));
   return { ...out, parsedLines: r.parsedLines.filter((x) => !wrong.includes(x)), manualLines: [...r.manualLines, ...wrong] };
 }
 
@@ -3417,7 +3463,7 @@ export function parseAbilityText(text: string, kind: 'creature' | 'spell' | 'oth
     useOfficial = false;
     const linesOf = (t: string) => splitAbilityLines(t).map(({ line, options }) => [line, ...options.map((o) => `▶${o}`)].join('\n'));
     // 種族を読み違えた行は「読めない行」として数え、言い換えの対象にする
-    const parse = (t: string) => markFromGrave(dropMisread(parseAbilityLines(t, kind), linesOf(t), kind));
+    const parse = (t: string) => markFromGrave(dropMisread(fixRaces(parseAbilityLines(t, kind)), linesOf(t), kind));
     let best = parse(text);
     const raw = linesOf(text);
     if (!unread(best)) return best;
@@ -3432,9 +3478,9 @@ export function parseAbilityText(text: string, kind: 'creature' | 'spell' | 'oth
     retry(lines);
     for (let i = 0; i < lines.length && unread(best); i++) {
       const alt = lines[i].split('\n').map((x) => officialRewrite(normalizeText(x))).join('\n');
-      if (alt === lines[i]) continue;
-      const next = lines.map((x, k) => (k === i ? alt : x));
-      if (retry(next)) lines[i] = alt;
+      for (const to of [restate(lines[i]), alt, classicRewrite(alt)]) {
+        if (to && to !== lines[i] && retry(lines.map((x, k) => (k === i ? to : x)))) lines[i] = to;
+      }
     }
     // 画面に出す文は、言い換える前のもの
     const back = (x: string) => {
@@ -3461,12 +3507,13 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
   // 超魂X：この行より後の能力は、このカードが下にあるクリーチャーにも与える
   let soul: ParsedAbilities | null = null;
   const empty = (): ParsedAbilities => ({ keywords: {}, abilities: [], statics: [], replacements: [], manualLines: [], parsedLines: [] });
-  let pendingFrame: { condition: Condition; line: string } | null = null;
+  type Frame = { condition: Condition; line: string; sticky?: boolean };
+  let pendingFrame: Frame | null = null;
   // バズレンダ：「バズレンダ [cc02]」の行と、[OL] で始まる能力の行を組にして読む
   let buzz: { cost: number; key: string } | null = null;
   let drive = false;
   // 「（このクリーチャー／これをクロスしたクリーチャー）で攻撃するかわりに、タップして次の能力を使ってもよい」：次の行がその能力
-  let pendingTap: { viaEquip: boolean; key: string } | null = null;
+  let pendingTap: { viaEquip: boolean; key: string; lendTo?: CardFilter } | null = null;
   // シールド・フォース：{l} で始まる行は、選んだシールドがある間だけ働く
   const labelConds: Record<string, Condition> = {};
   const lines = splitAbilityLines(text);
@@ -3493,9 +3540,15 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       const tap = pendingTap;
       pendingTap = null;
       const key = [rawLine, ...options.map((o) => `▶${o}`)].join('\n');
+      const own = findLineDef(rawLine, options, kind)?.abilities;
+      if (own && own.every((a) => a.when !== 'onCast')) {
+        result.abilities.push(...own.map((a) => (tap.viaEquip ? { ...a, viaEquip: true } : a)));
+        result.parsedLines.push(tap.key, key);
+        continue;
+      }
       const effects = parseOverloadBody(nfkc.replace(/^(?:\{[a-zA-Z]+\}|[a-zA-Z](?![a-zA-Z]))\s*/, ''), options);
       if (effects) {
-        result.abilities.push({ when: 'onTapAbility', effects, ...(tap.viaEquip ? { viaEquip: true } : {}) });
+        result.abilities.push(tap.lendTo ? { when: 'onTapLent', filter: tap.lendTo, effects } : { when: 'onTapAbility', effects, ...(tap.viaEquip ? { viaEquip: true } : {}) });
         result.parsedLines.push(tap.key, key);
       } else result.manualLines.push(tap.key, key);
       continue;
@@ -3532,7 +3585,8 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       const key = [rawLine, ...options.map((o) => `▶${o}`)].join('\n');
       const own = findLineDef(labeled[2], options, kind);
       if (own?.replacements) tmp.replacements.push(...own.replacements);
-      const ok = (own?.replacements || applyKeywordLine(labeled[2], tmp.keywords) || parseLine(labeled[2], options, kind, tmp)) && !JSON.stringify(tmp.abilities).includes('"type":"manual"');
+      if (own?.statics) tmp.statics.push(...own.statics);
+      const ok = (own?.replacements || own?.statics || applyKeywordLine(labeled[2], tmp.keywords) || parseLine(labeled[2], options, kind, tmp)) && !JSON.stringify(tmp.abilities).includes('"type":"manual"');
       if (ok) {
         if (Object.keys(tmp.keywords).length) result.statics.push({ type: 'grantKeyword', keywords: tmp.keywords, appliesTo: { owner: 'self', onlySelf: true }, condition: cond });
         for (const st of tmp.statics) result.statics.push({ ...st, condition: and(st.condition) });
@@ -3565,9 +3619,15 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       } else result.manualLines.push(rawLine);
       continue;
     }
-    const tapM = kind === 'creature' && !options.length ? modernWording(nfkc).replace(/\s+/g, '').match(/^(この|これをクロスした|これを装備した)クリーチャーで攻撃するかわりに、?タップして(?:次の|その)(?:[a-zA-Z]|\{[a-zA-Z]+\})?能力を使ってもよい。?$/) : null;
+    const tapM = kind === 'creature' && !options.length ? modernWording(nfkc).replace(/\s+/g, '').match(/^(この|これをクロスした|これを装備した)クリーチャーで攻撃する[代か]わりに、?タップして(?:次の|その)(?:[a-zA-Z]|\{[a-zA-Z]+\})?能力を使ってもよい。?$/) : null;
     if (tapM) {
       pendingTap = { viaEquip: tapM[1] !== 'この', key: rawLine };
+      continue;
+    }
+    // 「自分の闇のクリーチャーをタップし、攻撃する代わりに次の能力を使ってもよい」：次の行が、他のクリーチャーにも使わせる能力
+    const lendM = kind === 'creature' && !options.length ? nfkc.replace(/\s+/g, '').match(/^(?:このクリーチャーがバトルゾーンにある間、)?(?:バトルゾーンにある)?自分の([光水闇火自])然?のクリーチャーをタップし、攻撃する[代か]わりに次の能力を使ってもよい。?$/) : null;
+    if (lendM) {
+      pendingTap = { viaEquip: false, key: rawLine, lendTo: { civilization: CIV[lendM[1] === '自' ? '自然' : lendM[1]] } };
       continue;
     }
     // O・ドライブ：「{o} [ll01] このクリーチャーが出た時、〜」の能力は、そのコストを追加で支払った時に得る
@@ -3614,7 +3674,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
     if (!t && !options.length) continue;
     // 「〜があれば、このクリーチャーは次の能力を得る」：次の行を、その条件つきの能力として読む
     if (pendingFrame) {
-      const frame = pendingFrame;
+      const frame: Frame = pendingFrame;
       pendingFrame = null;
       const tmp = empty();
       const bodyLine = rawLine.normalize('NFKC').trim().replace(/^(?:\{[a-zA-Z]\}|[a-zA-Z](?![a-zA-Z]))\s*/, '');
@@ -3623,21 +3683,34 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       const rest: string[] = [];
       while (lines[li + 1]?.line.startsWith('、')) rest.push(lines[++li].line);
       body += rest.join('');
-      const ok = kind !== 'other' && waveBodies(body).every((b) => applyKeywordLine(b, tmp.keywords) || parseLine(b, options, kind, tmp)) && !tmp.replacements.length && !tmp.abilities.some((a) => a.effects.some((e) => e.type === 'manual'));
+      const readable = () => kind !== 'other' && waveBodies(body).every((b) => applyKeywordLine(b, tmp.keywords) || parseLine(b, options, kind, tmp)) && !tmp.replacements.length && !tmp.abilities.some((a) => a.effects.some((e) => e.type === 'manual'));
       const key = [rawLine, ...rest, ...options.map((o) => `▶${o}`)].join('\n');
+      let ok = readable();
+      if (!ok) {
+        // ふつうの1行の能力として読み直す
+        const r = parseAbilityLines([body, ...options.map((o) => `▶${o}`)].join('\n'), kind);
+        ok = !r.manualLines.length && !JSON.stringify(r.abilities).includes('"type":"manual"');
+        if (ok) Object.assign(tmp, { keywords: r.keywords, abilities: r.abilities, statics: r.statics, replacements: r.replacements });
+      }
       if (ok) {
         const and = (c?: Condition): Condition => (c ? { type: 'and', conditions: [frame.condition, c] } : frame.condition);
         if (Object.keys(tmp.keywords).length) result.statics.push({ type: 'grantKeyword', keywords: tmp.keywords, appliesTo: { owner: 'self', onlySelf: true }, condition: frame.condition });
         for (const st of tmp.statics) result.statics.push({ ...st, condition: and(st.condition) });
-        for (const ab of tmp.abilities) result.abilities.push({ ...ab, condition: and(ab.condition) });
-        result.parsedLines.push(frame.line, key);
-      } else result.manualLines.push(frame.line, key);
+        // 呪文の「〜するかわりに、…」：前に読んだ効果と、条件で切り替える
+        const prev = kind === 'spell' && /かわりに/.test(body) ? result.abilities.findIndex((ab) => ab.when === 'onCast') : -1;
+        if (prev >= 0 && tmp.abilities.length === 1) result.abilities[prev] = { ...result.abilities[prev], effects: [{ type: 'conditional', condition: frame.condition, then: tmp.abilities[0].effects, else: result.abilities[prev].effects }] };
+        else for (const ab of tmp.abilities) result.abilities.push({ ...ab, condition: and(ab.condition) });
+        for (const rep of tmp.replacements) result.replacements.push({ ...rep, condition: and(rep.condition) });
+        result.parsedLines.push(...(result.parsedLines.includes(frame.line) ? [] : [frame.line]), key);
+      } else result.manualLines.push(...(result.manualLines.includes(frame.line) ? [] : [frame.line]), key);
+      if (frame.sticky) pendingFrame = frame;
       continue;
     }
-    const frame = kind === 'creature' ? parseGrantFrame(rawLine) : null;
+    const frame = kind !== 'other' ? parseGrantFrame(rawLine) : null;
     if (frame) {
       if (frame.label === 'ウェーブストライカー') result.keywords.waveStriker = true;
-      pendingFrame = { condition: frame.condition, line: rawLine };
+      // メタモーフで得る能力は、その後の行すべて
+      pendingFrame = { condition: frame.condition, line: rawLine, sticky: frame.label === 'メタモーフ' };
       continue;
     }
     // 能力の文ごとの効果定義があれば、読み取りより優先して使う
@@ -3657,6 +3730,8 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       const dash = lineDef.dashPerBroken;
       if (dash) result.altPlays = result.altPlays?.map((a) => (a.timing === 'attackEndBreak' ? { ...a, reducePerBroken: dash.amount, min: dash.min } : a));
       if (lineDef.evolveSpec) result.evolveSpec = lineDef.evolveSpec;
+      if (lineDef.neoEvolution) result.neoEvolution = lineDef.neoEvolution;
+      if (lineDef.neoCostReduce) result.neoCostReduce = lineDef.neoCostReduce;
       if (lineDef.summonFrom) result.summonFrom = lineDef.summonFrom;
       if (lineDef.shieldTriggerIf) result.shieldTriggerIf = lineDef.shieldTriggerIf;
       if (lineDef.foeCostCut) result.foeCostCut = true;
@@ -3746,12 +3821,12 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       result.parsedLines.push(line);
       continue;
     }
-    const link = kind === 'creature' || t.startsWith('合体龍解') ? parseAwakenLink(t) : null;
+    const link = kind === 'creature' || /^(?:合体|スーパー)龍解/.test(t) ? parseAwakenLink(t) : null;
     if (link) {
       result.awakenLink = link;
       // 「自分のターンのはじめに」はその時だけ。そうでなければ条件がそろった時（出た時・他が出た時・ターンのはじめ）に調べる
       const whens: TriggerEvent[] = link.timing === 'turnStart' ? ['onTurnStart'] : ['onSummon', 'onOtherSummon', 'onTurnStart'];
-      for (const when of whens) result.abilities.push({ when, effects: [{ type: 'awakenLink' }], ...(when === 'onOtherSummon' ? { who: 'self' as const } : {}) });
+      for (const when of whens) result.abilities.push({ when, effects: [{ type: 'awakenLink' }], ...(when === 'onOtherSummon' ? { who: 'self' as const, elements: true } : {}) });
       result.parsedLines.push(line);
       continue;
     }
@@ -3980,6 +4055,8 @@ function restore(r: ParsedAbilities, s: Snapshot): void {
  * 「V覚醒リンク?バトルゾーンに自分の《A》と《B》がある時、〜」（いつでも）
  */
 function parseAwakenLink(t: string): ParsedAbilities['awakenLink'] | null {
+  const sup = t.match(/^スーパー龍解[:：]バトルゾーンに自分の((?:《[^》]+》)+)があれば、5枚すべてをそれぞれ1枚ずつ裏返し、このドラグハートとリンクして、タップしていない1体のクリーチャーとする。?$/);
+  if (sup) return { names: [...sup[1].matchAll(/《([^》]+)》/g)].map((x) => x[1]), timing: 'always' };
   const m = t.match(/^[A-Z’']{0,3}覚醒リンク[-?ー―:：]?(自分のターンのはじめに、)?(?:または、自分の《[^》]+》が出た時、)?(?:バトルゾーンに)?自分の((?:《[^》]+》と?)+)(?:があれば|がある時)、(?:(?:その|それらの)クリーチャー|それら1体ずつ)とこのクリーチャーを裏返しリンクさせる。?$/);
   if (!m) {
     const g = t.match(/^合体龍解[:：]自分のターンのはじめに、自分の《([^》]+)》があれば、このドラグハートとその《[^》]+》1つを裏返しリンクさせる。?$/);
@@ -4066,8 +4143,13 @@ function splitCondition(body: string): { body: string | null; condition?: Condit
   const freeIn = body.match(/^(?:その|この)ターン、?(自分|相手)のクリーチャーがコストを支払わずに(?:バトルゾーンに)?出ていたら、(.+)$/);
   if (freeIn) return { body: freeIn[2], condition: { type: 'enteredFreeThisTurn', who: freeIn[1] === '自分' ? 'self' : 'opponent' } };
   // 「それがこのターン最初の攻撃なら、」「それがそのターン最初のクリーチャーによる攻撃でなければ、」
-  const firstAtk = body.match(/^それが(?:この|その)ターン最初の(?:クリーチャーによる)?攻撃(なら|であれば|でなければ)、(.+)$/);
+  const firstAtk = body.match(/^それが(?:この|その)ターン(?:最初の|はじめての)(?:クリーチャーによる)?攻撃(なら|であれば|でなければ)、(.+)$/);
   if (firstAtk) return { body: firstAtk[2], condition: firstAtk[1] === 'でなければ' ? { type: 'not', condition: { type: 'firstAttackThisTurn' } } : { type: 'firstAttackThisTurn' } };
+  const sealed = body.match(/^(自分|相手)の封印があれば、(.+)$/);
+  if (sealed) return { body: sealed[2], condition: { type: 'compare', left: { who: who(sealed[1]), zone: 'seal' }, op: '>=', right: 1 } };
+  // 「自分のクリーチャーの数が自分のシールドの数以上なら、」（革命0・侵略者）
+  const crowd = body.match(/^自分のクリーチャーの数が自分のシールドの数以上(?:なら|であれば)、(.+)$/);
+  if (crowd) return { body: crowd[1], condition: { type: 'compare', left: { who: 'self', zone: 'battle', filter: { cardType: 'creature' } }, op: '>=', right: { who: 'self', zone: 'shield' } } };
   // 出方：「そのクリーチャーが召喚以外の方法で出ていたら」「このクリーチャーが墓地から出ていたら」
   const entry = body.match(/^(その|この)クリーチャーが(自分のターンに)?(?:(召喚以外の方法で)|(召喚によって)|(手札以外から)|(墓地|マナゾーン|手札|山札|超次元ゾーン)から)出ていたら、(.+)$/);
   if (entry) {
@@ -4346,7 +4428,7 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
     return true;
   }
   // デッキを組む時のきまり（デッキの枚数の制限はデッキのルールで処理する）。ゲーム中の効果はない
-  if (/^このカードは、?(?:4枚より多くデッキに入れることができる|デッキに何枚入れてもよい|\d+枚より多く超GRに入れることができる)。?$/.test(t)) return true;
+  if (/^(?:このカード|《[^》]+》)は、?(?:4枚より多くデッキに入れることができる|デッキに何枚入れてもよい|\d+枚より多く超GRに入れることができる)。?$/.test(t)) return true;
   // バラエティ・ブレイカー：コストが異なる自分のクリーチャーの数だけシールドをブレイクする
   if (kind === 'creature' && /^(?:バラエティ・ブレイカー|このクリーチャーは、?コストが異なる自分のクリーチャーの数、?シールドをブレイクする)。?$/.test(t)) {
     out.keywords.breaker = 0;
@@ -5468,7 +5550,7 @@ function sClassZones(line: string, variant: string): { zones: NonNullable<Attack
 function parseSwapCondition(text: string): CardFilter | null {
   // 「コスト3以上のアーマードまたはコスト3以上のメカ」：それぞれに条件が付いた2つ以上の条件のどれか
   const parts = text.split('または');
-  if (parts.length >= 2 && parts.every((p) => /^(?:コスト|パワー)\d+以[上下]の./.test(p))) {
+  if (parts.length >= 2 && parts.every((p) => /^(?:コスト|パワー)\d+以[上下]の.|^(?:光|水|闇|火|自然)の[^のをにがで]+$/.test(p))) {
     const anyOf = parts.map((p) => parseSwapCondition(p));
     if (anyOf.some((f) => !f)) return null;
     return { anyOf: anyOf as CardFilter[] };

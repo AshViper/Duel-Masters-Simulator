@@ -21,6 +21,10 @@ export interface CardInstance {
   returnSpell?: boolean;
   /** バトルゾーンを離れた時にタップしていたか・下にあったカード */
   leftTapped?: boolean;
+  /** 相手の呪文・バトルゾーンにある相手のクリーチャーの能力でバトルゾーンを離れた */
+  leftByFoe?: boolean;
+  /** 唱える時にマナゾーンでタップしたカードの枚数 */
+  paidMana?: number;
   iid: string;
   cardId: string;
   owner: PlayerId;
@@ -42,6 +46,8 @@ export interface CardInstance {
   attackGrant?: (keyof import('../cards/types').Keywords)[];
   /** ターン終了時に消えるパワー修正 */
   powerModTurn: number;
+  /** 今のバトルの終わりまでのパワー */
+  battleMod?: number;
   /** バトルゾーンを離れるまで続くパワーの増減（プラチナ・ドライブ） */
   powerModLasting?: number;
   /** ターン終了時に消えるキーワード能力 */
@@ -169,7 +175,7 @@ export interface PlayerState {
   /** このターン、次に召喚するクリーチャーのコスト軽減（召喚したら消える） */
   /** このターン、次に使うカードの軽減（重ねがけする。使ったら消える） */
   useDiscounts?: { amount: number; min: number; civ?: import('../cards/types').Civilization; altName?: string; spellOnly?: boolean; turn: number }[];
-  nextSummonDiscount?: { amount: number; min: number; filter?: import('../cards/types').CardFilter; grant?: Partial<import('../cards/types').Keywords>; turn: number };
+  nextSummonDiscount?: { amount: number; min: number; filter?: import('../cards/types').CardFilter; grant?: Partial<import('../cards/types').Keywords>; then?: import('../cards/types').EffectDef[]; turn: number };
   /** 残りの追加ターン数 */
   /** とばすターンの残り */
   skipTurns?: number;
@@ -214,6 +220,9 @@ export interface PlayerState {
   shieldsAddedThisTurn?: number;
   /** このターンに墓地に置かれたカードの数 */
   gravePutThisTurn?: number;
+  /** いま（直近）の自分のターンの番号と、その前の自分のターンの番号 */
+  ownTurn?: number;
+  prevOwnTurn?: number;
   /** このターンに使った「ダイナモ」の回数 */
   dynamoUsedThisTurn?: number;
   /** このターンに超次元ゾーンから出たカードの数 */
@@ -274,7 +283,7 @@ export type GameEvent =
   | { type: 'CREATURE_TAPPED'; iid: string }
   /** バトルゾーンのクリーチャーが相手の能力で選ばれた（by: 選んだ能力の持ち主） */
   | { type: 'CARD_TARGETED'; iid: string; by: PlayerId }
-  | { type: 'BATTLE_WON'; winner: string; loser: string }
+  | { type: 'BATTLE_WON'; winner: string; loser: string; blocked?: boolean }
   /** ガチンコ・ジャッジ（player がした側。mine/theirs: めくったカード、山札が無ければ null。value: 比べたコスト・パワー） */
   | { type: 'GACHINKO_JUDGE'; player: PlayerId; power?: boolean; mine: string | null; theirs: string | null; myValue: number; theirValue: number; win: boolean }
   | { type: 'SHIELD_BROKEN'; player: PlayerId; iid: string }
@@ -315,23 +324,24 @@ export type Task =
   | { kind: 'confirmOptional'; controller: PlayerId; source: string; effects: EffectDef[]; otherwise?: EffectDef[]; /** 使った時に出すカットインの文字 */ cutIn?: string }
   | { kind: 'blockStep'; attacker: string; defender: PlayerId }
   | { kind: 'attackResolve'; attacker: string }
+  | { kind: 'directAttack'; attacker: string; player: PlayerId }
   /** byAttack: 攻撃によるブレイク（効果のブレイクではない） */
-  | { kind: 'breakShields'; preBreak?: boolean; triedMarked?: boolean; breaker: PlayerId; source: string; defender: PlayerId; count: number; byAttack?: boolean; split?: boolean; chosen?: string[]; saverAsked?: boolean; keeperAsked?: boolean; upTo?: boolean; castleAsked?: boolean; castlesAsked?: string[]; tapAsked?: boolean; discardAsked?: boolean; /** このシールド以外 */ exclude?: string; /** どのシールドかは持ち主が選ぶ */ ownerPicks?: boolean }
+  | { kind: 'breakShields'; /** 手札に加えるかわりに墓地に置くシールド */ toGrave?: string[]; preBreak?: boolean; triedMarked?: boolean; breaker: PlayerId; source: string; defender: PlayerId; count: number; byAttack?: boolean; split?: boolean; chosen?: string[]; saverAsked?: boolean; keeperAsked?: boolean; upTo?: boolean; castleAsked?: boolean; castlesAsked?: string[]; openAsked?: boolean; tapAsked?: boolean; discardAsked?: boolean; /** このシールド以外 */ exclude?: string; /** どのシールドかは持ち主が選ぶ */ ownerPicks?: boolean }
   /** 「各ブレイクの前に」の能力を誘発させる */
   | { kind: 'beforeBreak'; source: string; defender: PlayerId }
-  | { kind: 'shieldTrigger'; player: PlayerId; iid: string }
+  | { kind: 'shieldTrigger'; player: PlayerId; iid: string; /** そのシールドをブレイクしたクリーチャー */ by?: string }
   /** ブレイクされたシールドのS・トリガーが2枚以上ある時、使う順番をそのプレイヤーが選ぶ（1枚選ぶごとに使うかを聞く） */
-  | { kind: 'orderShieldTriggers'; player: PlayerId; iids: string[] }
+  | { kind: 'orderShieldTriggers'; player: PlayerId; iids: string[]; by?: string }
   /** subChecked: 「かわりにこのクリーチャーにバトルさせてもよい」をもう確かめた */
-  | { kind: 'battle'; attacker: string; defender: string; subChecked?: boolean; /** sacrificeToWin を聞いた発生源と、勝つと決まったクリーチャー */ winAsked?: string[]; forceWin?: string }
-  | { kind: 'battleWon'; winner: string; loser: string }
+  | { kind: 'battle'; /** onOwnBattle を誘発した */ announced?: boolean; attacker: string; defender: string; subChecked?: boolean; /** battleBecomeTop を行った */ becameTop?: boolean; /** sacrificeToWin を聞いた発生源と、勝つと決まったクリーチャー */ winAsked?: string[]; forceWin?: string }
+  | { kind: 'battleWon'; winner: string; loser: string; /** 勝ったのがブロックしたクリーチャー */ blocked?: boolean }
   /** after: 唱えた後、墓地のかわりに置く場所 */
   /** paid: マナゾーンのカードをタップして唱えた */
   /** from: 唱える前にカードがあったゾーン（「自分の手札から呪文を唱えた時」「自分の墓地から呪文を唱えた時」） */
   | { kind: 'castSpell'; byAlt?: string; player: PlayerId; iid: string; side: 'main' | 'twin'; after?: 'deckBottom' | 'hand' | 'hyperspatial' | 'mana' | 'shield'; paid?: boolean; from?: ZoneName; counterAsked?: boolean; eaterAsked?: boolean; guardAsked?: boolean }
   /** summoned: 召喚で出る（効果で「出す」のではない） */
   /** godLinkTo: G・リンクするゴッド（'' はリンクしない。未定なら出る前に選ぶ） */
-  | { kind: 'enterBattle'; /** 両面カードを裏面で出す */ asBack?: boolean; godLinkTo?: string; player: PlayerId; iid: string; evolveFrom?: string[]; evolveDeck?: { count: number; creatureOnly?: boolean; pickCreature?: boolean }; evolveOn?: string; tapped?: boolean; replaceAttacker?: boolean; summoned?: boolean; paid?: boolean; byAlt?: string; byRevolution?: boolean; byInvasionZero?: boolean; insteadAsked?: boolean; equipTo?: string; auraGrAsked?: boolean; endOfTurn?: EndOfTurnLeave; grant?: { keywords: Keywords; untilNextTurn?: boolean; by: PlayerId } }
+  | { kind: 'enterBattle'; /** 両面カードを裏面で出す */ asBack?: boolean; godLinkTo?: string; player: PlayerId; iid: string; evolveFrom?: string[]; evolveDeck?: { count: number; creatureOnly?: boolean; pickCreature?: boolean; shuffle?: boolean }; evolveOn?: string; tapped?: boolean; replaceAttacker?: boolean; summoned?: boolean; paid?: boolean; byAlt?: string; byRevolution?: boolean; byInvasionZero?: boolean; insteadAsked?: boolean; equipTo?: string; auraGrAsked?: boolean; endOfTurn?: EndOfTurnLeave; grant?: { keywords: Keywords; untilNextTurn?: boolean; by: PlayerId } }
   /** 呪文を解決し終えたら墓地へ */
   | { kind: 'spellToGrave'; iid: string; side?: 'main' | 'twin'; after?: 'deckBottom' | 'hand' | 'hyperspatial' | 'mana' | 'shield'; from?: ZoneName }
   | { kind: 'hyperize'; player: PlayerId; iid: string }
@@ -359,7 +369,7 @@ export type Task =
   /** shieldTop: 表向きにして持ち主のシールド1つの上に置く（to は 'shield'） */
   /** by: 破壊したクリーチャー（バトルの相手・破壊する能力の持ち主） */
   /** deckPos・sideways: 山札の上から何枚目の位置に置くか・横向きに刺すか（to は 'deck'） */
-  | { kind: 'leave'; effectSource?: string; spareAsked?: boolean; /** 「かわりにマナに置くか」を聞いた */ foeManaAsked?: boolean; by?: string; /** 効果で離れる時、その効果を使ったプレイヤー */ byPlayer?: PlayerId; tapped?: boolean; faceDown?: boolean; shieldTop?: boolean; iid: string; to: ZoneName; cause: LeaveCause; toTop?: boolean; replaced?: string[]; confirmed?: string; chosen?: string; deckPos?: number; sideways?: boolean; /** バトルの結果で破壊される */ inBattle?: boolean; /** 身代わり能力で破壊される */ substitute?: boolean }
+  | { kind: 'leave'; effectSource?: string; spareAsked?: boolean; /** 「かわりにマナに置くか」を聞いた */ foeManaAsked?: boolean; by?: string; /** 効果で離れる時、その効果を使ったプレイヤー */ byPlayer?: PlayerId; tapped?: boolean; faceDown?: boolean; faceUp?: boolean; shieldTop?: boolean; /** これらのうちシールドゾーンにあるカードの上に重ねる（なければ新しいシールド） */ pile?: string[]; iid: string; to: ZoneName; cause: LeaveCause; toTop?: boolean; replaced?: string[]; confirmed?: string; chosen?: string; deckPos?: number; sideways?: boolean; /** バトルの結果で破壊される */ inBattle?: boolean; /** 身代わり能力で破壊される */ substitute?: boolean }
   /** 自動フェイズを進める（開始時誘発などを解決してから次へ） */
   | { kind: 'phase'; phase: Phase }
   /** ターン終了時の後片付けと手番の交代（追加ターンを含む） */
@@ -416,8 +426,14 @@ export interface CombatState {
   target: AttackTarget;
   /** ブロックしたクリーチャー */
   blocker?: string;
+  /** プレイヤーへの攻撃がブロックされた */
+  playerBlocked?: boolean;
+  /** ブロックしてもバトルをしない（skipBattle） */
+  noBattle?: boolean;
   /** 必ずこのクリーチャーがブロックする */
   forcedBlocker?: string;
+  /** forcedBlocker のほかにはブロックされない */
+  onlyForced?: boolean;
   /** S級侵略：攻撃する時に墓地・マナゾーン・バトルゾーンにあったS級侵略のカード */
   sClassEligible?: string[];
 }
@@ -495,6 +511,8 @@ export interface GameState {
   inExtraTurn?: boolean;
   /** 効果で直前に選んだ（動かした）カード（「それ」「その捨てたカード」で指す） */
   lastChosen?: string[];
+  /** 直前のバトルの結果で負けたクリーチャー */
+  lastBattleLosers?: string[];
   log: LogEntry[];
   winner: PlayerId | null;
   gameOverReason: string | null;
@@ -528,7 +546,7 @@ export type Action =
   /** クロスギアを、コストを支払って自分のクリーチャーにクロスする（付け替える） */
   | { type: 'CROSS'; player: PlayerId; iid: string; target: string; manaIids?: string[] }
   /** 「攻撃するかわりに、タップして次の能力を使ってもよい」：このクリーチャー（またはクロスしたクロスギア）の能力を使う */
-  | { type: 'TAP_ABILITY'; player: PlayerId; iid: string }
+  | { type: 'TAP_ABILITY'; player: PlayerId; iid: string; /** 能力を使わせるカード（省略：自分かクロスギアの能力。なければ使わせてくれる最初のカード） */ via?: string }
   /** ループ証明（loop.ts）：記録開始 → 1周分を操作 → 証明 → 相手の承認 → 勝敗がつくまでくり返す */
   | { type: 'LOOP_START'; player: PlayerId }
   | { type: 'LOOP_PROVE'; player: PlayerId }

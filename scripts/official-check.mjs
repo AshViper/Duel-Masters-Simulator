@@ -23,7 +23,8 @@ async function details(set) {
   for (let page = 1, last = 1; page <= last; page++) {
     const r = await dm.searchOfficial({ products: set, sort: 'release_new', page });
     last = r.lastPage;
-    for (const { id } of r.cards) cache.cards[id] ??= await dm.fetchOfficialDetail(id);
+    // 公式の壊れた項目（dmrp07-s06$ のような記号入りのID）は中身がないので飛ばす
+    for (const { id } of r.cards) if (/^[\w-]+$/.test(id)) cache.cards[id] ??= await dm.fetchOfficialDetail(id);
     writeFileSync(file, JSON.stringify(cache));
   }
   cache.complete = Object.keys(cache.cards).length > 0;
@@ -41,15 +42,25 @@ if (args.includes('--text')) {
   sets.length = 0;
 }
 
+const { parseAbilityText: parseLine } = await load('/src/core/cards/textParser.ts');
+const faceManual = (a, type) => {
+  const p = parseLine(a, /呪文/.test(type) ? 'spell' : /クリーチャー/.test(type) ? 'creature' : 'other');
+  return p.manualLines.length > 0 || JSON.stringify(p).includes('"type":"manual"');
+};
+
 for (const set of sets) {
   const found = new Map(); // 手動の文 -> カード
   const all = await details(set);
   let bad = 0;
   for (const d of all) {
+    // 公式の詳細ページが空のカードは調べようがないので、番号だけ出して飛ばす
+    if (!d.faces.length) { console.log(`(公式ページが空: ${d.id})`); continue; }
     const card = convertOfficialCard(d);
     if (card.support === 'full') continue;
     bad++;
-    const lines = manualLines(card);
+    let lines = manualLines(card);
+    // 裏面など、行が特定できない時は面ごとに読み直して探す
+    if (!lines.length) lines = d.faces.flatMap((f) => f.abilities.filter((a) => faceManual(a, f.type)).map((a) => `[${f.name}] ${a}`));
     for (const l of lines.length ? lines : [`(手動の行が特定できない ${d.id})`]) {
       if (!found.has(l)) found.set(l, `${card.name}〔${d.id}〕`);
     }

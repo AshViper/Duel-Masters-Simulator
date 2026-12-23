@@ -11,6 +11,16 @@ import { REST_J } from './officialRestJ';
 import { REST_K } from './officialRestK';
 import { REST_L } from './officialRestL';
 import { REST_DMC } from './officialRestDmc';
+import { REST_X } from './officialRestX';
+import { REST_M } from './officialRestM';
+import { REST_EX18 } from './officialRestEx18';
+import { REST_N } from './officialRestN';
+import { REST_EX17 } from './officialRestEx17';
+import { REST_EX10 } from './officialRestEx10';
+import { REST_EX12 } from './officialRestEx12';
+import { REST_EX14 } from './officialRestEx14';
+import { REST_EX15 } from './officialRestEx15';
+import { REST_EX16 } from './officialRestEx16';
 import { TRIGGER_EVENTS, type HandTrigger, type AltPlay, type CardDefinition, type CardFilter, type Condition, type EffectDef, type Keywords, type ReplacementAbility, type StaticAbility, type TriggeredAbility } from './types';
 
 export interface LineDef {
@@ -28,6 +38,8 @@ export interface LineDef {
   foeCostCut?: boolean;
   condCost?: CardDefinition['condCost'];
   evolveSpec?: CardDefinition['evolveSpec'];
+  neoEvolution?: CardFilter;
+  neoCostReduce?: number;
   summonFrom?: CardDefinition['summonFrom'];
   /** メモ（どのカードの文か、など。処理には使わない） */
   note?: string;
@@ -86,6 +98,16 @@ export const BUILT_IN_LINE_DEFS: LineDefs = {
   ...REST_J,
   ...REST_K,
   ...REST_L,
+  ...REST_X,
+  ...REST_M,
+  ...REST_EX18,
+  ...REST_N,
+  ...REST_EX17,
+  ...REST_EX16,
+  ...REST_EX15,
+  ...REST_EX14,
+  ...REST_EX12,
+  ...REST_EX10,
   ...REST_DMC,
   'このクリーチャーの攻撃の終わりに、自分のマナゾーンにあるカードの枚数よりコストが小さい、進化ではないクリーチャーを1体、自分のマナゾーンから出してもよい。': {
     note: '轟腕のR ダグラジャパニカン',

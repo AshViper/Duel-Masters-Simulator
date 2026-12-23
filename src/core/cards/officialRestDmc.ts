@@ -283,7 +283,7 @@ export const REST_DMC: LineDefs = {
   'バトルゾーンにある自分のドラゴンとフェニックスは、タップされていないクリーチャーを攻撃できる。': statics(grant({ attackUntapped: true }, { owner: 'self', filter: { races: ['ドラゴン', 'フェニックス'] } })),
   'このクリーチャーがバトルゾーンを離れる時、かわりに自分の墓地またはマナゾーンから火のクリーチャーを好きな数、手札に戻してもよい。そうした場合、このクリーチャーを山札に戻し、シャッフルする。': instead({ event: 'leaveBattle', instead: 'toDeckShuffle', optional: true, then: [{ type: 'move', target: { ...upTo(mine('graveyard', 99, { ...creature, civilization: 'fire' })), extraZones: ['mana'] }, to: 'hand' }] }),
   '自分の多色クリーチャーは、シールドをさらに１枚ブレイクする。': statics(grant({ extraBreak: 1 }, { owner: 'self', filter: { multicolor: true } })),
-  'このクリーチャーをバトルゾーンに出した時、バトルゾーンにある自分の、ミステリー・トーテム以外の種族１種類につき１枚、カードを引いてもよい。': mayEnter({ type: 'repeat', per: { who: 'self', zone: 'battle', filter: creature, distinctRaces: { except: 'ミステリー・トーテム' } }, unit: 1, effects: [{ type: 'draw', count: 1 }] }),
+  'このクリーチャーをバトルゾーンに出した時、バトルゾーンにある自分の、ミステリー・トーテム以外の種族１種類につき１枚、カードを引いてもよい。': mayEnter({ type: 'repeat', per: { who: 'self', zone: 'battle', filter: creature, distinctRaces: { exceptRace: 'ミステリー・トーテム' } }, unit: 1, effects: [{ type: 'draw', count: 1 }] }),
   '相手のシールドが１枚もない時、このクリーチャーは攻撃することができない。': statics(grant({ cannotAttack: true }, self, count({ who: 'opponent', zone: 'shield' }, '<=', 0))),
   '自分のドラゴンが攻撃する時、自分の山札の上から１枚目を表向きにしてもよい。そうした場合、そのカードがドラゴンであれば手札に加え、ドラゴンでなければマナゾーンに置く。': on(
     ...(['onAttack', 'onOtherAttack'] as const).map((w): TriggeredAbility => ({
@@ -304,10 +304,6 @@ export const REST_DMC: LineDefs = {
   '自分のマナゾーンのカードがすべて火のカードであれば、このクリーチャーのパワーは+1000され、「スピードアタッカー」を得る。(「スピードアタッカー」を得たクリーチャーは召喚酔いしない)': statics(
     { type: 'powerMod', amount: 1000, appliesTo: self, condition: manaAll('fire') },
     grant({ speedAttacker: true }, self, manaAll('fire')),
-  ),
-  '自分のマナゾーンのカードがすべて自然のカードであれば、このクリーチャーのパワーは+4000され、「W・ブレイカー」を得、パワー5000以下のクリーチャーにブロックされない。': statics(
-    { type: 'powerMod', amount: 4000, appliesTo: self, condition: manaAll('nature') },
-    grant({ breaker: 2, unblockableByPowerAtMost: 5000 }, self, manaAll('nature')),
   ),
   '相手のターン中、このクリーチャーが自分の手札から捨てられる時、墓地に置くかわりにバトルゾーンに出してもよい。': { keywords: { discardToBattle: 'may' } },
   'このクリーチャーをバトルゾーンに出した時、そのターン、バトルゾーンにある自分のクリーチャーはすべて「スピードアタッカー」と「スレイヤー」を得る。そのターン中、それらのクリーチャーが破壊される時、墓地に置くかわりに自分のマナゾーンに置く。': enter({ type: 'grantKeyword', target: mine('battle', 'all', creature), keywords: { speedAttacker: true, slayer: true, destroyToMana: true } }),

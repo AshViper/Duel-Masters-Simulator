@@ -208,7 +208,7 @@ describe('手札にある間の誘発・攻撃まわりの条件', () => {
   const revenge = mk('h-20', ['リベンジ・チャンス：各ターンの終わりに、相手の、コスト９以上またはパワー15000以上のクリーチャーがあれば、このクリーチャーをコストを支払わずに召喚してもよい。'], { cost: '7' });
   const big = mk('h-21', [], { cost: '9', power: '2000' });
   const climax = mk('h-22', ['クライマックス・ドロン・ゴー：自分のエグザイル・クリーチャーが破壊された時、このクリーチャーを自分の手札からバトルゾーンに出してもよい。'], { cost: '8' });
-  const exile = mk('h-23', [], { race: 'エグザイル・クリーチャー' });
+  const exile = mk('h-23', [], { type: 'エグザイル・クリーチャー' });
   const zero = mk('h-24', ['侵略ZERO：相手のターンの終わりに、そのターン、相手のクリーチャーがコストを支払わずに出ていたら、この呪文を自分の手札からコストを支払わずに唱えてもよい。', 'カードを２枚引く。'], { type: '呪文', power: '', cost: '0' });
   const untapAfter = mk('h-25', ['各ターン、このクリーチャーがはじめて攻撃する時、その攻撃の後、このクリーチャーをアンタップする。']);
   const firstAtk = mk('h-26', ['自分のクリーチャーが攻撃する時、それがこのターン最初の攻撃なら、カードを１枚引く。']);
@@ -238,7 +238,7 @@ describe('手札にある間の誘発・攻撃まわりの条件', () => {
   it('読み取り：すべて自動になる', () => {
     for (const c of [revenge, climax, zero, untapAfter, firstAtk]) expect([c.id, c.support]).toEqual([c.id, 'full']);
     expect(revenge.handTriggers?.[0].when).toBe('anyTurnEnd');
-    expect(climax.handTriggers).toEqual([{ when: 'ownDestroyed', filter: { race: 'エグザイル' } }]);
+    expect(climax.handTriggers).toEqual([{ when: 'ownDestroyed', filter: { typeLabelIncludes: 'エグザイル' } }]);
     expect(zero.handTriggers?.[0]).toMatchObject({ when: 'opponentTurnEnd', condition: { type: 'enteredFreeThisTurn', who: 'opponent' } });
   });
 

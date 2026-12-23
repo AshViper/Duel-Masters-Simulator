@@ -3,12 +3,16 @@
 // 読み取れない能力は「手動処理」として残す（誤って自動処理しないため）。
 import type { OfficialCardDetail, OfficialCardFace } from '../../server/dmOfficial';
 import { isCreatureType, type CardDefinition, type CardType, type Civilization, type Condition, type EffectDef, type ForbiddenSide, type PsychicSide, type SupportLevel, type TwinSide } from './types';
+import { classicFix, classicText } from './officialClassic';
 import { parseAbilityText, type ParsedAbilities } from './textParser';
 
 export const OFFICIAL_PREFIX = 'dm:';
 export const OFFICIAL_SET_PREFIX = '公式 ';
 
 const CIV_MAP: Record<string, Civilization> = { 光: 'light', 水: 'water', 闇: 'darkness', 火: 'fire', 自然: 'nature', ゼロ: 'zero', 無色: 'zero' };
+
+/** 「墓地に置く」が「破壊する」の意味で書かれている商品（DM-01〜09） */
+const CLASSIC_ID = new RegExp(`^${OFFICIAL_PREFIX}dm0[1-9]-`, 'i');
 
 export function officialCardId(id: string): string {
   return OFFICIAL_PREFIX + id;
@@ -34,15 +38,19 @@ function parseCivs(s: string): Civilization[] {
 
 const DUELISTS = ['シュタイン', 'バンキッシュ', 'キサラギ', 'ミロク', 'フィオナ'];
 
-function mapType(label: string, hasPower: boolean): CardType {
+function mapType(label: string, hasPower: boolean, twoFaced = false): CardType {
   // D2フィールド・最終禁断フィールドなどのフィールド（禁断の鼓動は別に扱う）
   if (label.includes('フィールド')) return 'field';
+  // 片面だけの禁断の鼓動（《禁断 ～解放せしX～》）：手札から出す置き物
+  if (label.includes('鼓動') && !twoFaced) return 'field';
   // デュエリスト：バトルゾーンに出る、クリーチャーではない置き物
   if (label === 'デュエリスト') return 'field';
   // ドラグハート（ウエポン・フォートレス）：クリーチャーではない置き物。裏面のクリーチャー側は龍解した後に使う
   if (label.includes('ドラグハート') && !label.includes('クリーチャー')) return 'field';
   // クロスギア：バトルゾーンに置く、クリーチャーではない置き物（クリーチャーにクロスして使う）
   if (label.includes('クロスギア')) return 'field';
+  // Artifact：クリーチャーではない置き物。土地：マナゾーンに置いて使うカード（バトルゾーンには出ない）
+  if (label.includes('Artifact') || label === '土地') return 'field';
   // オーラ：自分のクリーチャーに付ける置き物。書かれたパワーは付けたクリーチャーに加える（「オーラ/クリーチャー」はクリーチャー）
   if (label.includes('オーラ') && !label.includes('クリーチャー')) return 'field';
   // タマシード（「タマシード/クリーチャー」はクリーチャーとして扱う）
@@ -98,7 +106,7 @@ export function convertOfficialCard(d: OfficialCardDetail): CardDefinition {
   if (!main) throw new Error('カード情報を読み取れませんでした');
   const power = parseNumber(main.power);
   const typeLabel = main.type || '不明';
-  const type = mapType(typeLabel, power !== undefined);
+  const type = mapType(typeLabel, power !== undefined, !!d.faces[1]);
   const set = main.packName.match(/\(?\s*([A-Za-z0-9-]+)/)?.[1];
 
   // ハイパー化のカードは、2面目が同じ名前のクリーチャー（ハイパーモード）
@@ -121,7 +129,7 @@ export function convertOfficialCard(d: OfficialCardDetail): CardDefinition {
       }
     : undefined;
   // サイキック・クリーチャー：2面目は覚醒・覚醒リンクした後のクリーチャー
-  const psychicFace = !hyperFace && !forbiddenFace && /サイキック|ドラグハート|デュエルメイト/.test(typeLabel) && d.faces[1] && /クリーチャー|ウエポン|クロスギア/.test(d.faces[1].type) ? d.faces[1] : undefined;
+  const psychicFace = !hyperFace && !forbiddenFace && /サイキック|ドラグハート|デュエルメイト/.test(typeLabel) && d.faces[1] && /クリーチャー|ウエポン|クロスギア|サイキック・フィールド/.test(d.faces[1].type) ? d.faces[1] : undefined;
   const psychic: PsychicSide | undefined = psychicFace
     ? {
         back: {
@@ -290,7 +298,9 @@ export function applyParsedEffects(card: CardDefinition): CardDefinition {
   if (card.type === 'spell' && card.typeLabel?.includes('タマシード') && !card.typeLabel.includes('クリーチャー')) card = { ...card, type: 'tamaseed', power: undefined };
   // 禁断の鼓動：決まった文はエンジンが処理し、裏側（禁断クリーチャー）の能力も読む
   const isForbidden = !!card.forbidden;
-  const main = parseAbilityText(mainFaceText(card), faceKind(card));
+  const classic = CLASSIC_ID.test(card.id);
+  const parsed = parseAbilityText(classic ? classicText(mainFaceText(card)) : mainFaceText(card), faceKind(card));
+  const main = classic ? classicFix(parsed, card.name) : parsed;
   const fParsed = card.forbidden ? parseAbilityText(card.forbidden.creature.text, 'creature') : undefined;
   const finalSide = card.forbidden ? finalForbidden(card.text) : undefined;
   const forbidden: ForbiddenSide | undefined = card.forbidden

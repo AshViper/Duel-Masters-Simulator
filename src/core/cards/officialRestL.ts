@@ -38,7 +38,7 @@ export const REST_L: LineDefs = {
   'このクリーチャーが攻撃する時、自分の他のクリーチャーを好きな数タップしてもよい。こうしてタップしたクリーチャー１体につき、このターン、このクリーチャーのパワーは+5000され、シールドをさらに１つブレイクする。攻撃の後、このクリーチャーがこの攻撃でブレイクしたシールド１つにつき、これよりパワーが小さい相手のクリーチャーを１体、破壊する。': on({
     when: 'onAttack',
     effects: [
-      { type: 'tap', target: { owner: 'self', zone: 'battle', count: 99, upTo: true, filter: { ...creature, excludeSelf: true, tapped: false } } },
+      { type: 'tap', target: { owner: 'self', zone: 'battle', count: 99, upTo: true, filter: { ...creature, excludeSelf: true, untapped: true } } },
       per('chosen', { type: 'powerMod', target: 'self', amount: 5000 }, { type: 'grantKeyword', target: 'self', keywords: { extraBreak: 1 } }),
       { type: 'afterAttack', effects: [per('brokeThisAttack', { type: 'destroy', target: foe(1, { ...creature, relativeToSource: { stat: 'power', cmp: 'less' } }) })] },
     ],
