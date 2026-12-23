@@ -65,12 +65,16 @@ export function def(state: GameState, reg: CardRegistry, iid: string): CardDefin
   }
   if (found.keywords?.allCivsInBattleAndGrave && (zone === 'battle' || zone === 'graveyard')) return { ...found, civilizations: ALL_CIVS };
   if (found.keywords?.allCivsInBattle && zone === 'battle') return { ...found, civilizations: ALL_CIVS };
-  if ((zone === 'battle' || zone === 'deck') && state.players[state.cards[iid].owner].zones.battle.some((b) => (baseDef(state, reg, b).statics ?? []).some((st) => st.type === 'allCivsBattleDeck'))) found = { ...found, civilizations: ALL_CIVS };
+  if ((zone === 'battle' || zone === 'deck') && state.players[state.cards[iid].owner].zones.battle.some((b) => reg[state.cards[b].cardId]?.statics?.some((st) => st.type === 'allCivsBattleDeck'))) found = { ...found, civilizations: ALL_CIVS };
   if (found.races.includes('サバイバー') && isCreatureType(found.type)) {
     const granter = state.players[state.cards[iid].owner].zones.battle.map((b) => baseDef(state, reg, b)).find((d) => d.keywords?.superSurvivor);
     // oS能力＝サバイバーの能力。手札などでも意味があるのは、出し方とシールドゾーンから召喚する能力
     const add = granter?.survivor;
     if (add) return { ...found, altPlays: [...(found.altPlays ?? []), ...(add.altPlays ?? []).filter((a) => !found.altPlays?.some((b) => b.name === a.name))], galaxyReturn: found.galaxyReturn || add.galaxyReturn };
+  }
+  if (zone !== 'battle' && isCreatureType(found.type)) {
+    for (const b of state.players[state.cards[iid].owner].zones.battle)
+      for (const st of reg[state.cards[b].cardId]?.statics ?? []) if (st.type === 'addRace' && st.allZones && !found.races.includes(st.race)) found = { ...found, races: [...found.races, st.race] };
   }
   // 「自分の〜のクリーチャーはすべて、種族に〜を追加する」（def を呼び直さないように baseDef で見る）
   // 「バトルゾーンと墓地にある」種族の追加は、墓地のカードにも働く
@@ -429,6 +433,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.raceOfSource && !(source && d.races.some((r) => def(state, reg, source).races.includes(r)))) return false;
   if (f.exShieldOnly && !inst.exShield) return false;
   if (f.lowestCost && d.cost > Math.min(...(inst.zone === 'battle' ? battleCards(state, reg, inst.owner) : state.players[inst.owner].zones[inst.zone].filter((x) => isCreatureType(def(state, reg, x).type))).map((x) => def(state, reg, x).cost))) return false;
+  if (f.highestCost && d.cost < Math.max(...state.players[inst.owner].zones[inst.zone as 'hand'].map((x) => def(state, reg, x).cost))) return false;
   if (f.costInChosen && !(state.lastChosen ?? []).some((x) => def(state, reg, x).cost === d.cost)) return false;
   if (f.openCard && !(inst.zone === 'battle' || (inst.zone === 'shield' && inst.faceUp) || (inst.zone === 'mana' && inst.faceUp !== false))) return false;
   if (f.costParity !== undefined && d.cost % 2 !== f.costParity) return false;
@@ -1485,6 +1490,7 @@ export function countQuantity(state: GameState, reg: CardRegistry, controller: P
     return players.reduce<number>((a, p) => a + (state.usedThisTurn ?? []).filter((k) => k.startsWith(`${key}:${p}:`)).map((k) => k.slice(key.length + 3)).filter((x) => state.cards[x] && matchFilter(state, reg, x, q.filter)).length, 0);
   }
   if (q.attackedCreatures) return new Set((state.usedThisTurn ?? []).filter((k) => k.startsWith('atk:'))).size;
+  if (q.inChosen && q.distinctCivs) return new Set((state.lastChosen ?? []).filter((x) => state.cards[x]).flatMap((x) => def(state, reg, x).civilizations).filter((c) => c !== 'zero')).size;
   if (q.inChosen) return (state.lastChosen ?? []).reduce((a, x) => a + (state.cards[x]?.zone === 'battle' ? state.cards[x].under.length + 1 : 0), 0);
   if (q.attacksThisTurn) return players.reduce<number>((a, p) => a + (state.players[p].attacksThisTurn ?? 0), 0);
   if (q.discardedThisTurn) return players.reduce<number>((a, p) => a + (state.players[p].discardedThisTurn ?? 0), 0);
@@ -1661,6 +1667,8 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
     }
     case 'underHas':
       return !!source && !!state.cards[source]?.under.some((u) => matchFilter(state, reg, u, c.filter, source));
+    case 'chosenLostBattle':
+      return (state.lastChosen ?? []).some((x) => state.lastBattleLosers?.includes(x));
     case 'leftTapped':
       return !!source && !!state.cards[source]?.leftTapped;
     case 'manaMoreThanFoe':

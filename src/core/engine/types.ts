@@ -173,7 +173,7 @@ export interface PlayerState {
   /** このターン、次に召喚するクリーチャーのコスト軽減（召喚したら消える） */
   /** このターン、次に使うカードの軽減（重ねがけする。使ったら消える） */
   useDiscounts?: { amount: number; min: number; civ?: import('../cards/types').Civilization; altName?: string; spellOnly?: boolean; turn: number }[];
-  nextSummonDiscount?: { amount: number; min: number; filter?: import('../cards/types').CardFilter; grant?: Partial<import('../cards/types').Keywords>; turn: number };
+  nextSummonDiscount?: { amount: number; min: number; filter?: import('../cards/types').CardFilter; grant?: Partial<import('../cards/types').Keywords>; then?: import('../cards/types').EffectDef[]; turn: number };
   /** 残りの追加ターン数 */
   /** とばすターンの残り */
   skipTurns?: number;
@@ -507,6 +507,8 @@ export interface GameState {
   inExtraTurn?: boolean;
   /** 効果で直前に選んだ（動かした）カード（「それ」「その捨てたカード」で指す） */
   lastChosen?: string[];
+  /** 直前のバトルの結果で負けたクリーチャー */
+  lastBattleLosers?: string[];
   log: LogEntry[];
   winner: PlayerId | null;
   gameOverReason: string | null;

@@ -84,6 +84,8 @@ export interface CardFilter {
   costInChosen?: boolean;
   /** 持ち主のクリーチャーの中でコストが一番小さい */
   lowestCost?: boolean;
+  /** そのゾーンにあるカードの中で、コストが一番大きい */
+  highestCost?: boolean;
   /** 「EXライフ」でシールド化したシールド */
   exShieldOnly?: boolean;
   /** 効果の発生源と同じ種族を持つ */
@@ -476,6 +478,8 @@ export type Condition =
   | { type: 'soulKinds'; min: number }
   /** バトルゾーンを離れた時、タップしていた */
   | { type: 'leftTapped' }
+  /** 直前のバトルで、選んだクリーチャーが負けた */
+  | { type: 'chosenLostBattle' }
   /** 自分のマナゾーンのカードが相手より多い */
   | { type: 'manaMoreThanFoe' }
   /** 自分のクリーチャーのパワーが一番大きい（同じ値でもよい） */
@@ -685,7 +689,7 @@ export type EffectDef =
   /** 相手の超GRの上から1枚目を持ち主のマナゾーンに置く */
   | { type: 'grTopToMana' }
   /** 「このターン、次に召喚する自分のクリーチャーのコストをN少なくする」。grant はそのクリーチャーがこのターン得る能力 */
-  | { type: 'nextSummonDiscount'; amount: number; min: number; /** このクリーチャーだけ */ filter?: CardFilter; grant?: Partial<Keywords> }
+  | { type: 'nextSummonDiscount'; amount: number; min: number; /** このクリーチャーだけ */ filter?: CardFilter; grant?: Partial<Keywords>; /** そのクリーチャーを召喚した時に、そのクリーチャー自身の能力として行う */ then?: EffectDef[] }
   /** 「相手は〜してもよい」：相手が選んで、相手が行う（effects は相手から見た効果） */
   | { type: 'opponentMay'; effects: EffectDef[]; /** 使うか聞かずに相手が行う（中の効果で選ばなければ使わなかったことになる） */ noAsk?: boolean }
   /** keepChosen: 「直前に選んだカード」を変えない（後の「こうして捨てたら」が指し続ける） */
@@ -768,7 +772,7 @@ export type EffectDef =
       /** 残りをタップして置く（「残りをタップしてマナゾーンに置く」） */
       restTapped?: boolean;
       /** 出したカードに与える能力（「このターン、それらのドラゴンに「スピードアタッカー」を与える」） */
-      pickGrant?: { keywords: Keywords };
+      pickGrant?: { keywords: Keywords; untilNextTurn?: boolean };
       /** 出したクリーチャーの上に、手札にあるこのカードを進化として置く（「バトルゾーンに出し、このクリーチャーをその上に置く」） */
       evolveSelfOnto?: boolean;
     }
@@ -1545,7 +1549,7 @@ export type StaticAbility = (
   /** クリーチャーはパワーではなくコストを比べてバトルする */
   | { type: 'compareCostInBattle' }
   /** 自分のその文明のクリーチャーすべてに種族を追加する */
-  | { type: 'addRace'; /** これを装備したクリーチャーにだけ */ equipped?: boolean; civilization?: Civilization; maxCost?: number; /** 相手のクリーチャーにも */ both?: boolean; race: string; ofRace?: string; alsoGrave?: boolean }
+  | { type: 'addRace'; /** これを装備したクリーチャーにだけ */ equipped?: boolean; civilization?: Civilization; maxCost?: number; /** 相手のクリーチャーにも */ both?: boolean; race: string; ofRace?: string; alsoGrave?: boolean; /** すべてのゾーンの自分のクリーチャー */ allZones?: boolean }
   /** 自分のシールドがブレイクされる時、手札に加えるかわりに墓地に置いてもよい。置いたカードのどれかと同じコストの filter に合うカードを、超次元ゾーンから1体出す */
   | { type: 'brokenToGraveSummon'; filter: CardFilter }
   /** 相手は「Dスイッチ」を使えない */
@@ -1607,7 +1611,7 @@ export type StaticAbility = (
   /** 自分のシールドゾーンにある、条件に合うカードに「G・ストライク」を与える */
   | { type: 'gStrikeGrant'; filter: CardFilter }
   /** 自分の要塞化された（城が付いた）シールドはブレイクされない */
-  | { type: 'fortifiedUnbreakable' }
+  | { type: 'fortifiedUnbreakable'; /** 要塞化に限らず、すべてのシールド */ all?: boolean }
   /** 横向きのカードが相手の超GRから離れた時、相手はゲームに負ける */
   | { type: 'grSidewaysLoses' }
   /** 「自分のシールドゾーンから手札に加えるドラゴンすべてに「S・トリガー」を与える」：filter に合うカード（表の面）が S・トリガーを得る */
@@ -1638,7 +1642,7 @@ export type StaticAbility = (
   | { type: 'ignoreBreakers'; all?: boolean; }
   /** 相手のクリーチャーが攻撃する時に起きる効果（期限つきで turnStatic に積む） */
   /** anyPlayer: 自分のクリーチャーが攻撃する時にも */
-  | { type: 'onOpponentAttack'; effects: EffectDef[]; anyPlayer?: boolean; /** 自分のクリーチャーが攻撃する時だけ */ ownOnly?: boolean; /** 自分（プレイヤー）が攻撃される時だけ */ atPlayer?: boolean }
+  | { type: 'onOpponentAttack'; effects: EffectDef[]; anyPlayer?: boolean; /** 自分のクリーチャーが攻撃する時だけ */ ownOnly?: boolean; /** 自分（プレイヤー）が攻撃される時だけ */ atPlayer?: boolean; /** turnStatic で使い、直前に選んだクリーチャーが攻撃する時だけ */ chosenOnly?: boolean; iids?: string[] }
   /** 「各ターン、はじめて自分の[OL]能力を使った時、それをもう一度使ってもよい」 */
   | { type: 'repeatFirstOl' }
   /** 「相手の呪文によって、自分の（filter に合う）クリーチャーは離れない」 */
@@ -1909,6 +1913,8 @@ export interface Keywords {
   godSlayer?: boolean;
   /** バトルに勝ったら破壊される */
   suicideOnWin?: boolean;
+  /** 自分のマナゾーンか墓地に同じ名前のカードが2枚以上あれば、このクリーチャーを破壊する */
+  suicideOnTwins?: boolean;
   /** すべてのバトルに勝つ */
   winsAllBattles?: boolean;
   /** バトル中だけパワーに加える */
