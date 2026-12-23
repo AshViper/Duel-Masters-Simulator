@@ -335,6 +335,7 @@ const eitherAttacked = (min: number): Condition => ({ type: 'or', conditions: ([
 const THIS_TURN = '(?:(?:この|その)ターン中?に?、?)';
 
 /** 「〜なら、」「〜あれば、」：文の頭の条件（1つ） */
+const permanent = (maxCost: number): CardFilter => ({ maxCost, anyOf: [{ cardType: 'creature' }, { cardType: 'evolution' }, { cardType: 'tamaseed' }] });
 const CONDITIONS: [RegExp, (m: M) => Condition | null][] = [
   // シビルカウント
   [/^(?:シビルカウント\d+[:：])?自分の(光|水|闇|火|自然)のクリーチャーまたは\1のタマシードが合計(\d+)つ以上(あれば|なければ)$/, (m) => {
@@ -470,6 +471,16 @@ const FOE: TargetSpec = { owner: 'opponent', zone: 'battle', count: 1 };
 const DEST: Record<string, MoveDest> = { 出す: 'battle', 手札に戻す: 'hand', 手札に加える: 'hand', マナゾーンに置く: 'mana' };
 
 const SENTENCES: [RegExp, (m: M) => EffectDef[] | null][] = [
+  [/^コスト(\d+)以下のクリーチャー1体またはタマシードを1枚、自分の手札から出(す|してもよい)$/,
+    (m) => [{ type: 'move', target: { owner: 'self', zone: 'hand', count: 1, ...(m[2] === 'す' ? {} : { upTo: true }), filter: permanent(n(m[1])) }, to: 'battle' }]],
+  [/^相手の、?コスト(\d+)以下のクリーチャー1体またはタマシードを1枚、シールド化する$/,
+    (m) => [{ type: 'move', target: { owner: 'opponent', zone: 'battle', count: 1, element: true, filter: permanent(n(m[1])) }, to: 'shield' }]],
+  [/^相手の、?コスト(\d+)以下のクリーチャー1体またはタマシードを1枚、持ち主の手札に戻す$/,
+    (m) => [{ type: 'move', target: { owner: 'opponent', zone: 'battle', count: 1, element: true, filter: permanent(n(m[1])) }, to: 'hand' }]],
+  [/^相手の、?コスト(\d+)以下のクリーチャー1体またはタマシードを1枚選ぶ。相手はそれをマナゾーンに置く$/,
+    (m) => [{ type: 'move', target: { owner: 'opponent', zone: 'battle', count: 1, element: true, filter: permanent(n(m[1])) }, to: 'mana' }]],
+  [/^このターン、次に出た自分のクリーチャーに、このターンの終わりまで「(スピードアタッカー|マッハファイター)」を与える$/,
+    (m) => [{ type: 'nextSummonDiscount', amount: 0, min: 1, grant: m[1] === 'マッハファイター' ? { machFighter: true } : { speedAttacker: true } }]],
   [/^自分のクリーチャーとタマシードをすべてアンタップする$/, () => [{ type: 'untap', target: { owner: 'self', zone: 'battle', count: 'all', element: true } }]],
   [/^相手のコスト(\d+)以下の、クリーチャー1体またはタマシードを1枚、破壊する$/, (m) => [{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, element: true, filter: { maxCost: n(m[1]), anyOf: [{ cardType: 'creature' }, { cardType: 'evolution' }, { cardType: 'tamaseed' }] } } }]],
   [/^クリーチャーを2体選ぶ。この2体をバトルさせる$/, () => [{ type: 'fightPair', target: { owner: 'any', zone: 'battle', count: 2, filter: { cardType: 'creature' } } }]],
@@ -1244,6 +1255,25 @@ const CIV_JA: Record<string, 'light' | 'water' | 'darkness' | 'fire' | 'nature'>
 /** 25ex3 の下書き用 */
 const SPELL = (effects: EffectDef[]): LineDef => ({ abilities: [{ when: 'onCast', effects }] });
 const LINES: LineRule[] = [
+// 22rp1
+[/^このクリーチャーが攻撃する時、(相手の、コスト\d+以下のクリーチャー1体またはタマシードを1枚選ぶ。相手はそれをマナゾーンに置く)$/, (m) => {
+  const effects = officialSentence(m[1]);
+  return effects && { abilities: [{ when: 'onAttack', effects }] };
+}],
+// 「または」を含む呪文の1文は、行全体で読む
+[/^(?:相手の、?)?コスト\d+以下のクリーチャー1体またはタマシードを1枚(?:選ぶ。相手はそれをマナゾーンに置く|、(?:自分の手札から出す|シールド化する|持ち主の手札に戻す))$/, (m) => {
+  const effects = officialSentence(m[0]);
+  return effects && SPELL(effects);
+}],
+[/^このタマシードまたは、名前に《(.+?)》とある自分の他のタマシードが出た時、(.+)$/, (m) => {
+  const p = parseAbilityText('このクリーチャーが出た時、' + m[2] + '。', 'creature');
+  if (p.manualLines.length || p.abilities.length !== 1) return null;
+  const { effects, optional } = p.abilities[0];
+  const rest = { effects, ...(optional ? { optional } : {}) };
+  return { abilities: [{ when: 'onSummon', ...rest }, { when: 'onOtherSummon', who: 'self', filter: { cardType: 'tamaseed', nameIncludes: m[1] }, ...rest }] };
+}],
+[/^自分のマナゾーンにカードが(\d+)枚以上あれば、このクリーチャーを\s*\[ff(\d+)\]支払って召喚してもよい。そうしたら、このターンの終わりにこのクリーチャーを破壊し、(?:その後、)?カードを1枚引く$/,
+  (m) => ({ altPlays: [{ name: '軽減召喚', cost: n(m[2]), condition: cmp('self', 'mana', '>=', n(m[1])), endOfTurn: 'destroyDraw' }] })],
 // 22rp2
 [/^このクリーチャーが出た時、自分の手札が4枚以下なら、5枚になるようカードを引く$/,
   () => ({ abilities: [{ when: 'onSummon', effects: Array.from({ length: 5 }, (): EffectDef => ({ type: 'conditional', condition: cmp('self', 'hand', '<=', 4), then: [{ type: 'draw', count: 1 }] })) }] })],

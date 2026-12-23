@@ -435,7 +435,7 @@ export type Condition =
   | { type: 'attackedWithPower'; who: 'self' | 'opponent'; min: number };
 
 /** バトルゾーンに出したカードを、このターンの終わりにどうするか（deckBottomIfAttacked: そのターン中に攻撃していれば山札の下へ） */
-export type EndOfTurnLeave = 'mana' | 'destroy' | 'deckBottom' | 'deckBottomDraw' | 'deckBottomIfAttacked' | 'hyperspatial' | 'hand';
+export type EndOfTurnLeave = 'destroyDraw' | 'mana' | 'destroy' | 'deckBottom' | 'deckBottomDraw' | 'deckBottomIfAttacked' | 'hyperspatial' | 'hand';
 
 /** 効果でカードを動かす先（deckTop / deckBottom は山札の上 / 下） */
 /** under: 効果の発生源（このクリーチャー）の下に置く */
@@ -1759,7 +1759,7 @@ export interface AltPlay {
   /** パンドラ・シフト：出す（唱える）かわりに、自分の超次元ゾーンに置く */
   toHyperspatial?: boolean;
   /** このターンの終わりに：破壊する／山札の下に置く／山札の下に置いてカードを1枚引く */
-  endOfTurn?: 'destroy' | 'deckBottom' | 'deckBottomDraw' | 'hyperspatial';
+  endOfTurn?: 'destroy' | 'destroyDraw' | 'deckBottom' | 'deckBottomDraw' | 'hyperspatial';
   /** 出したターンにも攻撃できる（アビスラッシュ） */
   speed?: boolean;
   /** 出したターン、プレイヤーを攻撃できる（ナイトラッシュ） */

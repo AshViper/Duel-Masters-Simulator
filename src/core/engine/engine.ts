@@ -642,12 +642,12 @@ export class Ctx {
           if (!l || l.turn !== s.turn) continue;
           // 「そのターン中に攻撃したら、ターンの終わりに山札の下に置く」：攻撃していなければそのまま
           if (l.how === 'deckBottomIfAttacked' && !(s.usedThisTurn ?? []).includes(`atk:${b}`)) continue;
-          if (l.how === 'destroy') s.queue.push({ kind: 'leave', iid: b, to: 'graveyard', cause: 'destroy' });
+          if (l.how === 'destroy' || l.how === 'destroyDraw') s.queue.push({ kind: 'leave', iid: b, to: 'graveyard', cause: 'destroy' });
           else if (l.how === 'mana') s.queue.push({ kind: 'leave', iid: b, to: 'mana', cause: 'effect' });
           else if (l.how === 'hand') s.queue.push({ kind: 'leave', iid: b, to: 'hand', cause: 'effect' });
           else if (l.how === 'hyperspatial') s.queue.push({ kind: 'leave', iid: b, to: 'hyperspatial', cause: 'effect' });
           else s.queue.push({ kind: 'leave', iid: b, to: 'deck', cause: 'effect', toTop: false });
-          if (l.how === 'deckBottomDraw') s.queue.push(...this.effectTasks(s.cards[b].owner, b, [{ type: 'draw', count: 1 }]));
+          if (l.how === 'deckBottomDraw' || l.how === 'destroyDraw') s.queue.push(...this.effectTasks(s.cards[b].owner, b, [{ type: 'draw', count: 1 }]));
         }
         // 終了時の誘発を解決してからターンを渡す
         s.queue.push({ kind: 'turnSwitch' });
