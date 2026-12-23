@@ -3479,7 +3479,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       pendingTap = null;
       const key = [rawLine, ...options.map((o) => `▶${o}`)].join('\n');
       const own = findLineDef(rawLine, options, kind)?.abilities;
-      if (own) {
+      if (own && own.every((a) => a.when !== 'onCast')) {
         result.abilities.push(...own.map((a) => (tap.viaEquip ? { ...a, viaEquip: true } : a)));
         result.parsedLines.push(tap.key, key);
         continue;
