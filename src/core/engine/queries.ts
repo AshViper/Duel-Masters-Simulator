@@ -516,7 +516,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   // 「自分のマナゾーンにあるカードの枚数以下のコストを持つ」：発生源の持ち主から数える
   if (f.maxCostCount) {
     const owner = source && state.cards[source] ? state.cards[source].owner : inst.owner;
-    if (d.cost > countQuantity(state, reg, owner, f.maxCostCount, true, source)) return false;
+    if (d.cost > countQuantity(state, reg, owner, f.maxCostCount, true, source) - (f.maxCostStrict ? 1 : 0)) return false;
   }
   if (f.costBelowCount) {
     const owner = source && state.cards[source] ? state.cards[source].owner : inst.owner;

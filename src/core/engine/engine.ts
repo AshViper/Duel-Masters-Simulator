@@ -4898,7 +4898,8 @@ export class Ctx {
         }
         this.log(`ガチンコ・ジャッジに${wins}回勝った`, controller);
         const foe = other(controller);
-        if (e.per === 'break') this.insertFront(...Array.from({ length: wins }, (): Task => ({ kind: 'breakShields', breaker: controller, source, defender: foe, count: 1 })));
+        if (e.per === 'each') this.insertFront(...this.effectTasks(controller, source, Array.from({ length: wins }, () => e.effects ?? []).flat()));
+        else if (e.per === 'break') this.insertFront(...Array.from({ length: wins }, (): Task => ({ kind: 'breakShields', breaker: controller, source, defender: foe, count: 1 })));
         else if (e.per === 'foeToMana') this.insertFront(...this.effectTasks(controller, source, Array.from({ length: wins }, (): EffectDef => ({ type: 'move', target: { owner: 'opponent', zone: 'battle', extraZones: ['shield'], count: 1, chooser: 'owner' }, to: 'mana' }))));
         else if (wins && e.per === 'huntersOut') this.insertFront(...this.effectTasks(controller, source, [{ type: 'move', target: { owner: 'self', zone: 'graveyard', extraZones: ['mana', 'hand'], count: wins, filter: { cardType: 'creature', race: 'ハンター' } }, to: 'battle' }]));
         else if (wins) this.insertFront(...this.effectTasks(controller, source, [{ type: 'move', target: { owner: 'self', zone: 'hand', count: wins, upTo: true, filter: { civilization: 'light', cardType: 'creature', hasKeyword: 'blocker' } }, to: 'battle' }]));
@@ -5047,12 +5048,12 @@ export class Ctx {
           inst.under = inst.under.filter((x) => x !== u);
           s.cards[u].zone = 'battle';
           // 出す時は、どのゾーンからでもない扱いにするため abyss を通す
-          this.moveCard(u, e.to === 'hand' ? 'hand' : e.to === 'battle' ? 'abyss' : 'graveyard');
+          this.moveCard(u, e.to === 'hand' ? 'hand' : e.to === 'battle' ? 'abyss' : e.to === 'shield' ? 'shield' : 'graveyard');
           if (e.to === 'battle') {
             const t = this.putIntoBattle(u, controller);
             if (t) this.insertFront(t);
           }
-          this.log(`${this.name(source)} の下の ${this.name(u)} を${e.to === 'hand' ? '手札に加えた' : e.to === 'battle' ? 'バトルゾーンに出した' : '墓地に置いた'}`, controller);
+          this.log(`${this.name(source)} の下の ${this.name(u)} を${e.to === 'hand' ? '手札に加えた' : e.to === 'battle' ? 'バトルゾーンに出した' : e.to === 'shield' ? 'シールドゾーンに加えた' : '墓地に置いた'}`, controller);
           this.emit({ type: 'UNDER_LEFT', iid: source, card: u });
         }
         s.lastChosen = picked;

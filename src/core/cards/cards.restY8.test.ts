@@ -8,7 +8,7 @@ const L = lineFinder(REST_Y);
 
 const { T, reg, put, newGame, cast, setup, attack, zone, bodies } = harness({
   sg: c('ごー', ['シールド・ゴー']),
-  buff: c('つよい', L('パワーは+4000され、「W・ブレイカー」を得る'), { power: '3000' }),
+  buff: c('つよい', L('表向きであれば、このクリーチャーのパワーは+4000され、「W・ブレイカー」を得る'), { power: '3000' }),
   keep: c('まもり', L('バトルゾーンにある自分のクリーチャーはすべて「シールド・セイバー」を得る')),
   stay: spell('やまふだ', '自分の山札の上から１枚目を墓地に置く。', { cost: '1' }),
   lock: c('ろっく', L('手札以外のゾーンにカードが置かれる時')),

@@ -370,6 +370,7 @@ export function lineDefKey(line: string, options: string[] = []): string {
 const looseKey = (key: string): string =>
   key
     .replace(/▼/g, '▶')
+    .replace(/このクリーチャーを(召喚して)?バトルゾーンに出した/g, (_m, c?: string) => `このクリーチャーが${c ? '召喚によって' : ''}バトルゾーンに出た`)
     .replace(/。?▶/g, '▶')
     .replace(/^((?:革命|マナ武装)\d+|メテオバーン)[-:：]/, '$1:')
     .replace(/ひとつ/g, '1つ')

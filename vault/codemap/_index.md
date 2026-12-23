@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-23
 ---
-# コード地図（227ファイル）
+# コード地図（228ファイル）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -61,6 +61,7 @@ generated: 2026-12-23
 | `src/core/cards/cards.restX3.test.ts` | 618 | DMR-21 / DMR-20 | [[codemap/src-core-cards-cards.restX3.test\|地図]] |
 | `src/core/cards/cards.restY.test.ts` | 338 | DMX-22・DMR-19 | [[codemap/src-core-cards-cards.restY.test\|地図]] |
 | `src/core/cards/cards.restY10.test.ts` | 27 | DMR-08s・DMX-12 |  |
+| `src/core/cards/cards.restY11.test.ts` | 29 | DMR-08・DMX-13 |  |
 | `src/core/cards/cards.restY2.test.ts` | 331 | DMX-21・DMR-18 | [[codemap/src-core-cards-cards.restY2.test\|地図]] |
 | `src/core/cards/cards.restY3.test.ts` | 352 | DMX-20・DMR-17・DMX-19 | [[codemap/src-core-cards-cards.restY3.test\|地図]] |
 | `src/core/cards/cards.restY4.test.ts` | 148 | DMR-16・DMR-15・DMX-18 |  |
@@ -144,11 +145,11 @@ generated: 2026-12-23
 | `src/core/cards/officialRestO.ts` | 68 | 手動が残っていた公式カードの文（rp06）。BUILT_IN_LINE_DEFS に混ぜる |  |
 | `src/core/cards/officialRestP.ts` | 58 | 手動が残っていた公式カードの文（rp05）。BUILT_IN_LINE_DEFS に混ぜる |  |
 | `src/core/cards/officialRestX.ts` | 775 | DMX・DMR（2011〜2017年の商品）で手動が残っていた公式カードの文。 | [[codemap/src-core-cards-officialRestX\|地図]] |
-| `src/core/cards/officialRestY.ts` | 844 | 公式カードの1文ごとの定義（DMX-22・DMR-19 より古い商品）。共通の部品は officialRestX.ts | [[codemap/src-core-cards-officialRestY\|地図]] |
+| `src/core/cards/officialRestY.ts` | 889 | 公式カードの1文ごとの定義（DMX-22・DMR-19 より古い商品）。共通の部品は officialRestX.ts | [[codemap/src-core-cards-officialRestY\|地図]] |
 | `src/core/cards/officialRestate.ts` | 94 | 公式の文のうち、言い回しだけが違うものを、すでに読める文に言い換える表（1行まるごと。textParser の parseAbilityText が、読めない行だけに使う） |  |
 | `src/core/cards/registry.ts` | 93 | カードIDからカード定義を引く辞書。エンジン・UI 共通で使う。 |  |
-| `src/core/cards/textParser.ts` | 5784 | 公式カードの能力テキスト（日本語）を、エンジンが処理できる効果定義に変換する。 | [[codemap/src-core-cards-textParser\|地図]] |
-| `src/core/cards/types.ts` | 2838 | カードの基本情報（カードデータ）の型定義。 | [[codemap/src-core-cards-types\|地図]] |
+| `src/core/cards/textParser.ts` | 5785 | 公式カードの能力テキスト（日本語）を、エンジンが処理できる効果定義に変換する。 | [[codemap/src-core-cards-textParser\|地図]] |
+| `src/core/cards/types.ts` | 2840 | カードの基本情報（カードデータ）の型定義。 | [[codemap/src-core-cards-types\|地図]] |
 | `src/core/deck/deckShare.test.ts` | 35 | デッキの URL 共有 |  |
 | `src/core/deck/deckShare.ts` | 75 | デッキ構成を URL で共有する。deckToText のテキストを URL のハッシュ（#deck=…）に入れる。 |  |
 | `src/core/deck/deckText.test.ts` | 106 | parseDeckText / カード名の照合 / deckToText |  |
@@ -161,7 +162,7 @@ generated: 2026-12-23
 | `src/core/deck/rules.ts` | 156 | デッキ構成ルール。フォーマットごとに差し替えられる。 |  |
 | `src/core/engine/effects.test.ts` | 425 | 常在効果 / 置換効果 / 誘発タイミング / ツインパクト | [[codemap/src-core-engine-effects.test\|地図]] |
 | `src/core/engine/engine.test.ts` | 451 | ゲーム開始 / ターン進行 / 終わらない処理 / 誘発を1つずつ解決 | [[codemap/src-core-engine-engine.test\|地図]] |
-| `src/core/engine/engine.ts` | 10882 | ゲームエンジン本体。applyAction(state, action) で新しい状態を返す純粋な入口を持ち、 | [[codemap/src-core-engine-engine\|地図]] |
+| `src/core/engine/engine.ts` | 10883 | ゲームエンジン本体。applyAction(state, action) で新しい状態を返す純粋な入口を持ち、 | [[codemap/src-core-engine-engine\|地図]] |
 | `src/core/engine/legal.ts` | 76 | 入力待ちでない時にターンプレイヤーが取れる合法アクションの一覧。 |  |
 | `src/core/engine/loop.test.ts` | 55 | ループ証明 |  |
 | `src/core/engine/loop.ts` | 121 | ループ証明：1周分の操作を記録し、もう1周同じ操作ができて増減が同じなら、相手の承認を得て勝敗がつくまでくり返す |  |

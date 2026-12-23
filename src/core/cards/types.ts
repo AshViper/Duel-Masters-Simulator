@@ -176,6 +176,8 @@ export interface CardFilter {
   sameNameAsEquipped?: boolean;
   /** コストが、発生源の持ち主から数えた数以下（「自分のマナゾーンにあるカードの枚数以下のコストを持つ」） */
   maxCostCount?: Quantity;
+  /** maxCostCount を「より小さい」にする */
+  maxCostStrict?: boolean;
   /** いま攻撃しているクリーチャーよりコストが小さい（攻撃中でなければ合うものはない） */
   ltAttackerCost?: boolean;
   /** コストが、発生源の持ち主から数えた数より小さい（「自分のマナゾーンにあるツインパクトカードの枚数よりコストの小さい」） */
@@ -1003,7 +1005,7 @@ export type EffectDef =
   /** upTo: 下にあるカードを0枚から好きな数まで選んで墓地に置く（「好きな数、墓地に置いてもよい」） */
   /** 下にあるカードを1枚相手に見ないで選ばせ墓地に置く。火のクリーチャーなら墓地から出す（愛銀河マーズ） */
   | { type: 'underRandomToGrave' }
-  | { type: 'discardUnder'; /** 見ないで選ぶ（無作為） */ random?: boolean; count: number; upTo?: boolean; /** 墓地のかわりに置く先（battle: 出す） */ to?: 'hand' | 'battle'; /** 進化クリーチャーではないカードだけ */ nonEvolution?: boolean }
+  | { type: 'discardUnder'; /** 見ないで選ぶ（無作為） */ random?: boolean; count: number; upTo?: boolean; /** 墓地のかわりに置く先（battle: 出す） */ to?: 'hand' | 'battle' | 'shield'; /** 進化クリーチャーではないカードだけ */ nonEvolution?: boolean }
   /** 捨てた下のカードが最後の1枚で、この種族なら勝つ */
   | { type: 'winIfLastUnder'; race: string }
   /** 墓地か自分の下のカードを好きな数、選んだクリーチャーの下に置く */
@@ -1257,7 +1259,7 @@ export type EffectDef =
   /** 数字を1つ選ぶ。次の自分のターンのはじめまで、相手はそのコストの呪文を唱えられない */
   | { type: 'lockSpellCost' }
   /** 負けるまで相手とガチンコ・ジャッジする。勝った回数だけ、シールドをブレイクする／相手がクリーチャーかシールドをマナに置く */
-  | { type: 'gachinkoRepeat'; power?: boolean; per: 'break' | 'foeToMana' | 'handBlockers' | 'huntersOut'; /** 負けるまでではなく、相手のシールドの数だけ行う */ foeShieldTimes?: boolean }
+  | { type: 'gachinkoRepeat'; power?: boolean; per: 'break' | 'foeToMana' | 'handBlockers' | 'huntersOut' | 'each'; /** per: each の時、勝った回数だけ行う */ effects?: EffectDef[]; /** 負けるまでではなく、相手のシールドの数だけ行う */ foeShieldTimes?: boolean }
   /** 山札の上から count 枚を表向きにし、カードタイプが異なるものを好きな数手札に加える。残りは山札の下 */
   | { type: 'revealDistinctTypes'; count: number }
   /** このターン、その名前の能力を使ったことを覚える */
