@@ -285,6 +285,8 @@ export interface TargetSpec {
   maxPowerSumOfChosen?: boolean;
   /** マナゾーンでタップして召喚したこの種族のいずれかより、パワーが小さい */
   maxPowerBelowPaid?: string;
+  /** パワーが、発生源より小さい */
+  maxPowerBelowSource?: boolean;
   /** パワーの合計が、効果の発生源（このクリーチャー）のパワー以下になるように選ぶ */
   maxTotalPowerOfSource?: boolean;
   /** 合計パワーが、直前に選んだクリーチャーのパワー以下 */
@@ -1270,6 +1272,12 @@ export type EffectDef =
   | { type: 'untapFormerUnder' }
   /** 山札の上から3枚を表向きにして、指定の種族1体につき1回 then を行ってもよい（残りは下へ） */
   | { type: 'thrillingThree'; races: string[]; then: EffectDef[] }
+  /** 山札から、直前に選んだクリーチャーの下に最大 count 体置いて、山札をシャッフルする */
+  | { type: 'deckUnderChosen'; count: number }
+  /** 自分のシールドをすべて裏向きにしてシャッフルする */
+  | { type: 'shuffleShields' }
+  /** 直前に選んだ進化クリーチャーの下のカードをすべて、持ち主の手札に戻す */
+  | { type: 'returnUnderOfChosen' }
   | { type: 'launcherE'; race: string; tapped?: number; step?: number; /** タップしたクリーチャーを「選んだ」ものにして続ける */ then?: EffectDef[] }
   | { type: 'lockAllBut'; mine?: string; step?: number }
   /** 自分（または対象）のクリーチャーのハイパーモードを解放する */
@@ -1601,7 +1609,7 @@ export type StaticAbility = (
   /** perCount: amount を「〜1枚につき」の数だけ掛ける */
   | { type: 'drawSecondToMana' } // 相手が引く、そのターン2枚目以降はかわりにマナゾーンへ
   | { type: 'creatureUntapLimit'; who: 'self' | 'opponent' | 'both'; max: number }
-  | { type: 'powerMod'; addFoeMaxPrinted?: boolean; /** amount を、そのクリーチャーが持つ文明の数だけ掛ける */ perOwnCiv?: boolean; amount: number; appliesTo: Applies; attackingOnly?: boolean; perCount?: Quantity; battleOnly?: boolean; /** この条件を満たす間だけ */ condition?: Condition; /** パワーを2倍にする（amount は使わない） */ double?: boolean }
+  | { type: 'powerMod'; /** 自分の他のタップしているクリーチャーのパワーを足す */ addOtherTapped?: boolean; addFoeMaxPrinted?: boolean; /** amount を、そのクリーチャーが持つ文明の数だけ掛ける */ perOwnCiv?: boolean; amount: number; appliesTo: Applies; attackingOnly?: boolean; perCount?: Quantity; battleOnly?: boolean; /** この条件を満たす間だけ */ condition?: Condition; /** パワーを2倍にする（amount は使わない） */ double?: boolean }
   | { type: 'grantKeyword'; keywords: Keywords; appliesTo: Applies }
   /**
    * 手札のカードのコストを増減する。コストは minCost（既定1）未満にならない。

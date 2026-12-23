@@ -6196,6 +6196,41 @@ export class Ctx {
         this.insertFront(...tasks);
         return false;
       }
+      case 'shuffleShields': {
+        const shields = s.players[controller].zones.shield;
+        for (const x of shields) s.cards[x].faceUp = false;
+        for (let i = shields.length - 1; i > 0; i--) {
+          const [v, next] = nextRandom(s.rngState);
+          s.rngState = next;
+          const j = Math.floor(v * (i + 1));
+          [shields[i], shields[j]] = [shields[j], shields[i]];
+        }
+        this.log('シールドを裏向きにしてシャッフルした', controller);
+        return false;
+      }
+      case 'returnUnderOfChosen': {
+        for (const h of s.lastChosen ?? []) {
+          const inst = s.cards[h];
+          if (inst?.zone !== 'battle') continue;
+          const under = inst.under;
+          inst.under = [];
+          for (const x of under) this.moveCard(x, 'hand');
+        }
+        return false;
+      }
+      case 'deckUnderChosen': {
+        const host = (s.lastChosen ?? []).find((x) => s.cards[x]?.zone === 'battle');
+        const cands = s.players[controller].zones.deck.filter((x) => isCreatureType(def(s, this.reg, x).type));
+        if (!host) return false;
+        const r = this.takeResponse();
+        if (!r) {
+          s.pending = { kind: 'selectCards', player: controller, source, prompt: '進化クリーチャーの下に置くカードを選んでください', candidates: cands, min: 0, max: Math.min(e.count, cands.length) };
+          return true;
+        }
+        for (const x of (r.selected ?? []).filter((v) => cands.includes(v)).slice(0, e.count)) this.putUnder(x, host, controller);
+        this.shuffle(controller);
+        return false;
+      }
       case 'thrillingThree': {
         const top = s.players[controller].zones.deck.slice(0, 3);
         const n = top.filter((c) => def(s, this.reg, c).races.some((r) => e.races.some((x) => r.includes(x)))).length;
@@ -9354,6 +9389,7 @@ export class Ctx {
       const x = (s.lastChosen ?? []).find((c) => s.cards[c]);
       spec = { ...spec, sameNameAsChosen: undefined, filter: { ...(spec.filter ?? {}), nameEquals: x ? def(s, this.reg, x).name : '' } };
     }
+    if (spec.maxPowerBelowSource) spec = { ...spec, maxPowerBelowSource: undefined, filter: { ...(spec.filter ?? {}), maxPower: power(s, this.reg, source) - 1 } };
     if (spec.maxPowerBelowPaid) {
       const race = spec.maxPowerBelowPaid;
       const paid = (s.cards[source]?.paidCards ?? []).map((c) => def(s, this.reg, c)).filter((d) => d.races.some((r) => r.includes(race)));
