@@ -23,6 +23,9 @@ const castTriggerFromGrave = (when: 'onSummon' | 'onAttack'): TriggeredAbility =
 });
 
 export const REST_G: LineDefs = {
+  'このクリーチャーとのバトルによって相手クリーチャーが破壊される時、かわりに自分はジャイアント・メクレイド８してもよい。（ジャイアント・メクレイド８：自分の山札の上から３枚を見る。その中から、コスト８以下のジャイアントを１枚、コストを支払わずに使ってもよい。残りを好きな順序で山札の下に置く）': {
+    keywords: { spareInBattle: { name: 'ジャイアント・メクレイド8', effects: [{ type: 'lookAtTop', count: 3, pickCount: 1, pickFilter: { race: 'ジャイアント', maxCost: 8 }, pickTo: 'none', restTo: 'deckBottom', mekuraid: true }, { type: 'mekuraidDone' }] } },
+  },
   'このクリーチャーの上に、どの種族の進化クリーチャーを置いてもよい。': { keywords: { anyRaceEvolutionBase: true } },
   'これをクロスしたクリーチャーが好きな種族であるかのように、その上に進化クリーチャーを置いてもよい。': {
     statics: [{ type: 'grantKeyword', keywords: { anyRaceEvolutionBase: true }, appliesTo: { owner: 'self', equipped: true } }],

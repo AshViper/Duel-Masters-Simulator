@@ -1884,6 +1884,8 @@ export interface Keywords {
   godManaDouble?: boolean;
   /** このクリーチャーが進化する時、このカードをクロスギア側に裏返し、進化クリーチャーにクロスする */
   gearOnEvolve?: boolean;
+  /** このクリーチャーとのバトルで相手クリーチャーが破壊される時、かわりに effects をしてもよい */
+  spareInBattle?: { name: string; effects: EffectDef[] };
   /** このクロスギアは、この文明を含む cost マナでもクロスできる */
   crossAltCost?: { cost: number; civ: Civilization };
   /** 相手のカードの効果によってバトルゾーンを離れない */

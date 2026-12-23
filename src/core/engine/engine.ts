@@ -3066,6 +3066,20 @@ export class Ctx {
       task.foeManaAsked = true;
       if (r.accept) task.to = 'mana';
     }
+    // 「このクリーチャーとのバトルによって相手クリーチャーが破壊される時、かわりに自分は〜してもよい」
+    const spare = task.inBattle && task.by && !task.spareAsked && s.cards[task.by]?.zone === 'battle' && !abilitiesIgnored(s, this.reg, task.by) ? keywords(s, this.reg, task.by).spareInBattle : undefined;
+    if (spare && s.cards[task.by!].owner !== inst.owner) {
+      const r = this.takeResponse();
+      if (!r) {
+        s.pending = { kind: 'confirm', player: s.cards[task.by!].owner, source: task.by!, prompt: `${this.name(task.by!)}：${this.name(task.iid)} を破壊するかわりに、${spare.name}しますか？` };
+        return true;
+      }
+      if (r.accept) {
+        this.insertFront(...this.effectTasks(s.cards[task.by!].owner, task.by!, spare.effects));
+        return false;
+      }
+      task.spareAsked = true;
+    }
     const replaced = task.replaced ?? [];
     const exShields = [inst.exLifeShield, ...(inst.exLifeShields ?? [])].filter((x): x is string => !!x && s.cards[x]?.zone === 'shield');
     const reps = this.findReplacements(task.iid, task.cause, replaced, task.substitute).filter((x) => !x.ability.byOpponentEffect || (task.byPlayer !== undefined && task.byPlayer !== s.cards[task.iid].owner)).filter((x) => !x.ability.onlyTo || x.ability.onlyTo === task.to);
