@@ -27,6 +27,7 @@ export const REST_I: LineDefs = {
   '自分の手札またはマナゾーンに２種のキング・セル《新世界王の創造》《新世界王の破壊》が揃っていれば、コストを支払ってこの呪文《新世界秩序》を唱えてもよい。': {},
   // 戦闘の天才 ムロク
   '自分の超次元ゾーンから、カードを使ってもよい。（コストは支払う。こうしてウエポンを出したら、このクリーチャーに装備する）': statics({ type: 'summonFromZone', zone: 'hyperspatial', anyCard: true, equipSource: true }),
+  '自分の超次元ゾーンから、カードを実行してもよい。こうしてウエポンを出したら、このクリーチャーに装備する。（コストは支払う）': statics({ type: 'summonFromZone', zone: 'hyperspatial', anyCard: true, equipSource: true }),
   // 伝説の龍魂群 英皇帝ワールド
   '龍解：これを装備したクリーチャーがバトルする時、このドラグハートをクリーチャー側に裏返す。裏返したクリーチャーは、装備していたクリーチャーから進化する。': { keywords: { battleAwaken: true } },
 };
