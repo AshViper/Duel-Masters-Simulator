@@ -515,7 +515,7 @@ export const REST_Y: LineDefs = {
   'イラストレーターの名前をひとつ言う。バトルゾーンにある自分のクリーチャーで、そのイラストレーターが絵を描いた１体につき、カードを２枚引いてもよい。': cast({ type: 'drawByIllustrator', draw: 2 }),
   'このクリーチャーがカード３枚でリンクしていれば、リンクしているゴッドは「Q・ブレイカー」を得、相手がクリーチャーを選ぶ時、選ばれない。': statics({ type: 'grantKeyword', keywords: { breaker: 4, untargetable: true }, appliesTo: SELF, condition: linked(3) }),
   'このクリーチャーが相手のクリーチャーとバトルする時、かわりに相手とジャンケンする。負けたプレイヤーは自身のバトルしているクリーチャーを破壊する。': { keywords: { battleInstead: [{ type: 'janken', win: [{ type: 'destroy', target: EVENT }], lose: [{ type: 'selfAction', action: 'destroy' }] }] } },
-  '相手がジャンケンでグーを出した時、カードを１枚引いてもよい。': on({ when: 'onFoeRock', optional: true, effects: [{ type: 'draw', count: 1 }] }),
+  '相手がジャンケンでグーを出した時、カードを１枚引いてもよい。': on({ when: 'onFoeJanken', jankenHand: 0, optional: true, effects: [{ type: 'draw', count: 1 }] }),
   '相手がクリーチャーを選ぶ時、その地域で風に関する注意報か警報が出ていれば、このクリーチャーを選べない。': on(claim('onSummon', '風に関する注意報か警報が出ている', forGood({ untargetable: true }))),
   'バトルゾーンにある自分の他のアウトレイジ犬１匹につき、このクリーチャーのパワーを+1111する。': statics({ type: 'powerMod', amount: 1111, appliesTo: SELF, perCount: { who: 'self', zone: 'battle', filter: { ...others, race: 'アウトレイジ犬' } } }),
   'S・バック-多色': { keywords: { sBackMulti: true } },

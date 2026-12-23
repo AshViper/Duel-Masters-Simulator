@@ -421,7 +421,12 @@ export function readLabelFrame(lines: Line[], i: number, kind: 'creature' | 'spe
     });
     return done(2);
   }
-  const launcher = kind === 'spell' ? cur.match(/^ランチャーE:(.+?)\s*\(この呪文を唱える時、/) : null;
+  const launcher = kind === 'spell' ? cur.match(/^ランチャーE:([^()]+?)\s*(?:\(この呪文を唱える時、.*)?$/) : null;
+  const then = launcher ? launcherThen(next, launcher[1]) : null;
+  if (launcher && then) {
+    out.abilities.push({ when: 'onCast', effects: [{ type: 'launcherE', race: launcher[1], then }] });
+    return done(2);
+  }
   if (launcher && /^自分の山札を見る。その中から、この呪文(?:を唱えた時に|を唱える時に|の効果で)タップした/.test(next)) {
     out.abilities.push({ when: 'onCast', effects: [{ type: 'launcherE', race: launcher[1] }] });
     return done(2);
@@ -614,4 +619,18 @@ export function readLabelFrame(lines: Line[], i: number, kind: 'creature' | 'spe
     return done(2);
   }
   return 0;
+}
+
+/** ランチャーEでタップした数（パワー）に応じた効果。読めない文は null */
+function launcherThen(text: string, race: string): EffectDef[] | null {
+  const each = (...effects: EffectDef[]): EffectDef[] => [{ type: 'repeat', per: 'chosen', unit: 1, effects }];
+  if (text.startsWith('この呪文を唱えた時にタップした' + race + 'の2倍の枚数のカードを山札の上から表向きにする'))
+    return each({ type: 'lookAtTop', count: 2, pickCount: 2, pickFilter: { race }, pickTo: 'hand', restTo: 'deckBottom', ordered: true });
+  if (/^この呪文を唱えた時にタップした.+?1体につき1枚、相手のシールドを選び、相手はそれを手札に加える/.test(text))
+    return each({ type: 'move', target: { owner: 'opponent', zone: 'shield', count: 1 }, to: 'hand' });
+  if (/^この呪文を唱えた時にタップした.+?のパワーの合計と、同じかそれ以下のパワーを持つ相手のクリーチャーを1体破壊する/.test(text))
+    return [{ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, maxPowerSumOfChosen: true } }];
+  if (/^この呪文を唱えた時タップした.+?1体につき1枚、自分の山札の上から1枚をマナゾーンに加える/.test(text))
+    return each({ type: 'addManaFromDeck', count: 1 });
+  return null;
 }

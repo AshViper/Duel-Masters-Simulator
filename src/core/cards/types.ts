@@ -134,6 +134,8 @@ export interface CardFilter {
   nameIncludes?: string;
   /** コストが持ち主のマナゾーンのカードの枚数より大きい（「相手のマナゾーンにあるカードの枚数よりコストが大きい相手のクリーチャー」） */
   costAboveOwnerMana?: boolean;
+  /** コストが、自分のマナゾーンの枚数＋この値と同じ */
+  costIsOwnManaPlus?: number;
   /** 直前に選んだ（動かした）カードとコストを比べる：eq 同じ／le 以下（「その捨てたカードと同じコストの」「そのクリーチャー以下のコストの」） */
   refCost?: 'eq' | 'le' | 'lt';
   /** 自分のバトルゾーンのどのクリーチャーともコストが異なる */
@@ -158,6 +160,8 @@ export interface CardFilter {
   not?: CardFilter;
   /** このターンにバトルゾーンに出た（「出たターン」） */
   enteredThisTurn?: boolean;
+  /** このターン攻撃したクリーチャー */
+  attackedThisTurn?: boolean;
   /** 「このクリーチャーがバトルゾーンに出た時」で始まる能力（出た時の誘発）を持つ */
   hasOnSummonAbility?: boolean;
   /** クロスギアがクロスされている（「クロスギアをクロスしているクリーチャー」） */
@@ -267,6 +271,8 @@ export interface CardFilter {
 export interface TargetSpec {
   sameNameAsChosen?: boolean;
   maxPowerOfChosen?: boolean;
+  /** パワーが、直前に選んだクリーチャーのパワーの合計以下 */
+  maxPowerSumOfChosen?: boolean;
   /** パワーの合計が、効果の発生源（このクリーチャー）のパワー以下になるように選ぶ */
   maxTotalPowerOfSource?: boolean;
   /** 合計パワーが、直前に選んだクリーチャーのパワー以下 */
@@ -428,6 +434,8 @@ export type Condition =
   | { type: 'subjectEnteredFree'; iid?: string }
   /** このターンに出たクリーチャーの数が min 以上（who: 誰のクリーチャーか） */
   | { type: 'enteredThisTurn'; who: 'self' | 'opponent' | 'any'; min: number }
+  /** 自分がこのターンに、この種族のどれかを出した */
+  | { type: 'enteredRaceThisTurn'; races: string[] }
   /** このターンに、そのプレイヤーのクリーチャーがコストを支払わずに出ていた */
   | { type: 'enteredFreeThisTurn'; who: 'self' | 'opponent' }
   /** いまの攻撃が、このターン最初の攻撃（ターンプレイヤーのクリーチャーによる攻撃の1回目） */
@@ -534,7 +542,7 @@ export type Condition =
   | { type: 'usedThisTurn'; key: string }
   /** 直前に選んだ（動かした）カードが条件に合う（「自分の山札の上から1枚目をマナゾーンに置く。それがドラゴンなら、〜」） */
   /** owner self: 選んだカードがすべて自分のもの（「こうして自分のエレメントを破壊したら」） */
-  | { type: 'chosenMatches'; filter: CardFilter; owner?: 'self'; /** 1枚でも合えばよい */ any?: boolean }
+  | { type: 'chosenMatches'; filter: CardFilter; owner?: 'self'; /** 1枚でも合えばよい */ any?: boolean; /** 選んだ枚数がちょうどこの数の時だけ */ count?: number }
   /** このクリーチャーが、このターンのはじめにアンタップした */
   | { type: 'selfUntappedAtStart' }
   /** このクリーチャーがハイパーモード */
@@ -876,8 +884,6 @@ export type EffectDef =
   | { type: 'winGame' }
   /** 自分のクリーチャー1体につき、同じコストのクリーチャーを1体、手札から出す（《Dの悪意 ワルスラー研究所》） */
   | { type: 'putPerOwnCost' }
-  /** 相手とジャンケンをする。あいこはやり直す */
-  | { type: 'janken'; win: EffectDef[]; lose?: EffectDef[]; mine?: number; ties?: number }
   /** 自分のクリーチャー1体につき、filter に合う進化クリーチャーを1体、マナゾーンからその上にタップして置いてもよい */
   | { type: 'evolvePerOwn'; filter: CardFilter; hosts?: string[] }
   /** イラストレーターを1人選び、その人が描いた自分のクリーチャー1体につき draw 枚まで引く */
@@ -886,6 +892,8 @@ export type EffectDef =
   | { type: 'dSwitchFlip' }
   /** シールドの表向き・裏向きを入れ替える（「そのシールドに含まれるカードを1枚、表向きまたは裏向きにしてもよい」は optional で包む） */
   | { type: 'flipShieldFace'; target: TargetSpec }
+  /** いま攻撃しているクリーチャーを破壊する */
+  | { type: 'destroyAttackTarget' }
   /** 手札・墓地にあるこのカードの「ゾーンからの誘発」（zoneGates の gate 番目）を処理する */
   | { type: 'zoneGate'; gate: number }
   /** 「ゲーム中で一度」の能力を使ったことを記録する */
@@ -971,7 +979,7 @@ export type EffectDef =
   /** upTo: 下にあるカードを0枚から好きな数まで選んで墓地に置く（「好きな数、墓地に置いてもよい」） */
   /** 下にあるカードを1枚相手に見ないで選ばせ墓地に置く。火のクリーチャーなら墓地から出す（愛銀河マーズ） */
   | { type: 'underRandomToGrave' }
-  | { type: 'discardUnder'; count: number; upTo?: boolean; /** 墓地のかわりに置く先（battle: 出す） */ to?: 'hand' | 'battle'; /** 進化クリーチャーではないカードだけ */ nonEvolution?: boolean }
+  | { type: 'discardUnder'; /** 見ないで選ぶ（無作為） */ random?: boolean; count: number; upTo?: boolean; /** 墓地のかわりに置く先（battle: 出す） */ to?: 'hand' | 'battle'; /** 進化クリーチャーではないカードだけ */ nonEvolution?: boolean }
   /** 捨てた下のカードが最後の1枚で、この種族なら勝つ */
   | { type: 'winIfLastUnder'; race: string }
   /** 墓地か自分の下のカードを好きな数、選んだクリーチャーの下に置く */
@@ -1069,7 +1077,7 @@ export type EffectDef =
   /** 相手はバトルゾーン・シールドゾーン・マナゾーンの表向きのカードを合計 count 枚選んで墓地に置く */
   | { type: 'foeBuryFaceUp'; count: number }
   /** 離れる前に下にあったカードをすべて手札に加える */
-  | { type: 'formerUnderToHand' } | { type: 'formerAurasToHand' } | { type: 'grPickSummon'; count: number; budget: number }
+  | { type: 'formerUnderToHand'; /** 手札に加えた「S・トリガー」を使ってもよい */ trigger?: boolean } | { type: 'formerAurasToHand' } | { type: 'grPickSummon'; count: number; budget: number }
   /** 相手の手札を無作為に count 枚選び、相手のクリーチャー1体の下に置く */
   | { type: 'handUnderCreature'; count: number }
   /** 山札の上から見て、コストの合計が budget 以下・または全部違うコストになるように好きな数選ぶ */
@@ -1108,6 +1116,16 @@ export type EffectDef =
   | { type: 'gatherAuras' }
   /** このターン、「クリーチャーがバトルゾーンを離れない」効果を無視する */
   | { type: 'ignoreStayThisTurn' }
+  /** 相手とジャンケンする（あいこはやり直し）。times: 続けてすべて勝ったら win、1度でも負けたら lose */
+  | { type: 'janken'; win?: EffectDef[]; lose?: EffectDef[]; times?: number; /** 自分が出した手・あいこの回数（エンジン内部用） */ mine?: number; ties?: number }
+  /** 直前に選んだカード1枚ごとに、それを「直前に選んだカード」にして effects を行う */
+  | { type: 'eachChosen'; effects: EffectDef[]; iids?: string[] }
+  /** 未開封の拡張パックを開ける：登録されているカードから5枚を無作為に出す。board: GRクリーチャーは出し、残りはシールドに。pick: マナの枚数以下のクリーチャー1体を出す */
+  | { type: 'openPack'; use: 'board' | 'pick'; pack?: string[] }
+  /** 自分のシールドを1つの束にして、山札と入れ替える */
+  | { type: 'swapShieldsDeck' }
+  /** シールドを要塞化している城を1枚選び、持ち主の手札に戻す */
+  | { type: 'castleToHand' }
   /** 直前に選んだクリーチャーを、zones から max 枚まで選んだカードの上に重ねて出す */
   | { type: 'enterOnCards'; max: number; filter: CardFilter; zones: Array<'deck' | 'hand' | 'graveyard'>; iid?: string }
   /** このオーラを、自分の他のGRクリーチャー1体に付けてもよい */
@@ -1222,7 +1240,7 @@ export type EffectDef =
   | { type: 'repeatSummonTriggers'; target: TargetSpec }
   /** 離れたこのクリーチャーの下にあったクリーチャーをアンタップする */
   | { type: 'untapFormerUnder' }
-  | { type: 'launcherE'; race: string; tapped?: number; step?: number }
+  | { type: 'launcherE'; race: string; tapped?: number; step?: number; /** タップしたクリーチャーを「選んだ」ものにして続ける */ then?: EffectDef[] }
   | { type: 'lockAllBut'; mine?: string; step?: number }
   /** 自分（または対象）のクリーチャーのハイパーモードを解放する */
   | { type: 'unlockHyper'; target: TargetSpec }
@@ -1355,6 +1373,7 @@ export const TRIGGER_EVENTS = [
   'onOwnUnblocked',
   /** 相手のクリーチャーが（クリーチャーかプレイヤーを）攻撃してブロックされなかった時 */
   'onGachinkoShown', // ガチンコ・ジャッジでこのカードを見せた時
+  'onFoeJanken', // 相手がジャンケンで手を出した時（jankenHand）
   'onGachinkoWon', // 自分がこのカードを見せてガチンコ・ジャッジに勝った時
   'onFoeUnblocked',
   /** 自分のマナゾーンにカードが置かれた時（スペース・チャージ。filter は置かれたカード） */
@@ -1398,7 +1417,6 @@ export const TRIGGER_EVENTS = [
   /** 相手の呪文・能力によって、自分のクリーチャーがタップした時 */
   'onOwnTappedByFoe',
   /** 相手がジャンケンでグーを出した時 */
-  'onFoeRock',
   /** このクリーチャーがシールドを1つ以上ブレイクする前（1回のブレイクにつき1度） */
   'onBeforeShieldBreak',
   /** カードが自分のマナゾーンを離れた時 */
@@ -1421,6 +1439,10 @@ export const TRIGGER_EVENTS = [
 export type TriggerEvent = (typeof TRIGGER_EVENTS)[number];
 
 export interface TriggeredAbility {
+  /** onFoeJanken：相手が出した手（0 グー・1 チョキ・2 パー） */
+  jankenHand?: 0 | 1 | 2;
+  /** onOwnBattle：そのクリーチャーがバトルに負ける時だけ */
+  ifLosing?: boolean;
   /** 「各ターン、はじめてカードが自分のシールドゾーンに置かれた時」 */
   firstShieldOfTurn?: boolean;
   /** onDiscard：相手の呪文か能力で捨てられた時だけ */
@@ -1672,7 +1694,7 @@ export type StaticAbility = (
   /** 山札からバトルゾーン・マナゾーンに置かれるカードは、かわりに山札の下に置く（両方のプレイヤー） */
   | { type: 'deckEntryToBottom'; opponentOnly?: boolean; anyZone?: boolean }
   /** 相手は自身の山札から手札以外のゾーンにカードを置けない */
-  | { type: 'deckOnlyToHand' }
+  | { type: 'deckOnlyToHand'; /** 自分の山札にも適用する */ both?: boolean }
   /** 相手のクリーチャーの攻撃先は、この能力の持ち主が選ぶ */
   | { type: 'chooseAttackTarget' }
   /** 相手はターンを追加できない */
@@ -1922,11 +1944,23 @@ export interface ReplacementAbility {
   orDiscardName?: string;
   /** instead: 'effects'：かわりに行う効果（離れずにとどまる） */
   effects?: EffectDef[];
+  /** event: lose：クリーチャーの攻撃で負ける時だけ */
+  onlyAttack?: boolean;
   /** event: loseFromHand：ダイレクトアタックで負ける時は使えない */
   exceptAttack?: boolean;
 }
 
 export interface Keywords {
+  /** カワイさ（このクリーチャー自身の値） */
+  cute?: number;
+  /** 下に重ねたカード1枚につき、カワイさ+1 */
+  cutePerUnder?: boolean;
+  /** 相手が自分のクリーチャーを選ぶ時、可能ならカワイさが一番のクリーチャーを選ぶ */
+  cuteLure?: boolean;
+  /** 各ターンに一度、ジャンケンで負ける時、かわりに勝つ */
+  jankenSave?: boolean;
+  /** 可能ならブロックされる */
+  mustBeBlocked?: boolean;
   /** 唱えた後、墓地に置くかわりにタップしてマナゾーンに置く */
   chargerTapped?: boolean;
   /** 「ムゲンクライム」能力を持つ */
@@ -2096,6 +2130,10 @@ export interface Keywords {
   untapAtFirstAttackEnd?: boolean;
   /** ブロックできない */
   cannotBlock?: boolean;
+  /** この条件のクリーチャーはブロックできない */
+  cannotBlockFilter?: CardFilter;
+  /** このクリーチャーにバトルで負けたクリーチャーは破壊されない */
+  loserStays?: boolean;
   /** マッハファイター：出たターンでも相手のクリーチャー（アンタップ含む）を攻撃できる */
   machFighter?: boolean;
   /** パワード・ブレイカー：パワー6000ごとにブレイク数+1 */
@@ -2505,7 +2543,7 @@ export interface HandTrigger {
    * opponentAttackOrBlock: 相手のクリーチャーが攻撃またはブロックした時（ニンジャ・ストライク）
    * anyAttack: クリーチャーが攻撃する時（鬼エンド）／ownAttack: 自分のクリーチャー（filter に合うもの）が攻撃する時（アタック・チャンスR）
    */
-  when: 'opponentAttack' | 'opponentTurnEnd' | 'ownTurnEnd' | 'anyTurnEnd' | 'ownDestroyed' | 'ownSummon' | 'ownTurnStart' | 'opponentAttackOrBlock' | 'anyAttack' | 'ownAttack' | 'attackedPlayer' | 'ownUnblocked' | 'ownBattle' | 'ownShieldToHand' | 'ownFaceUpShield' | 'ownShieldAdded' | 'ownSpellCast' /** 自分のクリーチャー（filter）がブロックした時・攻撃された時 */ | 'ownBlockOrAttacked';
+  when: 'opponentAttack' | 'opponentTurnEnd' | 'ownTurnEnd' | 'anyTurnEnd' | 'ownDestroyed' | 'ownSummon' | 'ownTurnStart' | 'opponentAttackOrBlock' | 'anyAttack' | 'ownAttack' | 'attackedPlayer' | 'ownUnblocked' | 'ownBattle' | 'ownShieldToHand' | 'ownFaceUpShield' | 'ownShieldAdded' | 'ownSpellCast' /** カードの効果のジャンケンにチョキで勝った時 */ | 'jankenScissors' /** 自分のクリーチャー（filter）がブロックした時・攻撃された時 */ | 'ownBlockOrAttacked';
   /** ownSpellCast：このターン、はじめて filter に合うカードを使った時だけ */
   firstThisTurn?: boolean;
   condition?: Condition;
@@ -2565,7 +2603,7 @@ export interface EvolveSpec {
   optional?: boolean;
   /** 山札の上から count 枚を進化元にする（デッキ進化）。creatureOnly: クリーチャーでなければ出せずに手札に戻る。
    *  pickCreature: count 枚を表向きにしてクリーチャー1体だけに重ね、残りは墓地（Mデッキ進化） */
-  deckTop?: { count: number; creatureOnly?: boolean; pickCreature?: boolean; /** 重ねる前に山札をシャッフルする */ shuffle?: boolean };
+  deckTop?: { /** 山札ではなく超GRの上から、count 枚以上を選んで重ねる */ gr?: boolean; count: number; creatureOnly?: boolean; pickCreature?: boolean; /** 重ねる前に山札をシャッフルする */ shuffle?: boolean };
 }
 
 export interface CardDefinition {
