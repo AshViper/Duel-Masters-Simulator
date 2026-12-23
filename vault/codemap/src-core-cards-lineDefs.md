@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-23
 ---
-# src/core/cards/lineDefs.ts（1413行）
+# src/core/cards/lineDefs.ts（1417行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -10,11 +10,11 @@ generated: 2026-12-23
 
 ## トップレベル
 
-- L29 **export** interface `LineDef`
-- L53 **export** type `LineDefs`
-- L66 **export** const `civilCount`
-- L95 **export** const `BUILT_IN_LINE_DEFS`
-- L1371 **export** fn `setUserLineDefs`
-- L1376 **export** fn `allLineDefs`
-- L1381 **export** fn `validateLineDefs`
+- L31 **export** interface `LineDef`
+- L55 **export** type `LineDefs`
+- L68 **export** const `civilCount`
+- L97 **export** const `BUILT_IN_LINE_DEFS`
+- L1375 **export** fn `setUserLineDefs`
+- L1380 **export** fn `allLineDefs`
+- L1385 **export** fn `validateLineDefs`
 
