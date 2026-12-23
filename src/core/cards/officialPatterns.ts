@@ -1255,6 +1255,25 @@ const CIV_JA: Record<string, 'light' | 'water' | 'darkness' | 'fire' | 'nature'>
 /** 25ex3 の下書き用 */
 const SPELL = (effects: EffectDef[]): LineDef => ({ abilities: [{ when: 'onCast', effects }] });
 const LINES: LineRule[] = [
+// rp18
+[/^(?:相手がこのクリーチャーを選んだ|このクリーチャーが相手に選ばれた)時、相手は自分の手札をすべて捨てる$/,
+  () => ({ abilities: [{ when: 'onTargeted', effects: [{ type: 'discardRandom', count: 99 }] }] })],
+[/^このクリーチャーを「G・ストライク」能力で相手に見せた時、相手のクリーチャーを1体選び、タップする$/,
+  () => ({ abilities: [{ when: 'onGStrike', effects: [{ type: 'tap', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { cardType: 'creature' } } }] }] })],
+[/^このクリーチャーが攻撃する時、自分の山札の上から1枚目を表向きにシールド化してもよい$/,
+  () => ({ abilities: [{ when: 'onAttack', optional: true, effects: [{ type: 'deckTopTo', count: 1, to: 'shield', faceUp: true }] }] })],
+[/^相手のターン中に、相手が召喚以外の方法でクリーチャーを出した時、そのクリーチャーを(破壊する|手札に戻してもよい)$/,
+  (m) => ({ abilities: [{ when: 'onOtherSummon', who: 'opponent', ...(m[1] === '破壊する' ? {} : { optional: true }),
+    condition: { type: 'and', conditions: [{ type: 'opponentTurn' }, not({ type: 'entry', summoned: true })] },
+    effects: [{ type: 'move', target: EVENT, to: m[1] === '破壊する' ? 'graveyard' : 'hand' }] }] })],
+[/^自分のクリーチャー1体と相手のクリーチャーを1体選ぶ。その2体をバトルさせる$/,
+  () => SPELL([{ type: 'fightPair', target: { owner: 'any', zone: 'battle', count: 2, filter: { cardType: 'creature' } }, eachSide: true }])],
+[/^自分のマナゾーンにすべての文明が揃っていれば、さらにもう1枚、自分の山札の上からマナゾーンに置く$/,
+  () => SPELL([{ type: 'conditional', condition: { type: 'civsInBattle', min: 5, manaOf: 'self' }, then: [{ type: 'addManaFromDeck', count: 1 }] }])],
+[/^このカードが離れた時、自分のクリーチャーをすべてアンタップし、このターンそれらに「スピードアタッカー」を与える$/,
+  () => ({ abilities: [{ when: 'onLeave', effects: [
+    { type: 'untap', target: { owner: 'self', zone: 'battle', count: 'all', filter: { cardType: 'creature' } } },
+    { type: 'grantKeyword', target: { owner: 'self', zone: 'battle', count: 'all', filter: { cardType: 'creature' } }, keywords: { speedAttacker: true } }] }] })],
 // rp19
 [/^このクリーチャーが出た時、コストが異なるクリーチャーを好きな数、自分の墓地から手札に戻す$/,
   () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'move', target: { owner: 'self', zone: 'graveyard', count: 99, upTo: true, distinctCost: true, filter: { cardType: 'creature' } }, to: 'hand' }] }] })],
@@ -3182,7 +3201,7 @@ const LINES: LineRule[] = [
       ],
     }),
   ],
-  [/^このクリーチャーが離れた時、その下にあったクリーチャーをアンタップする$/, () => ({ abilities: [{ when: 'onLeave', effects: [{ type: 'untapFormerUnder' }] }] })],
+  [/^この(?:クリーチャー|カード)が離れた時、(?:その)?下にあったクリーチャーをアンタップする$/, () => ({ abilities: [{ when: 'onLeave', effects: [{ type: 'untapFormerUnder' }] }] })],
   [
     /^このクリーチャーが出た時、自分の手札を1枚捨て、カードを(\d+)枚引く。その後、このクリーチャーから進化できるコスト(\d+)以下のクリーチャーを1体、自分の手札からこのクリーチャーの上に置いてもよい$/,
     (m) => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'move', target: { owner: 'self', zone: 'hand', count: 1 }, to: 'graveyard' }, { type: 'draw', count: n(m[1]) }, { type: 'evolveOntoSelf', count: 0, nameIncludes: '', fromHandMaxCost: n(m[2]) }] }] }),
