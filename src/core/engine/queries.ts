@@ -54,6 +54,9 @@ export function def(state: GameState, reg: CardRegistry, iid: string): CardDefin
     // 与えられた置換能力（セイバーなど）
     const given = state.players[state.cards[iid].owner].zones.battle.flatMap((b) => (baseDef(state, reg, b).statics ?? []).flatMap((st) => (st.type === 'grantReplacement' && (!st.excludeSelf || b !== iid) && found.races.some((r) => r.includes(st.race)) ? [st.replacement] : [])));
     if (given.length) found = { ...found, replacements: [...(found.replacements ?? []), ...given] };
+    for (const g of turnGrants(state, reg, iid)) {
+      found = { ...found, abilities: [...(found.abilities ?? []), ...(g.abilities ?? [])], replacements: [...(found.replacements ?? []), ...(g.replacements ?? [])], races: g.addRace && !found.races.includes(g.addRace) ? [...found.races, g.addRace] : found.races };
+    }
   }
   // 墓地のクリーチャーも進化元にできる
   if (zone === 'hand' && found.type === 'evolution' && state.players[state.cards[iid].owner].zones.battle.some((b) => (baseDef(state, reg, b).statics ?? []).some((st) => st.type === 'evolveBaseFromGrave' && found.races.some((r) => r.includes(st.race))))) {
@@ -63,11 +66,16 @@ export function def(state: GameState, reg: CardRegistry, iid: string): CardDefin
   if (found.keywords?.allCivsInBattleAndGrave && (zone === 'battle' || zone === 'graveyard')) return { ...found, civilizations: ALL_CIVS };
   if (zone === 'battle' && state.players[state.cards[iid].owner].zones.battle.some((b) => (baseDef(state, reg, b).statics ?? []).some((st) => st.type === 'ownAllCivs'))) found = { ...found, civilizations: ALL_CIVS };
   if (found.keywords?.allCivsInBattle && zone === 'battle') return { ...found, civilizations: ALL_CIVS };
+  if ((zone === 'battle' || zone === 'deck') && state.players[state.cards[iid].owner].zones.battle.some((b) => reg[state.cards[b].cardId]?.statics?.some((st) => st.type === 'allCivsBattleDeck'))) found = { ...found, civilizations: ALL_CIVS };
   if (found.races.includes('サバイバー') && isCreatureType(found.type)) {
     const granter = state.players[state.cards[iid].owner].zones.battle.map((b) => baseDef(state, reg, b)).find((d) => d.keywords?.superSurvivor);
     // oS能力＝サバイバーの能力。手札などでも意味があるのは、出し方とシールドゾーンから召喚する能力
     const add = granter?.survivor;
     if (add) return { ...found, altPlays: [...(found.altPlays ?? []), ...(add.altPlays ?? []).filter((a) => !found.altPlays?.some((b) => b.name === a.name))], galaxyReturn: found.galaxyReturn || add.galaxyReturn };
+  }
+  if (zone !== 'battle' && isCreatureType(found.type)) {
+    for (const b of state.players[state.cards[iid].owner].zones.battle)
+      for (const st of reg[state.cards[b].cardId]?.statics ?? []) if (st.type === 'addRace' && st.allZones && !found.races.includes(st.race)) found = { ...found, races: [...found.races, st.race] };
   }
   // 「自分の〜のクリーチャーはすべて、種族に〜を追加する」（def を呼び直さないように baseDef で見る）
   // 「バトルゾーンと墓地にある」種族の追加は、墓地のカードにも働く
@@ -87,6 +95,18 @@ function ownHas(state: GameState, reg: CardRegistry, owner: PlayerId, f: { civil
     const d = baseDef(state, reg, b);
     return (!f.civilization || (isCreatureType(d.type) && d.civilizations.includes(f.civilization))) && (!f.typeLabelIncludes || !!d.typeLabel?.includes(f.typeLabelIncludes));
   });
+}
+
+let grantDepth = 0;
+/** このターンの間に与えられた能力（turnGrant）。条件を調べる時に def を呼び直すので、その間は与えられる前の姿で見る */
+function turnGrants(state: GameState, reg: CardRegistry, iid: string): Extract<StaticAbility, { type: 'turnGrant' }>[] {
+  if (grantDepth || !state.turnStatics.some((t) => t.static.type === 'turnGrant')) return [];
+  grantDepth++;
+  try {
+    return activeStatics(state, reg).flatMap((a) => (a.static.type === 'turnGrant' && (a.static.iids ? a.static.iids.includes(iid) : appliesToCreature(state, reg, a, a.static.appliesTo, iid)) ? [a.static] : []));
+  } finally {
+    grantDepth--;
+  }
 }
 
 function baseDef(state: GameState, reg: CardRegistry, iid: string): CardDefinition {
@@ -422,6 +442,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.exShieldOnly && !inst.exShield) return false;
   if (f.highestCostInZone && d.cost < Math.max(...state.players[inst.owner].zones[inst.zone].map((x) => def(state, reg, x).cost))) return false;
   if (f.lowestCost && d.cost > Math.min(...(inst.zone === 'battle' ? battleCards(state, reg, inst.owner) : state.players[inst.owner].zones[inst.zone].filter((x) => isCreatureType(def(state, reg, x).type))).map((x) => def(state, reg, x).cost))) return false;
+  if (f.highestCost && d.cost < Math.max(...state.players[inst.owner].zones[inst.zone as 'hand'].map((x) => def(state, reg, x).cost))) return false;
   if (f.costInChosen && !(state.lastChosen ?? []).some((x) => def(state, reg, x).cost === d.cost)) return false;
   if (f.openCard && !(inst.zone === 'battle' || (inst.zone === 'shield' && inst.faceUp) || (inst.zone === 'mana' && inst.faceUp !== false))) return false;
   if (f.costParity !== undefined && d.cost % 2 !== f.costParity) return false;
@@ -431,6 +452,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.selfOnly && iid !== source) return false;
   if (f.noFaceUpShield && [iid, ...inst.under].some((x) => state.cards[x]?.faceUp)) return false;
   if (f.faceDown && inst.faceUp !== false) return false;
+  if (f.raceEquals && !d.races.includes(f.raceEquals)) return false;
   if (f.raceIsChosen && !d.races.includes((source && state.cards[source]?.chosenRace) || '')) return false;
   if (f.nameIsChosen && d.name !== (source ? state.cards[source]?.chosenName : undefined)) return false;
   if (f.copyShield && (!source || state.cards[source]?.copyShield !== iid)) return false;
@@ -555,7 +577,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.extremePower && inst.zone === 'battle') {
     const pw = (x: string) => (noPower ? (def(state, reg, x).power ?? 0) : power(state, reg, x));
     if (f.extremeAmongUntapped && inst.tapped) return false;
-    const all = battleCards(state, reg, inst.owner).filter((x) => !f.extremeAmongUntapped || !state.cards[x].tapped).map(pw);
+    const all = (f.extremeAmongBoth ? [0, 1] as PlayerId[] : [inst.owner]).flatMap((p) => battleCards(state, reg, p)).filter((x) => !f.extremeAmongUntapped || !state.cards[x].tapped).map(pw);
     const target = f.extremePower === 'highest' ? Math.max(...all) : Math.min(...all);
     if (pw(iid) !== target) return false;
   }
@@ -593,9 +615,16 @@ export function canTapAbility(state: GameState, reg: CardRegistry, player: Playe
   // マナゾーンにあるカードの「攻撃の前に、このカードをタップしてもよい」（土地）
   if (inst?.zone === 'mana')
     return inst.owner === player && state.activePlayer === player && isIdle(state) && !inst.tapped && inst.faceUp !== false && (state.phase === 'charge' || state.phase === 'main') && (def(state, reg, iid).abilities ?? []).some((a) => a.when === 'onTapAbility' && a.fromMana && (!a.condition || evalCondition(state, reg, player, a.condition, false, iid)));
-  if (!canAttackWith(state, reg, player, iid)) return false;
-  if ((def(state, reg, iid).abilities ?? []).some((a) => a.when === 'onTapAbility' && !a.viaEquip)) return true;
-  return state.players[player].zones.battle.some((b) => state.cards[b].equippedTo === iid && (def(state, reg, b).abilities ?? []).some((a) => a.when === 'onTapAbility' && a.viaEquip));
+  if (activeStatics(state, reg).some((a) => a.static.type === 'noTapAbilities')) return false;
+  return canAttackWith(state, reg, player, iid) && tapAbilitySources(state, reg, player, iid).length > 0;
+}
+
+/** このクリーチャーがタップして使える能力の出どころ：自分自身（クロスしたギアの能力を含む）と、能力を使わせてくれる自分のクリーチャー */
+export function tapAbilitySources(state: GameState, reg: CardRegistry, player: PlayerId, iid: string): string[] {
+  const has = (b: string, viaEquip: boolean) => (def(state, reg, b).abilities ?? []).some((a) => a.when === 'onTapAbility' && !!a.viaEquip === viaEquip);
+  const own = has(iid, false) || state.players[player].zones.battle.some((b) => state.cards[b].equippedTo === iid && has(b, true));
+  const lent = battleCards(state, reg, player).filter((b) => (def(state, reg, b).abilities ?? []).some((a) => a.when === 'onTapLent' && matchFilter(state, reg, iid, a.filter)));
+  return own ? [iid, ...lent.filter((b) => b !== iid)] : lent;
 }
 
 /** このクリーチャーにクロスされているクロスギア */
@@ -1005,7 +1034,7 @@ function effectiveCostImpl(state: GameState, reg: CardRegistry, player: PlayerId
   if (side === 'main' && (neo || face.type === 'evolution')) {
     const off = (b: string) => {
       const k = state.cards[b]?.zone === 'battle' ? keywords(state, reg, b).evolveFromDiscount : undefined;
-      return k && face.civilizations.includes(k.civ) ? k.amount : 0;
+      return k && (!k.civ || face.civilizations.includes(k.civ)) ? k.amount : 0;
     };
     const less = state.evolveBaseHint ? state.evolveBaseHint.reduce((n, b) => n + off(b), 0) : Math.max(0, ...evolutionBases(state, reg, player, iid).map(off));
     if (less) {
@@ -1250,12 +1279,15 @@ export function playRestriction(state: GameState, reg: CardRegistry, player: Pla
   if (side === 'main' && isAura(d) && !battleCards(state, reg, player).length && !state.players[player].zones.grZone.length) return 'オーラを付ける自分のクリーチャーがいません';
   // 城（G城）は呪文として数えない（呪文の回数制限・「呪文を唱えられない」に当たらない）
   const spell = face.type === 'spell' && !isCastleDef(d);
+  const only = side === 'main' ? d.keywords?.castCondition : undefined;
+  if (only && !evalCondition(state, reg, player, only, false, iid)) return 'この呪文を唱える条件を満たしていません';
   const need = side === 'main' ? d.keywords?.castRequires : undefined;
   if (need && !battleCards(state, reg, player).some((x) => matchFilter(state, reg, x, need))) return 'この呪文を唱えるために破壊するクリーチャーがいません';
   if (spell || isCreatureType(face.type)) {
     const limit = playLimitReached(state, reg, player, spell ? 'spell' : 'creature') ?? playLimitReached(state, reg, player, 'play');
     if (limit) return limit;
   }
+  if (isCreatureType(face.type) && d.keywords?.summonNeedsSpellCast && !state.players[player].spellsThisTurn) return 'このターン、呪文を唱えていないので召喚できません';
   if (isCreatureType(face.type) && d.keywords?.summonNeedsNonCreaturePlayed && !(state.players[player].playedThisTurn ?? []).some((x) => state.cards[x] && !isCreatureType(def(state, reg, x).type)))
     return 'このターン、クリーチャーではないカードを実行していないので召喚できません';
   if (isCreatureType(face.type)) {
@@ -1300,6 +1332,8 @@ function canAttackWithImpl(state: GameState, reg: CardRegistry, player: PlayerId
   if (!battleCards(state, reg, player).includes(iid)) return false;
   const kw = keywords(state, reg, iid);
   if (kw.cannotAttack && !kw.attackPlayersAnyway) return false;
+  if (kw.discardToAttack && state.players[player].zones.hand.length < kw.discardToAttack) return false;
+  if (kw.destroyOthersToAttack && battleCards(state, reg, player).filter((b) => b !== iid && isCreatureType(def(state, reg, b).type)).length < kw.destroyOthersToAttack) return false;
   if (kw.tapOthersToAttack && battleCards(state, reg, player).filter((b) => b !== iid && !state.cards[b].tapped).length < kw.tapOthersToAttack) return false;
   // 裏返る前の最終禁断フィールド：自分はコマンド・イニシャルズ・名前に《禁断》とあるクリーチャーでしか攻撃できない
   if (state.players[player].zones.battle.some((b) => !state.cards[b].flipped && !!reg[state.cards[b].cardId]?.forbidden?.final)) {
@@ -1317,7 +1351,8 @@ function canAttackWithImpl(state: GameState, reg: CardRegistry, player: PlayerId
 
 export function attackTargets(state: GameState, reg: CardRegistry, player: PlayerId, iid: string): AttackTarget[] {
   return cached(state, `at:${player}:${iid}`, () => {
-    const out = attackTargetsImpl(state, reg, player, iid);
+    const only = keywords(state, reg, iid).attackOnly;
+    const out = attackTargetsImpl(state, reg, player, iid).filter((t) => !only || (t.kind === 'player' ? !!keywords(state, reg, iid).attackPlayersAnyway : matchFilter(state, reg, t.iid, only)));
     const face = out.filter((t) => t.kind === 'player');
     return face.length && keywords(state, reg, iid).mustTargetPlayer ? face : out;
   });
@@ -1390,7 +1425,7 @@ export function blockersFor(state: GameState, reg: CardRegistry, defender: Playe
   const akw = keywords(state, reg, attacker);
   // 「攻撃先は変更されない」
   if (akw.fixedTarget) return [];
-  const unblockable = !!akw.unblockable;
+  const unblockable = !!akw.unblockable || (!!akw.unblockableVsCreature && state.combat?.target.kind === 'creature');
   const target = state.combat?.target;
   // 「各ターン1度しか、クリーチャーでブロックできない」：ガードマンはブロックではないので使える
   const blockLimited = !!playLimitReached(state, reg, defender, 'block');
@@ -1425,6 +1460,8 @@ function wantsPermanent(f?: CardFilter): boolean {
 export function targetCandidates(state: GameState, reg: CardRegistry, controller: PlayerId, spec: TargetSpec, source?: string): string[] {
   const owners: PlayerId[] = spec.owner === 'self' ? [controller] : spec.owner === 'opponent' ? [other(controller)] : [controller, other(controller)];
   const zones = [spec.zone, ...(spec.extraZones ?? [])];
+  // 「（両者の）一番パワーが小さいクリーチャー」：持ち主を問わず選ぶ時は、バトルゾーン全体で比べる
+  if (spec.owner === 'any' && spec.filter?.extremePower) spec = { ...spec, filter: { ...spec.filter, extremeAmongBoth: true } };
   // 決まった相手（誘発の原因・直前に選んだカード）：まだそのゾーンにあるものだけ
   const fixed = spec.iids ?? (spec.ref === 'chosen' ? (state.lastChosen ?? []) : spec.ref === 'event' ? [] : null);
   if (fixed) {
@@ -1471,6 +1508,7 @@ export function countQuantity(state: GameState, reg: CardRegistry, controller: P
     return players.reduce<number>((a, p) => a + (state.usedThisTurn ?? []).filter((k) => k.startsWith(`${key}:${p}:`)).map((k) => k.slice(key.length + 3)).filter((x) => state.cards[x] && matchFilter(state, reg, x, q.filter)).length, 0);
   }
   if (q.attackedCreatures) return new Set((state.usedThisTurn ?? []).filter((k) => k.startsWith('atk:'))).size;
+  if (q.inChosen && q.distinctCivs) return new Set((state.lastChosen ?? []).filter((x) => state.cards[x]).flatMap((x) => def(state, reg, x).civilizations).filter((c) => c !== 'zero')).size;
   if (q.inChosen) return (state.lastChosen ?? []).reduce((a, x) => a + (state.cards[x]?.zone === 'battle' ? state.cards[x].under.length + 1 : 0), 0);
   if (q.attacksThisTurn) return players.reduce<number>((a, p) => a + (state.players[p].attacksThisTurn ?? 0), 0);
   if (q.discardedThisTurn) return players.reduce<number>((a, p) => a + (state.players[p].discardedThisTurn ?? 0), 0);
@@ -1525,6 +1563,8 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
     }
     case 'summonedThisTurn':
       return (state.players[c.who === 'self' ? controller : other(controller)].summonsThisTurn ?? 0) > 0;
+    case 'otherBrokeThisTurn':
+      return (state.usedThisTurn ?? []).some((k) => k.startsWith(`broke:${controller}:`) && k !== `broke:${controller}:${source}`);
     case 'castThisTurn':
       return (state.players[c.who === 'self' ? controller : other(controller)].spellsThisTurn ?? 0) > 0;
     case 'turnTally': {
@@ -1641,10 +1681,12 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
     }
     case 'ownPowerLargest': {
       const max = (p: PlayerId) => Math.max(-1, ...state.players[p].zones.battle.filter((x) => isCreatureType(def(state, reg, x).type)).map((x) => power(state, reg, x)));
-      return max(controller) >= 0 && max(controller) >= max(other(controller));
+      return max(controller) >= 0 && max(controller) >= max(other(controller)) + (c.strict ? 1 : 0);
     }
     case 'underHas':
       return !!source && !!state.cards[source]?.under.some((u) => matchFilter(state, reg, u, c.filter, source));
+    case 'chosenLostBattle':
+      return (state.lastChosen ?? []).some((x) => state.lastBattleLosers?.includes(x));
     case 'leftTapped':
       return !!source && !!state.cards[source]?.leftTapped;
     case 'manaMoreThanFoe':
@@ -1704,6 +1746,8 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       return state.activePlayer !== controller;
     case 'inExtraTurn':
       return !!state.inExtraTurn;
+    case 'selfUnattackedThisTurn':
+      return !(state.usedThisTurn ?? []).includes(`attacked:${source}`);
     case 'firstAttackOnMe':
       return (state.usedThisTurn ?? []).filter((k) => k.startsWith(`atme:${controller}:`)).length === 1;
     case 'shieldsBrokenThisTurn':

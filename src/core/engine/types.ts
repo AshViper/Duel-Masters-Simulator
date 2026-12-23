@@ -175,7 +175,7 @@ export interface PlayerState {
   /** このターン、次に召喚するクリーチャーのコスト軽減（召喚したら消える） */
   /** このターン、次に使うカードの軽減（重ねがけする。使ったら消える） */
   useDiscounts?: { amount: number; min: number; civ?: import('../cards/types').Civilization; altName?: string; spellOnly?: boolean; turn: number }[];
-  nextSummonDiscount?: { amount: number; min: number; filter?: import('../cards/types').CardFilter; grant?: Partial<import('../cards/types').Keywords>; turn: number };
+  nextSummonDiscount?: { amount: number; min: number; filter?: import('../cards/types').CardFilter; grant?: Partial<import('../cards/types').Keywords>; then?: import('../cards/types').EffectDef[]; turn: number };
   /** 残りの追加ターン数 */
   /** とばすターンの残り */
   skipTurns?: number;
@@ -426,8 +426,12 @@ export interface CombatState {
   target: AttackTarget;
   /** ブロックしたクリーチャー */
   blocker?: string;
+  /** ブロックしてもバトルをしない（skipBattle） */
+  noBattle?: boolean;
   /** 必ずこのクリーチャーがブロックする */
   forcedBlocker?: string;
+  /** forcedBlocker のほかにはブロックされない */
+  onlyForced?: boolean;
   /** S級侵略：攻撃する時に墓地・マナゾーン・バトルゾーンにあったS級侵略のカード */
   sClassEligible?: string[];
 }
@@ -505,6 +509,8 @@ export interface GameState {
   inExtraTurn?: boolean;
   /** 効果で直前に選んだ（動かした）カード（「それ」「その捨てたカード」で指す） */
   lastChosen?: string[];
+  /** 直前のバトルの結果で負けたクリーチャー */
+  lastBattleLosers?: string[];
   log: LogEntry[];
   winner: PlayerId | null;
   gameOverReason: string | null;
@@ -538,7 +544,7 @@ export type Action =
   /** クロスギアを、コストを支払って自分のクリーチャーにクロスする（付け替える） */
   | { type: 'CROSS'; player: PlayerId; iid: string; target: string; manaIids?: string[] }
   /** 「攻撃するかわりに、タップして次の能力を使ってもよい」：このクリーチャー（またはクロスしたクロスギア）の能力を使う */
-  | { type: 'TAP_ABILITY'; player: PlayerId; iid: string }
+  | { type: 'TAP_ABILITY'; player: PlayerId; iid: string; /** 能力を使わせるカード（省略：自分かクロスギアの能力。なければ使わせてくれる最初のカード） */ via?: string }
   /** ループ証明（loop.ts）：記録開始 → 1周分を操作 → 証明 → 相手の承認 → 勝敗がつくまでくり返す */
   | { type: 'LOOP_START'; player: PlayerId }
   | { type: 'LOOP_PROVE'; player: PlayerId }

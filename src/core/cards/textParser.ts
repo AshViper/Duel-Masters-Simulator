@@ -27,6 +27,7 @@ import { asMove, move } from './effects';
 import { allLineDefs, type LineDef } from './lineDefs';
 import { patternLineDef } from './linePatterns';
 import { classicLineDef, classicRewrite } from './officialClassic';
+import { RESTATE } from './officialRestate';
 import { fixWording, officialCondition, officialLineDef, officialRewrite, officialSentence } from './officialPatterns';
 import { diagnoseFirstSentence, parseByGrammar, parseSentenceByGrammar, probeGrammar, setSentenceFallback } from './grammar';
 
@@ -372,6 +373,14 @@ function findLineDef(line: string, options: string[], kind: 'creature' | 'spell'
   return lineDefTable.map.get(key) ?? patternLineDef(key, kind) ?? officialLineDef(key, kind, useOfficial) ?? (useOfficial ? classicLineDef(key) : undefined);
 }
 
+/** 1行まるごとの言い換え（officialRestate.ts）。なければ undefined */
+let restateTable: Map<string, string> | undefined;
+function restate(line: string): string | undefined {
+  restateTable ??= new Map(Object.entries(RESTATE).map(([k, v]) => [lineDefKey(k), v]));
+  const [head, ...options] = line.split('\n▶');
+  return restateTable.get(lineDefKey(head, options));
+}
+
 /** 能力の頭に付くアイコン（{2W} W・ブレイカーなど、キーワードの名前と同じ意味のもの） */
 const PLAIN_ICON = /\{(?:\d?[WTQ]|PP|GS|ST|SST|SG|STP)\}/g;
 function stripIcons(t: string): string {
@@ -498,6 +507,8 @@ const KEYWORD_LINES: [string | string[] | RegExp, Keywords | ((m: RegExpMatchArr
     (m) => {
       // 「デーモン・コマンドまたはドラゴン・クリーチャーとバトルする時」：どれかの種族
       const races = m[1].split('または').map((r) => r.replace(/・?クリーチャー$/, ''));
+      const civ = races.length === 1 && races[0].match(/^(光|水|闇|火|自然)の?$/);
+      if (civ) return { battlePowerVs: { race: '', civilization: CIV[civ[1]], amount: Number(m[2]) } };
       return { battlePowerVs: { race: races[0], ...(races.length > 1 ? { races } : {}), amount: Number(m[2]) } };
     },
   ],
@@ -3293,6 +3304,7 @@ function parseGrantFrame(line: string): { condition: Condition; label: string } 
   const raw = line.normalize('NFKC').replace(/[\s　]+/g, '');
   const m = raw.match(/^([^()。、:]{2,20})\((.+?)、?(?:このクリーチャー(?:は次の.?能力を得る|に次の.?能力を与える)|以下の能力が与えられる)\)$/);
   if (!m) return null;
+  if (m[1] === 'ターボラッシュ') return { condition: { type: 'otherBrokeThisTurn' }, label: m[1] };
   const c = splitCondition(`${normalizeText(m[2])}、x`);
   return c.condition && c.body === 'x' ? { condition: c.condition, label: m[1] } : null;
 }
@@ -3446,8 +3458,8 @@ export function parseAbilityText(text: string, kind: 'creature' | 'spell' | 'oth
     retry(lines);
     for (let i = 0; i < lines.length && unread(best); i++) {
       const alt = lines[i].split('\n').map((x) => officialRewrite(normalizeText(x))).join('\n');
-      for (const to of [alt, classicRewrite(alt)]) {
-        if (to !== lines[i] && retry(lines.map((x, k) => (k === i ? to : x)))) lines[i] = to;
+      for (const to of [restate(lines[i]), alt, classicRewrite(alt)]) {
+        if (to && to !== lines[i] && retry(lines.map((x, k) => (k === i ? to : x)))) lines[i] = to;
       }
     }
     // 画面に出す文は、言い換える前のもの
@@ -3480,7 +3492,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
   let buzz: { cost: number; key: string } | null = null;
   let drive = false;
   // 「（このクリーチャー／これをクロスしたクリーチャー）で攻撃するかわりに、タップして次の能力を使ってもよい」：次の行がその能力
-  let pendingTap: { viaEquip: boolean; key: string } | null = null;
+  let pendingTap: { viaEquip: boolean; key: string; lendTo?: CardFilter } | null = null;
   // シールド・フォース：{l} で始まる行は、選んだシールドがある間だけ働く
   const labelConds: Record<string, Condition> = {};
   const lines = splitAbilityLines(text);
@@ -3508,14 +3520,14 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       pendingTap = null;
       const key = [rawLine, ...options.map((o) => `▶${o}`)].join('\n');
       const own = findLineDef(rawLine, options, kind)?.abilities;
-      if (own) {
+      if (own && own.every((a) => a.when !== 'onCast')) {
         result.abilities.push(...own.map((a) => (tap.viaEquip ? { ...a, viaEquip: true } : a)));
         result.parsedLines.push(tap.key, key);
         continue;
       }
       const effects = parseOverloadBody(nfkc.replace(/^(?:\{[a-zA-Z]+\}|[a-zA-Z](?![a-zA-Z]))\s*/, ''), options);
       if (effects) {
-        result.abilities.push({ when: 'onTapAbility', effects, ...(tap.viaEquip ? { viaEquip: true } : {}) });
+        result.abilities.push(tap.lendTo ? { when: 'onTapLent', filter: tap.lendTo, effects } : { when: 'onTapAbility', effects, ...(tap.viaEquip ? { viaEquip: true } : {}) });
         result.parsedLines.push(tap.key, key);
       } else result.manualLines.push(tap.key, key);
       continue;
@@ -3552,7 +3564,8 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       const key = [rawLine, ...options.map((o) => `▶${o}`)].join('\n');
       const own = findLineDef(labeled[2], options, kind);
       if (own?.replacements) tmp.replacements.push(...own.replacements);
-      const ok = (own?.replacements || applyKeywordLine(labeled[2], tmp.keywords) || parseLine(labeled[2], options, kind, tmp)) && !JSON.stringify(tmp.abilities).includes('"type":"manual"');
+      if (own?.statics) tmp.statics.push(...own.statics);
+      const ok = (own?.replacements || own?.statics || applyKeywordLine(labeled[2], tmp.keywords) || parseLine(labeled[2], options, kind, tmp)) && !JSON.stringify(tmp.abilities).includes('"type":"manual"');
       if (ok) {
         if (Object.keys(tmp.keywords).length) result.statics.push({ type: 'grantKeyword', keywords: tmp.keywords, appliesTo: { owner: 'self', onlySelf: true }, condition: cond });
         for (const st of tmp.statics) result.statics.push({ ...st, condition: and(st.condition) });
@@ -3585,9 +3598,15 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       } else result.manualLines.push(rawLine);
       continue;
     }
-    const tapM = kind === 'creature' && !options.length ? modernWording(nfkc).replace(/\s+/g, '').match(/^(この|これをクロスした|これを装備した)クリーチャーで攻撃するかわりに、?タップして(?:次の|その)(?:[a-zA-Z]|\{[a-zA-Z]+\})?能力を使ってもよい。?$/) : null;
+    const tapM = kind === 'creature' && !options.length ? modernWording(nfkc).replace(/\s+/g, '').match(/^(この|これをクロスした|これを装備した)クリーチャーで攻撃する[代か]わりに、?タップして(?:次の|その)(?:[a-zA-Z]|\{[a-zA-Z]+\})?能力を使ってもよい。?$/) : null;
     if (tapM) {
       pendingTap = { viaEquip: tapM[1] !== 'この', key: rawLine };
+      continue;
+    }
+    // 「自分の闇のクリーチャーをタップし、攻撃する代わりに次の能力を使ってもよい」：次の行が、他のクリーチャーにも使わせる能力
+    const lendM = kind === 'creature' && !options.length ? nfkc.replace(/\s+/g, '').match(/^(?:このクリーチャーがバトルゾーンにある間、)?(?:バトルゾーンにある)?自分の([光水闇火自])然?のクリーチャーをタップし、攻撃する[代か]わりに次の能力を使ってもよい。?$/) : null;
+    if (lendM) {
+      pendingTap = { viaEquip: false, key: rawLine, lendTo: { civilization: CIV[lendM[1] === '自' ? '自然' : lendM[1]] } };
       continue;
     }
     // O・ドライブ：「{o} [ll01] このクリーチャーが出た時、〜」の能力は、そのコストを追加で支払った時に得る
@@ -3643,13 +3662,21 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       const rest: string[] = [];
       while (lines[li + 1]?.line.startsWith('、')) rest.push(lines[++li].line);
       body += rest.join('');
-      const ok = kind !== 'other' && waveBodies(body).every((b) => applyKeywordLine(b, tmp.keywords) || parseLine(b, options, kind, tmp)) && !tmp.replacements.length && !tmp.abilities.some((a) => a.effects.some((e) => e.type === 'manual'));
+      const readable = () => kind !== 'other' && waveBodies(body).every((b) => applyKeywordLine(b, tmp.keywords) || parseLine(b, options, kind, tmp)) && !tmp.replacements.length && !tmp.abilities.some((a) => a.effects.some((e) => e.type === 'manual'));
       const key = [rawLine, ...rest, ...options.map((o) => `▶${o}`)].join('\n');
+      let ok = readable();
+      if (!ok) {
+        // ふつうの1行の能力として読み直す
+        const r = parseAbilityLines([body, ...options.map((o) => `▶${o}`)].join('\n'), kind);
+        ok = !r.manualLines.length && !JSON.stringify(r.abilities).includes('"type":"manual"');
+        if (ok) Object.assign(tmp, { keywords: r.keywords, abilities: r.abilities, statics: r.statics, replacements: r.replacements });
+      }
       if (ok) {
         const and = (c?: Condition): Condition => (c ? { type: 'and', conditions: [frame.condition, c] } : frame.condition);
         if (Object.keys(tmp.keywords).length) result.statics.push({ type: 'grantKeyword', keywords: tmp.keywords, appliesTo: { owner: 'self', onlySelf: true }, condition: frame.condition });
         for (const st of tmp.statics) result.statics.push({ ...st, condition: and(st.condition) });
         for (const ab of tmp.abilities) result.abilities.push({ ...ab, condition: and(ab.condition) });
+        for (const rep of tmp.replacements) result.replacements.push({ ...rep, condition: and(rep.condition) });
         result.parsedLines.push(frame.line, key);
       } else result.manualLines.push(frame.line, key);
       continue;

@@ -1,0 +1,13 @@
+---
+tags: [codemap, generated]
+generated: 2026-12-23
+---
+# src/core/cards/cards.restX2.test.ts（520行）
+
+> 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
+
+## describe
+
+- L101 DMR-22
+- L382 DMX-23
+- L479 種族として読み違えていた条件

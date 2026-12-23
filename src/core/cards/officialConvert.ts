@@ -3,12 +3,16 @@
 // 読み取れない能力は「手動処理」として残す（誤って自動処理しないため）。
 import type { OfficialCardDetail, OfficialCardFace } from '../../server/dmOfficial';
 import { isCreatureType, type CardDefinition, type CardType, type Civilization, type Condition, type EffectDef, type ForbiddenSide, type PsychicSide, type SupportLevel, type TwinSide } from './types';
+import { classicFix, classicText } from './officialClassic';
 import { parseAbilityText, type ParsedAbilities } from './textParser';
 
 export const OFFICIAL_PREFIX = 'dm:';
 export const OFFICIAL_SET_PREFIX = '公式 ';
 
 const CIV_MAP: Record<string, Civilization> = { 光: 'light', 水: 'water', 闇: 'darkness', 火: 'fire', 自然: 'nature', ゼロ: 'zero', 無色: 'zero' };
+
+/** 「墓地に置く」が「破壊する」の意味で書かれている商品（DM-01〜09） */
+const CLASSIC_ID = new RegExp(`^${OFFICIAL_PREFIX}dm0[1-9]-`, 'i');
 
 export function officialCardId(id: string): string {
   return OFFICIAL_PREFIX + id;
@@ -294,7 +298,9 @@ export function applyParsedEffects(card: CardDefinition): CardDefinition {
   if (card.type === 'spell' && card.typeLabel?.includes('タマシード') && !card.typeLabel.includes('クリーチャー')) card = { ...card, type: 'tamaseed', power: undefined };
   // 禁断の鼓動：決まった文はエンジンが処理し、裏側（禁断クリーチャー）の能力も読む
   const isForbidden = !!card.forbidden;
-  const main = parseAbilityText(mainFaceText(card), faceKind(card));
+  const classic = CLASSIC_ID.test(card.id);
+  const parsed = parseAbilityText(classic ? classicText(mainFaceText(card)) : mainFaceText(card), faceKind(card));
+  const main = classic ? classicFix(parsed, card.name) : parsed;
   const fParsed = card.forbidden ? parseAbilityText(card.forbidden.creature.text, 'creature') : undefined;
   const finalSide = card.forbidden ? finalForbidden(card.text) : undefined;
   const forbidden: ForbiddenSide | undefined = card.forbidden
