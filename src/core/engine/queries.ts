@@ -1046,6 +1046,7 @@ function effectiveCostImpl(state: GameState, reg: CardRegistry, player: PlayerId
   }
   let cost = face.cost;
   let floor = Math.min(face.cost, 1);
+  let free = false;
   for (const a of activeStatics(state, reg)) if (a.static.type === 'costSet' && ownerMatches(a.static.appliesTo.owner, a.controller, player) && matchFace(face, d, a.static.appliesTo.filter)) cost = a.static.cost;
   for (const a of activeStatics(state, reg)) {
     const s = a.static;
@@ -1063,7 +1064,9 @@ function effectiveCostImpl(state: GameState, reg: CardRegistry, player: PlayerId
     if (s.perCiv) cost += s.amount * civFloor(face.civilizations);
     else cost += s.perCount ? s.amount * countQuantity(state, reg, a.controller, s.perCount, true, a.source) : s.amount;
     if (s.minCost !== undefined) floor = Math.min(face.cost, Math.max(floor, s.minCost));
+    if (s.free) free = true;
   }
+  if (free) return 0;
   // 「このターン、次に召喚する自分のクリーチャーのコストをN少なくする」
   const nsd = state.players[player].nextSummonDiscount;
   if (nsd && nsd.turn === state.turn && side === 'main' && face.type === 'creature' && state.cards[iid]?.zone === 'hand' && matchFilter(state, reg, iid, nsd.filter)) {

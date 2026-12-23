@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-23
 ---
-# src/core/cards/officialRestY.ts（535行）
+# src/core/cards/officialRestY.ts（608行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -10,5 +10,5 @@ generated: 2026-12-23
 
 ## トップレベル
 
-- L44 **export** const `REST_Y`
+- L50 **export** const `REST_Y`
 

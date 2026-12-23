@@ -29,4 +29,4 @@
 
 ## X・R（DMX・DMR）
 
-別担当。worktree `F:/Git/dm-xr`（`auto-xr`）で r13 から古い方へ進める。詳細は `log/2026-12-24.md`。
+別担当。worktree `F:/Git/dm-xr`（`auto-xr`）で r12 から古い方へ進める。詳細は `log/2026-12-24.md`。
