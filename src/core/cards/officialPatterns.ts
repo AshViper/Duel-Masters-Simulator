@@ -1236,6 +1236,24 @@ const CIV_JA: Record<string, 'light' | 'water' | 'darkness' | 'fire' | 'nature'>
 /** 25ex3 の下書き用 */
 const SPELL = (effects: EffectDef[]): LineDef => ({ abilities: [{ when: 'onCast', effects }] });
 const LINES: LineRule[] = [
+// 22ex1
+[/^自分の他の、名前に《(.+?)》とあるエグザイル・クリーチャーは出せない$/,
+  (m) => ({ statics: [{ type: 'cannotEnter', who: 'self', filter: { nameIncludes: m[1], typeLabelIncludes: 'エグザイル' } }] })],
+[/^このターン、次に召喚する自然のパワー12000以上のクリーチャーのコストを最大8少なくしてもよい。ただし、コストは0以下にはならない$/,
+  () => SPELL([{ type: 'nextSummonDiscount', amount: 8, min: 1, filter: { civilization: 'nature', minPower: 12000, cardType: 'creature' } }])],
+[/^このクリーチャーが出た時、自分の手札を好きな枚数、表向きにシールド化する$/,
+  () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'move', target: { owner: 'self', zone: 'hand', count: 99, upTo: true }, to: 'shield', faceUp: true }] }] })],
+[/^コスト2以下のサイキック・クリーチャー1体、または、コスト4以下の、?(光|水|闇|火|自然)または(光|水|闇|火|自然)のサイキック・クリーチャーを1体、自分の超次元ゾーンから出す$/,
+  (m) => {
+    const out = (label: string, filter: CardFilter) => ({ label, effects: [{ type: 'move' as const, target: { owner: 'self' as const, zone: 'hyperspatial' as const, count: 1, filter }, to: 'battle' as const }] });
+    return SPELL([{ type: 'chooseOne', options: [
+      out('コスト2以下を1体', { maxCost: 2, typeLabelIncludes: 'サイキック' }),
+      out('コスト4以下の' + m[1] + 'か' + m[2] + 'を1体', { maxCost: 4, typeLabelIncludes: 'サイキック', civilizations: [CIV_JA[m[1]], CIV_JA[m[2]]] })] }]);
+  }],
+[/^このクリーチャーが出た時、自分の手札または超次元ゾーンにあるクロスギアを1枚出してもよい$/,
+  () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'chooseOne', options: (['hand', 'hyperspatial'] as const).map((zone) => ({
+    label: zone === 'hand' ? '手札から' : '超次元ゾーンから',
+    effects: [{ type: 'move' as const, target: { owner: 'self' as const, zone, count: 1, upTo: true, filter: { typeLabelIncludes: 'クロスギア' } }, to: 'battle' as const }] })) }] }] })],
 [/^自分の山札の上から9枚を見る。その中からコスト9のカードを1枚、手札に加えてもよい。残りをシャッフルし、山札の下に置く$/,
   () => SPELL([{ type: 'lookAtTop', count: 9, pickCount: 1, pickFilter: { minCost: 9, maxCost: 9 }, pickTo: 'hand', restTo: 'deckBottom' }])],
 [/^自分の山札の上から5枚を見る。その中から、コスト3以下のクリーチャーを2体まで出す。残りを好きな順番で山札の下に置く$/,
