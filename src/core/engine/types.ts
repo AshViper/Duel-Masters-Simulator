@@ -50,6 +50,8 @@ export interface CardInstance {
   battleMod?: number;
   /** バトルゾーンを離れるまで続くパワーの増減（プラチナ・ドライブ） */
   powerModLasting?: number;
+  /** このターンだけ追加された種族 */
+  racesTurn?: string[];
   /** バトルゾーンを離れるまで続く能力 */
   keywordsLasting?: Keywords;
   /** ターン終了時に消えるキーワード能力 */

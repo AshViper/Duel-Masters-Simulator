@@ -84,11 +84,19 @@ export function def(state: GameState, reg: CardRegistry, iid: string): CardDefin
     if (inGrave.length) return { ...found, races: [...found.races, ...inGrave] };
   }
   if (zone === 'battle' && isCreatureType(found.type)) {
-    const added = state.players.flatMap((p) => p.zones.battle).flatMap((b) => (baseDef(state, reg, b).statics ?? []).flatMap((st) => (st.type === 'addRace' && (!st.onlySelf || b === iid) && (st.foeShieldsMax === undefined || state.players[other(state.cards[b].owner)].zones.shield.length <= st.foeShieldsMax) && (!st.ifOwn || ownHas(state, reg, state.cards[b].owner, st.ifOwn)) && (!st.equipped || state.cards[b].equippedTo === iid) && (st.both || state.cards[b].owner === state.cards[iid].owner) && (st.maxCost === undefined || found.cost <= st.maxCost) && (!st.civilization || found.civilizations.includes(st.civilization)) && (!st.ofRace || found.races.includes(st.ofRace)) ? [st.race] : [])));
+    const added = state.players.flatMap((p) => p.zones.battle).flatMap((b) => (baseDef(state, reg, b).statics ?? []).flatMap((st) => (st.type === 'addRace' && (!st.onlySelf || b === iid) && (!st.ifCount || raceCount(state, reg, b, st.ifCount) >= st.ifCount.min) && (st.foeShieldsMax === undefined || state.players[other(state.cards[b].owner)].zones.shield.length <= st.foeShieldsMax) && (!st.ifOwn || ownHas(state, reg, state.cards[b].owner, st.ifOwn)) && (!st.equipped || state.cards[b].equippedTo === iid) && (st.both || state.cards[b].owner === state.cards[iid].owner) && (st.maxCost === undefined || found.cost <= st.maxCost) && (!st.civilization || found.civilizations.includes(st.civilization)) && (!st.ofRace || found.races.includes(st.ofRace)) ? [st.race] : [])));
+    added.push(...(state.cards[iid].racesTurn ?? []));
     if (added.length) return { ...found, races: [...found.races, ...added] };
   }
   return found;
 }
+
+/** 種族の追加の条件に合うカードの数（def を呼び直さないように baseDef で見る） */
+const raceCount = (state: GameState, reg: CardRegistry, source: string, f: { zone: 'battle' | 'graveyard'; civilization: CardDefinition['civilizations'][number]; minPower?: number; others?: boolean }): number =>
+  state.players[state.cards[source].owner].zones[f.zone].filter((x) => {
+    const d = baseDef(state, reg, x);
+    return isCreatureType(d.type) && d.civilizations.includes(f.civilization) && (d.power ?? 0) >= (f.minPower ?? 0) && !(f.others && x === source);
+  }).length;
 
 function ownHas(state: GameState, reg: CardRegistry, owner: PlayerId, f: { civilization?: CardDefinition['civilizations'][number]; typeLabelIncludes?: string }): boolean {
   return state.players[owner].zones.battle.some((b) => {
@@ -497,6 +505,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.destroyedThisTurn && inst.destroyedTurn !== state.turn) return false;
   if (f.notIids?.includes(iid)) return false;
   if (f.putToGraveThisTurn && (inst.zone !== 'graveyard' || inst.graveTurn !== state.turn)) return false;
+  if (f.willUntap && inst.skipUntap) return false;
   if (f.rarities && !f.rarities.includes(d.rarity ?? '')) return false;
   if (f.sharesCivOwnerGraveSpell && !sharesGraveSpellCiv(state, reg, inst.owner, d.civilizations)) return false;
   if (f.sharesCivOwnerMana && !state.players[inst.owner].zones.mana.some((m) => state.cards[m].faceUp !== false && def(state, reg, m).civilizations.some((c) => c !== 'zero' && def(state, reg, iid).civilizations.includes(c)))) return false;
@@ -1519,7 +1528,7 @@ export function countQuantity(state: GameState, reg: CardRegistry, controller: P
   // includeSource：「このクリーチャーに含まれるカード」＝下のカードとこのクリーチャー自身（バトルゾーンにある時）
   if (q.thisTurnLog) {
     const key = q.thisTurnLog === 'summoned' ? 'smn' : 'in';
-    return players.reduce<number>((a, p) => a + (state.usedThisTurn ?? []).filter((k) => k.startsWith(`${key}:${p}:`)).map((k) => k.slice(key.length + 3)).filter((x) => state.cards[x] && matchFilter(state, reg, x, q.filter)).length, 0);
+    return players.reduce<number>((a, p) => a + (state.usedThisTurn ?? []).filter((k) => k.startsWith(`${key}:${p}:`)).map((k) => k.slice(key.length + 3)).filter((x) => state.cards[x] && matchFilter(state, reg, x, q.filter, undefined, noPower)).length, 0);
   }
   if (q.attackedCreatures) return new Set((state.usedThisTurn ?? []).filter((k) => k.startsWith('atk:'))).size;
   if (q.inChosen && q.distinctCivs) return new Set((state.lastChosen ?? []).filter((x) => state.cards[x]).flatMap((x) => def(state, reg, x).civilizations).filter((c) => c !== 'zero')).size;
@@ -1966,8 +1975,9 @@ export function payMana(state: GameState, reg: CardRegistry, player: PlayerId, c
   const doubles = activeStatics(state, reg).filter((a) => a.static.type === 'zeroManaDouble' && a.controller === player);
   const zeroDouble = doubles.length > 0;
   const doubled = (m: string) => doubles.some((a) => (a.static.type === 'zeroManaDouble' && a.static.multicolor ? def(state, reg, m).civilizations.length > 1 : isZero(m)));
-  const godDouble = !!(forIid && def(state, reg, forIid).keywords?.godManaDouble);
-  const manaValue = (m: string) => (state.cards[m].zone === 'mana' && (doubled(m) || (godDouble && def(state, reg, m).races.some((r) => r.includes('ゴッド')))) ? 2 : 1);
+  const doubleRace = forIid ? (def(state, reg, forIid).keywords?.raceManaDouble ?? (def(state, reg, forIid).keywords?.godManaDouble ? 'ゴッド' : undefined)) : undefined;
+  const godDouble = !!doubleRace;
+  const manaValue = (m: string) => (state.cards[m].zone === 'mana' && (doubled(m) || (godDouble && def(state, reg, m).races.some((r) => r.includes(doubleRace!)))) ? 2 : 1);
   const allCivs = manaHasAllCivs(state, reg, player, forIid);
   const mciv = (m: string) => payCivs(state, reg, m, allCivs || manaHasAllCivs(state, reg, player, forIid, m));
   if (preferred) {

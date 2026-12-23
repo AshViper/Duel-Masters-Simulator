@@ -474,6 +474,7 @@ const KEYWORD_LINES: [string | string[] | RegExp, Keywords | ((m: RegExpMatchArr
   ['Zラッシュ', { zRush: true }],
   // シールド・セイバー（補足説明の言い方）
   ['自分のシールドがブレイクされる時、かわりにこのクリーチャーを破壊してもよい', { shieldSaver: true }],
+  ['シールド・セイバー', { shieldSaver: true }],
   ['自分のシールドがブレイクされる時、かわりにこのタマシードを破壊してもよい', { shieldSaver: true }],
   // ∞パワーアタッカー：攻撃中、パワーが無限大になる
   ['攻撃中、このクリーチャーのパワーは無限大になる', { powerAttacker: 1_000_000_000 }],
@@ -5503,6 +5504,7 @@ function parseEvolveSpec(t: string): { spec: EvolveSpec; star: boolean; gneo: bo
   // 超無限進化：「コストの合計が20以上になるように、進化ではない、コマンドまたはドラゴンいずれかのクリーチャー1体以上の上に置く」
   else if ((m = body.match(/^コストの合計が(\d+)以上になるように、(?:自分の)?(.+?)1体以上の上に置く$/))) spec = make(['battle'], m[2], 1, { atLeast: true, minCostTotal: n(m[1]) });
   else if ((m = body.match(/^進化元のカードが\d+枚以上になるように、(?:自分の)?(.+?)1体以上の上に置く$/))) spec = make(['battle'], m[1], 1, { atLeast: true });
+  else if ((m = body.match(/^(?:自分の)?(.+?)を(\d+)体以上重ねた上に置く$/))) spec = make(['battle'], m[1], n(m[2]), { atLeast: true });
   else if ((m = body.match(/^(.+?)(?:いずれか)?(\d+)体を重ねた上に置く$/))) spec = make(['battle'], m[1], n(m[2]));
   else if ((m = body.match(/^(?:自分の)?(.+?)(\d+)体(以上)?の上に置く$/))) spec = make(['battle'], m[1], n(m[2]), m[3] ? { atLeast: true } : {});
   return spec && { spec, star: label.includes('スター'), gneo: label.includes('G-NEO') };

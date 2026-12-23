@@ -594,7 +594,8 @@ export class Ctx {
           const st = a.static;
           if (st.type === 'manaUntapLimit' && (st.who === 'both' || (st.who === 'self') === (a.controller === pl))) untapMax = Math.min(untapMax, st.max);
         }
-        const toUntap = P.zones.mana.filter((iid) => s.cards[iid].tapped && !s.cards[iid].keywordsUntil?.keywords.noUntap && !(spellsStay && this.reg[s.cards[iid].cardId]?.type === 'spell'));
+        const toUntap = P.zones.mana.filter((iid) => s.cards[iid].tapped && !s.cards[iid].skipUntap && !s.cards[iid].keywordsUntil?.keywords.noUntap && !(spellsStay && this.reg[s.cards[iid].cardId]?.type === 'spell'));
+        for (const iid of P.zones.mana) delete s.cards[iid].skipUntap;
         for (const iid of untapMax < toUntap.length ? this.pickManaToUntap(toUntap, untapMax) : toUntap) s.cards[iid].tapped = false;
         if (untapMax < toUntap.length) this.log(`マナゾーンのカードを${untapMax}枚までしかアンタップできない`, pl);
         // 「自分のターンのはじめにアンタップしない」クリーチャーはタップしたまま
@@ -716,6 +717,7 @@ export class Ctx {
     for (const c of Object.values(s.cards)) {
       c.powerModTurn = 0;
       delete c.keywordsTurn;
+      delete c.racesTurn;
       if (c.becomes?.thisTurn) delete c.becomes;
     }
     // 「次の自分のターンの終わりまで」は、効果を使ったターンより後の、そのプレイヤーのターンの終わりで終わる
@@ -1609,7 +1611,7 @@ export class Ctx {
         const owner = s.cards[task.iid].owner;
         const d = def(s, this.reg, task.iid);
         const kw = task.side === 'twin' ? d.twin?.keywords : d.keywords;
-        const charger = kw?.charger || kw?.crystalCharger || kw?.chargerTapped;
+        const charger = kw?.charger || kw?.crystalCharger || kw?.chargerTapped || activeStatics(s, this.reg).some((a) => a.static.type === 'spellsCharger' && a.controller === owner);
         const opts: { label: string; optional?: boolean; apply: () => void }[] = [];
         const duelist = kw?.spellUnderName ? battleAndFields(s, this.reg, owner).find((x) => this.name(x).includes(kw.spellUnderName!)) : undefined;
         if (duelist)
@@ -3737,6 +3739,7 @@ export class Ctx {
             } else if (pay.to === 'hand') this.moveCard(p, 'hand');
             else if (pay.to === 'faceUp') s.cards[p].faceUp = true;
             else if (pay.to === 'hyperspatial') this.moveCard(p, 'hyperspatial');
+            else if (pay.to === 'under') this.putUnder(p, task.iid, owner);
             else this.moveCard(p, 'deck', { toTop: false });
           }
           if (pay.to === 'deckShuffle') this.shuffle(owner);
@@ -3814,6 +3817,7 @@ export class Ctx {
     this.moveCard(task.iid, task.to, { toTop: task.toTop ?? true, ...(task.deckPos !== undefined ? { deckPos: task.deckPos, sideways: task.sideways } : {}) });
     if (task.tapped && task.to === 'mana') inst.tapped = true;
     if (task.faceDown && task.to === 'mana') inst.faceUp = false;
+    if (task.inBattle && (s.cards[task.iid].zone as string) === 'graveyard') this.triggerFrom(task.iid, 'onSelfBattleDestroyed');
     if (task.inBattle && (s.cards[task.iid].zone as string) === 'graveyard') for (const x of battleAndFields(s, this.reg, inst.owner)) this.triggerFrom(x, 'onBattleDestroyed', undefined, task.iid);
     if (task.cause === 'destroy') this.emit({ type: 'CREATURE_DESTROYED', player: inst.owner, iid: task.iid, ...(task.by ? { by: task.by } : {}), ...(task.effectSource ? { effectSource: task.effectSource } : {}) });
     this.emit({ type: 'CREATURE_LEFT', player: inst.owner, iid: task.iid, to: task.to });
@@ -5859,6 +5863,37 @@ export class Ctx {
         this.log(e.who ? 'このターンの後、相手は追加のターンを得る' : 'このターンの後、もう一度自分のターンを行う', controller);
         return false;
       }
+      case 'foeTopCost': {
+        const top = this.topOfDeck(opp);
+        if (!top) return false;
+        const cost = def(s, this.reg, top).cost;
+        this.log(`相手の山札の上：${this.name(top)}（コスト${cost}）`, controller);
+        this.moveCard(top, 'deck', { toTop: false });
+        this.insertFront(...this.effectTasks(controller, source, cost >= e.min ? e.then : (e.else ?? [])));
+        return false;
+      }
+      case 'addRaceTurn': {
+        const add = (iid: string) => {
+          (s.cards[iid].racesTurn ??= []).push(e.race);
+          this.log(`${this.name(iid)} はこのターン、種族に${e.race}を追加した`, controller);
+        };
+        if (e.target === 'self') {
+          if (s.cards[source]?.zone === 'battle') add(source);
+          return false;
+        }
+        return this.withTargets(controller, source, e.target, '種族を追加する', false, add);
+      }
+      case 'flipAnyOwn': {
+        const cands = s.players[controller].zones.battle.filter((x) => (this.reg[s.cards[x].cardId].psychic || def(s, this.reg, x).typeLabel?.includes('ドラグハート')) && !s.cards[x].links?.length);
+        if (!cands.length) return false;
+        const r = this.takeResponse();
+        if (!r) {
+          s.pending = { kind: 'selectCards', player: controller, source, prompt: `${this.name(source)}：裏返すカードを好きな数選んでください`, candidates: cands, min: 0, max: cands.length, harmful: false };
+          return true;
+        }
+        this.insertFront(...(r.selected ?? []).filter((x) => cands.includes(x)).flatMap((x) => this.effectTasks(controller, x, [{ type: 'flipSelf', to: 'toggle' }])));
+        return false;
+      }
       case 'chosenOnTop': {
         const from = (s.lastChosen ?? []).filter((x) => s.cards[x]?.zone === 'deck');
         if (from.length) this.insertFront(...this.effectTasks(controller, source, [{ type: 'lookAtTop', count: from.length, pickCount: from.length, from, ordered: true, pickTo: 'deckTop', restTo: 'top' }]));
@@ -6141,7 +6176,7 @@ export class Ctx {
           return false;
         }
         const next = this.popTop(top);
-        this.log(`${this.name(top)} の一番上のカードを${e.to ? 'マナゾーンに置いた' : '破壊した'}（${next ? this.name(next) : ''} が残る）`, controller);
+        this.log(`${this.name(top)} の一番上のカードを${e.to === 'hand' ? '手札に戻した' : e.to ? 'マナゾーンに置いた' : '破壊した'}（${next ? this.name(next) : ''} が残る）`, controller);
         this.moveCard(top, to);
         if (!e.to) this.emit({ type: 'CREATURE_DESTROYED', player: inst.owner, iid: top });
         this.emit({ type: 'CREATURE_LEFT', player: inst.owner, iid: top, to });
@@ -8826,6 +8861,8 @@ export class Ctx {
         !(spec.count !== 'all' && spec.chooser !== 'owner' && s.cards[c].owner !== controller && isUntargetable(s, this.reg, c, spellCost, creatureCost, source)) &&
         // 「多色ではない呪文の効果、または、多色ではないクリーチャーの能力によって選べない」
         !(spec.count !== 'all' && spec.chooser !== 'owner' && s.cards[c].owner !== controller && keywords(s, this.reg, c).untargetableByMono && src && def(s, this.reg, source).civilizations.length === 1) &&
+        // 「火の呪文または火のクリーチャーの能力によって選べない」
+        !(spec.count !== 'all' && spec.chooser !== 'owner' && s.cards[c].owner !== controller && ((civ) => civ && (spellCost !== undefined && srcDef!.type !== 'spell' ? srcDef!.twin! : def(s, this.reg, source)).civilizations.includes(civ))(keywords(s, this.reg, c).untargetableByCiv)) &&
         // 「光以外の呪文によって選べない」
         !(spec.count !== 'all' && spec.chooser !== 'owner' && s.cards[c].owner !== controller && spellCost !== undefined && ((civ) => civ && !(srcDef!.type === 'spell' ? srcDef! : srcDef!.twin!).civilizations.includes(civ))(keywords(s, this.reg, c).untargetableBySpellNotCiv)),
     );
@@ -9131,7 +9168,7 @@ export class Ctx {
       case 'CARD_DRAWN': {
         const drawn = s.players[e.player].drawnThisTurn ?? 1;
         if (s.cards[e.iid]?.zone === 'hand') this.triggerFrom(e.iid, 'onSelfDrawn');
-        for (const iid of battleAll()) this.triggerFrom(iid, 'onDraw', (ab) => this.whoMatches(ab.who, s.cards[iid].owner, e.player) && drawn >= (ab.minDrawCount ?? 1) && (!ab.firstDrawOwnTurn || (drawn === 1 && e.player === s.activePlayer)));
+        for (const iid of battleAll()) this.triggerFrom(iid, 'onDraw', (ab) => this.whoMatches(ab.who, s.cards[iid].owner, e.player) && drawn >= (ab.minDrawCount ?? 1) && (!ab.firstDrawOwnTurn || (drawn === 1 && e.player === s.activePlayer)) && (!ab.exceptFirstDraw || drawn !== 1 || e.player !== s.activePlayer));
         break;
       }
       case 'CREATURE_SUMMONED':
@@ -9787,6 +9824,8 @@ export class Ctx {
     delete inst.powerModUntil;
     delete inst.powerModLasting;
     delete inst.keywordsLasting;
+    delete inst.racesTurn;
+    delete inst.skipUntap;
     delete inst.hyper;
     delete inst.king;
     delete inst.exLifeShield;

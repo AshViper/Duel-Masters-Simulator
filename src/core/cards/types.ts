@@ -241,6 +241,8 @@ export interface CardFilter {
   noFaceUpShield?: boolean;
   /** 使う面のテキストにこの言葉がある（「「ナイト・マジック」を持つ呪文」） */
   textIncludes?: string;
+  /** 「次にアンタップしない」がまだ付いていない */
+  willUntap?: boolean;
   /** レアリティ（「ベリーレアとスーパーレアのカード」） */
   rarities?: string[];
   /** 持ち主の墓地にある呪文のどれかと同じ文明を持つ（《超電磁マクスウェル Z》） */
@@ -847,6 +849,12 @@ export type EffectDef =
   | { type: 'extraTurn'; who?: 'opponent' }
   /** 直前に選んだ山札のカードを、好きな順序で山札の上に置く */
   | { type: 'chosenOnTop' }
+  /** 相手の山札の上から1枚目を表向きにして山札の一番下に置き、そのカードのコストが min 以上かで分かれる */
+  | { type: 'foeTopCost'; min: number; then: EffectDef[]; else?: EffectDef[] }
+  /** このターン、種族を追加する */
+  | { type: 'addRaceTurn'; target: TargetSpec | 'self'; race: string }
+  /** 自分のドラグハートとサイキック・クリーチャーを好きな数、裏返す */
+  | { type: 'flipAnyOwn' }
   /** ターンの残りをとばす（攻撃・ターンの終わりの処理をせず、すぐに次のターンを始める） */
   | { type: 'skipRestOfTurn' }
   /** そのプレイヤー（効果の持ち主）がゲームに勝つ */
@@ -986,7 +994,7 @@ export type EffectDef =
   | { type: 'cancelAttack' }
   /** このクリーチャーの一番上のカードを破壊する（下のカードがクリーチャーとして残る） */
   /** target があれば、選んだクリーチャーの一番上のカードを to に置く（to がなければ破壊） */
-  | { type: 'destroyTopCard'; target?: TargetSpec; iid?: string; to?: 'mana' }
+  | { type: 'destroyTopCard'; target?: TargetSpec; iid?: string; to?: 'mana' | 'hand' }
   /** 手札をすべて山札に加えてシャッフルし、同じ枚数を引く */
   | { type: 'redrawHand'; who: 'self' | 'both' }
   /** 手札とマナゾーンのカードをすべて、同時に入れ替える（マナゾーンにはタップして置く） */
@@ -1235,6 +1243,8 @@ export const TRIGGER_EVENTS = [
   'onMugenTap',
   /** このクリーチャーがバトルに負けた時（event は相手クリーチャー） */
   'onBattleLose',
+  /** 自身がバトルに負けて墓地に置かれた後（「墓地から出す」用。onBattleLose は破壊より先に解決される） */
+  'onSelfBattleDestroyed',
   'onOtherSummon',
   /** クリーチャーがアンタップした時（who で誰のクリーチャーか） */
   'onOtherUntap',
@@ -1387,6 +1397,8 @@ export interface TriggeredAbility {
   byFoe?: boolean;
   /** 引いたプレイヤー自身のターンの、最初のドローの時だけ（onDraw） */
   firstDrawOwnTurn?: boolean;
+  /** 引いたプレイヤー自身のターンの、最初のドローを除く（onDraw） */
+  exceptFirstDraw?: boolean;
   /** {xB} の能力（スーパー・S・トリガー）。シールドがないものとして使う時は条件を無視する */
   superBack?: boolean;
   when: TriggerEvent;
@@ -1599,7 +1611,7 @@ export type StaticAbility = (
   /** クリーチャーはパワーではなくコストを比べてバトルする */
   | { type: 'compareCostInBattle' }
   /** 自分のその文明のクリーチャーすべてに種族を追加する */
-  | { type: 'addRace'; /** 相手のシールドがこの数以下の間だけ */ foeShieldsMax?: number; /** このクリーチャー自身にだけ */ onlySelf?: boolean; /** バトルゾーンに自分のこのカードがある間だけ */ ifOwn?: { civilization?: Civilization; typeLabelIncludes?: string }; /** これを装備したクリーチャーにだけ */ equipped?: boolean; civilization?: Civilization; maxCost?: number; /** 相手のクリーチャーにも */ both?: boolean; race: string; ofRace?: string; alsoGrave?: boolean; /** すべてのゾーンの自分のクリーチャー */ allZones?: boolean; /** allZones でも、手札とシールドゾーンは除く */ notHidden?: boolean }
+  | { type: 'addRace'; /** 自分の、これに合うカードがこの数以上ある間だけ（パワーは元の値で見る） */ ifCount?: { zone: 'battle' | 'graveyard'; civilization: Civilization; min: number; minPower?: number; others?: boolean }; /** 相手のシールドがこの数以下の間だけ */ foeShieldsMax?: number; /** このクリーチャー自身にだけ */ onlySelf?: boolean; /** バトルゾーンに自分のこのカードがある間だけ */ ifOwn?: { civilization?: Civilization; typeLabelIncludes?: string }; /** これを装備したクリーチャーにだけ */ equipped?: boolean; civilization?: Civilization; maxCost?: number; /** 相手のクリーチャーにも */ both?: boolean; race: string; ofRace?: string; alsoGrave?: boolean; /** すべてのゾーンの自分のクリーチャー */ allZones?: boolean; /** allZones でも、手札とシールドゾーンは除く */ notHidden?: boolean }
   /** 自分のシールドがブレイクされる時、手札に加えるかわりに墓地に置いてもよい。置いたカードのどれかと同じコストの filter に合うカードを、超次元ゾーンから1体出す */
   | { type: 'brokenToGraveSummon'; filter: CardFilter }
   /** 相手は「Dスイッチ」を使えない */
@@ -1742,6 +1754,8 @@ export type StaticAbility = (
   | { type: 'peekTop' }
   /** バトルゾーンにある自分のカードは、すべての文明を持つ */
   | { type: 'ownAllCivs' }
+  /** 自分が唱える呪文は「チャージャー」を得る */
+  | { type: 'spellsCharger' }
   /** 名前が name のカードの「パワー from 以下を破壊する」を、パワー to 以下にする（《ボルシャック・大和・ドラゴン》） */
   | { type: 'raiseDestroyPower'; name: string; from: number; to: number }
   /** クリーチャーはシールドゾーンとマナゾーンに置けない */
@@ -1820,7 +1834,7 @@ export interface ReplacementAbility {
   millFilter?: CardFilter;
   /** instead: 'toMana' の時、裏向きで置く */
   faceDown?: boolean;
-  pay?: { from: 'mana' | 'hand' | 'graveyard' | 'deckTop' | 'shield' | 'battle'; count: number; filter?: CardFilter; to: 'graveyard' | 'deckBottom' | 'deckShuffle' | 'deckBottomShuffled' | 'hand' | 'faceUp' | 'hyperspatial' };
+  pay?: { from: 'mana' | 'hand' | 'graveyard' | 'deckTop' | 'shield' | 'battle'; count: number; filter?: CardFilter; to: 'graveyard' | 'deckBottom' | 'deckShuffle' | 'deckBottomShuffled' | 'hand' | 'faceUp' | 'hyperspatial' | 'under' };
   /** payCards：支払った後、このカードを山札の一番下に置く */
   thenSelf?: 'deckBottom';
   /** 手札・マナゾーンなどに置いた後の効果（「そうしたら、自分の手札を1枚捨てる」） */
@@ -1986,6 +2000,10 @@ export interface Keywords {
   breakOpenSpell?: boolean;
   /** クリーチャーは封印を外せない（《禁断》） */
   creaturesKeepSeals?: boolean;
+  /** 相手は、この文明の呪文・この文明のクリーチャーの能力で、このクリーチャーを選べない */
+  untargetableByCiv?: Civilization;
+  /** このクリーチャーを召喚する時、この種族のマナの数字を2にしてもよい */
+  raceManaDouble?: string;
   /** このクリーチャーがバトルする時、バトルするかわりに行う効果（ref: event は相手のクリーチャー） */
   battleInstead?: EffectDef[];
   /** この条件を満たしたら、このクリーチャーを破壊する（「自分のマナゾーンに水のカードがなければ」） */

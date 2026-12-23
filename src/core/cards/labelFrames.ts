@@ -422,7 +422,7 @@ export function readLabelFrame(lines: Line[], i: number, kind: 'creature' | 'spe
     return done(2);
   }
   const launcher = kind === 'spell' ? cur.match(/^ランチャーE:(.+?)\s*\(この呪文を唱える時、/) : null;
-  if (launcher && /^自分の山札を見る。その中から、この呪文(?:を唱えた時に|の効果で)タップした/.test(next)) {
+  if (launcher && /^自分の山札を見る。その中から、この呪文(?:を唱えた時に|を唱える時に|の効果で)タップした/.test(next)) {
     out.abilities.push({ when: 'onCast', effects: [{ type: 'launcherE', race: launcher[1] }] });
     return done(2);
   }
