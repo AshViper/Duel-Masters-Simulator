@@ -321,6 +321,7 @@ export function applyParsedEffects(card: CardDefinition): CardDefinition {
           abilities: pParsed!.abilities.length ? pParsed!.abilities : undefined,
           statics: pParsed!.statics.length ? pParsed!.statics : undefined,
           replacements: pParsed!.replacements.length ? pParsed!.replacements : undefined,
+          attackSwap: pParsed!.attackSwap,
         },
         ...(main.awakenLink ? { link: main.awakenLink } : {}),
       }

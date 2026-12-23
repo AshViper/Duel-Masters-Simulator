@@ -34,6 +34,10 @@ export interface CardInstance {
   graveTurn?: number;
   /** 次の持ち主のターンのはじめに1回だけアンタップしない */
   skipUntap?: boolean;
+  /** このカードがバトルゾーンにある間、アンタップしない */
+  noUntapWhile?: string;
+  /** その攻撃の終わりに消える能力 */
+  attackGrant?: (keyof import('../cards/types').Keywords)[];
   /** ターン終了時に消えるパワー修正 */
   powerModTurn: number;
   /** バトルゾーンを離れるまで続くパワーの増減（プラチナ・ドライブ） */
@@ -152,7 +156,7 @@ export interface PlayerState {
   chargedThisTurn: boolean;
   /** このターン、次に召喚するクリーチャーのコスト軽減（召喚したら消える） */
   /** このターン、次に使うカードの軽減（重ねがけする。使ったら消える） */
-  useDiscounts?: { amount: number; min: number; civ?: import('../cards/types').Civilization; altName?: string; turn: number }[];
+  useDiscounts?: { amount: number; min: number; civ?: import('../cards/types').Civilization; altName?: string; spellOnly?: boolean; turn: number }[];
   nextSummonDiscount?: { amount: number; min: number; filter?: import('../cards/types').CardFilter; grant?: Partial<import('../cards/types').Keywords>; turn: number };
   /** 残りの追加ターン数 */
   /** とばすターンの残り */
@@ -310,12 +314,12 @@ export type Task =
   /** after: 唱えた後、墓地のかわりに置く場所 */
   /** paid: マナゾーンのカードをタップして唱えた */
   /** from: 唱える前にカードがあったゾーン（「自分の手札から呪文を唱えた時」「自分の墓地から呪文を唱えた時」） */
-  | { kind: 'castSpell'; byAlt?: string; player: PlayerId; iid: string; side: 'main' | 'twin'; after?: 'deckBottom' | 'hand' | 'hyperspatial' | 'mana'; paid?: boolean; from?: ZoneName; counterAsked?: boolean; eaterAsked?: boolean; guardAsked?: boolean }
+  | { kind: 'castSpell'; byAlt?: string; player: PlayerId; iid: string; side: 'main' | 'twin'; after?: 'deckBottom' | 'hand' | 'hyperspatial' | 'mana' | 'shield'; paid?: boolean; from?: ZoneName; counterAsked?: boolean; eaterAsked?: boolean; guardAsked?: boolean }
   /** summoned: 召喚で出る（効果で「出す」のではない） */
   /** godLinkTo: G・リンクするゴッド（'' はリンクしない。未定なら出る前に選ぶ） */
-  | { kind: 'enterBattle'; godLinkTo?: string; player: PlayerId; iid: string; evolveFrom?: string[]; evolveDeck?: { count: number; creatureOnly?: boolean; pickCreature?: boolean }; evolveOn?: string; tapped?: boolean; replaceAttacker?: boolean; summoned?: boolean; paid?: boolean; byAlt?: string; byRevolution?: boolean; byInvasionZero?: boolean; insteadAsked?: boolean; equipTo?: string; auraGrAsked?: boolean; endOfTurn?: EndOfTurnLeave; grant?: { keywords: Keywords; untilNextTurn?: boolean; by: PlayerId } }
+  | { kind: 'enterBattle'; /** 両面カードを裏面で出す */ asBack?: boolean; godLinkTo?: string; player: PlayerId; iid: string; evolveFrom?: string[]; evolveDeck?: { count: number; creatureOnly?: boolean; pickCreature?: boolean }; evolveOn?: string; tapped?: boolean; replaceAttacker?: boolean; summoned?: boolean; paid?: boolean; byAlt?: string; byRevolution?: boolean; byInvasionZero?: boolean; insteadAsked?: boolean; equipTo?: string; auraGrAsked?: boolean; endOfTurn?: EndOfTurnLeave; grant?: { keywords: Keywords; untilNextTurn?: boolean; by: PlayerId } }
   /** 呪文を解決し終えたら墓地へ */
-  | { kind: 'spellToGrave'; iid: string; side?: 'main' | 'twin'; after?: 'deckBottom' | 'hand' | 'hyperspatial' | 'mana'; from?: ZoneName }
+  | { kind: 'spellToGrave'; iid: string; side?: 'main' | 'twin'; after?: 'deckBottom' | 'hand' | 'hyperspatial' | 'mana' | 'shield'; from?: ZoneName }
   | { kind: 'hyperize'; player: PlayerId; iid: string }
   /** リンク解除：表に戻ったセルのうち1枚を選んで超次元ゾーンに戻す */
   | { kind: 'linkRelease'; player: PlayerId; name: string; cells: string[]; destroyed: boolean }
@@ -429,6 +433,7 @@ export interface GameState {
   evolveCountHint?: number;
   /** 召喚する進化元のコストの合計（ソウルシフト） */
   evolveCostHint?: number;
+  evolveBaseHint?: string[];
   afterAttackPlays?: { player: PlayerId; iid: string }[];
   manualResume?: boolean;
   config: GameConfig;

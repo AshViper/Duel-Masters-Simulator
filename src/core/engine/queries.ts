@@ -18,6 +18,7 @@ import {
   type PlayFace,
   type Quantity,
   type StaticAbility,
+  type AttackSwap,
   type TargetSpec,
   EffectDef,
 } from '../cards/types';
@@ -505,6 +506,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.maxCost !== undefined && d.cost > f.maxCost) return false;
   if (f.minCost !== undefined && d.cost < f.minCost) return false;
   if (f.nameInOwnMana && !state.players[inst.owner].zones.mana.some((x) => isCreatureType(def(state, reg, x).type) && def(state, reg, x).name === d.name)) return false;
+  if (f.sameCostAsSourceSide && !(source && state.players[state.cards[source].owner].zones.battle.some((x) => isCreatureType(def(state, reg, x).type) && def(state, reg, x).cost === d.cost))) return false;
   if (f.costNotInOwnBattle && state.players[inst.owner].zones.battle.some((x) => x !== iid && def(state, reg, x).cost === d.cost)) return false;
   if (f.costAboveOwnerMana && !(d.cost > state.players[inst.owner].zones.mana.length)) return false;
   // 「その捨てたカードと同じコストの」：直前に選んだ（動かした）カードと比べる。なければ合うものはない
@@ -864,7 +866,7 @@ export function oncePerTurnCostMods(state: GameState, reg: CardRegistry, player:
 /** 常在効果込みのコスト */
 /** neo: NEO進化クリーチャーとして（重ねて）召喚する */
 export function effectiveCost(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, side: 'main' | 'twin' = 'main', sacrifice: string[] = [], neo = false): number {
-  return cached(state, `ec:${player}:${iid}:${side}:${sacrifice.join(",")}:${neo}:${state.evolveCountHint ?? ''}:${state.evolveCostHint ?? ''}`, () => {
+  return cached(state, `ec:${player}:${iid}:${side}:${sacrifice.join(",")}:${neo}:${state.evolveCountHint ?? ''}:${state.evolveCostHint ?? ''}:${state.evolveBaseHint?.join(',') ?? '-'}`, () => {
     const cost = effectiveCostImpl(state, reg, player, iid, side, sacrifice, neo);
     const locked = activeStatics(state, reg).some((a) => a.static.type === 'noOpponentCostReduction' && a.controller !== player);
     return locked ? Math.max(cost, playFace(def(state, reg, iid), side).cost) : cost;
@@ -904,7 +906,7 @@ function effectiveCostImpl(state: GameState, reg: CardRegistry, player: PlayerId
     floor = Math.min(face.cost, Math.max(floor, nsd.min));
   }
   for (const u of state.players[player].useDiscounts ?? []) {
-    if (u.turn !== state.turn || u.altName || (u.civ && !face.civilizations.includes(u.civ))) continue;
+    if (u.turn !== state.turn || u.altName || (u.spellOnly && face.type !== 'spell') || (u.civ && !face.civilizations.includes(u.civ))) continue;
     cost -= u.amount;
     floor = Math.min(face.cost, Math.max(floor, u.min));
   }
@@ -926,6 +928,18 @@ function effectiveCostImpl(state: GameState, reg: CardRegistry, player: PlayerId
   if (neo && side === 'main' && d.neoCostReduce) {
     cost -= d.neoCostReduce;
     floor = Math.min(face.cost, Math.max(floor, 1));
+  }
+  // 「このクリーチャーから進化する水のクリーチャーの召喚コストを2少なくする」：進化元が決まる前は、進化元にできるもので考える
+  if (side === 'main' && (neo || face.type === 'evolution')) {
+    const off = (b: string) => {
+      const k = state.cards[b]?.zone === 'battle' ? keywords(state, reg, b).evolveFromDiscount : undefined;
+      return k && face.civilizations.includes(k.civ) ? k.amount : 0;
+    };
+    const less = state.evolveBaseHint ? state.evolveBaseHint.reduce((n, b) => n + off(b), 0) : Math.max(0, ...evolutionBases(state, reg, player, iid).map(off));
+    if (less) {
+      cost -= less;
+      floor = Math.min(face.cost, Math.max(floor, 1));
+    }
   }
   const selfCost = side === 'main' ? d.selfCost : d.twin?.selfCost;
   if (selfCost) {
@@ -1117,7 +1131,7 @@ export function useBlocked(state: GameState, reg: CardRegistry, player: PlayerId
 
 /** クロスギア gear を target にコストを支払わずにクロスできるか（「このクロスギアをコストを支払わずにサムライ・クリーチャーにクロスしてもよい」） */
 export function freeCross(state: GameState, reg: CardRegistry, gear: string, target: string): boolean {
-  return activeStatics(state, reg).some((a) => a.static.type === 'freeCross' && (a.static.onlySelf ? a.source === target : a.source === gear && matchFilter(state, reg, target, a.static.filter, gear)));
+  return activeStatics(state, reg).some((a) => a.static.type === 'freeCross' && (a.static.onHost ? state.cards[a.source]?.equippedTo === target && a.source !== gear : a.static.onlySelf ? a.source === target : a.source === gear && matchFilter(state, reg, target, a.static.filter, gear)));
 }
 
 /** クロスするのに支払うコスト */
@@ -1135,6 +1149,11 @@ export function crossCost(state: GameState, reg: CardRegistry, player: PlayerId,
 /** クロスの支払いに使うマナ（払えなければ null） */
 export function crossPayment(state: GameState, reg: CardRegistry, player: PlayerId, gear: string, target: string, preferred?: string[]): string[] | null {
   if (freeCross(state, reg, gear, target)) return [];
+  const alt = def(state, reg, gear).keywords?.crossAltCost;
+  if (alt && crossCost(state, reg, player, gear, target) > alt.cost) {
+    const paid = payMana(state, reg, player, alt.cost, [alt.civ], preferred, gear);
+    if (paid) return paid;
+  }
   return payMana(state, reg, player, crossCost(state, reg, player, gear, target), def(state, reg, gear).civilizations, preferred, gear);
 }
 
@@ -1327,6 +1346,7 @@ export function targetCandidates(state: GameState, reg: CardRegistry, controller
 
 /** 数を数える。noPower なら元のパワーで判定（常在効果の中から呼ぶ時の循環防止）。source は「他の」の判定用 */
 export function countQuantity(state: GameState, reg: CardRegistry, controller: PlayerId, q: Quantity, noPower = false, source?: string): number {
+  if (q.shortOf !== undefined) return Math.max(0, q.shortOf - countQuantity(state, reg, controller, { ...q, shortOf: undefined }, noPower, source));
   const players: PlayerId[] = q.who === 'self' ? [controller] : q.who === 'opponent' ? [other(controller)] : [controller, other(controller)];
   // フィールド・タマシードを数える時はクリーチャー以外も見る
   const inBattle = (p: PlayerId) => (q.withPermanents || wantsPermanent(q.filter) ? battleAndFields(state, reg, p) : battleCards(state, reg, p));
@@ -1733,7 +1753,8 @@ export function payMana(state: GameState, reg: CardRegistry, player: PlayerId, c
   const isZero = (m: string) => def(state, reg, m).civilizations.every((cv) => cv === 'zero');
   const untapped = [...state.players[player].zones.mana.filter((m) => !state.cards[m].tapped && m !== forIid && (!zeroOnly || isZero(m))), ...(zeroOnly ? [] : birds)];
   const zeroDouble = activeStatics(state, reg).some((a) => a.static.type === 'zeroManaDouble' && a.controller === player);
-  const manaValue = (m: string) => (zeroDouble && state.cards[m].zone === 'mana' && isZero(m) ? 2 : 1);
+  const godDouble = !!(forIid && def(state, reg, forIid).keywords?.godManaDouble);
+  const manaValue = (m: string) => (state.cards[m].zone === 'mana' && ((zeroDouble && isZero(m)) || (godDouble && def(state, reg, m).races.some((r) => r.includes('ゴッド')))) ? 2 : 1);
   const allCivs = manaHasAllCivs(state, reg, player, forIid);
   const mciv = (m: string) => payCivs(state, reg, m, allCivs || manaHasAllCivs(state, reg, player, forIid, m));
   if (preferred) {
@@ -1741,13 +1762,13 @@ export function payMana(state: GameState, reg: CardRegistry, player: PlayerId, c
     const n = forIid ? def(state, reg, forIid).keywords?.crystalSoul : undefined;
     const num = manaNumber(state, reg, player, forIid);
     const total = preferred.reduce((a, m) => a + Math.max(n && state.cards[m]?.faceUp === false ? n : 1, state.cards[m]?.zone === 'mana' ? num : 1, manaValue(m)), 0);
-    if ((n || num > 1 || zeroDouble ? total < cost : preferred.length !== cost) || preferred.some((m) => !untapped.includes(m)) || new Set(preferred).size !== preferred.length) return null;
+    if ((n || num > 1 || zeroDouble || godDouble ? total < cost : preferred.length !== cost) || preferred.some((m) => !untapped.includes(m)) || new Set(preferred).size !== preferred.length) return null;
     return assignCivs(civs, preferred, mciv) ? preferred : null;
   }
   // 水晶ソウル：裏向きのマナは N として数える。「マナの数字を2にする」なら、マナゾーンのカードはすべて2
   const soul = forIid ? def(state, reg, forIid).keywords?.crystalSoul : undefined;
   const num = manaNumber(state, reg, player, forIid);
-  if (soul || num > 1 || zeroDouble) {
+  if (soul || num > 1 || zeroDouble || godDouble) {
     const weight = (m: string) => (state.cards[m].zone !== 'mana' ? 1 : Math.max(num, manaValue(m), soul && state.cards[m].faceUp === false ? soul : 1));
     const heavy = [...untapped].sort((a, b) => weight(b) - weight(a));
     const picked = assignCivs(civs, [...untapped].sort((a, b) => weight(a) - weight(b)), mciv);
@@ -1942,12 +1963,21 @@ export function instancesIn(state: GameState, player: PlayerId, zone: keyof Game
   return state.players[player].zones[zone].map((iid) => state.cards[iid]);
 }
 
+/** 侵略・革命チェンジの条件。超次元ゾーンの両面カードは、裏面の能力（P革命チェンジ）も使える */
+export function swapOf(state: GameState, reg: CardRegistry, iid: string, attacker?: string): AttackSwap | undefined {
+  const d = def(state, reg, iid);
+  const back = state.cards[iid].zone === 'hyperspatial' ? d.psychic?.back.attackSwap : undefined;
+  if (!back) return d.attackSwap;
+  // shortcut: 両方の面の条件に合う時は表面を使う（選ばせる必要が出たら選択を足す）
+  return d.attackSwap && attacker && matchFilter(state, reg, attacker, d.attackSwap.filter, undefined, true) ? d.attackSwap : back;
+}
+
 /** 攻撃中のクリーチャー attacker に対して、手札から侵略・革命チェンジできるカード（S級侵略は墓地・マナゾーン・バトルゾーンからも） */
 export function attackSwapCandidates(state: GameState, reg: CardRegistry, player: PlayerId, attacker: string): string[] {
   if (state.cards[attacker]?.zone !== 'battle' || state.cards[attacker].owner !== player) return [];
   const z = state.players[player].zones;
   const ok = (iid: string) => {
-    const sw = def(state, reg, iid).attackSwap;
+    const sw = swapOf(state, reg, iid, attacker);
     if (!sw || (sw.kind === 'revolution' && state.combat?.revolutionUsed)) return false;
     return matchFilter(state, reg, attacker, sw.filter, undefined, true);
   };
@@ -1958,8 +1988,8 @@ export function attackSwapCandidates(state: GameState, reg: CardRegistry, player
   const eligible = state.combat ? (state.combat.sClassEligible ?? []) : undefined;
   for (const zone of ['graveyard', 'mana', 'battle', 'hyperspatial'] as const) {
     for (const iid of z[zone]) {
-      const sw = def(state, reg, iid).attackSwap;
-      if (sw?.kind !== 'invasion' || !sw.zones?.includes(zone) || iid === attacker) continue;
+      const sw = swapOf(state, reg, iid, attacker);
+      if (!sw || (sw.kind !== 'invasion' && zone !== 'hyperspatial') || !sw.zones?.includes(zone) || iid === attacker) continue;
       if (eligible && !eligible.includes(iid)) continue;
       // 封印されているクリーチャーは使えない
       if (zone === 'battle' && state.cards[iid].seals?.length) continue;

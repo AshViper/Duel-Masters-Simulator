@@ -5019,6 +5019,15 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
     out.attackSwap = { kind: 'invasion', filter, zones: from.zones, ...(from.cardOnly ? { battleCardOnly: true } : {}) };
     return true;
   }
+  // P革命チェンジ：「自分の水または闇のコスト5以上の、サイキックではないドラゴンが攻撃する時、そのクリーチャーと自分の超次元ゾーンにあるこのクリーチャーを入れ替えてもよい」
+  const pRev = t.match(/^P革命チェンジ[:：](?:自分の)?(.+?)が攻撃する時、そのクリーチャーと自分の超次元ゾーンにあるこのクリーチャーを入れ替えてもよい。?$/);
+  if (pRev && kind === 'creature') {
+    const nonPsychic = /サイキックではない/.test(pRev[1]);
+    const filter = parseSwapCondition(pRev[1].replace(/、/g, '').replace(/サイキックではない/, ''));
+    if (!filter) return false;
+    out.attackSwap = { kind: 'revolution', filter: nonPsychic ? { ...filter, not: { typeLabelIncludes: 'サイキック' } } : filter, zones: ['hyperspatial'] };
+    return true;
+  }
   // P侵略：「自分の闇の、コスト5以上の、サイキックではないコマンドが攻撃する時、自分の超次元ゾーンにあるこのクリーチャーをその上に置いてもよい」
   const pInv = t.match(/^P侵略[:：](?:自分の)?(.+?)が攻撃する時、自分の超次元ゾーンにあるこのクリーチャーをその上に(?:置|重ね)いてもよい。?$/) ?? t.match(/^P侵略[:：](?:自分の)?(.+?)が攻撃する時、自分の超次元ゾーンにあるこのクリーチャーをその上に重ねてもよい。?$/);
   if (pInv && kind === 'creature') {
