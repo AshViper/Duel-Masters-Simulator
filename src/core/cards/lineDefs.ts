@@ -3,6 +3,7 @@
 // キーはカードに書かれた能力の文（1つの能力。選択肢は「▶」でつなぐ）。全角・半角、空白、カッコの補足説明の違いは無視して照合する。
 // 同じ文を持つカードすべてに効く。読み取りより優先するので、読み取りが間違う文の直しにも使える。
 import { REST_C } from './officialRestC';
+import { REST_F } from './officialRestF';
 import { TRIGGER_EVENTS, type HandTrigger, type AltPlay, type CardDefinition, type CardFilter, type Condition, type EffectDef, type Keywords, type ReplacementAbility, type StaticAbility, type TriggeredAbility } from './types';
 
 export interface LineDef {
@@ -71,6 +72,7 @@ const chosenInOppGrave = { owner: 'opponent' as const, zone: 'graveyard' as cons
 /** アプリに入っている定義。新しい定義はここに足す */
 export const BUILT_IN_LINE_DEFS: LineDefs = {
   ...REST_C,
+  ...REST_F,
   'このクリーチャーの攻撃の終わりに、自分のマナゾーンにあるカードの枚数よりコストが小さい、進化ではないクリーチャーを1体、自分のマナゾーンから出してもよい。': {
     note: '轟腕のR ダグラジャパニカン',
     abilities: [

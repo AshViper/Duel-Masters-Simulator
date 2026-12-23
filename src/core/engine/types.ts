@@ -102,6 +102,8 @@ export interface CardInstance {
   equippedTo?: string;
   /** コストを支払わずに出た（「そのクリーチャーがコストを支払わずに出ていたら」） */
   enteredFree?: boolean;
+  /** 表向きで手札に加わり「S・トリガー」を使えない */
+  sTriggerLocked?: boolean;
   enteredByInvasionZero?: boolean;
   /** 召喚で出た（「召喚以外の方法で出た時」） */
   enteredBySummon?: boolean;
@@ -296,7 +298,7 @@ export type Task =
   | { kind: 'blockStep'; attacker: string; defender: PlayerId }
   | { kind: 'attackResolve'; attacker: string }
   /** byAttack: 攻撃によるブレイク（効果のブレイクではない） */
-  | { kind: 'breakShields'; breaker: PlayerId; source: string; defender: PlayerId; count: number; byAttack?: boolean; split?: boolean; chosen?: string[]; saverAsked?: boolean; keeperAsked?: boolean; upTo?: boolean; castleAsked?: boolean; tapAsked?: boolean; discardAsked?: boolean; /** このシールド以外 */ exclude?: string; /** どのシールドかは持ち主が選ぶ */ ownerPicks?: boolean }
+  | { kind: 'breakShields'; preBreak?: boolean; triedMarked?: boolean; breaker: PlayerId; source: string; defender: PlayerId; count: number; byAttack?: boolean; split?: boolean; chosen?: string[]; saverAsked?: boolean; keeperAsked?: boolean; upTo?: boolean; castleAsked?: boolean; tapAsked?: boolean; discardAsked?: boolean; /** このシールド以外 */ exclude?: string; /** どのシールドかは持ち主が選ぶ */ ownerPicks?: boolean }
   /** 「各ブレイクの前に」の能力を誘発させる */
   | { kind: 'beforeBreak'; source: string; defender: PlayerId }
   | { kind: 'shieldTrigger'; player: PlayerId; iid: string }
@@ -308,7 +310,7 @@ export type Task =
   /** after: 唱えた後、墓地のかわりに置く場所 */
   /** paid: マナゾーンのカードをタップして唱えた */
   /** from: 唱える前にカードがあったゾーン（「自分の手札から呪文を唱えた時」「自分の墓地から呪文を唱えた時」） */
-  | { kind: 'castSpell'; player: PlayerId; iid: string; side: 'main' | 'twin'; after?: 'deckBottom' | 'hand' | 'hyperspatial' | 'mana'; paid?: boolean; from?: ZoneName; counterAsked?: boolean; eaterAsked?: boolean; guardAsked?: boolean }
+  | { kind: 'castSpell'; byAlt?: string; player: PlayerId; iid: string; side: 'main' | 'twin'; after?: 'deckBottom' | 'hand' | 'hyperspatial' | 'mana'; paid?: boolean; from?: ZoneName; counterAsked?: boolean; eaterAsked?: boolean; guardAsked?: boolean }
   /** summoned: 召喚で出る（効果で「出す」のではない） */
   /** godLinkTo: G・リンクするゴッド（'' はリンクしない。未定なら出る前に選ぶ） */
   | { kind: 'enterBattle'; godLinkTo?: string; player: PlayerId; iid: string; evolveFrom?: string[]; evolveDeck?: { count: number; creatureOnly?: boolean; pickCreature?: boolean }; evolveOn?: string; tapped?: boolean; replaceAttacker?: boolean; summoned?: boolean; paid?: boolean; byAlt?: string; byRevolution?: boolean; byInvasionZero?: boolean; insteadAsked?: boolean; equipTo?: string; auraGrAsked?: boolean; endOfTurn?: EndOfTurnLeave; grant?: { keywords: Keywords; untilNextTurn?: boolean; by: PlayerId } }
@@ -339,7 +341,7 @@ export type Task =
   /** shieldTop: 表向きにして持ち主のシールド1つの上に置く（to は 'shield'） */
   /** by: 破壊したクリーチャー（バトルの相手・破壊する能力の持ち主） */
   /** deckPos・sideways: 山札の上から何枚目の位置に置くか・横向きに刺すか（to は 'deck'） */
-  | { kind: 'leave'; by?: string; /** 効果で離れる時、その効果を使ったプレイヤー */ byPlayer?: PlayerId; tapped?: boolean; faceDown?: boolean; shieldTop?: boolean; iid: string; to: ZoneName; cause: LeaveCause; toTop?: boolean; replaced?: string[]; confirmed?: string; chosen?: string; deckPos?: number; sideways?: boolean; /** バトルの結果で破壊される */ inBattle?: boolean }
+  | { kind: 'leave'; /** 「かわりにマナに置くか」を聞いた */ foeManaAsked?: boolean; by?: string; /** 効果で離れる時、その効果を使ったプレイヤー */ byPlayer?: PlayerId; tapped?: boolean; faceDown?: boolean; shieldTop?: boolean; iid: string; to: ZoneName; cause: LeaveCause; toTop?: boolean; replaced?: string[]; confirmed?: string; chosen?: string; deckPos?: number; sideways?: boolean; /** バトルの結果で破壊される */ inBattle?: boolean }
   /** 自動フェイズを進める（開始時誘発などを解決してから次へ） */
   | { kind: 'phase'; phase: Phase }
   /** ターン終了時の後片付けと手番の交代（追加ターンを含む） */
@@ -457,6 +459,8 @@ export interface GameState {
   manaZero?: { player: PlayerId; until: PlayerId }[];
   /** このターンのはじめにアンタップしたクリーチャー */
   untappedAtStart?: string[];
+  /** このターンの番号なら「離れない」効果を無視する */
+  ignoreStayTurn?: number;
   untappedThisTurn?: string[];
   /** 直前の「その中から選ぶ」効果で、1枚以上選んだか（「こうして実行しなければ」の判定用） */
   lastDid?: boolean;
