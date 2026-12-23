@@ -136,6 +136,8 @@ export function normalizeText(s: string): string {
   t = t.replace(/。?\(その「S・トリガー」を使ってもよい\)。?/g, (m: string, off: number, str: string) => `。その「S・トリガー」を使ってもよい${off + m.length < str.length ? '。' : ''}`);
   // 入れ子のカッコにも対応して内側から消す
   for (let i = 0; i < 3; i++) t = t.replace(/\([^()]*\)/g, '');
+  // 「G・ゼロ―」「S・バック-」「龍解?」：能力語の見出しの後の記号は「：」と同じ
+  t = t.replace(/^(G・ゼロ|S・バック|セイバー|ウルトラ・セイバー|城|龍解|革命0トリガー)[-?]/, '$1:');
   return fixWording(t
     // 「罪・無月の大罪3」：能力語の前の「罪・」は分類の印
     .replace(/^罪・(?=無月の)/, '')
@@ -354,7 +356,7 @@ export function normalizeText(s: string): string {
 }
 
 /** 能力の文ごとの効果定義（lineDefs.ts）を、照合用にそろえたキーで引く表。定義が変わったら作り直す */
-let lineDefTable: { revision: number; map: Map<string, LineDef> } | null = null;
+let lineDefTable: { revision: number; map: Map<string, LineDef>; loose: Map<string, LineDef> } | null = null;
 
 /** 照合用のキー：全角・半角、空白、カッコの補足説明の違いをなくす。選択肢は「▶」でつなぐ */
 export function lineDefKey(line: string, options: string[] = []): string {
@@ -364,13 +366,27 @@ export function lineDefKey(line: string, options: string[] = []): string {
     .join('▶');
 }
 
+/** 意味の変わらない書き方の違い（見出しの記号・ひとつ／1つ・▼／▶など）をならした照合用の文 */
+const looseKey = (key: string): string =>
+  key
+    .replace(/▼/g, '▶')
+    .replace(/。?▶/g, '▶')
+    .replace(/^((?:革命|マナ武装)\d+|メテオバーン)[-:：]/, '$1:')
+    .replace(/ひとつ/g, '1つ')
+    .replace(/このようにして/g, 'こうして')
+    .replace(/バトルゾーンに(?=出)/g, '')
+    .replace(/バトルゾーンを(?=離れ)/g, '')
+    .replace(/バトルゾーンにある(?=自分の|相手の)/g, '')
+    .replace(/そうした場合/g, 'そうしたら');
+
 function findLineDef(line: string, options: string[], kind: 'creature' | 'spell' | 'other'): LineDef | undefined {
   const { defs, revision } = allLineDefs();
   if (!lineDefTable || lineDefTable.revision !== revision) {
-    lineDefTable = { revision, map: new Map(Object.entries(defs).map(([k, v]) => [lineDefKey(k), v])) };
+    lineDefTable = { revision, map: new Map(Object.entries(defs).map(([k, v]) => [lineDefKey(k), v])), loose: new Map(Object.entries(defs).map(([k, v]) => [looseKey(lineDefKey(k)), v])) };
   }
   const key = lineDefKey(line, options);
-  return lineDefTable.map.get(key) ?? patternLineDef(key, kind) ?? officialLineDef(key, kind, useOfficial) ?? (useOfficial ? classicLineDef(key) : undefined);
+  // 表記ゆれの引き当ては、ほかの読み方で読めない時だけ（先にすると、正しく読める行を古い定義で上書きする）
+  return lineDefTable.map.get(key) ?? patternLineDef(key, kind) ?? officialLineDef(key, kind, useOfficial) ?? (useOfficial ? (classicLineDef(key) ?? lineDefTable.loose.get(looseKey(key))) : undefined);
 }
 
 /** 1行まるごとの言い換え（officialRestate.ts）。なければ undefined */
@@ -406,7 +422,7 @@ const KEYWORD_LINES: [string | string[] | RegExp, Keywords | ((m: RegExpMatchArr
   // 「このクリーチャーは、出たターン、相手プレイヤーを攻撃できる」
   [/^このクリーチャーは出たターン、?相手プレイヤーを攻撃できる$/, { attackPlayersOnEnterTurn: true }],
   // S・バック：闇（闇のカードを自分のシールドゾーンから手札に加える時、そのカードを捨ててもよい。そうしたら、コストを支払わずにこの呪文を唱える）
-  [/^S・バック[:：](光|水|闇|火|自然)(?:[（(].*[）)])?$/, (m) => ({ sBack: CIV[m[1]] })],
+  [/^S・バック[:：](光|水|闇|火|自然)(?:[（(].*)?$/, (m) => ({ sBack: CIV[m[1]] })],
   ['パワード・ブレイカー', { poweredBreaker: true }],
   ['チャージャー', { charger: true }],
   ['EXライフ', { exLife: true }],
@@ -459,6 +475,7 @@ const KEYWORD_LINES: [string | string[] | RegExp, Keywords | ((m: RegExpMatchArr
   ['Zラッシュ', { zRush: true }],
   // シールド・セイバー（補足説明の言い方）
   ['自分のシールドがブレイクされる時、かわりにこのクリーチャーを破壊してもよい', { shieldSaver: true }],
+  ['シールド・セイバー', { shieldSaver: true }],
   ['自分のシールドがブレイクされる時、かわりにこのタマシードを破壊してもよい', { shieldSaver: true }],
   // ∞パワーアタッカー：攻撃中、パワーが無限大になる
   ['攻撃中、このクリーチャーのパワーは無限大になる', { powerAttacker: 1_000_000_000 }],
@@ -503,7 +520,7 @@ const KEYWORD_LINES: [string | string[] | RegExp, Keywords | ((m: RegExpMatchArr
   [/^このクリーチャーは、?可能(?:なら|であれば)(?:毎ターン)?、?クリーチャーを攻撃する$/, { mustAttack: true, attackCreaturesIfAble: true }],
   [/^(?:パワード・ブロッカー\+(\d+)|ブロック中、このクリーチャーのパワーを\+(\d+)する)$/, (m) => ({ blockPower: Number(m[1] ?? m[2]) })],
   [
-    /^(.+?)と(?:バトル中|バトルする時)、このクリーチャーのパワーを\+(\d+)する$/,
+    /^(?!このクリーチャー)(.+?)と(?:バトル中|バトルする時)、このクリーチャーのパワーを\+(\d+)する$/,
     (m) => {
       // 「デーモン・コマンドまたはドラゴン・クリーチャーとバトルする時」：どれかの種族
       const races = m[1].split('または').map((r) => r.replace(/・?クリーチャー$/, ''));
@@ -3303,7 +3320,10 @@ function parseZoneGate(t: string): ZoneGate | null {
 function parseGrantFrame(line: string): { condition: Condition; label: string } | null {
   const raw = line.normalize('NFKC').replace(/[\s　]+/g, '');
   const m = raw.match(/^([^()。、:]{2,20})\((.+?)、?(?:(?:このクリーチャー|この呪文)(?:は次の.?能力を得る|に次の.?能力を与える)|以下の能力が与えられる)\)$/);
+  const fort = raw.match(/^フォートE:([^()]+?)(?:\(このクリーチャー(?:をバトルゾーンに出した|が出た)時、.*)?$/);
+  if (fort) return { condition: { type: 'paidWithRace', race: fort[1] }, label: 'フォートE' };
   if (!m) return null;
+  if (m[1] === 'アクセル') return { condition: { type: 'crossed' }, label: m[1] };
   if (m[1] === 'ターボラッシュ') return { condition: { type: 'otherBrokeThisTurn' }, label: m[1] };
   const c = splitCondition(`${normalizeText(m[2])}、x`);
   return c.condition && c.body === 'x' ? { condition: c.condition, label: m[1] } : null;
@@ -3388,7 +3408,7 @@ export function splitAbilityLines(text: string): { line: string; options: string
  * @param kind creature: クリーチャー（誘発・常在） / spell: 呪文（誘発のない文は唱えた時の効果） / other: その他（キーワードのみ）
  */
 /** 種族ではない語を種族として読んでしまった能力（読めていないのに自動と表示しないため、手動に戻す） */
-const BOGUS_RACE = /"races?":\[?"(?:それら?|[^"]*カードタイプ|[^"]*文明と[^"]*|[^"]*クリーチャー[^"]*|[^"]*[ァ-ヶー・][^"+]*と[ァ-ヶー・][^"]*|[^"]*いずれか|進化[^"]*|無色|エレメント|クロスギア|闇|光|火|水|自然|[^"]*モード状態|ゴッドクリエイター[^"]*|封印|シールドカード|残り|\d枚選び|(?:光|水|闇|火|自然)の|[^"]*以外|多色[^"]*|タップし[^"]*)"/;
+const BOGUS_RACE = /"races?":\[?"(?:それら?|メテオバーン[^"]*|《[^"]*|[^"]*カードタイプ|[^"]*文明と[^"]*|[^"]*クリーチャー[^"]*|[^"]*[ァ-ヶー・][^"+]*と[ァ-ヶー・][^"]*|[^"]*いずれか|進化[^"]*|無色|エレメント|クロスギア|闇|光|火|水|自然|[^"]*モード状態|ゴッドクリエイター[^"]*|封印|シールドカード|残り|\d枚選び|(?:光|水|闇|火|自然)の|[^"]*以外|多色[^"]*|タップし[^"]*)"/;
 
 const FIELD_RACE = /^(?:D2|禁断)フィールド$/;
 /** 種族として読んだ語のうち、カードの種類・色などを正しい条件に直す（「D2フィールドを1枚」「多色ドラゴンを1体」など） */
@@ -3507,7 +3527,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
   // 超魂X：この行より後の能力は、このカードが下にあるクリーチャーにも与える
   let soul: ParsedAbilities | null = null;
   const empty = (): ParsedAbilities => ({ keywords: {}, abilities: [], statics: [], replacements: [], manualLines: [], parsedLines: [] });
-  type Frame = { condition: Condition; line: string; sticky?: boolean };
+  type Frame = { condition: Condition; line: string; sticky?: boolean; enter?: boolean };
   let pendingFrame: Frame | null = null;
   // バズレンダ：「バズレンダ [cc02]」の行と、[OL] で始まる能力の行を組にして読む
   let buzz: { cost: number; key: string } | null = null;
@@ -3597,9 +3617,11 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       continue;
     }
     // ダイナモ：「攻撃できる時、このクリーチャーをタップしてもよい。そうしたら、そのターンの終わりまで、このクリーチャーのパワーと能力を自分の他のダイナモ1体に加える」
-    if (kind === 'creature' && (!useOfficial && rawLine.trim() === 'ダイナモ' || /^ダイナモ\s*[（(].*パワーと能力を、?自分の他のダイナモ[1１]体に加える/.test(nfkc))) {
+    if (kind === 'creature' && (rawLine.trim() === 'ダイナモ' || /^ダイナモ\s*[（(].*パワーと能力を、?(?:バトルゾーンにある)?自分の他のダイナモ[1１]体に加える/.test(nfkc))) {
       result.keywords.dynamo = true;
       result.abilities.push({ when: 'onTapAbility', effects: [{ type: 'dynamo' }] });
+      // 古い文面は「バトルが始まる時」にも使える
+      if (/バトルが始まる時/.test(nfkc)) result.abilities.push({ when: 'onOwnBattle', condition: { type: 'not', condition: { type: 'selfTapped' } }, optional: true, effects: [{ type: 'selfAction', action: 'tap' }, { type: 'dynamo' }] });
       result.parsedLines.push(rawLine);
       continue;
     }
@@ -3683,6 +3705,8 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       const rest: string[] = [];
       while (lines[li + 1]?.line.startsWith('、')) rest.push(lines[++li].line);
       body += rest.join('');
+      // フォートEで得る能力は、出た時に使う（文に「〜時」がない）
+      if (frame.enter && !/^このクリーチャーが/.test(body)) body = `このクリーチャーが出た時、${body}`;
       const readable = () => kind !== 'other' && waveBodies(body).every((b) => applyKeywordLine(b, tmp.keywords) || parseLine(b, options, kind, tmp)) && !tmp.replacements.length && !tmp.abilities.some((a) => a.effects.some((e) => e.type === 'manual'));
       const key = [rawLine, ...rest, ...options.map((o) => `▶${o}`)].join('\n');
       let ok = readable();
@@ -3709,8 +3733,8 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
     const frame = kind !== 'other' ? parseGrantFrame(rawLine) : null;
     if (frame) {
       if (frame.label === 'ウェーブストライカー') result.keywords.waveStriker = true;
-      // メタモーフで得る能力は、その後の行すべて
-      pendingFrame = { condition: frame.condition, line: rawLine, sticky: frame.label === 'メタモーフ' };
+      // メタモーフ・アクセルで得る能力は、その後の行すべて
+      pendingFrame = { condition: frame.condition, line: rawLine, enter: frame.label === 'フォートE', sticky: frame.label === 'メタモーフ' || frame.label === 'アクセル' };
       continue;
     }
     // 能力の文ごとの効果定義があれば、読み取りより優先して使う
@@ -4057,7 +4081,7 @@ function restore(r: ParsedAbilities, s: Snapshot): void {
 function parseAwakenLink(t: string): ParsedAbilities['awakenLink'] | null {
   const sup = t.match(/^スーパー龍解[:：]バトルゾーンに自分の((?:《[^》]+》)+)があれば、5枚すべてをそれぞれ1枚ずつ裏返し、このドラグハートとリンクして、タップしていない1体のクリーチャーとする。?$/);
   if (sup) return { names: [...sup[1].matchAll(/《([^》]+)》/g)].map((x) => x[1]), timing: 'always' };
-  const m = t.match(/^[A-Z’']{0,3}覚醒リンク[-?ー―:：]?(自分のターンのはじめに、)?(?:または、自分の《[^》]+》が出た時、)?(?:バトルゾーンに)?自分の((?:《[^》]+》と?)+)(?:があれば|がある時)、(?:(?:その|それらの)クリーチャー|それら1体ずつ)とこのクリーチャーを裏返しリンクさせる。?$/);
+  const m = t.match(/^[A-Z’']{0,3}覚醒リンク[-?ー―:：]?(自分のターンのはじめに、)?(?:または、自分の《[^》]+》が出た時、)?(?:バトルゾーンに)?自分の((?:《[^》]+》と?)+)(?:があれば|がある時)、(?:(?:その|それらの)クリーチャー|それら(?:を)?1体ずつ)とこのクリーチャーを裏返しリンクさせる。?$/);
   if (!m) {
     const g = t.match(/^合体龍解[:：]自分のターンのはじめに、自分の《([^》]+)》があれば、このドラグハートとその《[^》]+》1つを裏返しリンクさせる。?$/);
     return g ? { names: [g[1]], timing: 'turnStart' } : null;
@@ -4806,7 +4830,8 @@ function parseLine(line: string, options: string[], kind: 'creature' | 'spell' |
   const acSpell = t.match(/^アタック・チャンス[-－]\s*([^（(]+?)\s*$/);
   if (acSpell && kind === 'spell') {
     const race = acSpell[1];
-    (out.handTriggers ??= []).push({ when: 'ownAttack', filter: { race, cardType: 'creature' } });
+    const named = race.match(/^名前に《([^》]+)》(?:とある|を持つ)クリーチャー$/);
+    (out.handTriggers ??= []).push({ when: 'ownAttack', filter: { ...(named ? { nameIncludes: named[1] } : { race }), cardType: 'creature' } });
     return true;
   }
   // マスターG・G・G：「自分の手札がこのカードだけなら、この呪文をコストを支払わずに唱えてもよい」
@@ -5513,6 +5538,7 @@ function parseEvolveSpec(t: string): { spec: EvolveSpec; star: boolean; gneo: bo
   // 超無限進化：「コストの合計が20以上になるように、進化ではない、コマンドまたはドラゴンいずれかのクリーチャー1体以上の上に置く」
   else if ((m = body.match(/^コストの合計が(\d+)以上になるように、(?:自分の)?(.+?)1体以上の上に置く$/))) spec = make(['battle'], m[2], 1, { atLeast: true, minCostTotal: n(m[1]) });
   else if ((m = body.match(/^進化元のカードが\d+枚以上になるように、(?:自分の)?(.+?)1体以上の上に置く$/))) spec = make(['battle'], m[1], 1, { atLeast: true });
+  else if ((m = body.match(/^(?:自分の)?(.+?)を(\d+)体以上重ねた上に置く$/))) spec = make(['battle'], m[1], n(m[2]), { atLeast: true });
   else if ((m = body.match(/^(.+?)(?:いずれか)?(\d+)体を重ねた上に置く$/))) spec = make(['battle'], m[1], n(m[2]));
   else if ((m = body.match(/^(?:自分の)?(.+?)(\d+)体(以上)?の上に置く$/))) spec = make(['battle'], m[1], n(m[2]), m[3] ? { atLeast: true } : {});
   return spec && { spec, star: label.includes('スター'), gneo: label.includes('G-NEO') };

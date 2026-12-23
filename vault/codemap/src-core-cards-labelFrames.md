@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-23
 ---
-# src/core/cards/labelFrames.ts（618行）
+# src/core/cards/labelFrames.ts（637行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -14,4 +14,5 @@ generated: 2026-12-23
 - L6 **export** interface `FrameHelpers`
 - L18 fn `specialBody`
 - L32 **export** fn `readLabelFrame`
+- L625 fn `launcherThen`
 

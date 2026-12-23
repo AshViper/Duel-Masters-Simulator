@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEven
 import { CARD_TYPE_LABEL, CIV_LABEL, CIVILIZATIONS, isCreatureType, isNonCreaturePermanent, ZONE_LABEL, type CardDefinition, type ZoneName } from '../../core/cards/types';
 import { getLegalActions } from '../../core/engine/legal';
 import { cancelableSource, pendingEffectList } from '../../core/engine/engine';
-import { activeStatics, altCost, altPlaysOf, cardLabel, battleCards, canCross, crossCost, canTapAbility, tapAbilitySources, isCrossGear, isGrCard, evolveSourceCandidates, multiEvolveSpec, validEvolveSources, attackTargets, canAttackWith, canPlay, canSummonFromZone, canChargeCard, canPlayAlt, choosePayment, fushigiCandidates, effectiveCost, evolutionBases, hyperizeCandidates, handCards, isIdle, resolvingSpells, isIgnored, keywords as cardKeywords, minimalSacrifice, sasageruCandidates, usesHyperEnergy, tapDiscount, sealForQueries, def as cardDef, power, untappedManaCount, untappedPaySources } from '../../core/engine/queries';
+import { activeStatics, openDeckTop, altCost, altPlaysOf, cardLabel, battleCards, canCross, crossCost, canTapAbility, tapAbilitySources, isCrossGear, isGrCard, evolveSourceCandidates, multiEvolveSpec, validEvolveSources, attackTargets, canAttackWith, canPlay, canSummonFromZone, canChargeCard, canPlayAlt, choosePayment, fushigiCandidates, effectiveCost, evolutionBases, hyperizeCandidates, handCards, isIdle, resolvingSpells, isIgnored, keywords as cardKeywords, minimalSacrifice, sasageruCandidates, usesHyperEnergy, tapDiscount, sealForQueries, def as cardDef, power, untappedManaCount, untappedPaySources } from '../../core/engine/queries';
 import { other, PHASE_LABEL, type Action, type GameState, type PlayerId } from '../../core/engine/types';
 import { useApp } from '../../store/appStore';
 import { isCpuTurnPlayer, useBattle } from '../../store/battleStore';
@@ -586,12 +586,13 @@ export function BattleScreen() {
         <div className="mana-row" style={{ ['--n' as string]: Math.max(2, P.zones.mana.length), ['--nt' as string]: P.zones.mana.length - untapped }}>{P.zones.mana.map((iid) => renderCard(iid, 'xs', { hidden: g.cards[iid].faceUp === false }))}</div>
       </div>
     );
+    const openTop = openDeckTop(g, registry, p);
     const piles = (
       <div className={'piles' + (usesHyper ? ' has-hyper' : '')}>
         <button className="pile deck-pile" onClick={() => setZoneView({ player: p, zone: 'deck' })} onContextMenu={(e) => { e.preventDefault(); setZoneView({ player: p, zone: 'deck' }); }} {...dropProps(p, 'deck')} data-testid={`pile-${p}-deck`} title="山札">
           <span className="pile-stack" />
           <span className="pile-count">{P.zones.deck.length}</span>
-          <span className="pile-label">山札</span>
+          <span className="pile-label">山札{openTop && `（上：${cardDef(g, registry, openTop).name}）`}</span>
         </button>
         <button className="pile grave-pile" onClick={() => setZoneView({ player: p, zone: 'graveyard' })} onContextMenu={(e) => { e.preventDefault(); setZoneView({ player: p, zone: 'graveyard' }); }} {...dropProps(p, 'graveyard')} data-testid={`pile-${p}-graveyard`} title="墓地">
           {graveTop ? <span className="pile-top">{renderCard(graveTop, 'xs')}</span> : <span className="pile-stack empty" />}

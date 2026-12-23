@@ -248,7 +248,6 @@ export const REST_DMC: LineDefs = {
   '自分のドラゴンがバトルする時、そのターン、そのドラゴンのパワーは+5000される。': statics({ type: 'doubleOnBattle', filter: { race: 'ドラゴン' }, amount: 5000 }),
   // ── dmc61 ──
   'このクリーチャーをバトルゾーンに出した時、自分の墓地にエンジェル・コマンドまたはドラゴンが１体でもあれば、自分の手札から「S・トリガー」付きの呪文を１枚、コストを支払わずに唱えてもよい。': on({ when: 'onSummon', condition: count({ zone: 'graveyard', filter: { ...creature, races: ['エンジェル・コマンド', 'ドラゴン'] } }, '>=', 1), effects: [{ type: 'playFromHandFree', filter: { ...spell, hasKeyword: 'shieldTrigger' } }] }),
-  '《ボルメテウス・武者・ドラゴン》の能力によって、相手のパワー6000以下のクリーチャーを１体破壊する時、かわりに相手のパワー12000以下のクリーチャーを１体破壊する。': statics({ type: 'destroyLimitUp', name: 'ボルメテウス・武者・ドラゴン', from: 6000, to: 12000 }),
   'このクリーチャーをバトルゾーンに出した時、相手のパワー6000以下のクリーチャーを１体破壊する。その後、バトルゾーンにある相手のパワーが6000より大きいクリーチャーを１体選び、持ち主の手札に戻す。': enter({ type: 'destroy', target: foe(1, { maxPower: 6000 }) }, { type: 'move', target: foe(1, { ...creature, minPower: 6001 }), to: 'hand' }),
   'このクリーチャーがリンクしていて、相手がクリーチャーを選ぶ時、相手はこのクリーチャーを選ぶことはできない。(ただし、このクリーチャーを攻撃またはブロックしてもよい)': statics(grant({ untargetable: true }, self, { type: 'godLinked' })),
   '相手がカードを引く時、それと同じ枚数のカードを引いてもよい。': on({ when: 'onDraw', who: 'opponent', optional: true, effects: [{ type: 'draw', count: 1 }] }),

@@ -12,10 +12,13 @@ import { REST_K } from './officialRestK';
 import { REST_L } from './officialRestL';
 import { REST_DMC } from './officialRestDmc';
 import { REST_X } from './officialRestX';
+import { REST_Y } from './officialRestY';
 import { REST_M } from './officialRestM';
 import { REST_EX18 } from './officialRestEx18';
 import { REST_N } from './officialRestN';
 import { REST_EX17 } from './officialRestEx17';
+import { REST_EX05 } from './officialRestEx05';
+import { REST_EX08 } from './officialRestEx08';
 import { REST_EX10 } from './officialRestEx10';
 import { REST_EX12 } from './officialRestEx12';
 import { REST_EX14 } from './officialRestEx14';
@@ -99,6 +102,7 @@ export const BUILT_IN_LINE_DEFS: LineDefs = {
   ...REST_K,
   ...REST_L,
   ...REST_X,
+  ...REST_Y,
   ...REST_M,
   ...REST_EX18,
   ...REST_N,
@@ -109,6 +113,8 @@ export const BUILT_IN_LINE_DEFS: LineDefs = {
   ...REST_EX12,
   ...REST_EX10,
   ...REST_DMC,
+  ...REST_EX08,
+  ...REST_EX05,
   'このクリーチャーの攻撃の終わりに、自分のマナゾーンにあるカードの枚数よりコストが小さい、進化ではないクリーチャーを1体、自分のマナゾーンから出してもよい。': {
     note: '轟腕のR ダグラジャパニカン',
     abilities: [
@@ -846,7 +852,7 @@ export const BUILT_IN_LINE_DEFS: LineDefs = {
   },
   '自分のクロスギアをジェネレートしたりクロスするコストは1少なくなる。ただし、コストは0以下にはならない。': {
     note: '竜装 ゴウソク・タキオンアーマー',
-    statics: [{ type: 'costMod', amount: -1, appliesTo: { owner: 'self', filter: { typeLabelIncludes: 'クロスギア' } }, minCost: 1 }],
+    statics: [{ type: 'costMod', amount: -1, appliesTo: { owner: 'self', filter: { typeLabelIncludes: 'クロスギア' } }, minCost: 1 }, { type: 'crossDiscount', on: 'gear', amount: 1, allOwn: true }],
   },
   'このカードがドラゴンまたはサムライにクロスされている時、バトルゾーンにある自分のドラゴンとサムライ・クリーチャーのパワーは+2000され、「スピードアタッカー」を得る。': {
     note: '竜装 ザンゲキ・マッハアーマー',

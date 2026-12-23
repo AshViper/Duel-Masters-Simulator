@@ -3,34 +3,34 @@
 import type { LineDef, LineDefs } from './lineDefs';
 import type { CardFilter, Civilization, Condition, Keywords, EffectDef, MoveDest, Quantity, StaticAbility, TargetSpec, TriggeredAbility } from './types';
 
-const statics = (...s: StaticAbility[]): LineDef => ({ statics: s });
-const on = (...abilities: TriggeredAbility[]): LineDef => ({ abilities });
-const enter = (...effects: EffectDef[]): LineDef => on({ when: 'onSummon', effects });
-const cast = (...effects: EffectDef[]): LineDef => on({ when: 'onCast', effects });
-const count = (left: Omit<Quantity, 'who'>, op: '>=' | '<=' | '==', right: number): Condition => ({ type: 'compare', left: { who: 'self', ...left } as Quantity, op, right });
-const creature: CardFilter = { cardType: 'creature' };
-const dragon: CardFilter = { race: 'ドラゴン' };
+export const statics = (...s: StaticAbility[]): LineDef => ({ statics: s });
+export const on = (...abilities: TriggeredAbility[]): LineDef => ({ abilities });
+export const enter = (...effects: EffectDef[]): LineDef => on({ when: 'onSummon', effects });
+export const cast = (...effects: EffectDef[]): LineDef => on({ when: 'onCast', effects });
+export const count = (left: Omit<Quantity, 'who'>, op: '>=' | '<=' | '==', right: number): Condition => ({ type: 'compare', left: { who: 'self', ...left } as Quantity, op, right });
+export const creature: CardFilter = { cardType: 'creature' };
+export const dragon: CardFilter = { race: 'ドラゴン' };
 const weapon: CardFilter = { typeLabelIncludes: 'ウエポン' };
 const dragheart: CardFilter = { typeLabelIncludes: 'ドラグハート' };
-const self = { owner: 'self' as const, onlySelf: true };
-const foe = (n: number | 'all', filter?: CardFilter): TargetSpec => ({ owner: 'opponent', zone: 'battle', count: n, ...(filter ? { filter } : {}) });
-const mine = (zone: TargetSpec['zone'], n: number | 'all', filter?: CardFilter, more: Partial<TargetSpec> = {}): TargetSpec => ({ owner: 'self', zone, count: n, ...(filter ? { filter } : {}), ...more });
-const mv = (target: TargetSpec, to: MoveDest): EffectDef => ({ type: 'move', target, to });
+export const self = { owner: 'self' as const, onlySelf: true };
+export const foe = (n: number | 'all', filter?: CardFilter): TargetSpec => ({ owner: 'opponent', zone: 'battle', count: n, ...(filter ? { filter } : {}) });
+export const mine = (zone: TargetSpec['zone'], n: number | 'all', filter?: CardFilter, more: Partial<TargetSpec> = {}): TargetSpec => ({ owner: 'self', zone, count: n, ...(filter ? { filter } : {}), ...more });
+export const mv = (target: TargetSpec, to: MoveDest): EffectDef => ({ type: 'move', target, to });
 /** 直前に選んだ（動かした）カード */
-const that = (zone: TargetSpec['zone'], more: Partial<TargetSpec> = {}): TargetSpec => ({ owner: 'any', zone, count: 'all', ref: 'chosen', ...more });
-const may = (...effects: EffectDef[]): EffectDef => ({ type: 'optional', effects });
-const when = (condition: Condition, then: EffectDef[], other?: EffectDef[]): EffectDef => ({ type: 'conditional', condition, then, ...(other ? { else: other } : {}) });
-const one = (...options: [string, EffectDef[]][]): EffectDef => ({ type: 'chooseOne', options: options.map(([label, effects]) => ({ label, effects })) });
-const summoned: Condition = { type: 'entry', self: true, summoned: true };
-const psychic: CardFilter = { ...creature, typeLabelIncludes: 'サイキック' };
-const both = (a: Civilization, b: Civilization): CardFilter => ({ civilizationsAll: [a, b] });
-const multi: CardFilter = { multicolor: true };
+export const that = (zone: TargetSpec['zone'], more: Partial<TargetSpec> = {}): TargetSpec => ({ owner: 'any', zone, count: 'all', ref: 'chosen', ...more });
+export const may = (...effects: EffectDef[]): EffectDef => ({ type: 'optional', effects });
+export const when = (condition: Condition, then: EffectDef[], other?: EffectDef[]): EffectDef => ({ type: 'conditional', condition, then, ...(other ? { else: other } : {}) });
+export const one = (...options: [string, EffectDef[]][]): EffectDef => ({ type: 'chooseOne', options: options.map(([label, effects]) => ({ label, effects })) });
+export const summoned: Condition = { type: 'entry', self: true, summoned: true };
+export const psychic: CardFilter = { ...creature, typeLabelIncludes: 'サイキック' };
+export const both = (a: Civilization, b: Civilization): CardFilter => ({ civilizationsAll: [a, b] });
+export const multi: CardFilter = { multicolor: true };
 const field: CardFilter = { typeLabelIncludes: 'フィールド' };
 const d2: CardFilter = { typeLabelIncludes: 'D2フィールド' };
 const haveD2 = count({ zone: 'battle', withPermanents: true, filter: d2 }, '>=', 1);
 const haveCiv = (civilization: Civilization): Condition => count({ zone: 'battle', filter: { ...creature, civilization } }, '>=', 1);
-const SELF = { owner: 'self', onlySelf: true } as const;
-const EVENT: TargetSpec = { owner: 'any', zone: 'battle', count: 'all', ref: 'event' };
+export const SELF = { owner: 'self', onlySelf: true } as const;
+export const EVENT: TargetSpec = { owner: 'any', zone: 'battle', count: 'all', ref: 'event' };
 /** 「バトルゾーンに自分の〜のクリーチャーがあれば」能力と種族を得る */
 const withCiv = (civilization: Civilization, race: string, keywords: Keywords): LineDef =>
   statics({ type: 'addRace', onlySelf: true, ifOwn: { civilization }, race }, { type: 'grantKeyword', keywords, appliesTo: SELF, condition: haveCiv(civilization) });
@@ -45,11 +45,11 @@ const wakeByMana = (n: number): LineDef =>
     effects: [{ type: 'tap', target: mine('mana', n, { untapped: true }) }, { type: 'selfAction', action: 'untap' }],
   });
 const dSwitch = (...effects: EffectDef[]): TriggeredAbility => ({ when: 'onTurnStart', who: 'self', optional: true, dSwitch: true, effects: [{ type: 'dSwitchFlip' }, ...effects] });
-const own = (n: number | 'all', filter: CardFilter = creature): TargetSpec => mine('battle', n, filter);
-const selfInGrave: TargetSpec = { owner: 'self', zone: 'graveyard', count: 1, filter: { selfOnly: true } };
-const topToShield: EffectDef = { type: 'deckTopTo', count: 1, to: 'shield' };
+export const own = (n: number | 'all', filter: CardFilter = creature): TargetSpec => mine('battle', n, filter);
+export const selfInGrave: TargetSpec = { owner: 'self', zone: 'graveyard', count: 1, filter: { selfOnly: true } };
+export const topToShield: EffectDef = { type: 'deckTopTo', count: 1, to: 'shield' };
 const solve: EffectDef = { type: 'flipSelf', to: 'back', untap: true };
-const fromHyper = (filter: CardFilter): EffectDef => ({ type: 'move', target: { owner: 'self', zone: 'hyperspatial', count: 1, filter }, to: 'battle' });
+export const fromHyper = (filter: CardFilter): EffectDef => ({ type: 'move', target: { owner: 'self', zone: 'hyperspatial', count: 1, filter }, to: 'battle' });
 /** 「そのターンN度目の（filter の）クリーチャーの攻撃」 */
 const nthAttack = (nth: number, filter: CardFilter): Condition => ({
   type: 'and',
@@ -67,15 +67,15 @@ const foeFreeze: EffectDef[] = [{ type: 'turnStatic', static: { type: 'grantKeyw
 const topIs = (filter: CardFilter, ...then: EffectDef[]): EffectDef[] => [{ type: 'lookAtTop', count: 1, pickCount: 1, pickAll: true, pickFilter: filter, pickTo: 'none', restTo: 'top' }, { type: 'ifChosen', then }];
 
 const untilNext: Keywords = { cannotAttack: true, cannotBlock: true };
-const shieldsAtMost = (n: number): Condition => count({ zone: 'shield' }, '<=', n);
+export const shieldsAtMost = (n: number): Condition => count({ zone: 'shield' }, '<=', n);
 /** Dスイッチ（自分のターンの終わりに） */
 const dSwitchEnd = (...effects: EffectDef[]): TriggeredAbility => ({ ...dSwitch(...effects), when: 'onTurnEnd' });
 /** 山札の上を表向きにして手札に加える（または出す） */
-const others: CardFilter = { ...creature, excludeSelf: true };
+export const others: CardFilter = { ...creature, excludeSelf: true };
 const threeUnder: Condition = { type: 'underCount', min: 3 };
 /** 出た時または攻撃する時 */
 const enterOrAttack = (ab: Omit<TriggeredAbility, 'when'>): LineDef => on({ when: 'onSummon', ...ab }, { when: 'onAttack', ...ab });
-const revealTop = (pickFilter: CardFilter | undefined, pickTo: 'none' | 'battle' | 'hand' | 'mana', restTo: 'top' | 'hand', n = 1): EffectDef => ({ type: 'lookAtTop', count: n, pickCount: 1, mustPick: true, ...(n === 1 ? { pickAll: true } : {}), ...(pickFilter ? { pickFilter } : {}), pickTo, restTo });
+export const revealTop = (pickFilter: CardFilter | undefined, pickTo: 'none' | 'battle' | 'hand' | 'mana', restTo: 'top' | 'hand', n = 1): EffectDef => ({ type: 'lookAtTop', count: n, pickCount: 1, mustPick: true, ...(n === 1 ? { pickAll: true } : {}), ...(pickFilter ? { pickFilter } : {}), pickTo, restTo });
 
 export const REST_X: LineDefs = {
   // ── DMR-21 ──
@@ -714,6 +714,9 @@ type Rule<T> = [RegExp, (m: RegExpMatchArray) => T];
 
 /** 古い言い回しの言い換え（officialPatterns の REWRITES に混ぜる。ふつうに読めない行だけにかかる） */
 export const X_REWRITES: [RegExp, string][] = [
+  [/数字をひとつ言う/g, '数字を1つ言う'],
+  [/《([^》]+)》と名前にある/g, '名前に《$1》とある'],
+  [/自分のシールドがひとつもなければ/g, '自分のシールドが0つ以下なら'],
   [/(山札の上から\d+枚目)を裏向きにして、新しいシールド/g, '$1を裏向きのまま、新しいシールド'],
   [/それが([^、。]+)なら自分の手札に加え、それ以外なら山札の(?:一番)?下に置く/g, 'それが$1なら手札に加える。それ以外なら山札の下に置く'],
   [/相手のシールドカードを/g, '相手のシールドを'],

@@ -50,6 +50,10 @@ export interface CardInstance {
   battleMod?: number;
   /** バトルゾーンを離れるまで続くパワーの増減（プラチナ・ドライブ） */
   powerModLasting?: number;
+  /** このターンだけ追加された種族 */
+  racesTurn?: string[];
+  /** バトルゾーンを離れるまで続く能力 */
+  keywordsLasting?: Keywords;
   /** ターン終了時に消えるキーワード能力 */
   keywordsTurn?: Keywords;
   /** 進化クリーチャーの下にあるカード */
@@ -137,6 +141,8 @@ export interface CardInstance {
   formerUnder?: string[];
   /** バトルゾーンを離れた時に付いていたオーラ */
   formerAuras?: string[];
+  /** バトルゾーンを離れた時にクロスされていたクロスギア */
+  formerGears?: string[];
   /** オーラがバトルゾーンを離れた時に付いていたクリーチャー */
   formerHost?: string;
   /** 破壊されたターン */
@@ -280,7 +286,7 @@ export type GameEvent =
   | { type: 'ATTACK_DECLARED'; player: PlayerId; attacker: string; target: AttackTarget }
   | { type: 'BLOCKED'; blocker: string; attacker: string }
   /** バトルゾーンのクリーチャーがタップした（攻撃・効果） */
-  | { type: 'CREATURE_TAPPED'; iid: string }
+  | { type: 'CREATURE_TAPPED'; iid: string; byFoe?: boolean }
   /** バトルゾーンのクリーチャーが相手の能力で選ばれた（by: 選んだ能力の持ち主） */
   | { type: 'CARD_TARGETED'; iid: string; by: PlayerId }
   | { type: 'BATTLE_WON'; winner: string; loser: string; blocked?: boolean }
@@ -317,7 +323,7 @@ export interface TriggerGroup {
 }
 
 export type Task =
-  | { kind: 'effect'; controller: PlayerId; source: string; effect: EffectDef }
+  | { kind: 'effect'; controller: PlayerId; source: string; effect: EffectDef; /** discardShield を使うかもう聞いた */ shieldAsked?: boolean }
   /** 《消王ケシカス》：source を破壊して、subject（出た相手のクリーチャー）の誘発した能力 groups をトリガーさせないか聞く。使わなければ groups は解決を待つ */
   | { kind: 'denyTriggers'; player: PlayerId; source: string; subject: string; groups: TriggerGroup[] }
   /** 任意効果の実行確認（承認されたら effects をキュー先頭に積む） */
@@ -338,10 +344,10 @@ export type Task =
   /** after: 唱えた後、墓地のかわりに置く場所 */
   /** paid: マナゾーンのカードをタップして唱えた */
   /** from: 唱える前にカードがあったゾーン（「自分の手札から呪文を唱えた時」「自分の墓地から呪文を唱えた時」） */
-  | { kind: 'castSpell'; byAlt?: string; player: PlayerId; iid: string; side: 'main' | 'twin'; after?: 'deckBottom' | 'hand' | 'hyperspatial' | 'mana' | 'shield'; paid?: boolean; from?: ZoneName; counterAsked?: boolean; eaterAsked?: boolean; guardAsked?: boolean }
+  | { kind: 'castSpell'; byAlt?: string; player: PlayerId; iid: string; side: 'main' | 'twin'; after?: 'deckBottom' | 'hand' | 'hyperspatial' | 'mana' | 'shield'; paid?: boolean; from?: ZoneName; counterAsked?: boolean; /** 「呪文の効果が実行される時」を聞いたクリーチャー */ meteorAsked?: string[]; eaterAsked?: boolean; guardAsked?: boolean }
   /** summoned: 召喚で出る（効果で「出す」のではない） */
   /** godLinkTo: G・リンクするゴッド（'' はリンクしない。未定なら出る前に選ぶ） */
-  | { kind: 'enterBattle'; /** 両面カードを裏面で出す */ asBack?: boolean; godLinkTo?: string; player: PlayerId; iid: string; evolveFrom?: string[]; evolveDeck?: { count: number; creatureOnly?: boolean; pickCreature?: boolean; shuffle?: boolean }; evolveOn?: string; tapped?: boolean; replaceAttacker?: boolean; summoned?: boolean; paid?: boolean; byAlt?: string; byRevolution?: boolean; byInvasionZero?: boolean; insteadAsked?: boolean; equipTo?: string; auraGrAsked?: boolean; endOfTurn?: EndOfTurnLeave; grant?: { keywords: Keywords; untilNextTurn?: boolean; by: PlayerId } }
+  | { kind: 'enterBattle'; /** 両面カードを裏面で出す */ asBack?: boolean; godLinkTo?: string; player: PlayerId; iid: string; evolveFrom?: string[]; evolveDeck?: { gr?: boolean; count: number; creatureOnly?: boolean; pickCreature?: boolean; shuffle?: boolean }; evolveOn?: string; tapped?: boolean; replaceAttacker?: boolean; summoned?: boolean; paid?: boolean; byAlt?: string; byRevolution?: boolean; byInvasionZero?: boolean; insteadAsked?: boolean; equipTo?: string; auraGrAsked?: boolean; endOfTurn?: EndOfTurnLeave; grant?: { keywords: Keywords; untilNextTurn?: boolean; by: PlayerId } }
   /** 呪文を解決し終えたら墓地へ */
   | { kind: 'spellToGrave'; iid: string; side?: 'main' | 'twin'; after?: 'deckBottom' | 'hand' | 'hyperspatial' | 'mana' | 'shield'; from?: ZoneName }
   | { kind: 'hyperize'; player: PlayerId; iid: string }
@@ -397,7 +403,7 @@ export type Pending =
       ordered?: boolean;
     }
   /** side: 'twin' は発生源のツインパクトの呪文側について聞いている（判断パネルで呪文側を見せる） */
-  | { kind: 'confirm'; player: PlayerId; prompt: string; source?: string; side?: 'twin' }
+  | { kind: 'confirm'; player: PlayerId; prompt: string; /** 自分が損をする使い方（CPU は使わない） */ avoid?: boolean; source?: string; side?: 'twin' }
   | { kind: 'chooseMode'; player: PlayerId; prompt: string; options: string[]; source?: string }
   | { kind: 'block'; player: PlayerId; attacker: string; blockers: string[] }
   /** 自動処理できない能力。プレイヤーが手動で処理して「処理完了」を押すまで止まる */
