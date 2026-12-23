@@ -2569,7 +2569,7 @@ export class Ctx {
         for (const [me, opp] of [[attacker, defender], [defender, attacker]] as const) {
           const cap = keywords(s, this.reg, me).battleImmuneVsPowerAtMost;
           const vs = keywords(s, this.reg, me).battleImmuneVs;
-          if (losers.includes(me) && ((cap !== undefined && power(s, this.reg, opp) <= cap) || (vs && matchFilter(s, this.reg, opp, vs)))) losers.splice(losers.indexOf(me), 1);
+          if (losers.includes(me) && ((cap !== undefined && power(s, this.reg, opp) <= cap) || (vs && matchFilter(s, this.reg, opp, vs)) || keywords(s, this.reg, opp).loserStays)) losers.splice(losers.indexOf(me), 1);
         }
         // 「バトルに負ける時、破壊されるかわりに、2体とも持ち主のマナゾーンに置く」
         if (losers.some((l) => keywords(s, this.reg, l).loseBothToMana)) {
@@ -3947,7 +3947,7 @@ export class Ctx {
     // 移動系の効果（旧形式を含む）は move 1つで処理する
     // 「種族を1つ選ぶ。このターン、その種族の〜」：後で発生源が離れても変わらないように、選んだ種族をこの時点で決める
     const race = s.cards[source]?.chosenRace;
-    if (race && (e.type === 'turnStatic' || e.type === 'atTurnEnd')) e = JSON.parse(JSON.stringify(e).split('"raceIsChosen":true').join(`"raceEquals":${JSON.stringify(race)}`)) as EffectDef;
+    if (race && (e.type === 'turnStatic' || e.type === 'atTurnEnd')) e = JSON.parse(JSON.stringify(e).split('"raceIsChosen":true').join(`"raceEquals":${JSON.stringify(race)}`).split('"race":"{chosen}"').join(`"race":${JSON.stringify(race)}`)) as EffectDef;
     const mv = asMove(e);
     if (mv) e = mv;
     switch (e.type) {
@@ -5899,6 +5899,12 @@ export class Ctx {
         }
         const used = new Set<string>();
         const tasks: Task[] = [];
+        if (e.then) {
+          s.lastChosen = (r.selected ?? []).filter((v) => cands.includes(v));
+          for (const x of s.lastChosen) s.cards[x].tapped = true;
+          this.insertFront(...this.effectTasks(controller, source, e.then));
+          return false;
+        }
         for (const x of (r.selected ?? []).filter((v) => cands.includes(v))) {
           s.cards[x].tapped = true;
           const found = s.players[controller].zones.deck.find((c) => !used.has(c) && def(s, this.reg, c).name === def(s, this.reg, x).name);
@@ -7436,6 +7442,11 @@ export class Ctx {
           s.cards[iid].faceUp = !s.cards[iid].faceUp;
           this.log(`${ZONE_LABEL[s.cards[iid].zone]}のカードを${s.cards[iid].faceUp ? '表向き' : '裏向き'}にした`, controller);
         });
+      case 'destroyAttackTarget': {
+        const t = s.combat?.target;
+        if (t?.kind === 'creature') this.insertFront(...this.effectTasks(controller, source, [{ type: 'destroy', target: { owner: 'any', zone: 'battle', count: 'all', iids: [t.iid] } }]));
+        return false;
+      }
       case 'uncrossAll':
         for (const p of s.players) for (const b of p.zones.battle) if (s.cards[b].equippedTo && isCrossGear(this.reg[s.cards[b].cardId])) delete s.cards[b].equippedTo;
         this.log('クロスギアをすべてクリーチャーから外した', controller);
@@ -8986,6 +8997,10 @@ export class Ctx {
     if (spec.sameNameAsChosen) {
       const x = (s.lastChosen ?? []).find((c) => s.cards[c]);
       spec = { ...spec, sameNameAsChosen: undefined, filter: { ...(spec.filter ?? {}), nameEquals: x ? def(s, this.reg, x).name : '' } };
+    }
+    if (spec.maxPowerSumOfChosen) {
+      const sum = (s.lastChosen ?? []).filter((c) => s.cards[c]?.zone === 'battle').reduce((a, c) => a + power(s, this.reg, c), 0);
+      spec = { ...spec, maxPowerSumOfChosen: undefined, filter: { ...(spec.filter ?? {}), maxPower: sum || -1 } };
     }
     if (spec.maxPowerOfChosen) {
       const x = (s.lastChosen ?? []).find((c) => ['battle', 'deck'].includes(s.cards[c]?.zone)); // deck：山札から見せて選んだカード

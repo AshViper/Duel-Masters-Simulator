@@ -487,6 +487,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   // 表向きのカード：バトルゾーンのカードと、表向きにしたシールドなど
   if (f.faceUp && !(inst.zone === 'battle' || inst.faceUp === true)) return false;
   if (f.enteredThisTurn && !(inst.zone === 'battle' && inst.enteredTurn === state.turn)) return false;
+  if (f.attackedThisTurn && inst.attackedTurn !== state.turn) return false;
   if (f.hasOnSummonAbility && !(d.abilities ?? []).some((a) => a.when === 'onSummon')) return false;
   if (f.typeLabelIncludes && !(d.typeLabel ?? '').includes(f.typeLabelIncludes)) return false;
   if (f.ltHostAuraCost) {
@@ -1504,6 +1505,7 @@ export function blockersFor(state: GameState, reg: CardRegistry, defender: Playe
     if (kw.untapGuardOthers && state.cards[b].tapped && battleCards(state, reg, defender).some((x) => x !== b && state.cards[x].tapped)) return true;
     if (state.cards[b].tapped) return false;
     if (kw.cannotBlock) return false;
+    if (kw.cannotBlockFilter && matchFilter(state, reg, attacker, kw.cannotBlockFilter)) return false;
     if (akw.immuneToPowerAtMost !== undefined && power(state, reg, b) <= akw.immuneToPowerAtMost) return false;
     // 飛行：「飛行」を持たないクリーチャーからブロックされない
     if (akw.flying && !kw.flying) return false;
@@ -1617,6 +1619,8 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       const r = (typeof c.right === 'number' ? c.right : countQuantity(state, reg, controller, c.right, noPower, source)) + (c.rightPlus ?? 0);
       return c.op === '>' ? l > r : c.op === '>=' ? l >= r : c.op === '<' ? l < r : c.op === '<=' ? l <= r : l === r;
     }
+    case 'enteredRaceThisTurn':
+      return (state.players[controller].enteredNamesThisTurn ?? []).some((nm) => Object.values(reg).some((d) => d.name === nm && d.races?.some((r) => c.races.some((x) => r.includes(x)))));
     case 'attackedThisTurn':
       return !!source && state.cards[source]?.attackedTurn === state.turn;
     case 'linkedWith': {

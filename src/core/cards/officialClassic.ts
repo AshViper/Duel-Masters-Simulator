@@ -489,6 +489,48 @@ const LINES: [RegExp, (m: RegExpMatchArray) => LineDef][] = [
   [/^このクリーチャーが出た時、相手の山札の上から1枚(?:目)?を見る$/, () => on({ when: 'onSummon', effects: [{ type: 'lookAtTop', count: 1, pickCount: 0, pickTo: 'none', restTo: 'top', deckOf: 'opponent' }] })],
   [/^このクリーチャーがクリーチャーを攻撃する時、このターン、このクリーチャーのパワーを\+(\d+)する$/, (m) =>
     on({ when: 'onAttack', condition: { type: 'attackingCreature', filter: {} }, effects: [{ type: 'powerMod', target: 'self', amount: +m[1] }] })],
+  // ── DM-20 ──
+  [/^(このクリーチャーが出た時、)このターン、このクリーチャーがブレイクしたシールドの「S・トリガー」を相手は使えない$/, () => on({ when: 'onSummon', effects: [{ type: 'turnStatic', static: { type: 'grantKeyword', keywords: { breakNoTrigger: true }, appliesTo: { owner: 'self', onlySelf: true } } }] })],
+  [/^このクリーチャーが出た時、各プレイヤーは手札をすべて捨てる$/, () => on({ when: 'onSummon', effects: (['self', 'opponent'] as const).map((owner): EffectDef => ({ type: 'move', target: all(owner, 'hand'), to: 'graveyard' })) })],
+  [/^このクリーチャーが出た時、プレイヤーをひとり選ぶ。そのプレイヤーは自身の手札を数え、山札に加えてシャッフルし、その後、同じ枚数のカードを引く$/, () =>
+    on({ when: 'onSummon', effects: [{ type: 'chooseOne', options: (['self', 'opponent'] as const).map((owner) => ({ label: owner === 'self' ? '自分' : '相手', effects: [{ type: 'move', target: all(owner, 'hand'), to: 'deckTop' }, { type: 'shuffleDeck', ...(owner === 'opponent' ? { who: owner } : {}) }, { type: 'repeat', per: 'chosen', unit: 1, effects: [{ type: 'draw', count: 1, ...(owner === 'opponent' ? { who: owner } : {}) }] }] })) }] })],
+  [/^このクリーチャーが出た時、シールドを2枚選び、表向きにする$/, () => on({ when: 'onSummon', effects: [{ type: 'flipShieldFace', target: { owner: 'any', zone: 'shield', count: 2 } }] })],
+  [/^このクリーチャーが出た時、各プレイヤーは自身のクリーチャー1体につき、カードを1枚引いてもよい$/, () =>
+    on({ when: 'onSummon', effects: (['self', 'opponent'] as const).map((who): EffectDef => ({ type: 'repeat', per: { who, zone: 'battle', filter: { cardType: 'creature' } }, unit: 1, effects: [{ type: 'draw', count: 1, upTo: true, ...(who === 'opponent' ? { who } : {}) }] })) })],
+  [/^相手が自身のシールドの「S・トリガー」を使う時、自分の山札を見る。その中から「S・トリガー」を持つ呪文を1枚選び、山札をシャッフルした後、その呪文をコストを支払わずに唱えてもよい$/, () =>
+    on({ when: 'onShieldTriggerUsed', who: 'opponent', effects: [{ type: 'choose', target: { owner: 'self', zone: 'deck', count: 1, upTo: true, filter: { cardType: 'spell', hasKeyword: 'shieldTrigger' } } }, { type: 'shuffleDeck' }, { type: 'optional', effects: [{ type: 'playFree', as: 'spell', target: { owner: 'self', zone: 'deck', count: 'all', ref: 'chosen' } }] }] })],
+  [/^このクリーチャーが攻撃する時、自分の山札の上から(\d+)枚を表向きにしてもよい。その中から([ァ-ヶー・]+)1体と([ァ-ヶー・]+)1体を手札に加え、残りを好きな順序で山札の一番下に戻す$/, (m) =>
+    on({ when: 'onAttack', optional: true, effects: [{ type: 'lookAtTop', count: +m[1], pickCount: 1, pickFilter: { race: m[2] }, pickTo: 'hand', more: [{ pickCount: 1, pickFilter: { race: m[3] }, pickTo: 'hand' }], restTo: 'deckBottom', ordered: true }] })],
+  [/^相手がカードを引く時、それと同じ枚数のカードを引いてもよい$/, () => on({ when: 'onDraw', who: 'opponent', optional: true, effects: [{ type: 'draw', count: 1 }] })],
+  [/^このクリーチャーがタップしている時、相手のクリーチャーはすべて、可能であれば攻撃する$/, () =>
+    statics({ type: 'grantKeyword', keywords: { mustAttack: true }, appliesTo: { owner: 'opponent' }, condition: { type: 'selfTapped' } })],
+  [/^相手のクリーチャーが攻撃する時、そのクリーチャーのパワーが(\d+)以下であれば破壊する$/, (m) =>
+    on({ when: 'onAnyAttacked', who: 'opponent', effects: [{ type: 'destroy', target: { owner: 'any', zone: 'battle', count: 'all', ref: 'event', filter: { maxPower: +m[1] } } }] })],
+  [/^クリーチャーが、このクリーチャーとのバトルに負けて破壊される時、そのクリーチャーは破壊されずバトルゾーンに留まる$/, () => ({ keywords: { loserStays: true } })],
+  [/^相手のクリーチャーが自分を攻撃してブロックされなかった時、このクリーチャーをアンタップしてもよい$/, () => on({ when: 'onFoeUnblockedAtMe', optional: true, effects: [{ type: 'selfAction', action: 'untap' }] })],
+  [/^自分のマナゾーンにカードを置いた時、そのカードを墓地に置く$/, () => on({ when: 'onManaPut', who: 'self', effects: [{ type: 'move', target: { owner: 'self', zone: 'mana', count: 'all', ref: 'event' }, to: 'graveyard' }] })],
+  [/^このクリーチャーがクリーチャーを攻撃する時、そのクリーチャーを破壊する$/, () => on({ when: 'onAttack', effects: [{ type: 'destroyAttackTarget' }] })],
+  [/^自分の墓地にあるカードの枚数と、コストが同じかそれ以下の相手のクリーチャーを1体破壊する$/, () => cast({ type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, filter: { maxCostCount: { who: 'self', zone: 'graveyard' } } } })],
+  [/^自分の([ァ-ヶー・]+)がバトルに勝った時、自分のクリーチャー1体は、このターン「スピードアタッカー」と「W・ブレイカー」を得る$/, (m) => {
+    const effects: EffectDef[] = [{ type: 'grantKeyword', target: own(1), keywords: { speedAttacker: true, breaker: 2 } }];
+    return { abilities: [{ when: 'onBattleWin', condition: { type: 'selfMatches', filter: { race: m[1] } }, effects }, { when: 'onOtherBattleWin', filter: { race: m[1] }, effects }] };
+  }],
+  [/^このクリーチャーがタップしている時、誰も呪文を唱えることはできない$/, () => statics({ type: 'cannotCast', who: 'both', filter: {}, condition: { type: 'selfTapped' } })],
+  [/^このクリーチャーが破壊された時、相手は進化ではないクリーチャーを1体、自身のマナゾーンから選び、バトルゾーンに出す$/, () =>
+    on({ when: 'onDestroyed', effects: [{ type: 'move', target: { owner: 'opponent', zone: 'mana', count: 1, chooser: 'owner', filter: { cardType: 'creature', nonEvolution: true } }, to: 'battle' }] })],
+  [/^種族を1つ選ぶ。このターン、自分のクリーチャーはすべて、その種族を追加する$/, () => cast({ type: 'chooseRace' }, { type: 'turnStatic', static: { type: 'addRace', race: '{chosen}' } })],
+  [/^このクリーチャーのパワーを、相手のクリーチャーの種族1つにつき\+(\d+)する$/, (m) =>
+    statics({ type: 'powerMod', amount: +m[1], perCount: { who: 'opponent', zone: 'battle', distinctRaces: {} }, appliesTo: { owner: 'self', onlySelf: true } })],
+  [/^このクリーチャーは、パワー(\d+)以下のクリーチャーをブロックできない$/, (m) => ({ keywords: { cannotBlockFilter: { maxPower: +m[1] } } })],
+  [/^自分の([ァ-ヶー・]+)を?マナゾーンに置いた時、このターンこのクリーチャーのパワーを\+(\d+)する$/, (m) =>
+    on({ when: 'onManaPut', who: 'self', filter: { race: m[1] }, effects: [{ type: 'turnStatic', static: { type: 'powerMod', amount: +m[2], appliesTo: { owner: 'self', onlySelf: true } } }] })],
+  [/^このクリーチャーが「ブロッカー」を持つクリーチャーとバトルする時、このクリーチャーのパワーを\+(\d+)する$/, (m) => ({ keywords: { battlePowerVs: { race: '', hasKeyword: 'blocker', amount: +m[1] } } })],
+  [/^自分の([ァ-ヶー・]+)がバトルに勝った時、このクリーチャーをタップしてもよい。そうし(?:た場合|たら)、その勝った\1をアンタップする$/, (m) =>
+    on({ when: 'onOtherBattleWin', who: 'self', filter: { race: m[1] }, optional: true, condition: { type: 'not', condition: { type: 'selfTapped' } }, effects: [{ type: 'selfAction', action: 'tap' }, { type: 'untap', target: { owner: 'self', zone: 'battle', count: 'all', ref: 'event' } }] })],
+  [/^自分のターン中に自分の([ァ-ヶー・]+)か([ァ-ヶー・]+)をバトルゾーンに出していなければ、(?:この|その)ターンの終わりに、このクリーチャーを破壊する$/, (m) =>
+    on({ when: 'onTurnEnd', who: 'self', condition: { type: 'not', condition: { type: 'enteredRaceThisTurn', races: [m[1], m[2]] } }, effects: [{ type: 'selfAction', action: 'destroy' }] })],
+  [/^自分の([ァ-ヶー・]+)がこのターン攻撃していなければ、このクリーチャーは攻撃できない$/, (m) =>
+    statics({ type: 'grantKeyword', keywords: { cannotAttack: true }, appliesTo: { owner: 'self', onlySelf: true }, condition: { type: 'compare', left: { who: 'self', zone: 'battle', filter: { race: m[1], attackedThisTurn: true } }, op: '<', right: 1 } })],
   // ── DM-18・19 ──
   [/^(?:自分の)?他のクリーチャーが出た時、このターン、ビーストフォークのパワーを\+(\d+)し、「W・ブレイカー」を与える$/, (m) =>
     on({ when: 'onOtherSummon', who: 'self', effects: [{ type: 'turnStatic', static: { type: 'powerMod', amount: +m[1], appliesTo: { owner: 'any', filter: { race: 'ビーストフォーク' } } } }, ...turn({ breaker: 2 }, 'any', { race: 'ビーストフォーク' })] })],

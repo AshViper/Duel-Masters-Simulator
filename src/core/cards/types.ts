@@ -158,6 +158,8 @@ export interface CardFilter {
   not?: CardFilter;
   /** このターンにバトルゾーンに出た（「出たターン」） */
   enteredThisTurn?: boolean;
+  /** このターン攻撃したクリーチャー */
+  attackedThisTurn?: boolean;
   /** 「このクリーチャーがバトルゾーンに出た時」で始まる能力（出た時の誘発）を持つ */
   hasOnSummonAbility?: boolean;
   /** クロスギアがクロスされている（「クロスギアをクロスしているクリーチャー」） */
@@ -263,6 +265,8 @@ export interface CardFilter {
 export interface TargetSpec {
   sameNameAsChosen?: boolean;
   maxPowerOfChosen?: boolean;
+  /** パワーが、直前に選んだクリーチャーのパワーの合計以下 */
+  maxPowerSumOfChosen?: boolean;
   /** パワーの合計が、効果の発生源（このクリーチャー）のパワー以下になるように選ぶ */
   maxTotalPowerOfSource?: boolean;
   /** 合計パワーが、直前に選んだクリーチャーのパワー以下 */
@@ -424,6 +428,8 @@ export type Condition =
   | { type: 'subjectEnteredFree'; iid?: string }
   /** このターンに出たクリーチャーの数が min 以上（who: 誰のクリーチャーか） */
   | { type: 'enteredThisTurn'; who: 'self' | 'opponent' | 'any'; min: number }
+  /** 自分がこのターンに、この種族のどれかを出した */
+  | { type: 'enteredRaceThisTurn'; races: string[] }
   /** このターンに、そのプレイヤーのクリーチャーがコストを支払わずに出ていた */
   | { type: 'enteredFreeThisTurn'; who: 'self' | 'opponent' }
   /** いまの攻撃が、このターン最初の攻撃（ターンプレイヤーのクリーチャーによる攻撃の1回目） */
@@ -882,6 +888,8 @@ export type EffectDef =
   | { type: 'dSwitchFlip' }
   /** シールドの表向き・裏向きを入れ替える（「そのシールドに含まれるカードを1枚、表向きまたは裏向きにしてもよい」は optional で包む） */
   | { type: 'flipShieldFace'; target: TargetSpec }
+  /** いま攻撃しているクリーチャーを破壊する */
+  | { type: 'destroyAttackTarget' }
   /** 手札・墓地にあるこのカードの「ゾーンからの誘発」（zoneGates の gate 番目）を処理する */
   | { type: 'zoneGate'; gate: number }
   /** 「ゲーム中で一度」の能力を使ったことを記録する */
@@ -1218,7 +1226,7 @@ export type EffectDef =
   | { type: 'repeatSummonTriggers'; target: TargetSpec }
   /** 離れたこのクリーチャーの下にあったクリーチャーをアンタップする */
   | { type: 'untapFormerUnder' }
-  | { type: 'launcherE'; race: string; tapped?: number; step?: number }
+  | { type: 'launcherE'; race: string; tapped?: number; step?: number; /** タップしたクリーチャーを「選んだ」ものにして続ける */ then?: EffectDef[] }
   | { type: 'lockAllBut'; mine?: string; step?: number }
   /** 自分（または対象）のクリーチャーのハイパーモードを解放する */
   | { type: 'unlockHyper'; target: TargetSpec }
@@ -2092,6 +2100,10 @@ export interface Keywords {
   untapAtFirstAttackEnd?: boolean;
   /** ブロックできない */
   cannotBlock?: boolean;
+  /** この条件のクリーチャーはブロックできない */
+  cannotBlockFilter?: CardFilter;
+  /** このクリーチャーにバトルで負けたクリーチャーは破壊されない */
+  loserStays?: boolean;
   /** マッハファイター：出たターンでも相手のクリーチャー（アンタップ含む）を攻撃できる */
   machFighter?: boolean;
   /** パワード・ブレイカー：パワー6000ごとにブレイク数+1 */

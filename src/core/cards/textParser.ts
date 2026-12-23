@@ -520,7 +520,7 @@ const KEYWORD_LINES: [string | string[] | RegExp, Keywords | ((m: RegExpMatchArr
   [/^このクリーチャーは、?可能(?:なら|であれば)(?:毎ターン)?、?クリーチャーを攻撃する$/, { mustAttack: true, attackCreaturesIfAble: true }],
   [/^(?:パワード・ブロッカー\+(\d+)|ブロック中、このクリーチャーのパワーを\+(\d+)する)$/, (m) => ({ blockPower: Number(m[1] ?? m[2]) })],
   [
-    /^(.+?)と(?:バトル中|バトルする時)、このクリーチャーのパワーを\+(\d+)する$/,
+    /^(?!このクリーチャー)(.+?)と(?:バトル中|バトルする時)、このクリーチャーのパワーを\+(\d+)する$/,
     (m) => {
       // 「デーモン・コマンドまたはドラゴン・クリーチャーとバトルする時」：どれかの種族
       const races = m[1].split('または').map((r) => r.replace(/・?クリーチャー$/, ''));
@@ -3320,6 +3320,8 @@ function parseZoneGate(t: string): ZoneGate | null {
 function parseGrantFrame(line: string): { condition: Condition; label: string } | null {
   const raw = line.normalize('NFKC').replace(/[\s　]+/g, '');
   const m = raw.match(/^([^()。、:]{2,20})\((.+?)、?(?:(?:このクリーチャー|この呪文)(?:は次の.?能力を得る|に次の.?能力を与える)|以下の能力が与えられる)\)$/);
+  const fort = raw.match(/^フォートE:([^()]+?)(?:\(このクリーチャー(?:をバトルゾーンに出した|が出た)時、.*)?$/);
+  if (fort) return { condition: { type: 'paidWithRace', race: fort[1] }, label: 'フォートE' };
   if (!m) return null;
   if (m[1] === 'アクセル') return { condition: { type: 'crossed' }, label: m[1] };
   if (m[1] === 'ターボラッシュ') return { condition: { type: 'otherBrokeThisTurn' }, label: m[1] };
@@ -3505,7 +3507,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
   // 超魂X：この行より後の能力は、このカードが下にあるクリーチャーにも与える
   let soul: ParsedAbilities | null = null;
   const empty = (): ParsedAbilities => ({ keywords: {}, abilities: [], statics: [], replacements: [], manualLines: [], parsedLines: [] });
-  type Frame = { condition: Condition; line: string; sticky?: boolean };
+  type Frame = { condition: Condition; line: string; sticky?: boolean; enter?: boolean };
   let pendingFrame: Frame | null = null;
   // バズレンダ：「バズレンダ [cc02]」の行と、[OL] で始まる能力の行を組にして読む
   let buzz: { cost: number; key: string } | null = null;
@@ -3683,6 +3685,8 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       const rest: string[] = [];
       while (lines[li + 1]?.line.startsWith('、')) rest.push(lines[++li].line);
       body += rest.join('');
+      // フォートEで得る能力は、出た時に使う（文に「〜時」がない）
+      if (frame.enter && !/^このクリーチャーが/.test(body)) body = `このクリーチャーが出た時、${body}`;
       const readable = () => kind !== 'other' && waveBodies(body).every((b) => applyKeywordLine(b, tmp.keywords) || parseLine(b, options, kind, tmp)) && !tmp.replacements.length && !tmp.abilities.some((a) => a.effects.some((e) => e.type === 'manual'));
       const key = [rawLine, ...rest, ...options.map((o) => `▶${o}`)].join('\n');
       let ok = readable();
@@ -3710,7 +3714,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
     if (frame) {
       if (frame.label === 'ウェーブストライカー') result.keywords.waveStriker = true;
       // メタモーフ・アクセルで得る能力は、その後の行すべて
-      pendingFrame = { condition: frame.condition, line: rawLine, sticky: frame.label === 'メタモーフ' || frame.label === 'アクセル' };
+      pendingFrame = { condition: frame.condition, line: rawLine, enter: frame.label === 'フォートE', sticky: frame.label === 'メタモーフ' || frame.label === 'アクセル' };
       continue;
     }
     // 能力の文ごとの効果定義があれば、読み取りより優先して使う

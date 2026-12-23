@@ -456,6 +456,14 @@ const T = {
   benke: c('鋼鉄機甲ベンケロス', 'ブロッカー\n\nダイナモ(バトルが始まる時、あるいはこのクリーチャーで攻撃できる時、このクリーチャーをタップしてもよい。そうした場合、そのターンの終わりまで、このクリーチャーのパワーと能力をバトルゾーンにある自分の他のダイナモ１体に加える)\n\nこのクリーチャーは、相手プレイヤーを攻撃できない。', { civ: '光', race: 'グレートメカオー/ダイナモ', power: '7000' }),
   barpas: c('魔皇バルパス', '進化-自分のグランド・デビル１体の上に置く。\n\nメテオバーン - クリーチャーが攻撃する時、このクリーチャーの下にあるカードを１枚選び墓地に置いてもよい。そうした場合、バトルゾーンにあるコスト３以下のカードを１枚選び、持ち主の手札に戻す。\n\nW・ブレイカー(このクリーチャーはシールドを２枚ブレイクする)', { civ: '水', type: '進化クリーチャー', race: 'グランド・デビル', power: '7000' }),
   brave: c('ぶれいぶ', [], { race: 'ブレイブ・スピリット' }),
+  voltis: c('ボルティス', 'クリーチャーが、このクリーチャーとのバトルに負けて破壊される時、そのクリーチャーは破壊されずバトルゾーンに留まる。', { power: '5000' }),
+  rabur: c('ラ・ブール', ['ブロッカー', 'このクリーチャーは、パワー2000以下のクリーチャーをブロックできない。'], { power: '6000' }),
+  endbringer: c('エンドブリンガー', 'このクリーチャーがクリーチャーを攻撃する時、そのクリーチャーを破壊する。', { power: '1000' }),
+  lnShield: spell('ランチャー盾', ['ランチャーE:テスト(この呪文を唱える時、テストをタップしてもよい)', 'この呪文を唱えた時にタップしたテスト1体につき1枚、相手のシールドを選び、相手はそれを手札に加える。']),
+  lnPow: spell('ランチャー力', ['ランチャーE:テスト(この呪文を唱える時、テストをタップしてもよい)', 'この呪文を唱えた時にタップしたテストのパワーの合計と、同じかそれ以下のパワーを持つ相手のクリーチャーを1体破壊する。']),
+  raizen: c('ライゼン', '自分のティラノがこのターン攻撃していなければ、このクリーチャーは攻撃できない。'),
+  tyr: c('ティラ', [], { race: 'ティラノ', power: '4000' }),
+  battan: c('バッタン', '自分のターン中に自分のドリームかビーをバトルゾーンに出していなければ、そのターンの終わりに、このクリーチャーを破壊する。'),
 };
 const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(T)]);
 const filler = Array.from({ length: 40 }, () => 'S01-043');
@@ -2881,5 +2889,47 @@ describe('DM-18・19 の古い言い回し', () => {
     expect(zone(cast(s2, T.grabos.id), h)).toEqual(['graveyard']);
     put(s2, 0, T.medic.id, 'battle');
     expect(zone(cast(s2, T.grabos.id), h)).toEqual(['hand']);
+  });
+});
+
+describe('DM-20 の古い言い回し', () => {
+  const setup = (...ids: [string, PlayerId][]) => {
+    const s = newGame();
+    return [s, ids.map(([id, p]) => put(s, p, id, 'battle'))] as const;
+  };
+
+  it('バトルに負けたクリーチャーが留まる／攻撃先を破壊する', () => {
+    const [s, [v, b]] = setup([T.voltis.id, 0], [T.body.id, 1]);
+    s.cards[b].tapped = true;
+    expect(zone(attack(s, v, b), v, b)).toEqual(['battle', 'battle']);
+    const [s2, [e, g]] = setup([T.endbringer.id, 0], [T.big.id, 1]);
+    s2.cards[g].tapped = true;
+    expect(zone(attack(s2, e, g), e, g)).toEqual(['battle', 'graveyard']);
+  });
+
+  it('パワー2000以下はブロックできない', () => {
+    const [s, [weak, strong, bl]] = setup([T.light.id, 0], [T.body.id, 0], [T.rabur.id, 1]);
+    expect(blockersFor(s, reg, 1, weak)).toEqual([]);
+    expect(blockersFor(s, reg, 1, strong)).toEqual([bl]);
+  });
+
+  it('ランチャーE：タップした数の盾・パワー合計以下を破壊', () => {
+    const [s, [a, b]] = setup([T.body.id, 0], [T.body.id, 0]);
+    for (let i = 0; i < 3; i++) put(s, 1, T.body.id, 'shield');
+    const both: Pick = (p) => (p.candidates?.includes(a) ? [a, b] : undefined);
+    mana(s, 4);
+    const r = cast(structuredClone(s), T.lnShield.id, both);
+    expect([r.cards[a].tapped, r.players[1].zones.shield.length]).toEqual([true, 1]);
+    const big = put(s, 1, T.voltis.id, 'battle'); // 5000 ≦ 3000+3000
+    expect(zone(cast(s, T.lnPow.id, both), big)).toEqual(['graveyard']);
+  });
+
+  it('指定の種族が攻撃したターンだけ攻撃できる／出していないターンの終わりに自壊', () => {
+    const [s, [r, t, b]] = setup([T.raizen.id, 0], [T.tyr.id, 0], [T.battan.id, 0]);
+    put(s, 1, T.body.id, 'shield');
+    expect(keywords(s, reg, r).cannotAttack).toBe(true);
+    const after = attack(s, t);
+    expect(!!keywords(after, reg, r).cannotAttack).toBe(false);
+    expect(zone(settle(act(after, { type: 'END_TURN', player: 0 })), b)).toEqual(['graveyard']);
   });
 });
