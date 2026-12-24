@@ -489,6 +489,13 @@ const T = {
   nature24: c('しぜん', [], { civ: '自然' }),
   paruk24: c('ぱるっく', '自分のマナゾーンにある自然のカードは、光または火のカードでもある。'),
   agart24: c('あがーと', 'バトルゾーンに自分のほうが多くの文明のカードを持っている時、このクリーチャーのパワーは+3000され、「W・ブレイカー」を得る。'),
+  // DM-25
+  prism25: spell('プリズム', 'カードを２枚引き、そのカードを見せる。その中に１枚でも多色カードがあれば、さらに１枚引く。'),
+  spark25: spell('れいこう', 'このターン、バトルゾーンにある自分のクリーチャー１体のパワーは、そのクリーチャーが持つ文明ひとつにつき+2000される。'),
+  goat25: c('ぶるふ', 'このクリーチャーは、このクリーチャーと同じ文明を持つクリーチャーに攻撃またはブロックされない。'),
+  chariot25: spell('ちゃりお', '相手のタップされていないクリーチャーを１体破壊する。その後、相手は自分自身の墓地に文明が２つ以上なければ、手札を１枚選んで捨てる。'),
+  gou25: c('ごう', 'カードを自分の墓地から手札に戻した時、自分の山札の上から１枚目をマナゾーンに置いてもよい。'),
+  back25: spell('もどす', 'クリーチャーを１体、自分の墓地から手札に戻す。'),
 };
 const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(T)]);
 const filler = Array.from({ length: 40 }, () => 'S01-043');
@@ -3111,5 +3118,35 @@ describe('DM-24', () => {
     expect(untappedPaySources(s, reg, 0).find((x) => x.iid === n)!.civs).toEqual(expect.arrayContaining(['nature', 'light', 'fire']));
     const a = put(s, 0, T.agart24.id, 'battle');
     expect(power(s, reg, a)).toBe(4000);
+  });
+});
+
+describe('DM-25', () => {
+  it('多色があれば3枚引く／文明の数だけパワー+2000／同じ文明からはブロックされない', () => {
+    const s = newGame();
+    mana(s, 8);
+    put(s, 0, T.mana.id, 'deck');
+    expect(cast(structuredClone(s), T.prism25.id).players[0].zones.hand.length).toBe(s.players[0].zones.hand.length + 3);
+    const m = put(s, 0, T.mana.id, 'battle');
+    expect(power(cast(structuredClone(s), T.spark25.id), reg, m)).toBe(1000 + 2000 * 5);
+    const a = put(s, 0, T.goat25.id, 'battle');
+    const same = put(s, 1, T.darkBlk.id, 'battle');
+    const other = put(s, 1, T.lightBlk.id, 'battle');
+    expect(blockersFor(s, reg, 1, a)).toContain(other);
+    expect(blockersFor(s, reg, 1, a)).not.toContain(same);
+  });
+
+  it('墓地の文明が2つ未満なら捨てる／墓地から手札に戻すとマナが増える', () => {
+    const s = newGame();
+    mana(s, 8);
+    const d = put(s, 1, T.body.id, 'battle');
+    put(s, 1, T.body.id, 'hand');
+    const n = s.players[1].zones.hand.length;
+    const r = cast(structuredClone(s), T.chariot25.id);
+    expect([r.cards[d].zone, r.players[1].zones.hand.length]).toEqual(['graveyard', n - 1]);
+    put(s, 0, T.gou25.id, 'battle');
+    put(s, 0, T.body.id, 'graveyard');
+    const before = s.players[0].zones.mana.length;
+    expect(cast(s, T.back25.id).players[0].zones.mana.length).toBe(before + 1);
   });
 });

@@ -726,6 +726,7 @@ export class Ctx {
       c.powerModTurn = 0;
       delete c.keywordsTurn;
       delete c.racesTurn;
+      delete c.civsTurn;
       if (c.becomes?.thisTurn) delete c.becomes;
     }
     // 「次の自分のターンの終わりまで」は、効果を使ったターンより後の、そのプレイヤーのターンの終わりで終わる
@@ -5110,6 +5111,8 @@ export class Ctx {
             ? (s.cards[source]?.formerGears?.length ?? 0)
             : e.per === 'chosenCost'
             ? (s.lastChosen ?? []).reduce((a, c) => a + (s.cards[c] ? def(s, this.reg, c).cost : 0), 0)
+            : e.per === 'chosenCivs'
+            ? (s.lastChosen ?? []).reduce((a, c) => a + (s.cards[c] ? def(s, this.reg, c).civilizations.filter((x) => x !== 'zero').length : 0), 0)
             : e.per === 'chosen'
             ? (e.n ?? this.chosenCount(e))
             : e.per === 'hostAuras'
@@ -6313,6 +6316,10 @@ export class Ctx {
         this.insertFront(...this.effectTasks(controller, source, cost >= e.min ? e.then : (e.else ?? [])));
         return false;
       }
+      case 'addCivTurn': {
+        for (const x of s.lastChosen ?? []) if (s.cards[x]?.zone === 'battle') (s.cards[x].civsTurn ??= []).push(e.civ);
+        return false;
+      }
       case 'addRaceTurn': {
         const add = (iid: string) => {
           (s.cards[iid].racesTurn ??= []).push(e.race);
@@ -6327,7 +6334,7 @@ export class Ctx {
       case 'ifTopAll': {
         const top = s.players[controller].zones.deck.slice(-e.count);
         this.log(`山札の上を表向きにした：${top.map((x) => this.name(x)).join('、')}`, controller);
-        if (top.length === e.count && top.every((x) => matchFilter(s, this.reg, x, e.filter, source))) this.insertFront(...this.effectTasks(controller, source, e.then));
+        if (top.length === e.count && (e.any ? top.some((x) => matchFilter(s, this.reg, x, e.filter, source)) : top.every((x) => matchFilter(s, this.reg, x, e.filter, source)))) this.insertFront(...this.effectTasks(controller, source, e.then));
         else if (e.else) this.insertFront(...this.effectTasks(controller, source, e.else));
         return false;
       }
@@ -10282,6 +10289,7 @@ export class Ctx {
     const inst = s.cards[iid];
     const from = inst.zone;
     const wasFaceUp = from === 'shield' && !!inst.faceUp;
+    if (from === 'graveyard' && to === 'hand') for (const b of s.players[inst.owner].zones.battle) this.triggerFrom(b, 'onGraveReturn');
     if (from === 'battle' && (to === 'shield' || to === 'mana') && isCreatureType(def(s, this.reg, iid).type) && activeStatics(s, this.reg).some((a) => a.static.type === 'creaturesStayOutOfShieldMana')) {
       this.log(`${this.name(iid)} は${ZONE_LABEL[to]}に置けない`, inst.owner);
       return;
@@ -10460,6 +10468,7 @@ export class Ctx {
     delete inst.powerModLasting;
     delete inst.keywordsLasting;
     delete inst.racesTurn;
+    delete inst.civsTurn;
     delete inst.skipUntap;
     delete inst.hyper;
     delete inst.king;

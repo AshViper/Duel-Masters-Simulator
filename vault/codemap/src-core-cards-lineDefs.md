@@ -1,8 +1,8 @@
 ---
 tags: [codemap, generated]
-generated: 2026-12-23
+generated: 2026-12-24
 ---
-# src/core/cards/lineDefs.ts（1443行）
+# src/core/cards/lineDefs.ts（1480行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -14,7 +14,7 @@ generated: 2026-12-23
 - L61 **export** type `LineDefs`
 - L74 **export** const `civilCount`
 - L103 **export** const `BUILT_IN_LINE_DEFS`
-- L1401 **export** fn `setUserLineDefs`
-- L1406 **export** fn `allLineDefs`
-- L1411 **export** fn `validateLineDefs`
+- L1438 **export** fn `setUserLineDefs`
+- L1443 **export** fn `allLineDefs`
+- L1448 **export** fn `validateLineDefs`
 

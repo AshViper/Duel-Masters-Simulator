@@ -1,6 +1,6 @@
 ---
 tags: [codemap, generated]
-generated: 2026-12-23
+generated: 2026-12-24
 ---
 # src/ui/screens/OfficialSearch.tsx（326行）
 

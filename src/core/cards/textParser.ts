@@ -3536,7 +3536,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
   // バズレンダ：「バズレンダ [cc02]」の行と、[OL] で始まる能力の行を組にして読む
   let buzz: { cost: number; key: string } | null = null;
   let drive = false;
-  let oldDrive: { civ: Civilization; amount: number; key: string } | null = null;
+  let oldDrive: { amounts: (readonly [string, number])[]; key: string } | null = null;
   // 「（このクリーチャー／これをクロスしたクリーチャー）で攻撃するかわりに、タップして次の能力を使ってもよい」：次の行がその能力
   let pendingTap: { viaEquip: boolean; key: string; lendTo?: CardFilter; mana?: number } | null = null;
   // シールド・フォース：{l} で始まる行は、選んだシールドがある間だけ働く
@@ -3671,24 +3671,29 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       continue;
     }
     // 旧い書き方の O・ドライブ：見出し「O・ドライブ 水x4」の次の行が、追加で支払った時の能力
-    const driveHead = nfkc.match(/^O・ドライブ\s*([光水闇火]|自然)x(\d+)/);
+    const driveHead = nfkc.match(/^O・ドライブ\s*((?:(?:[光水闇火]|自然)x\d+[・、\s]*)+)/);
     if (driveHead) {
-      oldDrive = { civ: CIV[driveHead[1]], amount: Number(driveHead[2]), key: rawLine };
+      oldDrive = { amounts: [...driveHead[1].matchAll(/([光水闇火]|自然)x(\d+)/g)].map((m) => [m[1], Number(m[2])] as const), key: rawLine };
       continue;
     }
     if (oldDrive) {
-      const d = oldDrive;
-      oldDrive = null;
-      const body = parseAbilityText(rawLine, kind);
-      if (body.abilities.length && !body.manualLines.length && !body.statics.length && body.abilities.every((a) => a.when === 'onCast' || a.when === 'onSummon')) {
-        result.abilities.push(...body.abilities.map((a) => ({
-          ...a,
-          ...(a.when === 'onSummon' ? { condition: { type: 'entry' as const, self: true, summoned: true } } : {}),
-          effects: [{ type: 'optional' as const, effects: [{ type: 'payMana' as const, amount: d.amount, civs: [d.civ], then: a.effects }] }],
-        })));
-        result.parsedLines.push(d.key, rawLine);
-      } else result.manualLines.push(d.key, rawLine);
-      continue;
+      // 文明が2つ以上の時は「光：〜」の行がそれぞれの能力。1つだけの時は次の行
+      const d: { amounts: (readonly [string, number])[]; key: string } = oldDrive;
+      const tagged = nfkc.match(/^([光水闇火]|自然)[:：]\s*(.+)$/);
+      const hit = d.amounts.length > 1 ? d.amounts.find(([c]) => c === tagged?.[1]) : d.amounts[0];
+      if (d.amounts.length === 1 || !hit) oldDrive = null;
+      if (hit) {
+        const body = parseAbilityText(tagged && d.amounts.length > 1 ? tagged[2] : rawLine, kind);
+        if (body.abilities.length && !body.manualLines.length && !body.statics.length && body.abilities.every((a) => a.when === 'onCast' || a.when === 'onSummon')) {
+          result.abilities.push(...body.abilities.map((a) => ({
+            ...a,
+            ...(a.when === 'onSummon' ? { condition: { type: 'entry' as const, self: true, summoned: true } } : {}),
+            effects: [{ type: 'optional' as const, effects: [{ type: 'payMana' as const, amount: hit[1], civs: [CIV[hit[0]]], then: a.effects }] }],
+          })));
+          result.parsedLines.push(d.key, rawLine);
+        } else result.manualLines.push(d.key, rawLine);
+        continue;
+      }
     }
     // O・ドライブ：「{o} [ll01] このクリーチャーが出た時、〜」の能力は、そのコストを追加で支払った時に得る
     // shortcut: 支払いは召喚時でなく誘発した時に行う（バズレンダと同じ）。支払いの画面を分けるなら召喚の操作に足す
@@ -3954,7 +3959,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
   markOnce();
   // [OL] の行がなかったバズレンダ、次の行がなかった「タップして次の能力を使う」は手動
   if (buzz) result.manualLines.push(buzz.key);
-  if (oldDrive) result.manualLines.push(oldDrive.key);
+  if (oldDrive && oldDrive.amounts.length === 1) result.manualLines.push(oldDrive.key);
   if (pendingTap) result.manualLines.push(pendingTap.key);
   if (soul) result.soul = { keywords: soul.keywords, abilities: soul.abilities, statics: soul.statics, replacements: soul.replacements };
   return result;
