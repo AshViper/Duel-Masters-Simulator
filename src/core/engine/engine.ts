@@ -1764,8 +1764,9 @@ export class Ctx {
             opts.push({
               label: '手札に戻す',
               apply: () => {
-                this.moveCard(task.iid, 'hand');
-                this.log(`${this.name(task.iid)} を、唱えた後に手札に戻した`, owner);
+                const top = !!s.cards[task.iid].returnSpellToDeckTop;
+                this.moveCard(task.iid, top ? 'deck' : 'hand', top ? { toTop: true } : {});
+                this.log(`${this.name(task.iid)} を、唱えた後に${top ? '山札の一番上に置いた' : '手札に戻した'}`, owner);
               },
             });
         }
@@ -5272,7 +5273,10 @@ export class Ctx {
         return false;
       }
       case 'returnThisSpell':
-        if (s.cards[source]) s.cards[source].returnSpell = true;
+        if (s.cards[source]) {
+          s.cards[source].returnSpell = true;
+          s.cards[source].returnSpellToDeckTop = e.to === 'deckTop';
+        }
         return false;
       case 'soulRelease': {
         const inst = s.cards[source];
