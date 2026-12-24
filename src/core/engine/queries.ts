@@ -649,22 +649,25 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
     const val = (x: string) => (f.relativeToSource!.stat === 'cost' ? def(state, reg, x).cost : state.cards[x].zone === 'battle' && !noPower ? power(state, reg, x) : (def(state, reg, x).power ?? 0));
     const mine = val(iid);
     const theirs = val(source);
-    if (f.relativeToSource.cmp === 'less' ? !(mine < theirs) : f.relativeToSource.cmp === 'le' ? !(mine <= theirs) : !(mine > theirs)) return false;
+    if (f.relativeToSource.cmp === 'eq' ? mine !== theirs : f.relativeToSource.cmp === 'less' ? !(mine < theirs) : f.relativeToSource.cmp === 'le' ? !(mine <= theirs) : !(mine > theirs)) return false;
   }
   // 一番パワーが大きい／小さい：持ち主のクリーチャーの中で比べる（同じパワーならすべて）
   if (f.extremePower && inst.zone === 'battle') {
     const pw = (x: string) => (noPower ? (def(state, reg, x).power ?? 0) : power(state, reg, x));
     if (f.extremeAmongUntapped && inst.tapped) return false;
-    const all = (f.extremeAmongBoth ? [0, 1] as PlayerId[] : [inst.owner]).flatMap((p) => battleCards(state, reg, p)).filter((x) => !f.extremeAmongUntapped || !state.cards[x].tapped).map(pw);
+    if (f.extremeAmongTapped && !inst.tapped) return false;
+    const all = (f.extremeAmongBoth ? [0, 1] as PlayerId[] : [inst.owner]).flatMap((p) => battleCards(state, reg, p)).filter((x) => (!f.extremeAmongUntapped || !state.cards[x].tapped) && (!f.extremeAmongTapped || state.cards[x].tapped)).map(pw);
     const target = f.extremePower === 'highest' ? Math.max(...all) : Math.min(...all);
     if (pw(iid) !== target) return false;
   }
   if (f.maxCost !== undefined && d.cost > f.maxCost) return false;
   if (f.minCost !== undefined && d.cost < f.minCost) return false;
   if (f.nameInOwnerFaceUpShield && !faceUpShieldCards(state, inst.owner).some((x) => isCreatureType(def(state, reg, x).type) && def(state, reg, x).name === d.name)) return false;
+  if (f.nameInOwnerGrave && !state.players[inst.owner].zones.graveyard.some((x) => isCreatureType(def(state, reg, x).type) && def(state, reg, x).name === d.name)) return false;
   if (f.nameInOwnMana && !state.players[inst.owner].zones.mana.some((x) => isCreatureType(def(state, reg, x).type) && def(state, reg, x).name === d.name)) return false;
   if (f.sameCostAsSourceSide && !(source && state.players[state.cards[source].owner].zones.battle.some((x) => isCreatureType(def(state, reg, x).type) && def(state, reg, x).cost === d.cost))) return false;
   if (f.costNotInOwnBattle && state.players[inst.owner].zones.battle.some((x) => x !== iid && def(state, reg, x).cost === d.cost)) return false;
+  if (f.crossedBesideSource && !(source && inst.equippedTo && inst.equippedTo === state.cards[source]?.equippedTo)) return false;
   if (f.hostOfSource && !(source && state.cards[source]?.equippedTo === inst.iid)) return false;
   if (f.illustratorIs && d.illustrator !== f.illustratorIs) return false;
   if (f.costIsOwnManaPlus !== undefined && d.cost !== state.players[inst.owner].zones.mana.length + f.costIsOwnManaPlus) return false;
@@ -1881,6 +1884,8 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       return (state.cards[source ?? '']?.brokeThisAttack ?? 0) > 0;
     case 'brokeShieldThisTurn':
       return state.cards[source ?? '']?.brokeShieldTurn === state.turn;
+    case 'manaLeftThisTurn':
+      return !!state.usedThisTurn?.includes(`manaleft:${controller}`);
     case 'selfTapped':
       // 「破壊された時、タップしていたら」：離れた後は、離れる直前の状態を見る
       return !!source && !!(state.cards[source]?.zone === 'battle' ? state.cards[source].tapped : state.cards[source]?.leftTapped);

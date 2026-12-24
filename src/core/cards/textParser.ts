@@ -2273,13 +2273,16 @@ function parseBody(body: string, options: string[], allowPartial = false): Group
     // 「次の中から1つ選ぶ」：▶ の行が選択肢
     const modes = s.match(/^次の(?:中から|うち)(?:いずれか)?(\d+(?:つ|回)|ひとつ|ふたつ|みっつ)を?選ぶ$/);
     if (modes) {
+      // 爆進ダブル：進化クリーチャーがあれば両方選んでもよい
+      const bakushin = options.some((o) => o.startsWith('爆進ダブル'));
+      if (bakushin) options = options.filter((o) => !o.startsWith('爆進ダブル'));
       if (options.length < 2) return null;
       const times = ({ ひとつ: 1, ふたつ: 2, みっつ: 3 } as Record<string, number>)[modes[1]] ?? parseInt(modes[1], 10);
       const repeat = sentences[i + 1] === '同じものを選んでもよい';
       if (repeat) i++;
       // 「バトルゾーンに自分の闇のクリーチャーと火のクリーチャーがそれぞれ1体以上あれば、両方選んでもよい」
       const bothM = (sentences[i + 1] ?? '').match(/^(.+)、(?:かわりに)?(?:両方|すべて)選んでもよい$/);
-      let bothIf: Condition | undefined;
+      let bothIf: Condition | undefined = bakushin ? { type: 'compare', left: { who: 'self', zone: 'battle', filter: { cardType: 'creature', evolution: true } }, op: '>=', right: 1 } : undefined;
       if (bothM) {
         const c = parseBothCondition(bothM[1]);
         if (!c || times > 1) return null;
@@ -3331,7 +3334,7 @@ function parseGrantFrame(line: string): { condition: Condition; label: string } 
 }
 
 /** 古い書式のシールド・フォース：「次の能力を得る）」の後の「このクリーチャー〜」の行が、その能力 */
-const OLD_SHIELD_FORCE = /(シールド・フォース\s*[（(][^()（）]*次の)能力を(?:得る|与える)[)）]\s*\n+([\s\S]*)$/;
+const OLD_SHIELD_FORCE = /(シールド・フォース\s*[（(][^()（）]*次の)能力を(?:得る|与える)。?[)）]\s*\n+([\s\S]*)$/;
 
 /** 能力テキストの段落を、1つの能力ごとにまとめる（途中で改行された文をつなぎ、▶ の選択肢を前の能力に付ける） */
 export function splitAbilityLines(text: string): { line: string; options: string[] }[] {
@@ -3477,6 +3480,8 @@ const unread = (r: ParsedAbilities) => r.manualLines.length + (JSON.stringify([r
 export function parseAbilityText(text: string, kind: 'creature' | 'spell' | 'other'): ParsedAbilities {
   // 古い公式データ：シールド・フォースの能力が改行で分かれ、「・」が無いものは1行にまとめる
   text = text.replace(/(シールド・フォース（[^）]*?能力を得る）)\s*\n\s*(このクリーチャーは「ブロッカー」を得る。)\s*\n\s*(このクリーチャーがバトルゾーンを離れる時、バトルゾーンから離れるかわりにとどまる。)/, (_m, a: string, b: string, c: string) => `${a.replace(/次の +能力/, '次の能力')}  ・${b}  ・${c}`);
+  // 「「サイバー」と種族にあるクリーチャー」＝種族にサイバーとあるクリーチャー
+  text = text.replace(/「サイバー」と種族にあるクリーチャー/g, 'サイバー');
   // ◇能力：「このクリーチャーの◇能力を使う」の所に、◇の行の本文を入れて読む
   const diamond = text.match(/^◇(.+)$/m);
   if (diamond && text.includes('このクリーチャーの◇能力を使う')) {
@@ -3618,7 +3623,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       continue;
     }
     // シールド・フォース：「このクリーチャーを出す時、自分のシールドを1つ選んでもよい。そのシールドがシールドゾーンにある間、このクリーチャーに次の{l}能力を与える」
-    const sfM = kind === 'creature' ? nfkc.replace(/\s+/g, '').match(/^シールド・フォース[（(].*次の(?:\{([a-zA-Z]+)\}|([a-zA-Z]))能力を(?:与える|得る)[）)]$/) : null;
+    const sfM = kind === 'creature' ? nfkc.replace(/\s+/g, '').match(/^シールド・フォース[（(].*次の(?:\{([a-zA-Z]+)\}|([a-zA-Z]))能力を(?:与える|得る)。?[）)]$/) : null;
     if (sfM) {
       labelConds[sfM[1] ?? sfM[2]] = { type: 'shieldForce' };
       result.abilities.push({ when: 'onSummon', effects: [{ type: 'shieldForce' }] });
@@ -3754,11 +3759,13 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
     // 補足説明（カッコ書き）だけの行は能力ではない
     if (!t && !options.length) continue;
     // 「〜があれば、このクリーチャーは次の能力を得る」：次の行を、その条件つきの能力として読む
-    if (pendingFrame) {
+    // G・リンクの行でアクセルの能力は終わり。ブレイカーは元から持つ能力
+    if (pendingFrame?.sticky && /^G・リンク/.test(t)) pendingFrame = null;
+    if (pendingFrame && !/^[WTQ]・ブレイカー/.test(t)) {
       const frame: Frame = pendingFrame;
       pendingFrame = null;
       const tmp = empty();
-      const bodyLine = rawLine.normalize('NFKC').trim().replace(/^(?:\{[a-zA-Z]\}|[a-zA-Z](?![a-zA-Z]))\s*/, '');
+      const bodyLine = rawLine.normalize('NFKC').trim().replace(/^(?:\{[a-zA-Z]\}|[a-zA-Z](?![a-zA-Z・]))\s*/, '');
       // 公式の文字データが「、」の前で改行している行（堅防の使徒アースラ）
       let body = bodyLine;
       const rest: string[] = [];

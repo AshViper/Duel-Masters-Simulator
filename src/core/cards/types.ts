@@ -63,6 +63,12 @@ export interface CardFilter {
   /** このターン、持ち主のクリーチャーで最初に破壊された */
   firstDestroyedOfTurn?: boolean;
   sameNameAsChosen?: boolean;
+  /** 持ち主の墓地にあるクリーチャーと同じ名前 */
+  nameInOwnerGrave?: boolean;
+  /** extremePower をタップしているクリーチャーの中で比べる */
+  extremeAmongTapped?: boolean;
+  /** 発生源（クロスギア）と同じクリーチャーにクロスされている（発生源自身も含む） */
+  crossedBesideSource?: boolean;
   maxPower?: number;
   minPower?: number;
   maxCost?: number;
@@ -141,7 +147,7 @@ export interface CardFilter {
   extremeAmongBoth?: boolean;
   extremePower?: 'highest' | 'lowest';
   /** 効果の発生源（このクリーチャー）とパワー・コストを比べる（「このクリーチャーよりパワーが小さい」） */
-  relativeToSource?: { stat: 'power' | 'cost'; cmp: 'less' | 'greater' | 'le' };
+  relativeToSource?: { stat: 'power' | 'cost'; cmp: 'less' | 'greater' | 'le' | 'eq' };
   /** 効果の発生源の持ち主のバトルゾーンにあるクリーチャーと同じコスト */
   sameCostAsSourceSide?: boolean;
   /** 名前にこの文字列を含む（「名前に《ボルメテウス》とある」） */
@@ -420,6 +426,8 @@ export interface Quantity {
 }
 
 export type Condition =
+  /** このターン、自分のマナゾーンからカードが離れた */
+  | { type: 'manaLeftThisTurn' }
   /** このターンに、そのプレイヤーのクリーチャーが min 体以上バトルゾーンを離れた */
   /** このターン、このプレイヤーが攻撃されたのはこれが1回目 */
   | { type: 'firstAttackOnMe' }

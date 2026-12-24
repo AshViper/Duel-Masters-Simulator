@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-24
 ---
-# コード地図（256ファイル）
+# コード地図（232ファイル）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -11,30 +11,6 @@ generated: 2026-12-24
 | ファイル | 行 | 中身（先頭コメント / export / describe） | 地図 |
 |---|---|---|---|
 | `e2e/smoke.spec.ts` | 18 |  |  |
-| `src/__scratch__/b4probe.test.ts` | 14 |  |  |
-| `src/__scratch__/b5.test.ts` | 15 |  |  |
-| `src/__scratch__/b5probe.test.ts` | 9 |  |  |
-| `src/__scratch__/b6parse.test.ts` | 14 |  |  |
-| `src/__scratch__/b6probe.test.ts` | 13 |  |  |
-| `src/__scratch__/b7parse.test.ts` | 16 |  |  |
-| `src/__scratch__/b7probe.test.ts` | 15 |  |  |
-| `src/__scratch__/cover.test.ts` | 49 |  |  |
-| `src/__scratch__/dbg.test.ts` | 23 |  |  |
-| `src/__scratch__/diag.test.ts` | 28 |  |  |
-| `src/__scratch__/fetch.test.ts` | 34 |  |  |
-| `src/__scratch__/jenny.test.ts` | 28 |  |  |
-| `src/__scratch__/jprobe.test.ts` | 24 |  |  |
-| `src/__scratch__/keys.test.ts` | 27 |  |  |
-| `src/__scratch__/madogu.test.ts` | 19 |  |  |
-| `src/__scratch__/measure.test.ts` | 33 |  |  |
-| `src/__scratch__/measureSd1.test.ts` | 32 |  |  |
-| `src/__scratch__/nown.test.ts` | 11 |  |  |
-| `src/__scratch__/p30.test.ts` | 17 |  |  |
-| `src/__scratch__/probe.test.ts` | 20 |  |  |
-| `src/__scratch__/probe29.test.ts` | 14 |  |  |
-| `src/__scratch__/sd1fetch.test.ts` | 26 |  |  |
-| `src/__scratch__/sim.test.ts` | 81 |  |  |
-| `src/__scratch__/snapshot.test.ts` | 22 |  |  |
 | `src/core/ai/agentPick.ts` | 11 | vite.config から読まれるので、エンジンを import しない（エンジンを編集するたびに開発サーバーが再起動してしまう） |  |
 | `src/core/ai/agentView.test.ts` | 102 | 外部AIとの対戦 |  |
 | `src/core/ai/agentView.ts` | 175 | 外部のAI（Muse・Claude など）に渡す盤面。見えてよい情報だけを文にし、取れる行動は番号つきの選択肢にする。 |  |
@@ -53,6 +29,7 @@ generated: 2026-12-24
 | `src/core/cards/cards.restB.test.ts` | 241 | 残りの公式の文（B） |  |
 | `src/core/cards/cards.restC.test.ts` | 356 | 公式カードの残り（restC） | [[codemap/src-core-cards-cards.restC.test\|地図]] |
 | `src/core/cards/cards.restD.test.ts` | 387 | 残りの公式の文（D） | [[codemap/src-core-cards-cards.restD.test\|地図]] |
+| `src/core/cards/cards.restDM26.test.ts` | 174 | DM-26〜32 の文 |  |
 | `src/core/cards/cards.restDmc.test.ts` | 807 | DMC の旧カード | [[codemap/src-core-cards-cards.restDmc.test\|地図]] |
 | `src/core/cards/cards.restE.test.ts` | 325 | 残りの公式の文（E） | [[codemap/src-core-cards-cards.restE.test\|地図]] |
 | `src/core/cards/cards.restEx01.test.ts` | 59 | ex01 |  |
@@ -136,7 +113,7 @@ generated: 2026-12-24
 | `src/core/cards/grammar.ts` | 2626 | 能力テキストの構文解析：字句解析（lexer.ts）で分けた語の並びを、誘発・条件・目的語・動詞の部品として読み、効果定義を組み立てる。 | [[codemap/src-core-cards-grammar\|地図]] |
 | `src/core/cards/labelFrames.ts` | 685 | 能力語の行と、その本文の行（または同じ行の続き）を組にして読む。 | [[codemap/src-core-cards-labelFrames\|地図]] |
 | `src/core/cards/lexer.ts` | 503 | 能力テキストの字句解析：カードの能力の文を「語」に分け、語ごとに品詞（種類）と意味を付ける。 | [[codemap/src-core-cards-lexer\|地図]] |
-| `src/core/cards/lineDefs.ts` | 1480 | 能力の文ごとの効果定義。 | [[codemap/src-core-cards-lineDefs\|地図]] |
+| `src/core/cards/lineDefs.ts` | 1482 | 能力の文ごとの効果定義。 | [[codemap/src-core-cards-lineDefs\|地図]] |
 | `src/core/cards/linePatterns.ts` | 1264 | 能力の文の「形」ごとの効果定義。lineDefs が1文ずつの定義なのに対し、こちらは枚数・コスト・文明・種族を文から取る。 | [[codemap/src-core-cards-linePatterns\|地図]] |
 | `src/core/cards/officialClassic.ts` | 1089 | 初期の商品（DM-01〜）の古い言い回し。ほかの読み方で読めない行だけに使う（textParser の parseAbilityText・findLineDef）。 | [[codemap/src-core-cards-officialClassic\|地図]] |
 | `src/core/cards/officialConvert.ts` | 502 | 公式カード検索の詳細（OfficialCardDetail）を、デッキ構築・対戦で使うカード定義に変換する。 | [[codemap/src-core-cards-officialConvert\|地図]] |
@@ -144,6 +121,7 @@ generated: 2026-12-24
 | `src/core/cards/officialRestB.ts` | 161 | 手動が残っていた公式カードの文（残り分B）。キーは lineDefKey(文) |  |
 | `src/core/cards/officialRestC.ts` | 66 | 手動が残っていた公式カードの文（残り分C）。BUILT_IN_LINE_DEFS に混ぜる（キーは lineDefKey で正規化される） |  |
 | `src/core/cards/officialRestD.ts` | 72 | 手動が残っていた公式カードの文（新しい仕組みが要ったもの）。キーは lineDefKey(文) |  |
+| `src/core/cards/officialRestDM26.ts` | 546 | DM-26〜32 で手動が残っていた公式カードの文（BUILT_IN_LINE_DEFS に混ぜる）。部品は officialRestX.ts。 | [[codemap/src-core-cards-officialRestDM26\|地図]] |
 | `src/core/cards/officialRestDmc.ts` | 528 | 手動が残っていた公式カードの文（DMC：コロコロ・構築済みデッキの旧カード）。BUILT_IN_LINE_DEFS に混ぜる | [[codemap/src-core-cards-officialRestDmc\|地図]] |
 | `src/core/cards/officialRestE.ts` | 241 | 手動が残っていた公式カードの文（新しい仕組みが要ったもの）。キーは lineDefKey(文) |  |
 | `src/core/cards/officialRestEx01.ts` | 93 | 手動が残っていた公式カードの文（ex01）。BUILT_IN_LINE_DEFS に混ぜる |  |
@@ -175,8 +153,8 @@ generated: 2026-12-24
 | `src/core/cards/officialRestY.ts` | 1024 | 公式カードの1文ごとの定義（DMX-22・DMR-19 より古い商品）。共通の部品は officialRestX.ts | [[codemap/src-core-cards-officialRestY\|地図]] |
 | `src/core/cards/officialRestate.ts` | 94 | 公式の文のうち、言い回しだけが違うものを、すでに読める文に言い換える表（1行まるごと。textParser の parseAbilityText が、読めない行だけに使う） |  |
 | `src/core/cards/registry.ts` | 93 | カードIDからカード定義を引く辞書。エンジン・UI 共通で使う。 |  |
-| `src/core/cards/textParser.ts` | 5841 | 公式カードの能力テキスト（日本語）を、エンジンが処理できる効果定義に変換する。 | [[codemap/src-core-cards-textParser\|地図]] |
-| `src/core/cards/types.ts` | 2880 | カードの基本情報（カードデータ）の型定義。 | [[codemap/src-core-cards-types\|地図]] |
+| `src/core/cards/textParser.ts` | 5848 | 公式カードの能力テキスト（日本語）を、エンジンが処理できる効果定義に変換する。 | [[codemap/src-core-cards-textParser\|地図]] |
+| `src/core/cards/types.ts` | 2888 | カードの基本情報（カードデータ）の型定義。 | [[codemap/src-core-cards-types\|地図]] |
 | `src/core/deck/deckShare.test.ts` | 35 | デッキの URL 共有 |  |
 | `src/core/deck/deckShare.ts` | 75 | デッキ構成を URL で共有する。deckToText のテキストを URL のハッシュ（#deck=…）に入れる。 |  |
 | `src/core/deck/deckText.test.ts` | 106 | parseDeckText / カード名の照合 / deckToText |  |
@@ -189,13 +167,13 @@ generated: 2026-12-24
 | `src/core/deck/rules.ts` | 156 | デッキ構成ルール。フォーマットごとに差し替えられる。 |  |
 | `src/core/engine/effects.test.ts` | 425 | 常在効果 / 置換効果 / 誘発タイミング / ツインパクト | [[codemap/src-core-engine-effects.test\|地図]] |
 | `src/core/engine/engine.test.ts` | 451 | ゲーム開始 / ターン進行 / 終わらない処理 / 誘発を1つずつ解決 | [[codemap/src-core-engine-engine.test\|地図]] |
-| `src/core/engine/engine.ts` | 10954 | ゲームエンジン本体。applyAction(state, action) で新しい状態を返す純粋な入口を持ち、 | [[codemap/src-core-engine-engine\|地図]] |
+| `src/core/engine/engine.ts` | 10957 | ゲームエンジン本体。applyAction(state, action) で新しい状態を返す純粋な入口を持ち、 | [[codemap/src-core-engine-engine\|地図]] |
 | `src/core/engine/facesNamed.test.ts` | 13 |  |  |
 | `src/core/engine/legal.ts` | 76 | 入力待ちでない時にターンプレイヤーが取れる合法アクションの一覧。 |  |
 | `src/core/engine/loop.test.ts` | 55 | ループ証明 |  |
 | `src/core/engine/loop.ts` | 121 | ループ証明：1周分の操作を記録し、もう1周同じ操作ができて増減が同じなら、相手の承認を得て勝敗がつくまでくり返す |  |
 | `src/core/engine/order.test.ts` | 165 | 効果の処理順 / 各ターンに一度（公式Q&A 44212） / 置換効果が2つ以上ある時 |  |
-| `src/core/engine/queries.ts` | 2379 | ゲーム状態を読むだけの関数群（状態を変更しない）。UI・AI・エンジンで共用する。 | [[codemap/src-core-engine-queries\|地図]] |
+| `src/core/engine/queries.ts` | 2384 | ゲーム状態を読むだけの関数群（状態を変更しない）。UI・AI・エンジンで共用する。 | [[codemap/src-core-engine-queries\|地図]] |
 | `src/core/engine/rng.ts` | 10 | 決定的な乱数（mulberry32）。状態を GameState に保存するので保存・復元・リプレイで再現できる。 |  |
 | `src/core/engine/setup.ts` | 130 | PlayerSetup, NewGameOptions, createGame |  |
 | `src/core/engine/simRegression.test.ts` | 75 | 大量対戦で見つかった不具合 / 身代わり |  |
@@ -237,13 +215,11 @@ generated: 2026-12-24
 | `src/ui/components/DeckPicker.tsx` | 94 | デッキの代表カード（指定したカード、なければコストが一番高いカード）と文明ごとの枚数 |  |
 | `src/ui/components/DeckTextImport.tsx` | 269 | DeckTextImport | [[codemap/src-ui-components-DeckTextImport\|地図]] |
 | `src/ui/components/LoopBar.tsx` | 33 | ループ証明の記録中・承認待ちの帯 |  |
-| `src/ui/components/ManualCheck.test.ts` | 18 |  |  |
-| `src/ui/components/ManualCheck.tsx` | 80 | ManualInfo, manualInfo, judgeCard, useManualCheck, ManualBadge |  |
 | `src/ui/components/ManualCopy.test.ts` | 11 |  |  |
 | `src/ui/components/ManualCopy.tsx` | 67 | 手動の能力を文ごとにまとめる（同じ文のカードを束ねる）。多いカードの文から並べる |  |
 | `src/ui/components/ManualDiag.tsx` | 29 | 手動の能力の「文のどこで読めなくなったか」を色分けして出す（未対応画面・カード詳細・公式検索で共用） |  |
 | `src/ui/components/OfficialBridgePanel.tsx` | 87 | 中継サーバーのない版（GitHub Pages）で、公式サイトとつなぐ手順とブックマークレットを出す。 |  |
-| `src/ui/components/OfficialPicker.tsx` | 182 | OfficialPicker |  |
+| `src/ui/components/OfficialPicker.tsx` | 170 | OfficialPicker |  |
 | `src/ui/components/OnlineDeckChange.tsx` | 49 | オンライン対戦中にデッキを変える・編集する（次の対戦から。相手に知らせる） |  |
 | `src/ui/components/ProxyPrintDialog.tsx` | 98 | ProxyPrintDialog |  |
 | `src/ui/components/SleevePicker.tsx` | 70 | スリーブの見本1枚 |  |
@@ -259,7 +235,7 @@ generated: 2026-12-24
 | `src/ui/screens/Home.tsx` | 253 | HomeScreen, DeckListScreen | [[codemap/src-ui-screens-Home\|地図]] |
 | `src/ui/screens/Library.tsx` | 223 | LibraryScreen |  |
 | `src/ui/screens/Menus.tsx` | 322 | SettingsScreen, HistoryScreen | [[codemap/src-ui-screens-Menus\|地図]] |
-| `src/ui/screens/OfficialSearch.tsx` | 326 | OfficialSearchScreen | [[codemap/src-ui-screens-OfficialSearch\|地図]] |
+| `src/ui/screens/OfficialSearch.tsx` | 309 | OfficialSearchScreen | [[codemap/src-ui-screens-OfficialSearch\|地図]] |
 | `src/ui/screens/Online.tsx` | 189 | OnlineScreen |  |
 | `src/ui/screens/battleDrag.test.ts` | 65 | B・A・D を手札から出す時に使い方を選ぶ / 支払うマナを自分で選ぶ |  |
 | `src/ui/screens/battleDrag.ts` | 124 | ドラッグの落とし先。盤面の要素に data-drop="zone:0:mana" / "card:<iid>" / "plate:1" で付ける |  |
