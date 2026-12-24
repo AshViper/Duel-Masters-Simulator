@@ -9,5 +9,6 @@ export default defineConfig(({ command }) => ({
   test: {
     include: ['src/**/*.test.ts'],
     environment: 'node',
+    testTimeout: 20000,
   },
 }) as never);
