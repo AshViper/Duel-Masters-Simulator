@@ -3339,7 +3339,7 @@ export function splitAbilityLines(text: string): { line: string; options: string
   const paras = text
     // 「次の t 能力」「t バトルゾーンに…」：公式データに残った記号の印
     .replace(/次の\s*t\s*能力/g, '次の能力')
-    .replace(/(^|\n)[ \t　]*t[ \t　]*(?=バトルゾーン)/g, '$1')
+    .replace(/(^|\n|。)[ \t　]*t[ \t　]*(?=バトルゾーン)/g, '$1')
     // 公式データに残ったふりがなの印「覚醒 (ruby:サイキック)リンク」
     .replace(/\s*[(（]ruby:[^()（）]*[)）]\s*/g, '')
     // 「その後、こうして山札の下に置かれたカードの枚数…」は前の行の続き（分けると枚数が分からない）
@@ -3697,7 +3697,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       pendingTap = { viaEquip: tapM[1] !== 'この', key: rawLine };
       continue;
     }
-    const tapMana = kind === 'creature' && !options.length ? modernWording(nfkc).replace(/\s+/g, '').match(/^このクリーチャーで攻撃する[代か]わりに、このクリーチャーと自分のマナゾーンの、?(?:タップされていない|アンタップしている)カードを?(\d+)枚(?:を)?タップして、次の能力を使ってもよい。?$/) : null;
+    const tapMana = kind === 'creature' && !options.length ? modernWording(nfkc).replace(/\s+/g, '').match(/^このクリーチャーで攻撃する[代か]わりに、このクリーチャーと自分のマナゾーンの、?(?:タップされていない|アンタップしている)カードを?(\d+)枚(?:を)?タップして、?次の能力を使ってもよい。?$/) : null;
     if (tapMana) {
       pendingTap = { viaEquip: false, key: rawLine, mana: Number(tapMana[1]) };
       continue;
