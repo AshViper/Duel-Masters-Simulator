@@ -3433,6 +3433,13 @@ const LINES: LineRule[] = [
     /^自分の手札またはマナゾーンに3種のキング・セル《新世界王の権威》《新世界王の思想》《新世界王の闘気》が揃っていれば、合体させ、コストを支払ってこのキング・クリーチャーを召喚してもよい$/,
     () => ({ altPlays: [{ name: 'キング・セル合体召喚', king: true, cost: 9, condition: { type: 'and', conditions: ['新世界王の権威', '新世界王の思想', '新世界王の闘気'].map((name): Condition => ({ type: 'or', conditions: [count('self', 'hand', 1, { nameIncludes: name }), count('self', 'mana', 1, { nameIncludes: name })] })) } }] }),
   ],
+  [
+    /^自分の墓地に((?:《[^》]+》、?)+)が揃っていれば、合体させ、\[dd01\]支払って《[^》]+》を召喚してもよい$/,
+    (m) => {
+      const cells = [...m[1].matchAll(/《([^》]+)》/g)].map((x) => x[1]);
+      return { altPlays: [{ name: 'ディメンジョン・セル合体召喚', from: 'graveyard', king: true, cells, cost: 1, civilizations: ['darkness'], condition: { type: 'and', conditions: cells.map((name) => count('self', 'graveyard', 1, { nameEquals: name })) } }] };
+    },
+  ],
   [/^このクリーチャーは、出たターンの間ブロックされない$/, () => statics({ type: 'grantKeyword', keywords: { unblockable: true }, appliesTo: { owner: 'self', onlySelf: true, filter: { enteredThisTurn: true } } })],
   [
     /^自分が「G・ストライク」を使った時、自分の山札の上から1枚目をマナゾーンに置き、相手のクリーチャーを1体選んでタップしてもよい$/,
@@ -4229,12 +4236,12 @@ const LINES: LineRule[] = [
   [/^自分は攻撃される以外の方法でゲームに負けない$/, () => statics({ type: 'cannotLose', who: 'self', exceptAttack: true })],
   [/^このクリーチャーが離れる時、カードがこれの下にあれば、かわりに下にあるカードをすべて墓地に置く$/, () => ({ replacements: [{ event: 'leaveBattle', subject: 'self', instead: 'shedUnder' }] })],
   [
-    /^(このクリーチャー|自分の[^。、]+?)が離れる時(または自分がゲームに負ける時)?、かわりに(?:カードを(\d+)枚自分の墓地から選び|自分の(墓地|マナゾーン)にあるカードを(\d+)枚)、(?:シャッフルして|好きな順序で)山札の下に置いてもよい$/,
+    /^(このクリーチャー|自分の[^。、]+?)が離れる時(または自分がゲームに負ける時)?、かわりに(?:カードを(\d+)枚自分の墓地から選び|自分の(墓地|マナゾーン)にあるカードを(\d+)枚)、(シャッフルして|好きな順序で)山札の下に置いてもよい$/,
     (m) => {
       const own = m[1] !== 'このクリーチャー';
       const filter = own ? np(m[1].slice(3)) : undefined;
       if (own && !filter) return null;
-      const pay = { from: m[4] === 'マナゾーン' ? ('mana' as const) : ('graveyard' as const), count: n(m[3] ?? m[5]), to: 'deckBottom' as const };
+      const pay = { from: m[4] === 'マナゾーン' ? ('mana' as const) : ('graveyard' as const), count: n(m[3] ?? m[5]), to: m[6] === 'シャッフルして' ? ('deckBottomShuffled' as const) : ('deckBottom' as const) };
       const events = m[2] ? (['leaveBattle', 'lose'] as const) : (['leaveBattle'] as const);
       return { replacements: events.map((event) => ({ event, subject: own ? 'anyOwn' : 'self', ...(filter ? { filter } : {}), instead: 'payCards', pay, optional: true })) };
     },

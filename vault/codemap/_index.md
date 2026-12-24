@@ -24,7 +24,7 @@ generated: 2026-12-24
 | `src/core/cards/cards.engine.test.ts` | 3567 | engineMore / 読み取り / エンジンで動く / 別のコストでの使い方 | [[codemap/src-core-cards-cards.engine.test\|地図]] |
 | `src/core/cards/cards.kizunaP.test.ts` | 16 | キズナ（公式の表記） |  |
 | `src/core/cards/cards.newParser.test.ts` | 1010 | lexer / 語に分ける / 動詞の活用 / カッコ・カード名・能力語 | [[codemap/src-core-cards-cards.newParser.test\|地図]] |
-| `src/core/cards/cards.official.test.ts` | 2480 | 公式の言い回し：読み取り / 公式の言い回し：挙動 / 公式の言い回し：2回目に足したもの / 公式の言い回し：3回目に足したもの（2023〜2024年の商品） | [[codemap/src-core-cards-cards.official.test\|地図]] |
+| `src/core/cards/cards.official.test.ts` | 2481 | 公式の言い回し：読み取り / 公式の言い回し：挙動 / 公式の言い回し：2回目に足したもの / 公式の言い回し：3回目に足したもの（2023〜2024年の商品） | [[codemap/src-core-cards-cards.official.test\|地図]] |
 | `src/core/cards/cards.restA.test.ts` | 177 | 公式の残りの手動カード |  |
 | `src/core/cards/cards.restB.test.ts` | 241 | 残りの公式の文（B） |  |
 | `src/core/cards/cards.restC.test.ts` | 356 | 公式カードの残り（restC） | [[codemap/src-core-cards-cards.restC.test\|地図]] |
@@ -48,7 +48,7 @@ generated: 2026-12-24
 | `src/core/cards/cards.restF.test.ts` | 314 | 残りの公式の文（F） / 残りの公式の文（F）その2 | [[codemap/src-core-cards-cards.restF.test\|地図]] |
 | `src/core/cards/cards.restG.test.ts` | 309 | 残りの公式の文（G） | [[codemap/src-core-cards-cards.restG.test\|地図]] |
 | `src/core/cards/cards.restH.test.ts` | 279 | 残りの公式の文（H） | [[codemap/src-core-cards-cards.restH.test\|地図]] |
-| `src/core/cards/cards.restI.test.ts` | 231 | 残り分I |  |
+| `src/core/cards/cards.restI.test.ts` | 358 | 残り分I / 26RP4 境界主クゥオーン・ゲルド（ディメンジョン・セル） | [[codemap/src-core-cards-cards.restI.test\|地図]] |
 | `src/core/cards/cards.restJ.test.ts` | 240 | rp11 / rp11 エンジンの追加 |  |
 | `src/core/cards/cards.restK.test.ts` | 549 | rp10 | [[codemap/src-core-cards-cards.restK.test\|地図]] |
 | `src/core/cards/cards.restL.test.ts` | 456 | rp09 | [[codemap/src-core-cards-cards.restL.test\|地図]] |
@@ -115,8 +115,8 @@ generated: 2026-12-24
 | `src/core/cards/lineDefs.ts` | 1480 | 能力の文ごとの効果定義。 | [[codemap/src-core-cards-lineDefs\|地図]] |
 | `src/core/cards/linePatterns.ts` | 1264 | 能力の文の「形」ごとの効果定義。lineDefs が1文ずつの定義なのに対し、こちらは枚数・コスト・文明・種族を文から取る。 | [[codemap/src-core-cards-linePatterns\|地図]] |
 | `src/core/cards/officialClassic.ts` | 1089 | 初期の商品（DM-01〜）の古い言い回し。ほかの読み方で読めない行だけに使う（textParser の parseAbilityText・findLineDef）。 | [[codemap/src-core-cards-officialClassic\|地図]] |
-| `src/core/cards/officialConvert.ts` | 489 | 公式カード検索の詳細（OfficialCardDetail）を、デッキ構築・対戦で使うカード定義に変換する。 | [[codemap/src-core-cards-officialConvert\|地図]] |
-| `src/core/cards/officialPatterns.ts` | 5134 | 公式カード検索で見つかった「まだ読めない言い回し」を足す場所。 | [[codemap/src-core-cards-officialPatterns\|地図]] |
+| `src/core/cards/officialConvert.ts` | 502 | 公式カード検索の詳細（OfficialCardDetail）を、デッキ構築・対戦で使うカード定義に変換する。 | [[codemap/src-core-cards-officialConvert\|地図]] |
+| `src/core/cards/officialPatterns.ts` | 5141 | 公式カード検索で見つかった「まだ読めない言い回し」を足す場所。 | [[codemap/src-core-cards-officialPatterns\|地図]] |
 | `src/core/cards/officialRestB.ts` | 161 | 手動が残っていた公式カードの文（残り分B）。キーは lineDefKey(文) |  |
 | `src/core/cards/officialRestC.ts` | 66 | 手動が残っていた公式カードの文（残り分C）。BUILT_IN_LINE_DEFS に混ぜる（キーは lineDefKey で正規化される） |  |
 | `src/core/cards/officialRestD.ts` | 72 | 手動が残っていた公式カードの文（新しい仕組みが要ったもの）。キーは lineDefKey(文) |  |
@@ -139,7 +139,7 @@ generated: 2026-12-24
 | `src/core/cards/officialRestF.ts` | 235 | 手動が残っていた公式カードの文（残り分F）。BUILT_IN_LINE_DEFS に混ぜる（キーは lineDefKey で正規化される） |  |
 | `src/core/cards/officialRestG.ts` | 158 | 手動が残っていた公式カードの文（残り分G）。BUILT_IN_LINE_DEFS に混ぜる（キーは lineDefKey で正規化される） |  |
 | `src/core/cards/officialRestH.ts` | 183 | 手動が残っていた公式カードの文（残り分H）。BUILT_IN_LINE_DEFS に混ぜる（キーは lineDefKey で正規化される） |  |
-| `src/core/cards/officialRestI.ts` | 34 | 手動が残っていた公式カードの文（残り分I）。BUILT_IN_LINE_DEFS に混ぜる（キーは lineDefKey で正規化される） |  |
+| `src/core/cards/officialRestI.ts` | 55 | 手動が残っていた公式カードの文（残り分I）。BUILT_IN_LINE_DEFS に混ぜる（キーは lineDefKey で正規化される） |  |
 | `src/core/cards/officialRestJ.ts` | 141 | 手動が残っていた公式カードの文（rp11）。BUILT_IN_LINE_DEFS に混ぜる |  |
 | `src/core/cards/officialRestK.ts` | 145 | 手動が残っていた公式カードの文（rp10）。BUILT_IN_LINE_DEFS に混ぜる |  |
 | `src/core/cards/officialRestL.ts` | 100 | 手動が残っていた公式カードの文（rp09）。BUILT_IN_LINE_DEFS に混ぜる |  |
@@ -152,7 +152,7 @@ generated: 2026-12-24
 | `src/core/cards/officialRestate.ts` | 94 | 公式の文のうち、言い回しだけが違うものを、すでに読める文に言い換える表（1行まるごと。textParser の parseAbilityText が、読めない行だけに使う） |  |
 | `src/core/cards/registry.ts` | 93 | カードIDからカード定義を引く辞書。エンジン・UI 共通で使う。 |  |
 | `src/core/cards/textParser.ts` | 5841 | 公式カードの能力テキスト（日本語）を、エンジンが処理できる効果定義に変換する。 | [[codemap/src-core-cards-textParser\|地図]] |
-| `src/core/cards/types.ts` | 2876 | カードの基本情報（カードデータ）の型定義。 | [[codemap/src-core-cards-types\|地図]] |
+| `src/core/cards/types.ts` | 2880 | カードの基本情報（カードデータ）の型定義。 | [[codemap/src-core-cards-types\|地図]] |
 | `src/core/deck/deckShare.test.ts` | 35 | デッキの URL 共有 |  |
 | `src/core/deck/deckShare.ts` | 75 | デッキ構成を URL で共有する。deckToText のテキストを URL のハッシュ（#deck=…）に入れる。 |  |
 | `src/core/deck/deckText.test.ts` | 106 | parseDeckText / カード名の照合 / deckToText |  |
@@ -165,12 +165,12 @@ generated: 2026-12-24
 | `src/core/deck/rules.ts` | 156 | デッキ構成ルール。フォーマットごとに差し替えられる。 |  |
 | `src/core/engine/effects.test.ts` | 425 | 常在効果 / 置換効果 / 誘発タイミング / ツインパクト | [[codemap/src-core-engine-effects.test\|地図]] |
 | `src/core/engine/engine.test.ts` | 451 | ゲーム開始 / ターン進行 / 終わらない処理 / 誘発を1つずつ解決 | [[codemap/src-core-engine-engine.test\|地図]] |
-| `src/core/engine/engine.ts` | 10940 | ゲームエンジン本体。applyAction(state, action) で新しい状態を返す純粋な入口を持ち、 | [[codemap/src-core-engine-engine\|地図]] |
+| `src/core/engine/engine.ts` | 10954 | ゲームエンジン本体。applyAction(state, action) で新しい状態を返す純粋な入口を持ち、 | [[codemap/src-core-engine-engine\|地図]] |
 | `src/core/engine/legal.ts` | 76 | 入力待ちでない時にターンプレイヤーが取れる合法アクションの一覧。 |  |
 | `src/core/engine/loop.test.ts` | 55 | ループ証明 |  |
 | `src/core/engine/loop.ts` | 121 | ループ証明：1周分の操作を記録し、もう1周同じ操作ができて増減が同じなら、相手の承認を得て勝敗がつくまでくり返す |  |
 | `src/core/engine/order.test.ts` | 165 | 効果の処理順 / 各ターンに一度（公式Q&A 44212） / 置換効果が2つ以上ある時 |  |
-| `src/core/engine/queries.ts` | 2353 | ゲーム状態を読むだけの関数群（状態を変更しない）。UI・AI・エンジンで共用する。 | [[codemap/src-core-engine-queries\|地図]] |
+| `src/core/engine/queries.ts` | 2366 | ゲーム状態を読むだけの関数群（状態を変更しない）。UI・AI・エンジンで共用する。 | [[codemap/src-core-engine-queries\|地図]] |
 | `src/core/engine/rng.ts` | 10 | 決定的な乱数（mulberry32）。状態を GameState に保存するので保存・復元・リプレイで再現できる。 |  |
 | `src/core/engine/setup.ts` | 130 | PlayerSetup, NewGameOptions, createGame |  |
 | `src/core/engine/simRegression.test.ts` | 75 | 大量対戦で見つかった不具合 / 身代わり |  |
@@ -198,14 +198,14 @@ generated: 2026-12-24
 | `src/server/vitePlugin.ts` | 42 | 公式カード検索の中継。開発サーバー（npm run dev）とプレビュー（npm run preview）で動く。経路は dmApi.ts を参照。 |  |
 | `src/store/appStore.ts` | 207 | 保存済みの公式カードとオリジナルカードは、読み込むたびに能力テキストを読み直す（読み取りの改良を反映するため） |  |
 | `src/store/battleStore.ts` | 220 | BattleMode, Opponent, NetBridge, setNetBridge, isCpuTurnPlayer, useBattle |  |
-| `src/store/officialCards.ts` | 172 | isOfficialSaved, saveOfficialCard, repairBackImages, saveOfficialCards, saveAllPrintsOf, d |  |
+| `src/store/officialCards.ts` | 180 | isOfficialSaved, saveOfficialCard, repairBackImages, saveOfficialCards, saveAllPrintsOf, d |  |
 | `src/store/onlineStore.ts` | 429 | OnlineRole, OnlineStatus, useOnline | [[codemap/src-store-onlineStore\|地図]] |
 | `src/ui/App.tsx` | 107 | App |  |
 | `src/ui/battleBackground.ts` | 56 | 対戦画面の背景画像（ユーザーが選んだ画像）。IndexedDB の images テーブルに Blob で保存する。 |  |
 | `src/ui/cardLooks.ts` | 137 | カードの見た目の好み（カード名ごと）：どのイラストで表示するか、キラ加工をかけるか。 |  |
 | `src/ui/components/AppShell.tsx` | 49 | アプリ全体の枠組み（design/app-ui.md）：左ナビ 64px ＋ 上部バー 48px ＋ メイン。対戦画面だけは枠なしの全画面。 |  |
 | `src/ui/components/BridgeImport.tsx` | 55 | ブックマークレット（またはユーザースクリプトの「DMシミュへ保存」）を押したページ（公式の検索結果・カード詳細）に出ていたカードを、自動で保存する。 |  |
-| `src/ui/components/CardDetail.tsx` | 301 | manualEffectTexts, manualDiags, manualLines, ManualLines, Modal, backFace | [[codemap/src-ui-components-CardDetail\|地図]] |
+| `src/ui/components/CardDetail.tsx` | 302 | manualEffectTexts, manualDiags, manualLines, ManualLines, Modal, backFace | [[codemap/src-ui-components-CardDetail\|地図]] |
 | `src/ui/components/CardEditor.tsx` | 332 | CardEditor | [[codemap/src-ui-components-CardEditor\|地図]] |
 | `src/ui/components/CardFilter.tsx` | 67 | カード検索フォーム（デッキ構築・図鑑で共用）。2列にまとめて縦に伸ばさない |  |
 | `src/ui/components/CardView.tsx` | 276 | CIV_COLOR, civGradient, CardSize, CardView | [[codemap/src-ui-components-CardView\|地図]] |

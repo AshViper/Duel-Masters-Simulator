@@ -1103,6 +1103,7 @@ describe('公式の言い回し：26ex1 の能力', () => {
     const after = settle(act(s, { type: 'PLAY_CARD', player: 0, iid: a, alt: 0 } as Action));
     expect(zone(after, a)).toBe('battle');
     expect(after.cards[a].under.sort()).toEqual([b, m].sort());
+    expect(after.cards[a].king).toBe(true);
   });
 
   it('マナと入れ替える', () => {

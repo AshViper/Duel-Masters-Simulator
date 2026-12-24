@@ -10,7 +10,7 @@ import { CUSTOM_PREFIX } from '../../core/cards/customCard';
 import { registerRaces } from '../../core/cards/lexer';
 import { diagnoseManualLine, parseAbilityText, type ManualDiagnosis } from '../../core/cards/textParser';
 import { ManualDiag, ManualLegend } from './ManualDiag';
-import { forbiddenDef, psychicBackDef } from '../../core/engine/queries';
+import { forbiddenDef, kingDef, psychicBackDef } from '../../core/engine/queries';
 
 /** 公式カード・オリジナルカードのうち、自動処理できず手動で処理する能力の行 */
 /** カード定義の中の手動の効果（{ type: 'manual' }）の文 */
@@ -94,10 +94,11 @@ export function Modal({ children, onClose, wide }: { children: ReactNode; onClos
   );
 }
 
-/** 裏面のあるカード（禁断の鼓動・最終禁断フィールド・サイキック・ドラグハート）の裏面。なければ undefined */
+/** 裏面のあるカード（禁断の鼓動・最終禁断フィールド・サイキック・ドラグハート）の裏面と、ディメンジョン・セルが合体した姿。なければ undefined */
 export function backFace(card: CardDefinition): CardDefinition | undefined {
   if (card.forbidden) return forbiddenDef(card);
   if (card.psychic) return psychicBackDef(card);
+  if (card.type === 'cell' && card.kingForm) return kingDef(card);
   return undefined;
 }
 

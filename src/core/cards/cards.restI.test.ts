@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, Ctx } from '../engine/engine';
-import { attackSwapCandidates, isUntargetable, keywords } from '../engine/queries';
+import { attackSwapCandidates, canPlay, canPlayAlt, def, isUntargetable, keywords, power } from '../engine/queries';
 import { createGame } from '../engine/setup';
 import type { Action, GameState, PlayerId } from '../engine/types';
 import { SAMPLE_CARDS } from '../testing/fixtureCards';
-import { convertOfficialCard } from './officialConvert';
+import { applyParsedEffects, convertOfficialCard } from './officialConvert';
 import { buildRegistry } from './registry';
 import type { ZoneName } from './types';
 
@@ -226,5 +226,132 @@ describe('残り分I', () => {
     expect(s.cards[foe].zone).toBe('graveyard');
     new Ctx(s, reg).moveCard(w, 'graveyard');
     expect([s.cards[w].zone, s.cards[m].zone]).toEqual(['hyperspatial', 'graveyard']);
+  });
+});
+
+describe('26RP4 境界主クゥオーン・ゲルド（ディメンジョン・セル）', () => {
+  const geldText = [
+    '自分の墓地に《久遠の本質の光芒》、《久遠の本質の湧水》、《久遠の本質の燎火》、《久遠の本質の霊脈》が揃っていれば、合体させ、 [dd01] 支払って《境界主クゥオーン・ゲルド》を召喚してもよい。',
+    'ワールド・ブレイカー',
+    'このクリーチャーは、出たターンに相手プレイヤーを攻撃できる。',
+    'このクリーチャーが攻撃する時、相手は、自身のエレメントを１つと、手札とマナゾーンにある自身のカードを１枚ずつ選び、それらを好きな順序で山札の下に置く。',
+    'このクリーチャーが離れる時または自分がゲームに負ける時、かわりに自分の墓地にあるカードを４枚、シャッフルして山札の下に置いてもよい。',
+  ];
+  const cell = (name: string, civ: string, cost: string, text: string) => {
+    const both = `境界主クゥオーン・ゲルド / ${name}`;
+    return convertOfficialCard({ id: `geld-${name}`, detailUrl: '', faces: [
+      { ...face(both, [], { civ: '闇', type: 'ディメンジョン・セル' }), cost: '', power: '', race: '', abilities: [] },
+      { ...face(both, ['S・トリガー', text], { civ, type: 'ディメンジョン呪文' }), cost, power: '', race: '' },
+      { ...face('境界主クゥオーン・ゲルド', geldText, { civ: '闇', type: 'ディメンジョン・スーパー・クリーチャー' }), cost: '666', power: '666666', race: '???' },
+    ] } as never);
+  };
+  const cells = [
+    cell('久遠の本質の光芒', '光', '5', '相手のクリーチャーをすべてタップする。'),
+    cell('久遠の本質の湧水', '水', '2', 'カードを２枚引き、自分の手札を１枚捨てる。'),
+    cell('久遠の本質の燎火', '火', '4', 'コストの合計が５以下になるように、相手のクリーチャーを２体まで選び、破壊する。'),
+    cell('久遠の本質の霊脈', '自然', '3', '自分の山札の上から２枚をタップしてマナゾーンに置く。その後、カードを１枚、自分のマナゾーンから墓地に置く。'),
+  ];
+  const moon = c('久遠の本質の月面', ['このフィールドが出た時、自分の手札を２枚まで捨て、その後、こうして捨てたセル１つにつき、カードを１枚引く。', '自分のマナゾーンにあるツインパクトカードは、すべての文明を持つ。'], { type: 'ディメンジョン・フィールド', civ: 'ゼロ', cost: '2', power: '' });
+  const fire = c('ひだけ', [], { civ: '火' });
+  Object.assign(reg, buildRegistry([...SAMPLE_CARDS, ...Object.values(O), ...Object.values(T), ...cells, moon, fire]));
+  const ready = () => {
+    const s = newGame();
+    return { s, iids: cells.map((x) => put(s, 0, x.id, 'graveyard')) };
+  };
+  const summon = () => {
+    const { s, iids } = ready();
+    mana(s, 1);
+    return { s: settle(act(s, { type: 'PLAY_CARD', player: 0, iid: iids[1], alt: 0 })), geld: iids[1], iids };
+  };
+
+  it('読み取り：4種は別名のツインパクトで、保存し直しても変わらない', () => {
+    expect([...cells, moon].map((x) => x.support)).toEqual(Array(5).fill('full'));
+    expect(new Set(cells.map((x) => x.name)).size).toBe(4);
+    expect(cells.map((x) => applyParsedEffects(x))).toEqual(cells);
+    // 以前の版で保存した、合体後の面がないカードは「対応済み」にしない
+    expect(applyParsedEffects({ ...cells[0], kingForm: undefined }).support).not.toBe('full');
+  });
+
+  it('墓地の4種を合体させ、闇1マナで召喚する', () => {
+    const { s, geld, iids } = summon();
+    expect([s.cards[geld].zone, def(s, reg, geld).name, def(s, reg, geld).type, power(s, reg, geld)]).toEqual(['battle', '境界主クゥオーン・ゲルド', 'creature', 666666]);
+    expect([...s.cards[geld].under].sort()).toEqual(iids.filter((x) => x !== geld).sort());
+    expect(s.players[0].zones.graveyard).toEqual([]);
+  });
+
+  it('1種でも足りない・闇マナがない時は召喚できない', () => {
+    const a = ready();
+    mana(a.s, 1);
+    new Ctx(a.s, reg).moveCard(a.iids[3], 'mana');
+    expect(canPlayAlt(a.s, reg, 0, a.iids[0], 0)).toBe(false);
+    const b = ready();
+    put(b.s, 0, fire.id, 'mana');
+    expect(canPlayAlt(b.s, reg, 0, b.iids[0], 0)).toBe(false);
+  });
+
+  it('手札からはセル側を使えず、呪文側だけ唱えられる', () => {
+    const s = newGame();
+    mana(s, 2);
+    const x = put(s, 0, cells[1].id, 'hand');
+    expect([canPlay(s, reg, 0, x), canPlay(s, reg, 0, x, 'twin')]).toEqual([false, true]);
+    const after = settle(act(s, { type: 'PLAY_CARD', player: 0, iid: x, side: 'twin' }));
+    expect([after.cards[x].zone, after.players[0].zones.hand.length]).toEqual(['graveyard', 1]);
+  });
+
+  it('出たターンに攻撃でき、相手はエレメント・手札・マナを1枚ずつ山札の下に置く', () => {
+    const { s: s0, geld } = summon();
+    const foe = [put(s0, 1, T.big.id, 'battle'), put(s0, 1, T.big.id, 'hand'), put(s0, 1, T.big.id, 'mana')];
+    s0.phase = 'attack';
+    const s = settle(act(s0, { type: 'ATTACK', player: 0, attacker: geld, target: { kind: 'player' } }));
+    expect(foe.map((x) => s.cards[x].zone)).toEqual(['deck', 'deck', 'deck']);
+    expect(s.players[1].zones.deck.slice(0, 3).sort()).toEqual([...foe].sort());
+  });
+
+  it('離れる時：墓地の4枚を山札の下に置いてとどまる。足りなければ4枚とも墓地へ', () => {
+    const kill = (n: number) => {
+      const { s, geld, iids } = summon();
+      const grave = Array.from({ length: n }, () => put(s, 0, T.big.id, 'graveyard'));
+      s.activePlayer = 1;
+      const x = put(s, 1, T.musha.id, 'hand');
+      const m = put(s, 1, T.mana.id, 'mana');
+      s.cards[m].tapped = false;
+      return { s: settle(act(s, { type: 'PLAY_CARD', player: 1, iid: x })), geld, iids, grave };
+    };
+    const a = kill(4);
+    expect(a.s.cards[a.geld].zone).toBe('battle');
+    expect(a.s.players[0].zones.deck.slice(0, 4).sort()).toEqual([...a.grave].sort());
+    const b = kill(3);
+    expect(b.iids.map((x) => b.s.cards[x].zone)).toEqual(Array(4).fill('graveyard'));
+  });
+
+  it('月面：捨てたカードのうちセルの数だけ引く', () => {
+    const s = newGame();
+    mana(s, 2);
+    const f = put(s, 0, moon.id, 'hand');
+    put(s, 0, cells[0].id, 'hand');
+    put(s, 0, T.big.id, 'hand');
+    const after = settle(act(s, { type: 'PLAY_CARD', player: 0, iid: f }));
+    expect([after.players[0].zones.graveyard.length, after.players[0].zones.hand.length]).toEqual([2, 1]);
+  });
+
+  it('月面は無色なので、マナの文明を問わず使える', () => {
+    const s = newGame();
+    const f = put(s, 0, moon.id, 'hand');
+    put(s, 0, fire.id, 'mana');
+    expect(canPlay(s, reg, 0, f)).toBe(false);
+    put(s, 0, fire.id, 'mana');
+    expect(canPlay(s, reg, 0, f)).toBe(true);
+    expect(settle(act(s, { type: 'PLAY_CARD', player: 0, iid: f })).cards[f].zone).toBe('battle');
+  });
+
+  it('ゲームに負ける時：墓地の4枚を山札の下に置いて負けない', () => {
+    const { s, geld } = summon();
+    const grave = Array.from({ length: 4 }, () => put(s, 0, T.big.id, 'graveyard'));
+    const foe = put(s, 1, T.big.id, 'battle');
+    s.activePlayer = 1;
+    s.phase = 'attack';
+    const after = settle(act(s, { type: 'ATTACK', player: 1, attacker: foe, target: { kind: 'player' } }));
+    expect([after.gameOverReason, after.cards[geld].zone]).toEqual([null, 'battle']);
+    expect(grave.map((x) => after.cards[x].zone)).toEqual(Array(4).fill('deck'));
   });
 });

@@ -28,6 +28,27 @@ export const REST_I: LineDefs = {
   // 戦闘の天才 ムロク
   '自分の超次元ゾーンから、カードを使ってもよい。（コストは支払う。こうしてウエポンを出したら、このクリーチャーに装備する）': statics({ type: 'summonFromZone', zone: 'hyperspatial', anyCard: true, equipSource: true }),
   '自分の超次元ゾーンから、カードを実行してもよい。こうしてウエポンを出したら、このクリーチャーに装備する。（コストは支払う）': statics({ type: 'summonFromZone', zone: 'hyperspatial', anyCard: true, equipSource: true }),
+  // 26RP4 境界主クゥオーン・ゲルド／久遠の本質の月面
+  'このクリーチャーが攻撃する時、相手は、自身のエレメントを１つと、手札とマナゾーンにある自身のカードを１枚ずつ選び、それらを好きな順序で山札の下に置く。': {
+    abilities: [{
+      when: 'onAttack',
+      // shortcut: 山札の下に置く順はエレメント→手札→マナで固定。順番を選ばせる必要が出たら選択を足す
+      effects: [
+        { type: 'move', target: { owner: 'opponent', zone: 'battle', count: 1, element: true, chooser: 'owner' }, to: 'deckBottom' },
+        { type: 'move', target: { owner: 'opponent', zone: 'hand', count: 1, chooser: 'owner' }, to: 'deckBottom' },
+        { type: 'move', target: { owner: 'opponent', zone: 'mana', count: 1, chooser: 'owner' }, to: 'deckBottom' },
+      ],
+    }],
+  },
+  'このフィールドが出た時、自分の手札を２枚まで捨て、その後、こうして捨てたセル１つにつき、カードを１枚引く。': {
+    abilities: [{
+      when: 'onSummon',
+      effects: [
+        { type: 'move', target: { owner: 'self', zone: 'hand', count: 2, upTo: true }, to: 'graveyard' },
+        { type: 'repeat', per: 'chosen', chosenFilter: { typeLabelIncludes: 'セル' }, unit: 1, effects: [{ type: 'draw', count: 1 }] },
+      ],
+    }],
+  },
   // 伝説の龍魂群 英皇帝ワールド
   '龍解：これを装備したクリーチャーがバトルする時、このドラグハートをクリーチャー側に裏返す。裏返したクリーチャーは、装備していたクリーチャーから進化する。': { keywords: { battleAwaken: true } },
 };
