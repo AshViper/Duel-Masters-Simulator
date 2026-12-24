@@ -19,6 +19,7 @@ export interface CardInstance {
   destroyOrder?: number;
   /** 唱えた呪文が、墓地のかわりに手札に戻る */
   returnSpell?: boolean;
+  returnSpellToDeckTop?: boolean;
   /** バトルゾーンを離れた時にタップしていたか・下にあったカード */
   leftTapped?: boolean;
   /** 相手の呪文・バトルゾーンにある相手のクリーチャーの能力でバトルゾーンを離れた */

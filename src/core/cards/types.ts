@@ -77,6 +77,10 @@ export interface CardFilter {
   alsoRace?: string;
   /** 直前に選んだカードよりコストが小さい */
   ltChosenCost?: boolean;
+  /** 直前に選んだカードよりパワーが小さい */
+  ltChosenPower?: boolean;
+  /** 発生源よりパワーが小さい */
+  ltSourcePower?: boolean;
   race?: string;
   /** いずれかの種族を持つ（「AまたはB」） */
   races?: string[];
@@ -719,7 +723,7 @@ export type EffectDef =
   | { type: 'peekTopPlay'; filter: CardFilter; endOfTurn?: EndOfTurnLeave }
   /** 引くかわりに2枚引く能力の追加の1枚（置き換えはもう起きない） */
   | { type: 'drawExtra' }
-  | { type: 'returnThisSpell' }
+  | { type: 'returnThisSpell'; /** 手札のかわりに山札の一番上 */ to?: 'deckTop' }
   /** このドラグハートをウエポン側に裏返して、条件に合う自分のクリーチャーに装備する */
   | { type: 'soulRelease'; filter: CardFilter }
   /** 表向きにした2枚がクリーチャーでコストの合計が捨てたカード以下なら出す。違えば手札へ */
