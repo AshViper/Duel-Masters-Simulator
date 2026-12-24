@@ -106,6 +106,8 @@ export function def(state: GameState, reg: CardRegistry, iid: string): CardDefin
   if (zone === 'battle' && isCreatureType(found.type)) {
     const added = state.players.flatMap((p) => p.zones.battle).flatMap((b) => (baseDef(state, reg, b).statics ?? []).flatMap((st) => (st.type === 'addRace' && (!st.onlySelf || b === iid) && (st.condition?.type !== 'crossed' || gearsOn(state, reg, b).length > 0) && (!st.ifCount || raceCount(state, reg, b, st.ifCount) >= st.ifCount.min) && (st.foeShieldsMax === undefined || state.players[other(state.cards[b].owner)].zones.shield.length <= st.foeShieldsMax) && (!st.ifOwn || ownHas(state, reg, state.cards[b].owner, st.ifOwn)) && (!st.equipped || state.cards[b].equippedTo === iid) && (st.both || state.cards[b].owner === state.cards[iid].owner) && (st.maxCost === undefined || found.cost <= st.maxCost) && (!st.civilization || found.civilizations.includes(st.civilization)) && (!st.ofRace || found.races.includes(st.ofRace)) && found.cost >= (st.minCost ?? 0) ? [st.race] : [])));
     added.push(...(state.cards[iid].racesTurn ?? []));
+    const civs = state.cards[iid].civsTurn?.filter((c) => !found.civilizations.includes(c));
+    if (civs?.length) found = { ...found, civilizations: [...found.civilizations.filter((c) => c !== 'zero'), ...civs] };
     if (added.length) return { ...found, races: [...found.races, ...added] };
   }
   return found;
@@ -473,6 +475,8 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.crossedOnSource && !(source && state.cards[iid].equippedTo === source)) return false;
   if (f.godLinked && !state.cards[iid].godLinks?.length) return false;
   if (f.civOfChosen && !d.civilizations.some((c) => state.lastChosen?.some((x) => def(state, reg, x).civilizations.includes(c)))) return false;
+  if (f.sharesCivSource && !(source && def(state, reg, source).civilizations.some((c) => c !== 'zero' && d.civilizations.includes(c)))) return false;
+  if (f.sharesCivSourceSide && !(source && state.players[state.cards[source].owner].zones.battle.some((b) => b !== source && def(state, reg, b).civilizations.some((c) => c !== 'zero' && d.civilizations.includes(c))))) return false;
   if (f.raceOfSource && !(source && d.races.some((r) => def(state, reg, source).races.includes(r)))) return false;
   if (f.exShieldOnly && !inst.exShield) return false;
   if (f.highestCostInZone && d.cost < Math.max(...state.players[inst.owner].zones[inst.zone].map((x) => def(state, reg, x).cost))) return false;
@@ -1503,7 +1507,7 @@ function attackTargetsImpl(state: GameState, reg: CardRegistry, player: PlayerId
     const immune = keywords(state, reg, t).immuneToPowerAtMost;
     if (immune !== undefined && power(state, reg, iid) <= immune) continue;
     const notBy = keywords(state, reg, t).notAttackedBy;
-    if (notBy && matchFilter(state, reg, iid, notBy)) continue;
+    if (notBy && matchFilter(state, reg, iid, notBy, t)) continue;
     // 飛行：「飛行」を持たないクリーチャーから攻撃されない
     if (keywords(state, reg, t).flying && !kw.flying) continue;
     // 「出したターン、アンタップしているクリーチャーを攻撃できる」：出たターンはアンタップのクリーチャーだけ
@@ -1554,7 +1558,7 @@ export function blockersFor(state: GameState, reg: CardRegistry, defender: Playe
     if (akw.unblockableByLowerPower && !kw.superGuardman && !kw.guardman && power(state, reg, b) < power(state, reg, attacker)) return false;
     // 「このクリーチャーよりパワーが小さいクリーチャーにブロックされない」
     if (akw.unblockableBySmaller && !kw.superGuardman && !kw.guardman && power(state, reg, b) < power(state, reg, attacker)) return false;
-    if (akw.unblockableBy && !kw.superGuardman && !kw.guardman && matchFilter(state, reg, b, akw.unblockableBy)) return false;
+    if (akw.unblockableBy && !kw.superGuardman && !kw.guardman && matchFilter(state, reg, b, akw.unblockableBy, attacker)) return false;
     // ガードマンは「ブロック」ではなく攻撃先の変更なので、ブロックされないクリーチャーにも使える
     if (kw.superGuardman) return true;
     if (kw.guardman && target?.kind === 'creature' && target.iid !== b) return true;
@@ -1786,6 +1790,10 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
     }
     case 'civsInBattle': {
       const civs = new Set<string>();
+      if (c.graveOf) {
+        for (const g of state.players[c.graveOf === 'self' ? controller : other(controller)].zones.graveyard) for (const cv of def(state, reg, g).civilizations) if (cv !== 'zero') civs.add(cv);
+        return civs.size >= c.min;
+      }
       // 「自分のマナゾーンにすべての文明が揃っていれば」：そのプレイヤーのマナゾーン（裏向きのカードは文明を持たない）
       if (c.manaOf) {
         const p = c.manaOf === 'self' ? controller : other(controller);

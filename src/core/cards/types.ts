@@ -94,6 +94,10 @@ export interface CardFilter {
   exShieldOnly?: boolean;
   /** 効果の発生源と同じ種族を持つ */
   raceOfSource?: boolean;
+  /** 発生源のカードと同じ文明を持つ */
+  sharesCivSource?: boolean;
+  /** 発生源の持ち主のバトルゾーンのいずれかのクリーチャーと同じ文明を持つ（発生源自身を除く） */
+  sharesCivSourceSide?: boolean;
   /** コストが奇数（1）か偶数（0） */
   costParity?: 0 | 1;
   /** 同じコストを持つ自分の他のクリーチャーがバトルゾーンにない */
@@ -512,7 +516,7 @@ export type Condition =
   /** manaOf: バトルゾーンのかわりに、そのプレイヤーのマナゾーンのカードの文明を数える（「自分のマナゾーンにすべての文明が揃っていれば」） */
   /** バトルゾーンのクリーチャーの文明の数が、相手より多い */
   | { type: 'moreCivsThanFoe' }
-  | { type: 'civsInBattle'; min: number; manaOf?: 'self' | 'opponent' }
+  | { type: 'civsInBattle'; min: number; manaOf?: 'self' | 'opponent'; /** そのプレイヤーの墓地の文明の数 */ graveOf?: 'self' | 'opponent' }
   /** シールド・フォースで選んだシールドが、まだシールドゾーンにある */
   | { type: 'shieldForce' }
   /** このクリーチャーがG・リンクしている */
@@ -907,11 +911,13 @@ export type EffectDef =
   /** 相手の山札の上から1枚目を表向きにして山札の一番下に置き、そのカードのコストが min 以上かで分かれる */
   | { type: 'foeTopCost'; min: number; then: EffectDef[]; else?: EffectDef[] }
   /** このターン、種族を追加する */
+  /** このターン、直前に選んだクリーチャーに文明を追加する */
+  | { type: 'addCivTurn'; civ: Civilization }
   | { type: 'addRaceTurn'; target: TargetSpec | 'self'; race: string }
   /** 自分のドラグハートとサイキック・クリーチャーを好きな数、裏返す */
   | { type: 'flipAnyOwn' }
   /** 山札の上から count 枚がすべて filter に合えば then（表向きにするだけで動かさない） */
-  | { type: 'ifTopAll'; count: number; filter: CardFilter; then: EffectDef[]; else?: EffectDef[] }
+  | { type: 'ifTopAll'; /** 1枚でも合えば then */ any?: boolean; count: number; filter: CardFilter; then: EffectDef[]; else?: EffectDef[] }
   /** ターンの残りをとばす（攻撃・ターンの終わりの処理をせず、すぐに次のターンを始める） */
   | { type: 'skipRestOfTurn' }
   /** そのプレイヤー（効果の持ち主）がゲームに勝つ */
@@ -1243,7 +1249,7 @@ export type EffectDef =
    * per: 'chosen' は直前の効果で選んだ（動かした）カードの数（「こうして破壊したクリーチャー1体につき」）。n: エンジン内部用
    */
   /** per 'hostAuras'：発生源のオーラを付けたクリーチャーに付いているオーラの数（「そのクリーチャーに付いているオーラ1つにつき」） */
-  | { type: 'repeat'; /** くり返す前に1度だけ行う（0回でも行う） */ first?: EffectDef[]; per: Quantity | 'chosen' | /** 直前に選んだカードのコストの合計 */ 'chosenCost' | 'hostAuras' | 'formerAuras' | 'formerGears' | 'brokeThisAttack' | 'foeBrokenThisTurn'; /** 回数に足す */ plus?: number; unit: number; effects: EffectDef[]; n?: number; /** per: 'chosen' で数えるカードの条件（「こうして捨てた、名前に《ボルシャック》とあるカード1枚につき」） */ chosenFilter?: CardFilter }
+  | { type: 'repeat'; /** くり返す前に1度だけ行う（0回でも行う） */ first?: EffectDef[]; per: Quantity | 'chosen' | /** 直前に選んだカードの文明の数 */ 'chosenCivs' | /** 直前に選んだカードのコストの合計 */ 'chosenCost' | 'hostAuras' | 'formerAuras' | 'formerGears' | 'brokeThisAttack' | 'foeBrokenThisTurn'; /** 回数に足す */ plus?: number; unit: number; effects: EffectDef[]; n?: number; /** per: 'chosen' で数えるカードの条件（「こうして捨てた、名前に《ボルシャック》とあるカード1枚につき」） */ chosenFilter?: CardFilter }
   /** マナを支払う（タップする）。払えなければ何もしない（「[dd02]支払って」） */
   | { type: 'payMana'; amount: number; civs?: Civilization[]; /** 支払えた時だけ行う */ then?: EffectDef[]; /** 支払えなかった時に行う */ else?: EffectDef[] }
   /** 「そのクリーチャーは進化元になれる〜の上に置く」：手札にあるこのカードを、条件に合う自分のクリーチャーの上に置いてもよい */
@@ -1337,6 +1343,8 @@ export const TRIGGER_EVENTS = [
   'onBlock',
   'onBattleWin',
   'onBattle',
+  /** 自分のカードが墓地から手札に戻った */
+  'onGraveReturn',
   /** このクリーチャーの [OL] 能力（バズレンダ）を使った時 */
   'onBuzzRenda',
   /** 「ムゲンクライム」でこのクリーチャーをタップした時 */

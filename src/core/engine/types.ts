@@ -1,4 +1,4 @@
-import type { EffectDef, EndOfTurnLeave, Keywords, StaticAbility, ZoneName } from '../cards/types';
+import type { Civilization, EffectDef, EndOfTurnLeave, Keywords, StaticAbility, ZoneName } from '../cards/types';
 
 export type PlayerId = 0 | 1;
 export const other = (p: PlayerId): PlayerId => (p === 0 ? 1 : 0);
@@ -52,6 +52,8 @@ export interface CardInstance {
   powerModLasting?: number;
   /** このターンだけ追加された種族 */
   racesTurn?: string[];
+  /** このターンだけ追加する文明 */
+  civsTurn?: Civilization[];
   /** バトルゾーンを離れるまで続く能力 */
   keywordsLasting?: Keywords;
   /** ターン終了時に消えるキーワード能力 */
