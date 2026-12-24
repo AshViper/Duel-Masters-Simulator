@@ -4,9 +4,8 @@ import type { OfficialCardDetail, OfficialOptions, OfficialSearchQuery, Official
 import { officialCardId, convertOfficialCard } from '../../core/cards/officialConvert';
 import { useApp } from '../../store/appStore';
 import { saveOfficialCard, saveOfficialCards } from '../../store/officialCards';
-import { ManualLines, Modal } from '../components/CardDetail';
+import { ManualLines, manualLines, Modal } from '../components/CardDetail';
 import { groupManualLines, ManualCopyButton } from '../components/ManualCopy';
-import { ManualBadge, manualInfo, useManualCheck } from '../components/ManualCheck';
 import { OfficialBridgePanel } from '../components/OfficialBridgePanel';
 import { useBridgeConnected } from '../officialBridge';
 import { api } from '../officialApi';
@@ -59,8 +58,6 @@ export function OfficialSearchScreen() {
   const registry = useApp((st) => st.registry);
   const [bulk, setBulk] = useState<{ done: number; total: number; errors: string[]; signal: { cancelled: boolean } } | null>(null);
   const [bulkMsg, setBulkMsg] = useState('');
-  const { check, toggleCheck, manual, checked } = useManualCheck(result);
-  const manualCards = result?.cards.flatMap((c) => (manual[c.id]?.lines.length ? [manual[c.id].card!] : [])) ?? [];
   const saveAll = async () => {
     if (!result) return;
     const ids = result.cards.map((c) => c.id).filter((id) => !registry[officialCardId(id)]);
@@ -168,20 +165,6 @@ export function OfficialSearchScreen() {
             <>
               <Pager result={result} onPage={(p) => void run(p)} />
               {result.cards.length > 0 && (
-                <div className="row manual-check">
-                  <label>
-                    <input type="checkbox" checked={check} onChange={(e) => toggleCheck(e.target.checked)} data-testid="official-check-manual" />
-                    手動操作が必要か調べる
-                  </label>
-                  {check && (
-                    <span className="muted small" role="status">
-                      {checked < result.cards.length ? `調べ中 ${checked} / ${result.cards.length}・` : ''}手動操作あり {manualCards.length}枚
-                    </span>
-                  )}
-                  {check && manualCards.length > 0 && <ManualCopyButton groups={groupManualLines([...new Map(manualCards.map((c) => [c.name, c])).values()])} disabled={checked < result.cards.length} />}
-                </div>
-              )}
-              {result.cards.length > 0 && (
                 <div className="row save-bar">
                   {bulk ? (
                     <>
@@ -202,7 +185,6 @@ export function OfficialSearchScreen() {
                   <button key={c.id} className={'official-thumb' + (registry[officialCardId(c.id)] ? ' saved' : '')} onClick={() => setDetailId(c.id)} title={c.id}>
                     <img src={c.thumbUrl} alt={c.id} loading="lazy" referrerPolicy="no-referrer" />
                     {registry[officialCardId(c.id)] && <span className="saved-badge">保存済</span>}
-                    {check && manual[c.id] && <ManualBadge info={manual[c.id]} />}
                   </button>
                 ))}
               </div>
@@ -233,7 +215,8 @@ function Pager({ result, onPage }: { result: OfficialSearchResult; onPage: (p: n
 }
 
 function ManualNotice({ detail }: { detail: OfficialCardDetail }) {
-  const { card, lines } = manualInfo(convertOfficialCard(detail));
+  const card = convertOfficialCard(detail);
+  const lines = manualLines(card);
   if (lines.length === 0) return <p className="ok small" data-testid="official-manual">✓ すべて自動で処理できます</p>;
   return (
     <div className="manual-notice" data-testid="official-manual">
