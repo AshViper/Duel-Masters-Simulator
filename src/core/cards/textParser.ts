@@ -3351,6 +3351,8 @@ export function splitAbilityLines(text: string): { line: string; options: string
       const n = end < 0 ? lines.length : end;
       return `${head}{l}能力を得る)\n${lines.map((l, i) => (i < n ? `{l} ${l}` : l)).join('\n')}`;
     })
+    // 「ホーリー・フィールド（…次の能力を得る） 本文」：本文が同じ行に続いている
+    .replace(/((?:ホーリー・フィールド|ノー・チョイス|マーシャル・タッチ|ブレイク・ボーナス)\s*[(（][^()（）]*(?:能力を得る|能力を使う|能力を[1１]回使ってもよい)[)）])[ \t　]*(?=[^\s。])/g, '$1\n')
     .split(/\n+|\*{2,}|(?<=[)）])\s*(?=[^\s、。()（）:：]{1,12}[:：])/)
     .map((x) => x.trim())
     .filter(Boolean);
@@ -3541,6 +3543,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
   let pendingTap: { viaEquip: boolean; key: string; lendTo?: CardFilter; mana?: number } | null = null;
   // マーシャル・タッチ：次の行が、他のクリーチャーを戻した時に使う能力
   let pendingMartial: string | null = null;
+  let pendingBreakBonus: string | null = null;
   // シールド・フォース：{l} で始まる行は、選んだシールドがある間だけ働く
   const labelConds: Record<string, Condition> = {};
   const lines = splitAbilityLines(text);
@@ -3565,6 +3568,21 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
     const nfkc = rawLine.normalize('NFKC').trim();
     if (kind === 'creature' && /^マーシャル・タッチ\s*(?:[(（][\s\S]*クリーチャーの能力を使う[)）])?$/.test(nfkc)) {
       pendingMartial = rawLine;
+      continue;
+    }
+    // ブレイク・ボーナス：攻撃の後、その攻撃中にブレイクしたシールド1枚につき、次の行の能力を1回使ってもよい
+    if (kind === 'creature' && /^ブレイク・ボーナス\s*[(（][\s\S]*能力を1回使ってもよい[)）]$/.test(nfkc)) {
+      pendingBreakBonus = rawLine;
+      continue;
+    }
+    if (pendingBreakBonus) {
+      const head = pendingBreakBonus;
+      pendingBreakBonus = null;
+      const effects = findLineDef(rawLine, options, kind)?.abilities?.[0].effects ?? parseOverloadBody(nfkc, options);
+      if (effects) {
+        result.abilities.push({ when: 'onAttackEnd', effects: [{ type: 'repeat', per: 'brokeThisAttack', unit: 1, effects: [{ type: 'optional', effects }] }] });
+        result.parsedLines.push(head, rawLine);
+      } else result.manualLines.push(head, rawLine);
       continue;
     }
     if (pendingMartial) {
