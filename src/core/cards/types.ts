@@ -70,6 +70,8 @@ export interface CardFilter {
   /** 発生源（クロスギア）と同じクリーチャーにクロスされている（発生源自身も含む） */
   crossedBesideSource?: boolean;
   maxPower?: number;
+  /** パワーの最後の三桁がこの値 */
+  powerLast3?: number;
   minPower?: number;
   maxCost?: number;
   minCost?: number;
@@ -782,7 +784,7 @@ export type EffectDef =
   /** 「このターン、次に召喚する自分のクリーチャーのコストをN少なくする」。grant はそのクリーチャーがこのターン得る能力 */
   | { type: 'nextSummonDiscount'; amount: number; min: number; /** このクリーチャーだけ */ filter?: CardFilter; grant?: Partial<Keywords>; /** そのクリーチャーを召喚した時に、そのクリーチャー自身の能力として行う */ then?: EffectDef[] }
   /** 「相手は〜してもよい」：相手が選んで、相手が行う（effects は相手から見た効果） */
-  | { type: 'opponentMay'; effects: EffectDef[]; /** 使うか聞かずに相手が行う（中の効果で選ばなければ使わなかったことになる） */ noAsk?: boolean }
+  | { type: 'opponentMay'; effects: EffectDef[]; otherwise?: EffectDef[]; /** 使うか聞かずに相手が行う（中の効果で選ばなければ使わなかったことになる） */ noAsk?: boolean }
   /** keepChosen: 「直前に選んだカード」を変えない（後の「こうして捨てたら」が指し続ける） */
   | { type: 'destroy'; target: TargetSpec; keepChosen?: boolean }
   /**
@@ -1210,7 +1212,7 @@ export type EffectDef =
    * countChosen: 数は直前の効果で選んだカードのうち、実際にバトルゾーンを離れた数（「〜をすべて破壊する。その後、それと同じ数の〜が出るまで」）。
    * chosen: エンジン内部用（直前に選んだカード）
    */
-  | { type: 'revealUntil'; /** コストが直前に選んだカードのコスト+この数のものを探す */ costPlusChosen?: number; /** 直前に選んだカードの持ち主／相手が自身の山札で行う */ who?: 'chosenOwner' | 'opponent'; filter: CardFilter; count: number; /** 直前に選んだ名前（chooseName）のカードが出るまで */ chosenName?: boolean; /** 表向きにしたカードをすべて手札に加える */ allToHand?: boolean; to: 'hand' | 'battle' | 'under' | 'mana' | 'graveyard'; restTo: 'graveyard' | 'shuffle' | 'deckBottom' | 'mana' | 'battle'; countChosen?: boolean; chosen?: string[];
+  | { type: 'revealUntil'; /** 出してもよい（出さなければ山札に残る） */ mayPut?: boolean; /** コストが直前に選んだカードのコスト+この数のものを探す */ costPlusChosen?: number; /** 直前に選んだカードの持ち主／相手が自身の山札で行う */ who?: 'chosenOwner' | 'opponent'; filter: CardFilter; count: number; /** 直前に選んだ名前（chooseName）のカードが出るまで */ chosenName?: boolean; /** 表向きにしたカードをすべて手札に加える */ allToHand?: boolean; to: 'hand' | 'battle' | 'under' | 'mana' | 'graveyard'; restTo: 'graveyard' | 'shuffle' | 'deckBottom' | 'mana' | 'battle'; countChosen?: boolean; chosen?: string[];
       /** こうして出したクリーチャーが filter に合えば、この呪文を唱えた後、墓地のかわりに to に置く */
       spellAfterIfHit?: { filter: CardFilter; to: 'deckBottom' | 'hand' | 'mana' } }
   /**
@@ -1267,7 +1269,7 @@ export type EffectDef =
    * per: 'chosen' は直前の効果で選んだ（動かした）カードの数（「こうして破壊したクリーチャー1体につき」）。n: エンジン内部用
    */
   /** per 'hostAuras'：発生源のオーラを付けたクリーチャーに付いているオーラの数（「そのクリーチャーに付いているオーラ1つにつき」） */
-  | { type: 'repeat'; /** くり返す前に1度だけ行う（0回でも行う） */ first?: EffectDef[]; per: Quantity | 'chosen' | /** 直前に選んだカードの文明の数 */ 'chosenCivs' | /** 直前に選んだカードのコストの合計 */ 'chosenCost' | 'hostAuras' | 'formerAuras' | 'formerGears' | 'brokeThisAttack' | 'foeBrokenThisTurn'; /** 回数に足す */ plus?: number; unit: number; effects: EffectDef[]; n?: number; /** per: 'chosen' で数えるカードの条件（「こうして捨てた、名前に《ボルシャック》とあるカード1枚につき」） */ chosenFilter?: CardFilter }
+  | { type: 'repeat'; /** くり返す前に1度だけ行う（0回でも行う） */ first?: EffectDef[]; per: Quantity | 'chosen' | /** 直前に選んだカードの文明の数 */ 'chosenCivs' | /** 直前に選んだカードのコストの合計 */ 'chosenCost' | /** 直前に選んだクリーチャーに含まれるカードの枚数 */ 'chosenStack' | 'hostAuras' | 'formerAuras' | 'formerGears' | 'brokeThisAttack' | 'foeBrokenThisTurn'; /** 回数に足す */ plus?: number; unit: number; effects: EffectDef[]; n?: number; /** per: 'chosen' で数えるカードの条件（「こうして捨てた、名前に《ボルシャック》とあるカード1枚につき」） */ chosenFilter?: CardFilter }
   /** マナを支払う（タップする）。払えなければ何もしない（「[dd02]支払って」） */
   | { type: 'payMana'; amount: number; civs?: Civilization[]; /** 支払えた時だけ行う */ then?: EffectDef[]; /** 支払えなかった時に行う */ else?: EffectDef[] }
   /** 「そのクリーチャーは進化元になれる〜の上に置く」：手札にあるこのカードを、条件に合う自分のクリーチャーの上に置いてもよい */
@@ -2520,7 +2522,7 @@ export interface Keywords {
   /** この呪文を唱えられなくする効果を無視する */
   ignoreCastLocksSelf?: boolean;
   /** G・リンク：出す時、つながるゴッドにリンクしてもよい（左・右・中央） */
-  gLink?: 'left' | 'right' | 'center' | 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight';
+  gLink?: 'left' | 'right' | 'center' | 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight' | 'bottom';
   /** 名前を指定したG・リンク：この名前のクリーチャーにだけリンクできる（「G・リンク《A》または《B》の左横」） */
   gLinkNames?: string[];
   /** 名前の指定に加えて、「G・リンク」を持つゴッドにもつながる */

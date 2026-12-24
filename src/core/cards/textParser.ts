@@ -3340,6 +3340,9 @@ const OLD_SHIELD_FORCE = /(シールド・フォース\s*[（(][^()（）]*次�
 export function splitAbilityLines(text: string): { line: string; options: string[] }[] {
   // 「（補足説明）**Dスイッチ：〜」「（補足説明）Dスイッチ：〜」：改行がなくても、補足説明の後の能力語は別の行
   const paras = text
+    // 「次の t 能力」「t バトルゾーンに…」：公式データに残った記号の印
+    .replace(/次の\s*t\s*能力/g, '次の能力')
+    .replace(/(^|\n|。)[ \t　]*t[ \t　]*(?=バトルゾーン)/g, '$1')
     // 公式データに残ったふりがなの印「覚醒 (ruby:サイキック)リンク」
     .replace(/\s*[(（]ruby:[^()（）]*[)）]\s*/g, '')
     // 「その後、こうして山札の下に置かれたカードの枚数…」は前の行の続き（分けると枚数が分からない）
@@ -3546,6 +3549,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
   let pendingTap: { viaEquip: boolean; key: string; lendTo?: CardFilter; mana?: number } | null = null;
   // マーシャル・タッチ：次の行が、他のクリーチャーを戻した時に使う能力
   let pendingMartial: string | null = null;
+  let pendingBreakBonus: string | null = null;
   // シールド・フォース：{l} で始まる行は、選んだシールドがある間だけ働く
   const labelConds: Record<string, Condition> = {};
   const lines = splitAbilityLines(text);
@@ -3559,6 +3563,9 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
     }
   };
   for (let li = 0; li < lines.length; li++) {
+    // 「ホーリー・フィールド（…次の能力を得る） 本文」：1行まるごとの定義がなければ、能力語と本文に分けて読む
+    const joined = lines[li].line.match(/^((?:ホーリー・フィールド|ノー・チョイス|マーシャル・タッチ|ブレイク・ボーナス)\s*[(（][^()（）]*(?:能力を得る|能力を使う|能力を[1１]回使ってもよい)[)）])[ \t　]*([^\s。].*)$/);
+    if (joined && !findLineDef(lines[li].line, lines[li].options, kind)) lines.splice(li, 1, { line: joined[1], options: [] }, { line: joined[2], options: lines[li].options });
     const { line: rawLine, options } = lines[li];
     markOnce();
     onceLine = /(?:各|自分の)ターンに?[1一]度/.test(rawLine.normalize('NFKC'));
@@ -3572,10 +3579,25 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       pendingMartial = rawLine;
       continue;
     }
+    // ブレイク・ボーナス：攻撃の後、その攻撃中にブレイクしたシールド1枚につき、次の行の能力を1回使ってもよい
+    if (kind === 'creature' && /^ブレイク・ボーナス\s*[(（][\s\S]*能力を1回使ってもよい[)）]$/.test(nfkc)) {
+      pendingBreakBonus = rawLine;
+      continue;
+    }
+    if (pendingBreakBonus) {
+      const head = pendingBreakBonus;
+      pendingBreakBonus = null;
+      const effects = findLineDef(rawLine, options, kind)?.abilities?.[0].effects ?? parseOverloadBody(nfkc, options);
+      if (effects) {
+        result.abilities.push({ when: 'onAttackEnd', effects: [{ type: 'repeat', per: 'brokeThisAttack', unit: 1, effects: [{ type: 'optional', effects }] }] });
+        result.parsedLines.push(head, rawLine);
+      } else result.manualLines.push(head, rawLine);
+      continue;
+    }
     if (pendingMartial) {
       const head = pendingMartial;
       pendingMartial = null;
-      const effects = parseOverloadBody(nfkc, options);
+      const effects = findLineDef(rawLine, options, kind)?.abilities?.[0].effects ?? parseOverloadBody(nfkc, options);
       if (effects) {
         result.abilities.push({ when: 'onSummon', optional: true, effects: [{ type: 'move', target: { owner: 'self', zone: 'battle', count: 1, filter: { cardType: 'creature', excludeSelf: true } }, to: 'hand' }, { type: 'ifChosen', then: effects }] });
         result.parsedLines.push(head, rawLine);
@@ -3592,7 +3614,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
         result.parsedLines.push(tap.key, key);
         continue;
       }
-      const effects = parseOverloadBody(nfkc.replace(/^(?:\{[a-zA-Z]+\}|[a-zA-Z](?![a-zA-Z]))\s*/, ''), options);
+      const effects = own?.length ? own.flatMap((a) => a.effects) : parseOverloadBody(nfkc.replace(/^(?:\{[a-zA-Z]+\}|[a-zA-Z](?![a-zA-Z]))\s*/, ''), options);
       if (effects) {
         result.abilities.push(tap.lendTo ? { when: 'onTapLent', filter: tap.lendTo, effects }
           : tap.mana ? { when: 'onTapAbility', condition: { type: 'compare', left: { who: 'self', zone: 'mana', filter: { tapped: false } }, op: '>=', right: tap.mana }, effects: [{ type: 'payMana', amount: tap.mana, then: effects }] }
@@ -3680,7 +3702,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       pendingTap = { viaEquip: tapM[1] !== 'この', key: rawLine };
       continue;
     }
-    const tapMana = kind === 'creature' && !options.length ? modernWording(nfkc).replace(/\s+/g, '').match(/^このクリーチャーで攻撃する[代か]わりに、このクリーチャーと自分のマナゾーンの、?(?:タップされていない|アンタップしている)カードを?(\d+)枚(?:を)?タップして、次の能力を使ってもよい。?$/) : null;
+    const tapMana = kind === 'creature' && !options.length ? modernWording(nfkc).replace(/\s+/g, '').match(/^このクリーチャーで攻撃する[代か]わりに、このクリーチャーと自分のマナゾーンの、?(?:タップされていない|アンタップしている)カードを?(\d+)枚(?:を)?タップして、?次の能力を使ってもよい。?$/) : null;
     if (tapMana) {
       pendingTap = { viaEquip: false, key: rawLine, mana: Number(tapMana[1]) };
       continue;

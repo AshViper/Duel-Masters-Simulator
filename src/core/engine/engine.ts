@@ -5096,7 +5096,7 @@ export class Ctx {
         return false;
       case 'opponentMay':
         // 「相手は〜してもよい」：相手に聞いて、相手が行う
-        this.insertFront(...(e.noAsk ? this.effectTasks(opp, source, e.effects) : [{ kind: 'confirmOptional', controller: opp, source, effects: e.effects } as Task]));
+        this.insertFront(...(e.noAsk ? this.effectTasks(opp, source, e.effects) : [{ kind: 'confirmOptional', controller: opp, source, effects: e.effects, ...(e.otherwise ? { otherwise: e.otherwise } : {}) } as Task]));
         return false;
       case 'sBack': {
         // S・バック：シールドから手札に加えたカードと、この呪文がまだ手札にあれば、そのカードを捨て、この呪文をコストを支払わずに唱える
@@ -5127,6 +5127,8 @@ export class Ctx {
             ? (s.cards[source]?.formerGears?.length ?? 0)
             : e.per === 'chosenCost'
             ? (s.lastChosen ?? []).reduce((a, c) => a + (s.cards[c] ? def(s, this.reg, c).cost : 0), 0)
+            : e.per === 'chosenStack'
+            ? (s.lastChosen ?? []).reduce((a, c) => a + (s.cards[c] ? 1 + (s.cards[c].under?.length ?? 0) : 0), 0)
             : e.per === 'chosenCivs'
             ? (s.lastChosen ?? []).reduce((a, c) => a + (s.cards[c] ? def(s, this.reg, c).civilizations.filter((x) => x !== 'zero').length : 0), 0)
             : e.per === 'chosen'
@@ -5245,6 +5247,10 @@ export class Ctx {
           if (e.to === 'under') {
             if (this.deckToGrave(controller)) this.moveCard(iid, 'graveyard');
             else this.putUnder(iid, source, controller);
+            continue;
+          }
+          if (e.mayPut) {
+            tasks.push({ kind: 'confirmOptional', controller, source, effects: [{ type: 'move', target: { owner: 'self', zone: 'deck', count: 'all', iids: [iid] }, to: 'battle' }] });
             continue;
           }
           const t = e.to === 'battle' ? this.putIntoBattle(iid, controller) : undefined;
@@ -10077,7 +10083,7 @@ export class Ctx {
         const host = s.cards[e.iid];
         if (host?.zone !== 'battle') break;
         this.triggerFrom(e.iid, 'onUnderLeft', undefined, e.card);
-        for (const b of [...s.players[host.owner].zones.battle]) this.triggerFrom(b, 'onOwnUnderLeft', undefined, e.card);
+        for (const b of [...s.players[host.owner].zones.battle]) this.triggerFrom(b, 'onOwnUnderLeft', (ab) => (!ab.movedTo || s.cards[e.card]?.zone === ab.movedTo) && (!ab.filter || matchFilter(s, this.reg, e.iid, ab.filter, b)), e.card);
         break;
       }
       case 'CARD_TARGETED':
