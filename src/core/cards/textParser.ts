@@ -3337,6 +3337,9 @@ const OLD_SHIELD_FORCE = /(シールド・フォース\s*[（(][^()（）]*次�
 export function splitAbilityLines(text: string): { line: string; options: string[] }[] {
   // 「（補足説明）**Dスイッチ：〜」「（補足説明）Dスイッチ：〜」：改行がなくても、補足説明の後の能力語は別の行
   const paras = text
+    // 「次の t 能力」「t バトルゾーンに…」：公式データに残った記号の印
+    .replace(/次の\s*t\s*能力/g, '次の能力')
+    .replace(/(^|\n)[ \t　]*t[ \t　]*(?=バトルゾーン)/g, '$1')
     // 公式データに残ったふりがなの印「覚醒 (ruby:サイキック)リンク」
     .replace(/\s*[(（]ruby:[^()（）]*[)）]\s*/g, '')
     // 「その後、こうして山札の下に置かれたカードの枚数…」は前の行の続き（分けると枚数が分からない）
@@ -3351,8 +3354,6 @@ export function splitAbilityLines(text: string): { line: string; options: string
       const n = end < 0 ? lines.length : end;
       return `${head}{l}能力を得る)\n${lines.map((l, i) => (i < n ? `{l} ${l}` : l)).join('\n')}`;
     })
-    // 「ホーリー・フィールド（…次の能力を得る） 本文」：本文が同じ行に続いている
-    .replace(/((?:ホーリー・フィールド|ノー・チョイス|マーシャル・タッチ|ブレイク・ボーナス)\s*[(（][^()（）]*(?:能力を得る|能力を使う|能力を[1１]回使ってもよい)[)）])[ \t　]*(?=[^\s。])/g, '$1\n')
     .split(/\n+|\*{2,}|(?<=[)）])\s*(?=[^\s、。()（）:：]{1,12}[:：])/)
     .map((x) => x.trim())
     .filter(Boolean);
@@ -3557,6 +3558,9 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
     }
   };
   for (let li = 0; li < lines.length; li++) {
+    // 「ホーリー・フィールド（…次の能力を得る） 本文」：1行まるごとの定義がなければ、能力語と本文に分けて読む
+    const joined = lines[li].line.match(/^((?:ホーリー・フィールド|ノー・チョイス|マーシャル・タッチ|ブレイク・ボーナス)\s*[(（][^()（）]*(?:能力を得る|能力を使う|能力を[1１]回使ってもよい)[)）])[ \t　]*([^\s。].*)$/);
+    if (joined && !findLineDef(lines[li].line, lines[li].options, kind)) lines.splice(li, 1, { line: joined[1], options: [] }, { line: joined[2], options: lines[li].options });
     const { line: rawLine, options } = lines[li];
     markOnce();
     onceLine = /(?:各|自分の)ターンに?[1一]度/.test(rawLine.normalize('NFKC'));
@@ -3588,7 +3592,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
     if (pendingMartial) {
       const head = pendingMartial;
       pendingMartial = null;
-      const effects = parseOverloadBody(nfkc, options);
+      const effects = findLineDef(rawLine, options, kind)?.abilities?.[0].effects ?? parseOverloadBody(nfkc, options);
       if (effects) {
         result.abilities.push({ when: 'onSummon', optional: true, effects: [{ type: 'move', target: { owner: 'self', zone: 'battle', count: 1, filter: { cardType: 'creature', excludeSelf: true } }, to: 'hand' }, { type: 'ifChosen', then: effects }] });
         result.parsedLines.push(head, rawLine);
@@ -3605,7 +3609,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
         result.parsedLines.push(tap.key, key);
         continue;
       }
-      const effects = parseOverloadBody(nfkc.replace(/^(?:\{[a-zA-Z]+\}|[a-zA-Z](?![a-zA-Z]))\s*/, ''), options);
+      const effects = own?.length ? own.flatMap((a) => a.effects) : parseOverloadBody(nfkc.replace(/^(?:\{[a-zA-Z]+\}|[a-zA-Z](?![a-zA-Z]))\s*/, ''), options);
       if (effects) {
         result.abilities.push(tap.lendTo ? { when: 'onTapLent', filter: tap.lendTo, effects }
           : tap.mana ? { when: 'onTapAbility', condition: { type: 'compare', left: { who: 'self', zone: 'mana', filter: { tapped: false } }, op: '>=', right: tap.mana }, effects: [{ type: 'payMana', amount: tap.mana, then: effects }] }

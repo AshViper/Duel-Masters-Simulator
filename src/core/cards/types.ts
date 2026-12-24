@@ -64,6 +64,8 @@ export interface CardFilter {
   firstDestroyedOfTurn?: boolean;
   sameNameAsChosen?: boolean;
   maxPower?: number;
+  /** パワーの最後の三桁がこの値 */
+  powerLast3?: number;
   minPower?: number;
   maxCost?: number;
   minCost?: number;

@@ -614,6 +614,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.civilization && !civs.includes(f.civilization)) return false;
   if (f.civilizationsAll && !f.civilizationsAll.every((c) => d.civilizations.includes(c))) return false;
   if (f.civilizations && !f.civilizations.some((c) => civs.includes(c))) return false;
+  if (f.powerLast3 !== undefined && (d.power === undefined || d.power % 1000 !== f.powerLast3)) return false;
   if (f.race && !hasRace(d, f.race)) return false;
   if (f.alsoRace && !hasRace(d, f.alsoRace)) return false;
   if (f.ltSourcePower && !(source && state.cards[source] && power(state, reg, iid) < power(state, reg, source))) return false;

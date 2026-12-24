@@ -15,6 +15,7 @@ import { REST_X } from './officialRestX';
 import { REST_Y } from './officialRestY';
 import { REST_M } from './officialRestM';
 import { REST_DM33 } from './officialRestDM33';
+import { REST_DM36 } from './officialRestDM36';
 import { REST_EX18 } from './officialRestEx18';
 import { REST_N } from './officialRestN';
 import { REST_O } from './officialRestO';
@@ -169,6 +170,7 @@ export const BUILT_IN_LINE_DEFS: LineDefs = {
   ...REST_N,
   ...REST_O,
   ...REST_DM33,
+  ...REST_DM36,
   ...REST_P,
   ...REST_EX17,
   ...REST_EX16,
