@@ -144,7 +144,7 @@ function baseDef(state: GameState, reg: CardRegistry, iid: string): CardDefiniti
   const d = inst && reg[inst.cardId];
   if (!d) throw new Error(`unknown card ${iid}`);
   if (inst.flipped && d.forbidden) return forbiddenDef(d);
-  if (inst.king && d.kingForm) return { id: d.id, imageUrl: d.imageUrl, set: d.set, rarity: d.rarity, support: d.support, ...d.kingForm, type: 'creature' };
+  if (inst.king && d.kingForm) return kingDef(d);
   if (inst.zone === 'battle' && d.keywords?.shieldCopy) return shieldCopyDef(d, inst.copyOf ? reg[inst.copyOf] : undefined);
   if (inst.zone === 'battle' && inst.becomes && reg[inst.becomes.cardId]) return reg[inst.becomes.cardId];
   let base = inst.flipped && d.psychic ? psychicBackDef(d) : inst.hyper && d.hyperForm ? hyperDef(d) : d;
@@ -210,6 +210,17 @@ function withGodLinks(d: CardDefinition, gods: CardDefinition[]): CardDefinition
 export function godLinkKinds(state: GameState, reg: CardRegistry, iid: string): Array<NonNullable<Keywords['gLink']>> {
   const inst = state.cards[iid];
   return [iid, ...(inst?.godLinks ?? [])].map((x) => reg[state.cards[x]?.cardId]?.keywords?.gLink).filter((k) => k !== undefined);
+}
+
+const kingCache = new WeakMap<CardDefinition, CardDefinition>();
+/** セルが合体した後のカード定義。ディメンジョン・セルは合体した姿の画像を持つ */
+export function kingDef(d: CardDefinition): CardDefinition {
+  let f = kingCache.get(d);
+  if (!f) {
+    f = { id: d.id, imageUrl: d.imageUrl, ...(d.type === 'cell' && d.imageRef ? { imageRef: `${d.imageRef}:b` } : {}), set: d.set, rarity: d.rarity, support: d.support, ...d.kingForm!, type: 'creature' };
+    kingCache.set(d, f);
+  }
+  return f;
 }
 
 const psychicCache = new WeakMap<CardDefinition, CardDefinition>();
@@ -1382,10 +1393,12 @@ export function crossPayment(state: GameState, reg: CardRegistry, player: Player
 export function playRestriction(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, side: 'main' | 'twin' = 'main', /** キング・セルを合体して使う */ combined = false): string | null {
   if (state.usedThisTurn?.includes(`silence:${player}`) && playFace(def(state, reg, iid), side).type === 'spell') return '攻撃中の能力で、呪文を唱えられません';
   const d = def(state, reg, iid);
-  const face = playFace(d, side);
+  // 合体して召喚する時は、合体した面だけを見る
+  const face = combined && d.kingForm ? { ...playFace(d, side), ...d.kingForm, type: 'creature' as const, abilities: d.kingForm.abilities ?? [] } : playFace(d, side);
   if (side === 'main' && (d.keywords?.cannotBeSummoned || (d.keywords?.noSummonFromHand && state.cards[iid].zone === 'hand'))) return 'このクリーチャーは召喚できません';
   if (d.typeLabel === '土地') return '土地は使えません（マナゾーンに置いて使います）';
   if (!combined && d.typeLabel === 'キング・セル') return 'キング・セルは単独では使えません';
+  if (!combined && side === 'main' && d.type === 'cell') return 'ディメンジョン・セルは単独では使えません';
   if (d.typeLabel?.startsWith('零龍')) return '零龍カードは使えません（ゲーム開始時にバトルゾーンに置きます）';
   if (side === 'twin' && d.twin?.missing) return '呪文側のデータが公式サイトにありません';
   // オーラは付ける自分のクリーチャーがいないと使えない

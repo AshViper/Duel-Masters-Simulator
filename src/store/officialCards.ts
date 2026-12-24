@@ -36,7 +36,7 @@ export async function saveOfficialCard(id: string, onlyName?: string): Promise<'
     await saveImage(card.imageRef, await img.blob(), imageUrl);
   }
   // 禁断の鼓動・サイキック・クリーチャーは、裏返った後の面の画像も保存する
-  const backUrl = card.forbidden || card.psychic ? detail.faces[1]?.imageUrl : undefined;
+  const backUrl = backImageUrl(card, detail);
   if (backUrl && card.imageRef) {
     const img = await apiFetch(`/dm-api/image?path=${encodeURIComponent(new URL(backUrl).pathname)}`);
     if (img.ok) await saveImage(`${card.imageRef}:b`, await img.blob(), backUrl);
@@ -47,6 +47,8 @@ export async function saveOfficialCard(id: string, onlyName?: string): Promise<'
 
 /** 古い版で保存した禁断の鼓動・サイキック・クリーチャー（裏側のパワーが分からない）。公式から保存し直す必要がある */
 function isStaleOfficial(card: CardDefinition): boolean {
+  // 合体した後の面を捨てていた版で保存したディメンジョン・セル
+  if (card.type === 'cell' && !card.kingForm) return true;
   // 空白なしの「A/B」の名前を分けられなかった版で保存したツインパクト：呪文側がハイパーモードと取り違えられて消えている
   if (!card.twin && card.hyperText && card.type !== 'spell' && splitTwinName(card.name)) return true;
   // 公式サイトに呪文側のデータがないツインパクトを、missing の印なしで保存した版（呪文側がコスト0で唱えられてしまう）
@@ -57,9 +59,15 @@ function isStaleOfficial(card: CardDefinition): boolean {
   return (!!card.forbidden && card.forbidden.creature.power === undefined) || (!!card.psychic && card.psychic.back.power === undefined) || (!!card.twin && /サイキック/.test(card.typeLabel ?? ''));
 }
 
+/** 裏返った後（ディメンジョン・セルは合体した後）の面の画像 */
+function backImageUrl(card: CardDefinition, detail: OfficialCardDetail): string | undefined {
+  if (card.type === 'cell') return detail.faces[2]?.imageUrl;
+  return card.forbidden || card.psychic ? detail.faces[1]?.imageUrl : undefined;
+}
+
 /** 裏返る面（禁断クリーチャー・サイキックの裏面）がある公式カードで、裏面の画像が保存されていないか */
 async function backImageMissing(card: CardDefinition): Promise<boolean> {
-  return !!(card.forbidden || card.psychic) && !!card.imageRef && !(await hasImage(`${card.imageRef}:b`));
+  return !!(card.forbidden || card.psychic || (card.type === 'cell' && card.kingForm)) && !!card.imageRef && !(await hasImage(`${card.imageRef}:b`));
 }
 
 /** 1枚分の修理：古い版で保存したカードは保存し直し、裏面の画像だけ無いカードは画像を取り直す。直せたら true */
@@ -75,7 +83,7 @@ function repairCard(card: CardDefinition): Promise<boolean> {
         const res = await apiFetch(`/dm-api/detail?id=${encodeURIComponent(card.id.slice(OFFICIAL_PREFIX.length))}`);
         if (!res.ok || isProxyMissing(res)) return false;
         const detail = (await res.json()) as OfficialCardDetail;
-        const backUrl = detail.faces[1]?.imageUrl;
+        const backUrl = backImageUrl(card, detail);
         if (!backUrl) return false;
         const img = await apiFetch(`/dm-api/image?path=${encodeURIComponent(new URL(backUrl).pathname)}`);
         if (!img.ok) return false;

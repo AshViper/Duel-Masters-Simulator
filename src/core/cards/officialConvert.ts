@@ -41,6 +41,7 @@ const DUELISTS = ['シュタイン', 'バンキッシュ', 'キサラギ', 'ミ�
 function mapType(label: string, hasPower: boolean, twoFaced = false): CardType {
   // D2フィールド・最終禁断フィールドなどのフィールド（禁断の鼓動は別に扱う）
   if (label.includes('フィールド')) return 'field';
+  if (label === 'ディメンジョン・セル') return 'cell';
   // 片面だけの禁断の鼓動（《禁断 ～解放せしX～》）：手札から出す置き物
   if (label.includes('鼓動') && !twoFaced) return 'field';
   // デュエリスト：バトルゾーンに出る、クリーチャーではない置き物
@@ -128,6 +129,8 @@ export function convertOfficialCard(d: OfficialCardDetail): CardDefinition {
         },
       }
     : undefined;
+  // ディメンジョン・セル：3面目は、セルが合体した時のクリーチャー
+  const cellFace = typeLabel === 'ディメンジョン・セル' ? d.faces[2] : undefined;
   // サイキック・クリーチャー：2面目は覚醒・覚醒リンクした後のクリーチャー
   const psychicFace = !hyperFace && !forbiddenFace && /サイキック|ドラグハート|デュエルメイト/.test(typeLabel) && d.faces[1] && /クリーチャー|ウエポン|クロスギア|サイキック・フィールド/.test(d.faces[1].type) ? d.faces[1] : undefined;
   const psychic: PsychicSide | undefined = psychicFace
@@ -176,6 +179,7 @@ export function convertOfficialCard(d: OfficialCardDetail): CardDefinition {
     rarity: main.rarity || undefined,
     ...(main.illustrator ? { illustrator: main.illustrator } : {}),
     twin,
+    ...(cellFace ? { kingForm: { name: cellFace.name, cost: parseNumber(cellFace.cost) ?? 0, civilizations: parseCivs(cellFace.civilization), races: cellFace.race ? [cellFace.race] : [], power: parseNumber(cellFace.power) ?? 0, text: faceText(cellFace), typeLabel: cellFace.type } } : {}),
     ...(hyperText !== undefined ? { hyperText } : {}),
     ...(forbidden ? { forbidden } : {}),
     ...(psychic ? { psychic } : {}),
@@ -271,9 +275,12 @@ export function faceKind(card: CardDefinition): 'creature' | 'spell' | 'other' {
 export function applyParsedEffects(card: CardDefinition): CardDefinition {
   // 以前の版で、ハイパーモードの面をツインパクトの呪文側として保存したカードを直す
   // ツインパクトで、両面とも「A / B」の名前のまま保存したカードは、名前を分ける（ハイパー化と取り違えない）
-  const both = card.twin && card.twin.name === card.name ? splitTwinName(card.name) : null;
+  // ディメンジョン・セルは名前を持たないので、呪文側の名前で扱う（4種が同名扱いになり、合わせて4枚しか入らなくなるのを防ぐ）
+  const isCell = card.typeLabel === 'ディメンジョン・セル' && !!card.twin;
+  if (isCell) card = { ...card, name: card.twin!.name, type: 'cell', power: undefined };
+  const both = !isCell && card.twin && card.twin.name === card.name ? splitTwinName(card.name) : null;
   if (both && card.twin) card = { ...card, name: both[0], twin: { ...card.twin, name: both[1] } };
-  if (card.twin && card.twin.name === card.name) {
+  if (!isCell && card.twin && card.twin.name === card.name) {
     const mainLines = new Set(card.text.split('\n'));
     card = { ...card, hyperText: card.twin.text.split('\n').filter((l) => !mainLines.has(l)).join('\n'), twin: undefined };
   }
@@ -351,6 +358,10 @@ export function applyParsedEffects(card: CardDefinition): CardDefinition {
       kingForm: { name: t.name, cost: t.cost, civilizations: t.civilizations, races: [], power: 555555, text: t.text, typeLabel: 'キング・クリーチャー', keywords: kingParsed.keywords, abilities: kingParsed.abilities, statics: kingParsed.statics, replacements: kingParsed.replacements },
     };
   }
+  if (isCell && card.kingForm) {
+    kingParsed = parseAbilityText(card.kingForm.text ?? '', 'creature');
+    card = { ...card, kingForm: { ...card.kingForm, keywords: kingParsed.keywords, abilities: kingParsed.abilities, statics: kingParsed.statics, replacements: kingParsed.replacements } };
+  }
   // デュエルメイト：同じ名前を種族に持つデュエリストがいれば、各ターンに1度、超次元ゾーンから実行できる
   if (card.typeLabel?.includes('デュエルメイト'))
     for (const race of card.races.filter((r) => DUELISTS.includes(r)))
@@ -380,6 +391,8 @@ export function applyParsedEffects(card: CardDefinition): CardDefinition {
   }
   const manual =
     (twin?.missing ? 1 : 0) +
+    // 以前の版で保存したセルは合体後の面が残っていない（公式から保存し直すと直る）
+    (isCell && !card.kingForm ? 1 : 0) +
     main.manualLines.length +
     manualEffectCount(main.abilities) +
     (twinParsed ? twinParsed.manualLines.length + manualEffectCount(twinParsed.abilities) : 0) +

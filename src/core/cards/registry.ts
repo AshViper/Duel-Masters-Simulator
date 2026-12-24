@@ -43,7 +43,7 @@ export function searchCards(cards: CardDefinition[], q: CardQuery): CardDefiniti
   const kw = q.keyword ? norm(q.keyword) : '';
   return cards
     .filter((card) => {
-      if (name && !norm(card.name).includes(name) && !(card.reading && norm(card.reading).includes(name))) return false;
+      if (name && !norm(card.name).includes(name) && !(card.kingForm && norm(card.kingForm.name).includes(name)) && !(card.reading && norm(card.reading).includes(name))) return false;
       if (text && !norm(card.text).includes(text)) return false;
       if (race && !card.races.some((r) => norm(r).includes(race))) return false;
       if (kw && !norm(card.text).includes(kw) && !norm(card.name).includes(kw)) return false;

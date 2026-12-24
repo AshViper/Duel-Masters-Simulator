@@ -14,8 +14,9 @@ export const CIV_LABEL: Record<Civilization, string> = {
 };
 
 /** field：D2フィールドなど。唱えるとバトルゾーンに置かれ、クリーチャーではない */
+/** cell：ディメンジョン・セル。単独では使えず、合体した時だけクリーチャーになる面 */
 /** tamaseed：タマシード。呪文でもクリーチャーでもない独自の種類で、使うとバトルゾーンに置かれる */
-export const CARD_TYPES = ['creature', 'evolution', 'spell', 'field', 'tamaseed'] as const;
+export const CARD_TYPES = ['creature', 'evolution', 'spell', 'field', 'tamaseed', 'cell'] as const;
 export type CardType = (typeof CARD_TYPES)[number];
 
 export const CARD_TYPE_LABEL: Record<CardType, string> = {
@@ -24,6 +25,7 @@ export const CARD_TYPE_LABEL: Record<CardType, string> = {
   spell: '呪文',
   field: 'フィールド',
   tamaseed: 'タマシード',
+  cell: 'ディメンジョン・セル',
 };
 
 /** 効果の自動処理対応状況。manual のカードはエンジンが勝手に処理しない。 */
@@ -702,7 +704,7 @@ export type EffectDef =
   /** その名前の能力をこのターンに使ったことを記録する（usedThisTurn で調べる） */
   | { type: 'markUsed'; key: string }
   /** キング・セルの合体：名前の違うキング・セルを手札・マナから下に重ねる */
-  | { type: 'kingCombine' }
+  | { type: 'kingCombine'; cells?: string[] }
   /** キング・セルの合体呪文を唱え終わった：使ったセルのうち手札にあるものを墓地へ */
   | { type: 'kingSpellDone'; cells: string[] }
   /** クリーチャーを1体、自分の手札からコストを支払って召喚してもよい */
@@ -2588,6 +2590,8 @@ export interface AttackSwap {
 export interface AltPlay {
   /** キング・セルの合体召喚（カードがキング・クリーチャーになって出る） */
   king?: boolean;
+  /** 合体に使うセルの名前（king と一緒に使う。from のゾーンから集める）。省略時はキング・セル */
+  cells?: string[];
   /** キング・セルの合体呪文（呪文側を唱え、手札にあったセルだけ墓地へ置く）。値は必要なセルの名前 */
   kingSpell?: string[];
   /** 画面に出す名前（「リサイクル」など） */

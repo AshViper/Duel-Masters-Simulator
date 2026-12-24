@@ -985,7 +985,7 @@ export class Ctx {
       tasks.push(...(d.twin?.abilities ?? []).filter((ab) => ab.when === 'onCast').flatMap((ab) => this.abilityTasks(ab, player, iid)), ...this.effectTasks(player, iid, [{ type: 'kingSpellDone', cells }]));
     } else if (alt.king) {
       inst.king = true;
-      tasks.push({ kind: 'enterBattle', player, iid, summoned: true, paid: true, byAlt: alt.name }, ...this.effectTasks(player, iid, [{ type: 'kingCombine' }]));
+      tasks.push({ kind: 'enterBattle', player, iid, summoned: true, paid: true, byAlt: alt.name }, ...this.effectTasks(player, iid, [{ type: 'kingCombine', cells: alt.cells }]));
     } else if (d.type === 'spell') {
       // 唱え終わったら墓地（または山札の下）へ置くため、いったん手札を経由する
       const from = inst.zone;
@@ -1837,6 +1837,8 @@ export class Ctx {
         const inst = s.cards[task.iid];
         if (!inst || inst.zone === 'battle') return false;
         const fromZone = inst.zone;
+        // ディメンジョン・セルは単独では出せない
+        if (def(s, this.reg, task.iid).type === 'cell') return false;
         // クリーチャーだけを数える（ウエポン・フォートレスは「クリーチャーを出した」にならない）
         if (fromZone === 'hyperspatial' && (task.asBack || isCreatureType(def(s, this.reg, task.iid).type))) s.players[inst.owner].fromHyperThisTurn = (s.players[inst.owner].fromHyperThisTurn ?? 0) + 1;
         if (
@@ -3966,6 +3968,7 @@ export class Ctx {
             }
             picks = r.selected?.length ? r.selected : picks;
           }
+          if (pay.to === 'deckBottomShuffled') picks = this.shuffled(picks);
           if (ability.oncePerTurn) (s.usedThisTurn ??= []).push(`rep:${key}`);
           for (const p of picks) {
             const fromHand = s.cards[p].zone === 'hand';
@@ -4381,11 +4384,15 @@ export class Ctx {
         return false;
       case 'kingCombine': {
         const host = s.cards[source];
-        if (host?.zone !== 'battle') return false;
+        if (host?.zone !== 'battle') {
+          // 出せなかった時は合体していない
+          if (host) delete host.king;
+          return false;
+        }
         const names = new Set([this.reg[host.cardId].name]);
-        for (const x of [...handCards(s, controller), ...s.players[controller].zones.mana]) {
+        for (const x of e.cells ? [...s.players[controller].zones.graveyard] : [...handCards(s, controller), ...s.players[controller].zones.mana]) {
           const c = this.reg[s.cards[x].cardId];
-          if (c.typeLabel !== 'キング・セル' || names.has(c.name)) continue;
+          if ((e.cells ? !e.cells.includes(c.name) : c.typeLabel !== 'キング・セル') || names.has(c.name)) continue;
           names.add(c.name);
           this.putUnder(x, source, controller);
         }
@@ -10199,6 +10206,16 @@ export class Ctx {
     }
   }
 
+  /** 並びを乱数で入れ替えた新しい配列 */
+  private shuffled(iids: string[]): string[] {
+    const a = [...iids];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(this.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
   /** 山札の上は配列の末尾 */
   topOfDeck(player: PlayerId): string | undefined {
     const deck = this.s.players[player].zones.deck;
@@ -10493,7 +10510,8 @@ export class Ctx {
     delete inst.civsTurn;
     delete inst.skipUntap;
     delete inst.hyper;
-    delete inst.king;
+    // 合体召喚では、出す前に付けた印をバトルゾーンに残す
+    if (to !== 'battle') delete inst.king;
     delete inst.exLifeShield;
     delete inst.exLifeShields;
     // 「EXライフ」で置いたシールドの印は、手札に加わるまで残す（S・トリガーを与える時に使う）
@@ -10884,11 +10902,7 @@ export class Ctx {
         this.log(`${this.name(iid)} の能力：ゲームに負けるかわりに、カードを${r.pay.count}枚墓地に置く`, loser);
         const paid = cands.slice(0, r.pay.count);
         if (r.pay.to === 'deckBottomShuffled') {
-          for (let i = paid.length - 1; i > 0; i--) {
-            const j = Math.floor(this.random() * (i + 1));
-            [paid[i], paid[j]] = [paid[j], paid[i]];
-          }
-          for (const p of paid) this.moveCard(p, 'deck', { toTop: false });
+          for (const p of this.shuffled(paid)) this.moveCard(p, 'deck', { toTop: false });
         } else for (const p of paid) this.moveCard(p, r.pay.to === 'graveyard' ? 'graveyard' : 'hand');
         return true;
       }
