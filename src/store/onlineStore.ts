@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import { buildRegistry } from '../core/cards/registry';
 import type { CardDefinition } from '../core/cards/types';
 import { expandDeck, isDeckLegal, type Deck } from '../core/deck/rules';
+import { backFace } from '../core/engine/queries';
 import { createGame } from '../core/engine/setup';
 import { canShowImage, getImageBlob, putTempImage } from '../db/imageCache';
 import { joinRoom, openRoom, wrapConnection, type Link } from '../net/peer';
@@ -82,8 +83,8 @@ const mySleeve = (deck: Deck): string => deck.sleeve ?? useSleeves.getState().cu
 /** ホストが覚えておく相手のカードの見た目 */
 let guestLooks: Record<string, CardLook> = {};
 
-/** 相手に見せる自分のカードの見た目（デッキのカード名の分だけ） */
-const myLooks = (deck: Deck, registry: Record<string, CardDefinition>) => looksForNames(new Set(deckCardDefs(deck, registry).map((c) => c.name)));
+/** 相手に見せる自分のカードの見た目（デッキのカード名の分だけ。裏面の名前も含む） */
+const myLooks = (deck: Deck, registry: Record<string, CardDefinition>) => looksForNames(new Set(deckCardDefs(deck, registry).flatMap((c) => [c.name, backFace(c)?.name ?? c.name])));
 
 /** 相手の見た目を表示に使い、絵が手元になければ送ってもらう */
 async function applyRemoteLooks(seat: number, looks: Record<string, CardLook>): Promise<void> {

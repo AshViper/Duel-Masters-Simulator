@@ -300,6 +300,19 @@ export function forbiddenDef(d: CardDefinition): CardDefinition {
   return f;
 }
 
+/** 裏面のあるカード（禁断の鼓動・最終禁断フィールド・サイキック・ドラグハート）の裏面と、ディメンジョン・セルが合体した姿。なければ undefined */
+export function backFace(card: CardDefinition): CardDefinition | undefined {
+  if (card.forbidden) return forbiddenDef(card);
+  if (card.psychic) return psychicBackDef(card);
+  if (card.type === 'cell' && card.kingForm) return kingDef(card);
+  return undefined;
+}
+
+/** その名前の面（表・裏）を、カードの一覧から集める。裏面は表のカードの中にあるので、一覧の名前だけでは見つからない */
+export function facesNamed(name: string, cards: CardDefinition[]): CardDefinition[] {
+  return cards.flatMap((c) => [c, backFace(c)]).filter((f): f is CardDefinition => f?.name === name);
+}
+
 /**
  * 両プレイヤーが無視するバトルゾーンのカード：封印されているクリーチャーと、裏返る前の禁断の鼓動。
  * クリーチャーとして数えず、攻撃・ブロック・選択・能力の対象にならない。

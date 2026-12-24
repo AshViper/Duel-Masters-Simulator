@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-24
 ---
-# コード地図（231ファイル）
+# コード地図（256ファイル）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -11,6 +11,30 @@ generated: 2026-12-24
 | ファイル | 行 | 中身（先頭コメント / export / describe） | 地図 |
 |---|---|---|---|
 | `e2e/smoke.spec.ts` | 18 |  |  |
+| `src/__scratch__/b4probe.test.ts` | 14 |  |  |
+| `src/__scratch__/b5.test.ts` | 15 |  |  |
+| `src/__scratch__/b5probe.test.ts` | 9 |  |  |
+| `src/__scratch__/b6parse.test.ts` | 14 |  |  |
+| `src/__scratch__/b6probe.test.ts` | 13 |  |  |
+| `src/__scratch__/b7parse.test.ts` | 16 |  |  |
+| `src/__scratch__/b7probe.test.ts` | 15 |  |  |
+| `src/__scratch__/cover.test.ts` | 49 |  |  |
+| `src/__scratch__/dbg.test.ts` | 23 |  |  |
+| `src/__scratch__/diag.test.ts` | 28 |  |  |
+| `src/__scratch__/fetch.test.ts` | 34 |  |  |
+| `src/__scratch__/jenny.test.ts` | 28 |  |  |
+| `src/__scratch__/jprobe.test.ts` | 24 |  |  |
+| `src/__scratch__/keys.test.ts` | 27 |  |  |
+| `src/__scratch__/madogu.test.ts` | 19 |  |  |
+| `src/__scratch__/measure.test.ts` | 33 |  |  |
+| `src/__scratch__/measureSd1.test.ts` | 32 |  |  |
+| `src/__scratch__/nown.test.ts` | 11 |  |  |
+| `src/__scratch__/p30.test.ts` | 17 |  |  |
+| `src/__scratch__/probe.test.ts` | 20 |  |  |
+| `src/__scratch__/probe29.test.ts` | 14 |  |  |
+| `src/__scratch__/sd1fetch.test.ts` | 26 |  |  |
+| `src/__scratch__/sim.test.ts` | 81 |  |  |
+| `src/__scratch__/snapshot.test.ts` | 22 |  |  |
 | `src/core/ai/agentPick.ts` | 11 | vite.config から読まれるので、エンジンを import しない（エンジンを編集するたびに開発サーバーが再起動してしまう） |  |
 | `src/core/ai/agentView.test.ts` | 102 | 外部AIとの対戦 |  |
 | `src/core/ai/agentView.ts` | 175 | 外部のAI（Muse・Claude など）に渡す盤面。見えてよい情報だけを文にし、取れる行動は番号つきの選択肢にする。 |  |
@@ -21,7 +45,7 @@ generated: 2026-12-24
 | `src/core/cards/cards.deck13.test.ts` | 101 | ウラギリダムスの読み取り / ウラギリダムスの処理 / 追加の言い回し |  |
 | `src/core/cards/cards.decks.test.ts` | 565 | deckCards / デッキのカードがすべて自動処理になる / savedCards / 読み取り | [[codemap/src-core-cards-cards.decks.test\|地図]] |
 | `src/core/cards/cards.diagnose.test.ts` | 23 | 手動の能力の診断（diagnoseManualLine） |  |
-| `src/core/cards/cards.engine.test.ts` | 3567 | engineMore / 読み取り / エンジンで動く / 別のコストでの使い方 | [[codemap/src-core-cards-cards.engine.test\|地図]] |
+| `src/core/cards/cards.engine.test.ts` | 3568 | engineMore / 読み取り / エンジンで動く / 別のコストでの使い方 | [[codemap/src-core-cards-cards.engine.test\|地図]] |
 | `src/core/cards/cards.kizunaP.test.ts` | 16 | キズナ（公式の表記） |  |
 | `src/core/cards/cards.newParser.test.ts` | 1010 | lexer / 語に分ける / 動詞の活用 / カッコ・カード名・能力語 | [[codemap/src-core-cards-cards.newParser.test\|地図]] |
 | `src/core/cards/cards.official.test.ts` | 2481 | 公式の言い回し：読み取り / 公式の言い回し：挙動 / 公式の言い回し：2回目に足したもの / 公式の言い回し：3回目に足したもの（2023〜2024年の商品） | [[codemap/src-core-cards-cards.official.test\|地図]] |
@@ -95,7 +119,7 @@ generated: 2026-12-24
 | `src/core/cards/cards.sample28.test.ts` | 490 | 例文28：読み取り / 例文28：挙動 | [[codemap/src-core-cards-cards.sample28.test\|地図]] |
 | `src/core/cards/cards.sample30.test.ts` | 999 | 例文30：読み取り / 例文30：挙動 / 例文30：挙動（G城） / 例文30：挙動（覚醒） | [[codemap/src-core-cards-cards.sample30.test\|地図]] |
 | `src/core/cards/cards.sample31.test.ts` | 535 | 例文31：読み取り / 例文31：挙動（依頼1） / 例文31：挙動（依頼2） / 例文31：挙動（依頼3） | [[codemap/src-core-cards-cards.sample31.test\|地図]] |
-| `src/core/cards/cards.sample7.test.ts` | 137 | 例文7の読み取り / 例文7の動作 |  |
+| `src/core/cards/cards.sample7.test.ts` | 141 | 例文7の読み取り / 例文7の動作 |  |
 | `src/core/cards/cards.sample8.test.ts` | 127 | 例文8の読み取り / 例文8の動作 |  |
 | `src/core/cards/cards.sample9.test.ts` | 221 | 例文9の読み取り / 例文9の動作 |  |
 | `src/core/cards/cards.sd1b1.test.ts` | 517 | SD1その1の読み取り / SD1その1の動作 | [[codemap/src-core-cards-cards.sd1b1.test\|地図]] |
@@ -166,11 +190,12 @@ generated: 2026-12-24
 | `src/core/engine/effects.test.ts` | 425 | 常在効果 / 置換効果 / 誘発タイミング / ツインパクト | [[codemap/src-core-engine-effects.test\|地図]] |
 | `src/core/engine/engine.test.ts` | 451 | ゲーム開始 / ターン進行 / 終わらない処理 / 誘発を1つずつ解決 | [[codemap/src-core-engine-engine.test\|地図]] |
 | `src/core/engine/engine.ts` | 10954 | ゲームエンジン本体。applyAction(state, action) で新しい状態を返す純粋な入口を持ち、 | [[codemap/src-core-engine-engine\|地図]] |
+| `src/core/engine/facesNamed.test.ts` | 13 |  |  |
 | `src/core/engine/legal.ts` | 76 | 入力待ちでない時にターンプレイヤーが取れる合法アクションの一覧。 |  |
 | `src/core/engine/loop.test.ts` | 55 | ループ証明 |  |
 | `src/core/engine/loop.ts` | 121 | ループ証明：1周分の操作を記録し、もう1周同じ操作ができて増減が同じなら、相手の承認を得て勝敗がつくまでくり返す |  |
 | `src/core/engine/order.test.ts` | 165 | 効果の処理順 / 各ターンに一度（公式Q&A 44212） / 置換効果が2つ以上ある時 |  |
-| `src/core/engine/queries.ts` | 2366 | ゲーム状態を読むだけの関数群（状態を変更しない）。UI・AI・エンジンで共用する。 | [[codemap/src-core-engine-queries\|地図]] |
+| `src/core/engine/queries.ts` | 2379 | ゲーム状態を読むだけの関数群（状態を変更しない）。UI・AI・エンジンで共用する。 | [[codemap/src-core-engine-queries\|地図]] |
 | `src/core/engine/rng.ts` | 10 | 決定的な乱数（mulberry32）。状態を GameState に保存するので保存・復元・リプレイで再現できる。 |  |
 | `src/core/engine/setup.ts` | 130 | PlayerSetup, NewGameOptions, createGame |  |
 | `src/core/engine/simRegression.test.ts` | 75 | 大量対戦で見つかった不具合 / 身代わり |  |
@@ -199,13 +224,13 @@ generated: 2026-12-24
 | `src/store/appStore.ts` | 207 | 保存済みの公式カードとオリジナルカードは、読み込むたびに能力テキストを読み直す（読み取りの改良を反映するため） |  |
 | `src/store/battleStore.ts` | 220 | BattleMode, Opponent, NetBridge, setNetBridge, isCpuTurnPlayer, useBattle |  |
 | `src/store/officialCards.ts` | 180 | isOfficialSaved, saveOfficialCard, repairBackImages, saveOfficialCards, saveAllPrintsOf, d |  |
-| `src/store/onlineStore.ts` | 429 | OnlineRole, OnlineStatus, useOnline | [[codemap/src-store-onlineStore\|地図]] |
+| `src/store/onlineStore.ts` | 430 | OnlineRole, OnlineStatus, useOnline | [[codemap/src-store-onlineStore\|地図]] |
 | `src/ui/App.tsx` | 107 | App |  |
 | `src/ui/battleBackground.ts` | 56 | 対戦画面の背景画像（ユーザーが選んだ画像）。IndexedDB の images テーブルに Blob で保存する。 |  |
 | `src/ui/cardLooks.ts` | 137 | カードの見た目の好み（カード名ごと）：どのイラストで表示するか、キラ加工をかけるか。 |  |
 | `src/ui/components/AppShell.tsx` | 49 | アプリ全体の枠組み（design/app-ui.md）：左ナビ 64px ＋ 上部バー 48px ＋ メイン。対戦画面だけは枠なしの全画面。 |  |
 | `src/ui/components/BridgeImport.tsx` | 55 | ブックマークレット（またはユーザースクリプトの「DMシミュへ保存」）を押したページ（公式の検索結果・カード詳細）に出ていたカードを、自動で保存する。 |  |
-| `src/ui/components/CardDetail.tsx` | 302 | manualEffectTexts, manualDiags, manualLines, ManualLines, Modal, backFace | [[codemap/src-ui-components-CardDetail\|地図]] |
+| `src/ui/components/CardDetail.tsx` | 295 | manualEffectTexts, manualDiags, manualLines, ManualLines, Modal, CardDetail | [[codemap/src-ui-components-CardDetail\|地図]] |
 | `src/ui/components/CardEditor.tsx` | 332 | CardEditor | [[codemap/src-ui-components-CardEditor\|地図]] |
 | `src/ui/components/CardFilter.tsx` | 67 | カード検索フォーム（デッキ構築・図鑑で共用）。2列にまとめて縦に伸ばさない |  |
 | `src/ui/components/CardView.tsx` | 276 | CIV_COLOR, civGradient, CardSize, CardView | [[codemap/src-ui-components-CardView\|地図]] |

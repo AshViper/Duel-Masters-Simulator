@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-24
 ---
-# src/ui/components/CardDetail.tsx（302行）
+# src/ui/components/CardDetail.tsx（295行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -16,10 +16,9 @@ generated: 2026-12-24
 - L54 fn `ManualPart`
 - L69 **export** fn `ManualLines`
 - L84 **export** fn `Modal`
-- L98 **export** fn `backFace`
-- L106 fn `CardInfoBody`
-- L160 **export** fn `CardDetail`
-- L169 **export** fn `CardInfoPanel`
-- L188 fn `ArtThumb`
-- L214 fn `CardLookEditor`
+- L98 fn `CardInfoBody`
+- L152 **export** fn `CardDetail`
+- L161 **export** fn `CardInfoPanel`
+- L180 fn `ArtThumb`
+- L206 fn `CardLookEditor`
 

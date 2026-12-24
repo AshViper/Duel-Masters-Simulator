@@ -10,7 +10,7 @@ import { CUSTOM_PREFIX } from '../../core/cards/customCard';
 import { registerRaces } from '../../core/cards/lexer';
 import { diagnoseManualLine, parseAbilityText, type ManualDiagnosis } from '../../core/cards/textParser';
 import { ManualDiag, ManualLegend } from './ManualDiag';
-import { forbiddenDef, kingDef, psychicBackDef } from '../../core/engine/queries';
+import { backFace, facesNamed } from '../../core/engine/queries';
 
 /** 公式カード・オリジナルカードのうち、自動処理できず手動で処理する能力の行 */
 /** カード定義の中の手動の効果（{ type: 'manual' }）の文 */
@@ -92,14 +92,6 @@ export function Modal({ children, onClose, wide }: { children: ReactNode; onClos
       </div>
     </div>
   );
-}
-
-/** 裏面のあるカード（禁断の鼓動・最終禁断フィールド・サイキック・ドラグハート）の裏面と、ディメンジョン・セルが合体した姿。なければ undefined */
-export function backFace(card: CardDefinition): CardDefinition | undefined {
-  if (card.forbidden) return forbiddenDef(card);
-  if (card.psychic) return psychicBackDef(card);
-  if (card.type === 'cell' && card.kingForm) return kingDef(card);
-  return undefined;
 }
 
 /** カードの情報（画像・名前・数値・能力テキスト）。モーダルと常時表示のパネルで共用 */
@@ -221,7 +213,7 @@ function CardLookEditor({ card }: { card: CardDefinition }) {
   const variants = useMemo(() => {
     const seen = new Set<string>();
     const out: { key: string; label: string }[] = [];
-    for (const c of [card, ...cards.filter((c) => c.name === card.name && c.id !== card.id)]) {
+    for (const c of [card, ...facesNamed(card.name, cards)]) {
       if (!c.imageRef || seen.has(c.imageRef)) continue;
       seen.add(c.imageRef);
       out.push({ key: c.imageRef, label: [c.rarity, c.set?.replace(/^公式 /, '')].filter(Boolean).join(' ') || c.id.replace(/^dm:/, '') });
@@ -270,7 +262,8 @@ function CardLookEditor({ card }: { card: CardDefinition }) {
           disabled={!!fetching}
           onClick={() => {
             setFetching('検索中…');
-            saveAllPrintsOf(card.name, (d, t) => setFetching(`取得中 ${d}/${t}`)).then(
+            // 公式の検索・保存は表の名前で行う（裏面の定義は表と同じ ID）
+            saveAllPrintsOf(cards.find((c) => c.id === card.id)?.name ?? card.name, (d, t) => setFetching(`取得中 ${d}/${t}`)).then(
               (n) => (setFetching(''), setErr(n ? '' : '新しいデザインはありませんでした')),
               (x: Error) => (setFetching(''), setErr(x.message)),
             );
