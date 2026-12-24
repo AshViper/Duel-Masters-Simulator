@@ -2038,7 +2038,8 @@ describe('出方の条件・パワー0・攻撃先・手札から出る（実カ
   });
   it('多色でもマナゾーンにアンタップして置かれる', () => {
     const s = newGame();
-    const m = put(s, 0, C.multiUntap.id, 'mana');
+    const m = put(s, 0, C.multiUntap.id, 'hand');
+    new Ctx(s, reg).moveCard(m, 'mana');
     expect(s.cards[m].tapped).toBe(false);
   });
   it('破壊された時、相手の手札がなければ墓地から出せる', () => {

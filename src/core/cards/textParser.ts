@@ -535,7 +535,7 @@ const KEYWORD_LINES: [string | string[] | RegExp, Keywords | ((m: RegExpMatchArr
   [/^各ターン、相手のクリーチャーがはじめて攻撃する(?:なら|時)、可能ならこのクリーチャーを攻撃する$/, { attackLureFirst: true }],
   [/^このクリーチャーは、?バトルゾーンに出した?ターン、?アンタップ(?:されて|して)いるクリーチャーを攻撃できる$/, { untappedTargetsOnEnterTurn: true }],
   [/^このクリーチャーは、?パワーが(\d+)以上の(?:時|間)、「(W|T|Q)・ブレイカー」を得る$/, (m) => ({ breakerAtPower: { min: Number(m[1]), breaker: m[2] === 'W' ? 2 : m[2] === 'T' ? 3 : 4 } })],
-  [/^このカードを(?:自分の)?手札からマナゾーンに置いた時、アンタップする$/, { manaUntapped: true }],
+  [/^この(?:カード|タマシード|クリーチャー|フィールド)を(?:自分の)?手札からマナゾーンに置いた時、アンタップする$/, { manaUntapped: true }],
   [/^相手のターンにこのクリーチャーが(?:自分の)?手札から捨てられる時、墓地に置くかわりに(?:バトルゾーンに)?出す$/, { discardToBattle: 'always' }],
   [/^このクリーチャーがシールドをブレイクする時、そのシールドを、?かわりに持ち主の山札の一番上に置く$/, { shieldBreakTo: 'deckTop' }],
   [/^このクリーチャーは、?バトル中、?破壊されない$/, () => ({ battleImmuneVsPowerAtMost: 1e9 })],

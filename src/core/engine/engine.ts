@@ -10543,7 +10543,7 @@ export class Ctx {
     }
     // 多色カードはタップしてマナゾーンに置かれる（「マナゾーンに置いた時、アンタップする」カードは除く）
     const untapIn =
-      def(s, this.reg, iid).keywords?.manaUntapped ||
+      (fromHand && def(s, this.reg, iid).keywords?.manaUntapped) ||
       activeStatics(s, this.reg).some((a) => a.static.type === 'manaEntersUntapped' && a.controller === inst.owner && !(a.static.fromHand && !fromHand) && matchFilter(s, this.reg, iid, a.static.filter, a.source, true));
     if (to === 'mana' && !untapIn && manaCivilizations(def(s, this.reg, iid)).length > 1) inst.tapped = true;
     // 「マナゾーンに置く時、このカードはタップして置く」
