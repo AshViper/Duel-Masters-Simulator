@@ -73,6 +73,8 @@ export interface CardFilter {
   neo?: boolean;
   /** 効果の発生源を進化元にできる（「このクリーチャーから進化できる」） */
   evolvesOntoSource?: boolean;
+  /** race に加えて、この種族も持つ */
+  alsoRace?: string;
   race?: string;
   /** いずれかの種族を持つ（「AまたはB」） */
   races?: string[];
@@ -1430,6 +1432,7 @@ export const TRIGGER_EVENTS = [
   'onGachinkoShown', // ガチンコ・ジャッジでこのカードを見せた時
   'onFoeJanken', // 相手がジャンケンで手を出した時（jankenHand）
   'onGachinkoWon', // 自分がこのカードを見せてガチンコ・ジャッジに勝った時
+  'onOwnGachinkoWin', // 自分の攻撃中のガチンコ・ジャッジに勝った時（対象は攻撃クリーチャー）
   'onFoeUnblocked',
   /** 自分のマナゾーンにカードが置かれた時（スペース・チャージ。filter は置かれたカード） */
   'onManaPut',
@@ -1814,6 +1817,8 @@ export type StaticAbility = (
   /** 相手は墓地から呪文を唱えられない */
   /** 自分のマナゾーンのカードは、相手によって墓地に置かれるかわりにとどまる */
   | { type: 'manaStays' }
+  /** 自分のマナをタップした時、そのカードを墓地に置く */
+  | { type: 'tappedManaToGrave' }
   | { type: 'cannotCastFromGrave'; who: 'opponent' | 'both' }
   /** 自分のクリーチャーは封印されない */
   | { type: 'cannotBeSealed'; who: 'self' }

@@ -3539,6 +3539,8 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
   let oldDrive: { civ: Civilization; amount: number; key: string } | null = null;
   // 「（このクリーチャー／これをクロスしたクリーチャー）で攻撃するかわりに、タップして次の能力を使ってもよい」：次の行がその能力
   let pendingTap: { viaEquip: boolean; key: string; lendTo?: CardFilter; mana?: number } | null = null;
+  // マーシャル・タッチ：次の行が、他のクリーチャーを戻した時に使う能力
+  let pendingMartial: string | null = null;
   // シールド・フォース：{l} で始まる行は、選んだシールドがある間だけ働く
   const labelConds: Record<string, Condition> = {};
   const lines = splitAbilityLines(text);
@@ -3561,6 +3563,20 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       continue;
     }
     const nfkc = rawLine.normalize('NFKC').trim();
+    if (kind === 'creature' && /^マーシャル・タッチ\s*(?:[(（][\s\S]*クリーチャーの能力を使う[)）])?$/.test(nfkc)) {
+      pendingMartial = rawLine;
+      continue;
+    }
+    if (pendingMartial) {
+      const head = pendingMartial;
+      pendingMartial = null;
+      const effects = parseOverloadBody(nfkc, options);
+      if (effects) {
+        result.abilities.push({ when: 'onSummon', optional: true, effects: [{ type: 'move', target: { owner: 'self', zone: 'battle', count: 1, filter: { cardType: 'creature', excludeSelf: true } }, to: 'hand' }, { type: 'ifChosen', then: effects }] });
+        result.parsedLines.push(head, rawLine);
+      } else result.manualLines.push(head, rawLine);
+      continue;
+    }
     if (pendingTap) {
       const tap = pendingTap;
       pendingTap = null;
@@ -3956,6 +3972,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
   if (buzz) result.manualLines.push(buzz.key);
   if (oldDrive) result.manualLines.push(oldDrive.key);
   if (pendingTap) result.manualLines.push(pendingTap.key);
+  if (pendingMartial) result.manualLines.push(pendingMartial);
   if (soul) result.soul = { keywords: soul.keywords, abilities: soul.abilities, statics: soul.statics, replacements: soul.replacements };
   return result;
 }

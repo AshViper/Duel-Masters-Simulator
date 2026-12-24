@@ -397,7 +397,7 @@ export class Ctx {
           s.phase = 'main';
           this.emit({ type: 'PHASE_CHANGED', phase: 'main' });
         }
-        for (const m of pay) s.cards[m].tapped = true;
+        this.tapPay(pay);
         this.crossGear(a.iid, a.target, a.player, `（${pay.length}マナ）`);
         return this.run();
       }
@@ -530,7 +530,7 @@ export class Ctx {
       if (from === 'hand') {
         const pay = choosePayment(s, this.reg, player, iid);
         if (!pay) throw new IllegalAction(`マナが足りません（コスト${effectiveCost(s, this.reg, player, iid)}）`);
-        for (const m of pay) s.cards[m].tapped = true;
+        this.tapPay(pay);
       }
       tasks = [{ kind: 'enterBattle', player: inst.owner, iid }];
       text = `${this.name(iid)} をバトルゾーンに出す`;
@@ -885,7 +885,7 @@ export class Ctx {
       this.emit({ type: 'PHASE_CHANGED', phase: 'main' });
     }
     delete s.cards[iid].costFoe;
-    for (const m of pay) s.cards[m].tapped = true;
+    this.tapPay(pay);
     inst.paidMana = pay.length;
     if (face.type === 'spell' && pay.length) (s.usedThisTurn ??= []).push(`paidspell:${player}`);
     s.cards[iid].paidRaces = pay.flatMap((m) => def(s, this.reg, m).races);
@@ -950,7 +950,7 @@ export class Ctx {
     const pay = altPayment(s, this.reg, player, iid, alt, manaIids, sacrifice);
     if (!pay) throw new IllegalAction(`マナが足りません（${alt.name}）`);
     const cost = altCost(s, this.reg, player, iid, alt, sacrifice);
-    for (const m of pay) s.cards[m].tapped = true;
+    this.tapPay(pay);
     inst.paidMana = pay.length;
     if (pay.length && (alt.twin || alt.kingSpell || d.type === 'spell')) (s.usedThisTurn ??= []).push(`paidspell:${player}`);
     const P = s.players[player];
@@ -4686,7 +4686,7 @@ export class Ctx {
         const side = options[Number(r.selected?.[0])]?.side;
         if (!side) return false;
         const cost = e.free ? 0 : effectiveCost(s, this.reg, controller, top, side);
-        if (!e.free) for (const m of choosePayment(s, this.reg, controller, top, undefined, side)!) s.cards[m].tapped = true;
+        if (!e.free) this.tapPay(choosePayment(s, this.reg, controller, top, undefined, side)!);
         this.noteUse(controller, top);
         if (d.type === 'spell' || side === 'twin') {
           this.log(`${side === 'twin' ? d.twin!.name : d.name} を唱える（${cost}マナ）`, controller);
@@ -4735,7 +4735,7 @@ export class Ctx {
         }
         const cost = effectiveCost(s, this.reg, controller, pick, side);
         const pay = choosePayment(s, this.reg, controller, pick, undefined, side)!;
-        for (const m of pay) s.cards[m].tapped = true;
+        this.tapPay(pay);
         s.cards[pick].paidMana = pay.length;
         if (e.oncePerTurn) (s.usedThisTurn ??= []).push(key);
         const face = playFace(def(s, this.reg, pick), side);
@@ -4901,6 +4901,7 @@ export class Ctx {
           if (mine >= reveal(other(controller))) {
             wins++;
             this.triggerFrom(shown, 'onGachinkoWon');
+            this.gachinkoWonBy(controller);
           }
           else if (!e.foeShieldTimes && !e.times) break;
         }
@@ -7058,7 +7059,7 @@ export class Ctx {
           if (e.else) this.insertFront(...this.effectTasks(controller, source, e.else));
           return false;
         }
-        for (const m of pay) s.cards[m].tapped = true;
+        this.tapPay(pay);
         this.log(`${this.name(source)}：マナを${e.amount}枚タップして支払った`, controller);
         if (e.then) this.insertFront(...this.effectTasks(controller, source, e.then));
         return false;
@@ -7825,6 +7826,7 @@ export class Ctx {
           if (isCreatureType(d.type) || d.type === 'spell') this.insertFront(...this.effectTasks(controller, source, [{ type: 'playRevealed', iid: myCard, as: d.type === 'spell' ? 'spell' : 'creature', confirmed: true }]));
         }
         if (win && myCard) this.triggerFrom(myCard, 'onGachinkoWon');
+        if (win) this.gachinkoWonBy(controller);
         this.log(`ガチンコ・ジャッジに${win ? '勝った' : '負けた'}`, controller);
         this.emit({ type: 'GACHINKO_JUDGE', player: controller, power: e.power, mine: myCard, theirs: theirCard, myValue: mine, theirValue: theirs, win });
         if (win) this.insertFront(...this.effectTasks(controller, source, e.then));
@@ -10265,6 +10267,21 @@ export class Ctx {
   /** resolving: 唱え終わった呪文を置く（手札を経由しているが、手札から置いたのではない） */
   private shieldStays(iid: string): boolean {
     return activeStatics(this.s, this.reg).some((a) => a.static.type === 'shieldsStay' && (a.static.allOwn ? a.controller === this.s.cards[iid].owner : !!a.static.iids?.includes(iid) && this.s.cards[a.source]?.zone === 'battle' && this.s.cards[a.source].tapped && !abilitiesIgnored(this.s, this.reg, a.source)));
+  }
+
+  private gachinkoWonBy(player: PlayerId): void {
+    const attacker = this.s.combat?.attacker;
+    if (!attacker || this.s.cards[attacker]?.owner !== player) return;
+    for (const b of [...this.s.players[player].zones.battle]) this.triggerFrom(b, 'onOwnGachinkoWin', undefined, attacker);
+  }
+
+  /** 支払いでマナをタップする */
+  private tapPay(pay: string[]): void {
+    for (const m of pay) {
+      const inst = this.s.cards[m];
+      inst.tapped = true;
+      if (activeStatics(this.s, this.reg).some((a) => a.static.type === 'tappedManaToGrave' && a.controller === inst.owner)) this.moveCard(m, 'graveyard');
+    }
   }
 
   moveCard(iid: string, to: ZoneName, opts: { toTop?: boolean; deckPos?: number; sideways?: boolean; resolving?: boolean; faceUp?: boolean } = {}): void {

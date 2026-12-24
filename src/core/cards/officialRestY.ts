@@ -309,6 +309,16 @@ export const REST_Y: LineDefs = {
   'このターン、自分のガーディアンが相手プレイヤーを攻撃することができない効果はすべて無効になる。(ただし、召喚酔いは無効にならない。また、この効果でクリーチャーを攻撃することはできない)': cast({ type: 'turnStatic', static: { type: 'ignoreAttackLocks', playersOnly: true, appliesTo: { owner: 'self', filter: { ...creature, race: 'ガーディアン' } } } }),
   'バトルゾーンにある自分のガーディアンはすべて「セイバー：ガーディアン」を得る。(自分のガーディアンが破壊される時、かわりに「セイバー：ガーディアン」を持つクリーチャーを１体破壊してもよい)': statics({ type: 'grantReplacement', race: 'ガーディアン', replacement: { event: 'destroyed', subject: 'otherOwn', filter: { ...creature, race: 'ガーディアン' }, instead: 'destroySelf', optional: true } }),
   '進化-自分の、ハンターとエイリアンを種族に持つクリーチャー１体の上に置く。': { evolveSpec: { zones: ['battle'], count: 1, filter: { ...creature, anyOf: [{ race: 'ハンター' }, { race: 'エイリアン' }] } } },
+  // ── DMX-08 ──
+  // shortcut: マナの数字は選ばず常に3
+  'シールド・フォース(このクリーチャーをバトルゾーンに出す時、自分のシールドを１枚選んでもよい。そのシールドがシールドゾーンにある間、このクリーチャーは次の能力を得る)自分のクリーチャーは、それよりパワーの小さいクリーチャーにブロックされない。': statics({ type: 'grantKeyword', keywords: { unblockableByLowerPower: true }, appliesTo: { owner: 'self', filter: creature }, condition: { type: 'shieldForce' } }),
+  'ホーリー・フィールド(自分のシールドの数が相手以上であれば、このクリーチャーは次の能力を得る)自分の「ブロッカー」付きクリーチャーの、攻撃できない効果はすべて無効になる。(ただし、召喚酔いは無効にならない)': statics({ type: 'ignoreAttackLocks', needsBlocker: true, appliesTo: { owner: 'self', filter: creature }, condition: { type: 'compare', left: { who: 'self', zone: 'shield' }, op: '>=', right: { who: 'opponent', zone: 'shield' } } }),
+  'バトルゾーンにある自分のアンノウンとゼニス両方を種族に持つクリーチャー１体につき、この呪文を唱えるコストを最大２少なくしてもよい。ただし、コストは１より少なくならない。': statics({ type: 'costMod', amount: -2, appliesTo: SELF, perCount: { who: 'self', zone: 'battle', filter: { ...creature, race: 'アンノウン', alsoRace: 'ゼニス' } } }),
+  '自分のクリーチャーが攻撃していて、ターン中はじめてガチンコ・ジャッジに勝った時、そのクリーチャーをアンタップしてもよい。': on({ when: 'onOwnGachinkoWin', optional: true, oncePerTurn: true, effects: [{ type: 'untap', target: EVENT }] }),
+  '自分のマナゾーンのカードをタップした時、そのカードを自分の墓地に置く。': statics({ type: 'tappedManaToGrave' }),
+  '自分のマナゾーンのカードをタップする時、そのうちの好きな枚数のカードの、マナの数字を２または３にしてもよい。': statics({ type: 'manaNumber', amount: 3 }),
+  '自分の手札に加える、「ブロッカー」を持つ光または水のシールドカードはすべて、「S・トリガー」を得る。': statics({ type: 'shieldTriggerGrant', filter: { ...creature, civilizations: ['light', 'water'], hasKeyword: 'blocker' } }),
+  '自分の進化ヒューマノイドの召喚コストを最大２少なくしてもよい。ただし、コストは１より少なくならない。': statics({ type: 'costMod', amount: -2, appliesTo: { owner: 'self', filter: { ...creature, evolution: true, race: 'ヒューマノイド' } } }),
   // ── DMR-09・DMX-14 ──
   'このカードが自分のシールドゾーンに表向きであれば、自分のクリーチャーが攻撃する時、バトルゾーンにある相手のクリーチャーすべてのパワーは-1000される。': on({ when: 'onOtherAttack', who: 'self', inShield: true, effects: [{ type: 'powerMod', target: foe('all', creature), amount: -1000 }] }),
   'このカードが自分のシールドゾーンに表向きであれば、自分のターンのはじめに、バトルゾーンにある相手のクリーチャーを１体選び、タップしてもよい。': on({ when: 'onTurnStart', who: 'self', inShield: true, effects: [{ type: 'tap', target: { ...foe(1, creature), upTo: true } }] }),
