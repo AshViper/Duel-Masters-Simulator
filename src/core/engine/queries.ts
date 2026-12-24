@@ -592,6 +592,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.civilizations && !f.civilizations.some((c) => civs.includes(c))) return false;
   if (f.race && !hasRace(d, f.race)) return false;
   if (f.alsoRace && !hasRace(d, f.alsoRace)) return false;
+  if (f.ltChosenCost && !(state.lastChosen?.[0] && state.cards[state.lastChosen[0]] && d.cost < def(state, reg, state.lastChosen[0]).cost)) return false;
   if (f.races && !f.races.some((x) => d.races.some((r) => r.includes(x)))) return false;
   if (f.evolvesFromRace && !(d.type === 'evolution' && d.evolvesFrom?.race?.includes(f.evolvesFromRace))) return false;
   if (f.crossedToSource && !(source && inst.equippedTo === source)) return false;

@@ -75,6 +75,8 @@ export interface CardFilter {
   evolvesOntoSource?: boolean;
   /** race に加えて、この種族も持つ */
   alsoRace?: string;
+  /** 直前に選んだカードよりコストが小さい */
+  ltChosenCost?: boolean;
   race?: string;
   /** いずれかの種族を持つ（「AまたはB」） */
   races?: string[];
@@ -842,6 +844,8 @@ export type EffectDef =
       deckOf?: 'opponent';
       /** 条件に合うものをすべて選ぶ（選択なし） */
       pickAll?: boolean;
+      /** 見る枚数がすべて同じコストの時だけ行う */
+      onlyIfSameCost?: boolean;
       /** 選んだカードのコストの合計の上限（「コストの合計が6以下になるように好きな数選び」） */
       pickMaxTotalCost?: number;
       /** 見たカードのコストの合計がこれを超える時は、1枚も選べない */
@@ -2449,6 +2453,8 @@ export interface Keywords {
   unblockableByPowerAtMost?: number;
   /** 自分よりパワーの小さいクリーチャーにブロックされない */
   unblockableByLowerPower?: boolean;
+  /** ブレイクする時、相手の手札がなければ、そのシールドは墓地に置かれる */
+  breakToGraveIfFoeNoHand?: boolean;
   /** 条件に合うクリーチャーにブロックされない（「闇のクリーチャーにブロックされない」「パワー4000以上のクリーチャーにブロックされない」） */
   unblockableBy?: CardFilter;
   /** 条件に合うクリーチャーに攻撃されない */

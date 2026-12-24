@@ -3030,6 +3030,10 @@ export class Ctx {
               continue;
             }
           }
+          if (srcKw?.breakToGraveIfFoeNoHand && !s.players[s.cards[sh].owner].zones.hand.length) {
+            this.moveCard(sh, 'graveyard');
+            continue;
+          }
           // 「そのシールドをかわりに持ち主の山札の一番上に置く」
           if (srcKw?.shieldBreakTo === 'deckTop') {
             this.moveCard(sh, 'deck', { toTop: true });
@@ -9062,6 +9066,7 @@ export class Ctx {
 
   private lookAtTop(controller: PlayerId, source: string, e: Extract<EffectDef, { type: 'lookAtTop' }>): boolean {
     const s = this.s;
+    if (e.onlyIfSameCost && new Set(s.players[controller].zones.deck.slice(0, e.count).map((x) => def(s, this.reg, x).cost)).size !== 1) return false;
     // 「相手の山札を見る」：見る山札の持ち主
     const deckOwner = e.deckOf === 'opponent' ? other(controller) : controller;
     const deck = s.players[deckOwner].zones.deck;

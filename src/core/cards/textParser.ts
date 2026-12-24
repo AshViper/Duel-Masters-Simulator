@@ -3655,7 +3655,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       continue;
     }
     // スペース・チャージ：「自分のマナゾーンにカードが置かれた時、そのカードの文明に合うq能力を使ってもよい」。q 火：〜 の行がその能力
-    if (kind === 'creature' && /^スペース・チャージ\s*[（(]/.test(nfkc)) {
+    if (kind === 'creature' && /^スペース・チャージ\s*(?:[:：]多色)?\s*[（(]/.test(nfkc)) {
       result.parsedLines.push(rawLine);
       continue;
     }
