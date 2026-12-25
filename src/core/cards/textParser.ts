@@ -3489,7 +3489,8 @@ export function parseAbilityText(text: string, kind: 'creature' | 'spell' | 'oth
   // 公式の誤記：「次の i 能力」の行は「l」
   text = text.replace(/次の *i *能力を(?=(?:得る|与える)）\s*l )/g, '次の l 能力を');
   // 古い公式データ：能力語の後ろに、アイコン（a・l・w…）の付いた能力が同じ行に続くものは行に分ける
-  text = text.replace(/(次の *\{?([a-zA-Z]+)\}? *能力を(?:得る|与える)）)([^\n]+)/g, (_all, head: string, icon: string, tail: string) => head + tail.replace(new RegExp(`[ 　]*(?=\\{?(?:${icon}|l)\\}?[ 　]*[^\\x00-\\x7F])`, 'g'), '\n'));
+  // ただし行まるごとの定義があれば分けない
+  text = text.split('\n').map((l) => (!/能力を(?:得る|与える)）[^\n]/.test(l) || findLineDef(l, [], kind) ? l : l.replace(/(次の *\{?([a-zA-Z]+)\}? *能力を(?:得る|与える)）)([^\n]+)/g, (_all, head: string, icon: string, tail: string) => head + tail.replace(new RegExp(`[ 　]*(?=\\{?(?:${icon}|l)\\}?[ 　]*[^\\x00-\\x7F])`, 'g'), '\n')))).join('\n');
   text = text.replace(/[ 　]+(?=サバイバー（このクリーチャーが)/g, '\n');
   // 「「サイバー」と種族にあるクリーチャー」＝種族にサイバーとあるクリーチャー
   text = text.replace(/「サイバー」と種族にあるクリーチャー/g, 'サイバー');
