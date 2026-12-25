@@ -3637,7 +3637,7 @@ export class Ctx {
     }
     const replaced = task.replaced ?? [];
     const exShields = [inst.exLifeShield, ...(inst.exLifeShields ?? [])].filter((x): x is string => !!x && s.cards[x]?.zone === 'shield');
-    const reps = this.findReplacements(task.iid, task.cause, replaced, task.substitute).filter((x) => !x.ability.byOpponentEffect || (task.byPlayer !== undefined && task.byPlayer !== s.cards[task.iid].owner)).filter((x) => !x.ability.onlyTo || x.ability.onlyTo === task.to);
+    const reps = this.findReplacements(task.iid, task.cause, replaced, task.substitute, task.inBattle).filter((x) => !x.ability.byOpponentEffect || (task.byPlayer !== undefined && task.byPlayer !== s.cards[task.iid].owner)).filter((x) => !x.ability.onlyTo || x.ability.onlyTo === task.to);
     // ルール：置換効果が2つ以上ある時は、影響を受けるカードの持ち主がどれを適用するか選ぶ
     const opts = [
       ...(exShields.length ? [{ key: 'ex', label: 'EXライフ：かわりにそのシールドを墓地に置く' }] : []),
@@ -4089,7 +4089,7 @@ export class Ctx {
     return s.players[owner].zones[pay.from].filter((x) => (x !== source || pay.filter?.selfOnly) && matchFilter(s, this.reg, x, pay.filter, source, true));
   }
 
-  private findReplacements(iid: string, cause: LeaveCause, used: string[], substitute?: boolean): { source: string; ability: ReplacementAbility; key: string }[] {
+  private findReplacements(iid: string, cause: LeaveCause, used: string[], substitute?: boolean, inBattle?: boolean): { source: string; ability: ReplacementAbility; key: string }[] {
     const out: { source: string; ability: ReplacementAbility; key: string }[] = [];
     const s = this.s;
     const owner = s.cards[iid].owner;
@@ -4106,6 +4106,7 @@ export class Ctx {
         if (used.includes(key) || (ab.subject !== 'anyOther' && foes.includes(src))) continue;
         if (!!ab.fromHand !== (s.cards[src].zone === 'hand')) continue;
         if (ab.event === 'destroyed' && cause !== 'destroy') continue;
+        if (ab.inBattle && !inBattle) continue;
         if (ab.event === 'loseFromHand' || ab.event === 'lose' || ab.event === 'toGrave') continue;
         const subjectOk = ab.subject === 'self' ? src === iid : ab.subject === 'otherOwn' || ab.subject === 'anyOther' ? src !== iid : ab.subject === 'equipped' ? s.cards[src].equippedTo === iid : true;
         if (!subjectOk || !matchFilter(s, this.reg, iid, ab.filter, src)) continue;
@@ -10115,6 +10116,7 @@ export class Ctx {
         // 「自分のクリーチャーがバトルに勝った時」：他のクリーチャーと、「他の」でなければ勝ったクリーチャー自身も
         const wOwner = s.cards[e.winner].owner;
         this.triggerOthers(e.winner, 'onOtherBattleWin', wOwner);
+        this.offerHandTriggers(wOwner, (ht) => ht.when === 'ownBattleWin' && matchFilter(s, this.reg, e.winner, ht.filter), e.winner);
         this.triggerFrom(e.winner, 'onOtherBattleWin', (ab) => this.whoMatches(ab.who, wOwner, wOwner) && !ab.filter?.excludeSelf && matchFilter(s, this.reg, e.winner, ab.filter, e.winner));
         break;
       }
