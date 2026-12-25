@@ -9,6 +9,7 @@ const fromGraveToBottom = (owner: 'self' | 'opponent'): EffectDef => mv({ owner,
 const demonCommand = (more: CardFilter): TargetSpec => mine('mana', 1, { ...creature, race: 'デーモン・コマンド', ...more });
 
 export const REST_HB: LineDefs = {
+  'このクリーチャーが出た時、山札の上から１枚目を表向きにしてもよい。それが、自分のマナゾーンにあるカードの枚数以下のコストを持つドラゴンなら、出す。そうでなければ、タップしてマナゾーンに置く。': enter(may({ type: 'lookAtTop', count: 1, pickCount: 1, mustPick: true, pickFilter: { ...dragon, maxCostCount: { who: 'self', zone: 'mana' } }, pickTo: 'battle', restTo: 'mana', restTapped: true })),
   'このクリーチャーがバトルゾーンに出た時、自分の山札の上から１枚目を墓地に置く。その後、D２フィールドを１枚またはクリーチャーを１体、自分の墓地から手札に戻してもよい。': enter({ type: 'deckTopTo', count: 1, to: 'graveyard' }, mv(mine('graveyard', 1, { anyOf: [creature, { typeLabelIncludes: 'D2フィールド' }] }, { upTo: true }), 'hand')),
   'エイリアンを自分の墓地から召喚してもよい。': statics({ type: 'summonFromZone', zone: 'graveyard', filter: { ...creature, race: 'エイリアン' } }),
   'このクリーチャーが出た時、相手のクリーチャーを１体選び、持ち主のマナゾーンに置く。その後、自分のマナゾーンにあるカードの枚数以下のコストを持つ、名前に《ボルシャック》とあるドラゴンを１体、自分のマナゾーンから出してもよい。': enter(mv(foe(1, creature), 'mana'), mv(mine('mana', 1, { ...bolshack, maxCostCount: { who: 'self', zone: 'mana' } }, { upTo: true }), 'battle')),
