@@ -1124,6 +1124,10 @@ export type EffectDef =
   | { type: 'lookAtHand' }
   /** エレメントを1つ選び、持ち主の山札に混ぜて上1枚を表向きにする。エレメントなら出し、違えば山札の下へ */
   | { type: 'shuffleElement' }
+  /** 山札の上から同じ名前のカードが2枚出るまで表向きにし、その2枚を手札に加えてシャッフルする */
+  | { type: 'revealUntilPair' }
+  /** 各プレイヤーは exceptRace 以外のクリーチャーをすべて山札に加えてシャッフルし、1体につき1枚引く（moved はエンジン内部用） */
+  | { type: 'shuffleInAndDraw'; exceptRace: string; moved?: string[] }
   /** このクリーチャーは、次の自分のターンのはじめにアンタップしない */
   | { type: 'skipNextUntap'; target?: TargetSpec }
   /** 自分のシールドゾーンの表向きのカード（束の下も）を count 枚選んで裏向きにする */
@@ -1547,6 +1551,8 @@ export interface TriggeredAbility {
   ifLosing?: boolean;
   /** 「各ターン、はじめてカードが自分のシールドゾーンに置かれた時」 */
   firstShieldOfTurn?: boolean;
+  /** onManaPut：手札以外から置かれた時だけ */
+  notFromHand?: boolean;
   /** onDiscard：相手の呪文か能力で捨てられた時だけ */
   byFoe?: boolean;
   /** 引いたプレイヤー自身のターンの、最初のドローの時だけ（onDraw） */
@@ -2190,6 +2196,8 @@ export interface Keywords {
   attackOnly?: CardFilter;
   /** 指定以外のクリーチャーは攻撃できない（プレイヤーは攻撃できる） */
   creatureTargetOnly?: CardFilter;
+  /** 可能なら、条件に合う相手のクリーチャーを攻撃する（攻撃できるものがいる時は攻撃先をそれに限る） */
+  attackPreferred?: CardFilter;
   /** 可能なら、パワーがこの数以下のクリーチャーを攻撃する */
   attackPowerAtMostIfAble?: number;
   /** バトルゾーンか墓地にある間、すべての文明を持つ */

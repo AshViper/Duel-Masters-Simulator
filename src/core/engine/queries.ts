@@ -1588,6 +1588,8 @@ function attackTargetsImpl(state: GameState, reg: CardRegistry, player: PlayerId
     // マッハファイター：出たターンはアンタップのクリーチャーも攻撃できる（スピードアタッカーを持っていても）
     if (state.cards[t].tapped || (state.cards[t].attackOpen?.turn === state.turn && state.cards[t].attackOpen?.except !== iid) || kw.attackUntapped || (kw.attackUntappedFilter && matchFilter(state, reg, t, kw.attackUntappedFilter, iid)) || keywords(state, reg, t).attackableUntapped || (kw.attackUntappedMatch && matchFilter(state, reg, t, kw.attackUntappedMatch, iid)) || (kw.attackUntappedMinPower !== undefined && power(state, reg, t) >= kw.attackUntappedMinPower) || kw.attackUntappedCivs?.some((civ) => def(state, reg, t).civilizations.includes(civ)) || machOnly || (kw.machFighter && state.cards[iid].enteredTurn === state.turn) || (kw.attackUntappedCrossed && gearsOn(state, reg, t).length)) out.push({ kind: 'creature', iid: t });
   }
+  const preferred = kw.attackPreferred ? out.filter((t) => t.kind === 'creature' && matchFilter(state, reg, t.iid, kw.attackPreferred!)) : [];
+  if (preferred.length) return preferred;
   // 「相手のクリーチャーが攻撃するなら、可能ならこのクリーチャーを攻撃する」：攻撃できるなら攻撃先はそれに限られる
   const firstAttack = (state.players[player].attacksThisTurn ?? 0) === 0;
   const lures = out.filter((t) => t.kind === 'creature' && (keywords(state, reg, t.iid).attackLure || (firstAttack && keywords(state, reg, t.iid).attackLureFirst)));

@@ -7731,6 +7731,39 @@ export class Ctx {
         this.log(`${picked.map((x) => this.name(x)).join('・')} を表向きにした`, controller);
         return false;
       }
+      case 'revealUntilPair': {
+        const shown: string[] = [];
+        let pair: string[] = [];
+        for (const x of [...s.players[controller].zones.deck].reverse()) {
+          const same = shown.find((y) => def(s, this.reg, y).name === def(s, this.reg, x).name);
+          shown.push(x);
+          if (same) {
+            pair = [same, x];
+            break;
+          }
+        }
+        this.log(`山札の上から表向きにした：${shown.map((x) => this.name(x)).join('、')}`, controller);
+        for (const x of pair) this.moveCard(x, 'hand');
+        this.shuffle(controller);
+        return false;
+      }
+      case 'shuffleInAndDraw': {
+        if (!e.moved) {
+          const moved = ([controller, other(controller)] as PlayerId[])
+            .flatMap((p) => battleCards(s, this.reg, p))
+            .filter((x) => !matchFilter(s, this.reg, x, { race: e.exceptRace }));
+          if (moved.length)
+            this.insertFront(...this.effectTasks(controller, source, [{ type: 'move', target: { owner: 'any', zone: 'battle', count: 'all', iids: moved }, to: 'deckBottom' }, { ...e, moved }]));
+          return false;
+        }
+        for (const p of [s.activePlayer, other(s.activePlayer)]) {
+          const n = e.moved.filter((x) => s.cards[x]?.owner === p && s.cards[x].zone === 'deck').length;
+          if (!n) continue;
+          this.shuffle(p);
+          this.draw(p, n);
+        }
+        return false;
+      }
       case 'deckSameNameForChosen': {
         const names = (s.lastChosen ?? []).map((x) => def(s, this.reg, x).name);
         this.insertFront(...this.effectTasks(controller, source, [...names.map((nm): EffectDef => ({ type: 'move', target: { owner: 'self', zone: 'deck', count: 1, upTo: true, filter: { nameEquals: nm, cardType: 'creature' } }, to: 'battle' })), { type: 'shuffleDeck' }]));
@@ -10115,9 +10148,9 @@ export class Ctx {
         // スペース・チャージ：「自分のマナゾーンにカードが置かれた時、そのカードの文明に合うq能力を使ってもよい」
         if (e.to === 'mana' && e.from !== 'mana' && s.cards[e.iid]?.zone === 'mana') {
           const owner = s.cards[e.iid].owner;
-          for (const b of [...s.players[owner].zones.battle]) this.triggerFrom(b, 'onManaPut', (ab) => !ab.foeNonHand && ab.who !== 'opponent' && (!ab.movedFrom || ab.movedFrom === e.from) && matchFilter(s, this.reg, e.iid, ab.filter, b), e.iid);
+          for (const b of [...s.players[owner].zones.battle]) this.triggerFrom(b, 'onManaPut', (ab) => !ab.foeNonHand && ab.who !== 'opponent' && !(ab.notFromHand && e.from === 'hand') && (!ab.movedFrom || ab.movedFrom === e.from) && matchFilter(s, this.reg, e.iid, ab.filter, b), e.iid);
           if (e.from !== 'hand') for (const b of [...s.players[other(owner)].zones.battle]) this.triggerFrom(b, 'onManaPut', (ab) => !!ab.foeNonHand, e.iid);
-          for (const b of [...s.players[other(owner)].zones.battle]) this.triggerFrom(b, 'onManaPut', (ab) => ab.who === 'opponent' && (!ab.movedFrom || ab.movedFrom === e.from) && matchFilter(s, this.reg, e.iid, ab.filter, b), e.iid);
+          for (const b of [...s.players[other(owner)].zones.battle]) this.triggerFrom(b, 'onManaPut', (ab) => ab.who === 'opponent' && !(ab.notFromHand && e.from === 'hand') && (!ab.movedFrom || ab.movedFrom === e.from) && matchFilter(s, this.reg, e.iid, ab.filter, b), e.iid);
         }
         break;
       case 'CREATURE_LEFT': {
