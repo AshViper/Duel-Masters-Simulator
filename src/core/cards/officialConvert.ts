@@ -95,6 +95,12 @@ function manualEffectCount(abilities: ParsedAbilities['abilities'], only: (text:
 
 /** 公式サイトに呪文側のデータ（コスト・文明・本文）がないツインパクトを、カードの印刷どおりに補う（呪文名で引く） */
 export const MISSING_TWIN_SPELLS: Record<string, Omit<TwinSide, 'name'>> = {
+  // 《ハヤブサノ裁徒Z》の DMBD07 版は呪文面が空。別の版（DMEX02・DMEX08）の文で補う
+  'ヒーリン・マスカラス': {
+    cost: 5,
+    civilizations: ['light'],
+    text: 'カードを1枚引き、その後、自分の手札を1枚裏向きのまま、新しいシールドとして自分のシールドゾーンに置く。',
+  },
   'ツインパクト・マップ': {
     cost: 1,
     civilizations: ['nature'],

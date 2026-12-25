@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-25
 ---
-# コード地図（315ファイル）
+# コード地図（316ファイル）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -49,6 +49,7 @@ generated: 2026-12-25
 | `src/core/cards/cards.diagnose.test.ts` | 23 | 手動の能力の診断（diagnoseManualLine） |  |
 | `src/core/cards/cards.engine.test.ts` | 3568 | engineMore / 読み取り / エンジンで動く / 別のコストでの使い方 | [[codemap/src-core-cards-cards.engine.test\|地図]] |
 | `src/core/cards/cards.hardF.test.ts` | 367 | officialHardF | [[codemap/src-core-cards-cards.hardF.test\|地図]] |
+| `src/core/cards/cards.hayabusa.test.ts` | 12 | 呪文面が公式データに無いツインパクト |  |
 | `src/core/cards/cards.kizunaP.test.ts` | 16 | キズナ（公式の表記） |  |
 | `src/core/cards/cards.lastD.test.ts` | 462 | officialLastD | [[codemap/src-core-cards-cards.lastD.test\|地図]] |
 | `src/core/cards/cards.lastE.test.ts` | 288 | officialLastE | [[codemap/src-core-cards-cards.lastE.test\|地図]] |
@@ -166,7 +167,7 @@ generated: 2026-12-25
 | `src/core/cards/lineDefs.ts` | 1525 | 能力の文ごとの効果定義。 | [[codemap/src-core-cards-lineDefs\|地図]] |
 | `src/core/cards/linePatterns.ts` | 1264 | 能力の文の「形」ごとの効果定義。lineDefs が1文ずつの定義なのに対し、こちらは枚数・コスト・文明・種族を文から取る。 | [[codemap/src-core-cards-linePatterns\|地図]] |
 | `src/core/cards/officialClassic.ts` | 1089 | 初期の商品（DM-01〜）の古い言い回し。ほかの読み方で読めない行だけに使う（textParser の parseAbilityText・findLineDef）。 | [[codemap/src-core-cards-officialClassic\|地図]] |
-| `src/core/cards/officialConvert.ts` | 539 | 公式カード検索の詳細（OfficialCardDetail）を、デッキ構築・対戦で使うカード定義に変換する。 | [[codemap/src-core-cards-officialConvert\|地図]] |
+| `src/core/cards/officialConvert.ts` | 545 | 公式カード検索の詳細（OfficialCardDetail）を、デッキ構築・対戦で使うカード定義に変換する。 | [[codemap/src-core-cards-officialConvert\|地図]] |
 | `src/core/cards/officialHardF.ts` | 86 | 手動が残っていた公式カードの難しい文（F）。キーは文そのまま（lineDefKey は呼ばれる時に作る） |  |
 | `src/core/cards/officialLastD.ts` | 149 | 手動が残っていた公式カードの文（3回目の担当分）。キーは文そのまま（lineDefKey は呼ばれる時に作る） |  |
 | `src/core/cards/officialLastE.ts` | 103 | 手動が残っていた公式カードの文（最後の難しい分）。キーは文そのまま（lineDefKey は呼ばれる時に作る） |  |
