@@ -2836,6 +2836,9 @@ export class Ctx {
           }
           chosen = r.selected ?? [];
         }
+        // 《焔の下の力持ち ワーゲン》：攻撃のブレイクには、表向きのこのシールドが含まれる
+        const lure = task.byAttack ? breakable.filter((x) => s.cards[x].faceUp && def(s, this.reg, x).keywords?.shieldLure && !chosen.includes(x)) : [];
+        if (lure.length && chosen.length) chosen = [...lure, ...chosen].slice(0, chosen.length);
         if (s.cards[task.source] && s.cards[task.source].owner !== task.defender && chosen.length && !s.usedThisTurn?.includes(`firstbreak:${task.defender}`)) {
           (s.usedThisTurn ??= []).push(`firstbreak:${task.defender}`);
           if (activeStatics(s, this.reg).some((a) => a.static.type === 'firstBreakLightTrigger' && a.controller === task.defender))

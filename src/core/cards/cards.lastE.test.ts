@@ -141,6 +141,9 @@ describe('officialLastE', () => {
     const w = put(s, 1, C.wagen.id, 'shield');
     s.cards[w].faceUp = true;
     expect(attackTargets(s, reg, 0, a).map((t) => t.kind)).toEqual(['player']);
+    const other = put(s, 1, T.weak.id, 'shield');
+    const r = settle(act(s, { type: 'ATTACK', player: 0, attacker: a, target: { kind: 'player' } }), (p) => ids(p, other));
+    expect([zone(r, w), zone(r, other)]).toEqual(['hand', 'shield']);
   });
   it('フューチャー：山札にある間だけ光が足される', () => {
     const s = newGame();
