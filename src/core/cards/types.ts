@@ -226,7 +226,7 @@ export interface CardFilter {
    * 誘発の原因になったカードと比べる（「こうして捨てたカード以下のコストの」「それよりパワーの小さい」）。
    * エンジンが誘発の時に maxCost / maxPower に置き換える（置き換えられなければ何にも合わない）
    */
-  subjectRel?: { stat: 'cost' | 'power'; cmp: 'le' | 'lt' | 'oneLess' | 'eq' };
+  subjectRel?: { stat: 'cost' | 'power'; cmp: 'le' | 'lt' | 'oneLess' | 'oneMore' | 'eq' };
   /** 誘発の原因になったクリーチャーと同じ種族を持つ（エンジンが races に置き換える） */
   sameRaceAsSubject?: boolean;
   /** エンジン内部用：このカードは除く */
@@ -820,7 +820,7 @@ export type EffectDef =
   | { type: 'putSelfIntoBattle' }
   /** 手札を見ないで選んで捨てさせる（self: 自分の手札を相手に選ばせる。perChosen: 直前に選んだ（捨てた）カード1枚につき count 枚） */
   /** to: deckBottom なら捨てずに山札の下に置く（「相手はそれを見せて、山札の下に置く」） */
-  | { type: 'discardRandom'; count: number; self?: boolean; perChosen?: boolean; to?: 'deckBottom' | 'mana'; /** 捨てたカードが直前に選んだ（動かした）カードと同じ名前なら行う */ sameNameThen?: EffectDef[] }
+  | { type: 'discardRandom'; count: number; self?: boolean; /** 捨てたカードを、後の文の「そのカード」にする */ remember?: boolean; perChosen?: boolean; to?: 'deckBottom' | 'mana'; /** 捨てたカードが直前に選んだ（動かした）カードと同じ名前なら行う */ sameNameThen?: EffectDef[] }
   /** 山札の上から count 枚を見て、条件に合うものを pickCount 枚まで pickTo へ。残りは restTo へ */
   | {
       type: 'lookAtTop';
@@ -1841,7 +1841,7 @@ export type StaticAbility = (
   /** 相手のカードの効果で相手がシールドゾーンに置くカードは、かわりに墓地へ */
   | { type: 'shieldInstead'; who: 'opponent' }
   /** 相手の墓地のカードは墓地を離れない */
-  | { type: 'graveLocked'; who: 'opponent' }
+  | { type: 'graveLocked'; who: 'opponent' | 'both' }
   /** 相手は墓地から呪文を唱えられない */
   /** 自分のマナゾーンのカードは、相手によって墓地に置かれるかわりにとどまる */
   | { type: 'manaStays' }

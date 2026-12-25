@@ -3344,7 +3344,7 @@ export function splitAbilityLines(text: string): { line: string; options: string
     .replace(/次の\s*t\s*能力/g, '次の能力')
     .replace(/(^|\n|。)[ \t　]*t[ \t　]*(?=バトルゾーン)/g, '$1')
     // 公式データに残ったふりがなの印「覚醒 (ruby:サイキック)リンク」
-    .replace(/\s*[(（]ruby:[^()（）]*[)）]\s*/g, '')
+    .replace(/\s*[(（](?:ruby|ルビ)[:：][^()（）]*[)）]\s*/g, '')
     // 「その後、こうして山札の下に置かれたカードの枚数…」は前の行の続き（分けると枚数が分からない）
     .replace(/。\s*\n+(?=その後、こうして山札の下に)/g, "。")
     // 「（…選んだカード4枚につき、このクリーチャーの能力を使う）」：次の行がその能力（記号のない古い書式）
@@ -3357,6 +3357,9 @@ export function splitAbilityLines(text: string): { line: string; options: string
       const n = end < 0 ? lines.length : end;
       return `${head}{l}能力を得る)\n${lines.map((l, i) => (i < n ? `{l} ${l}` : l)).join('\n')}`;
     })
+    // 「キズナ（補足説明）P本文」「本文。xB本文」：能力の印が前の文に続けて書かれている
+    .replace(/(キズナ[^\n]*?[)）])[ \t　]*(?=P[^a-zA-Z\s])/g, '$1\n')
+    .replace(/。[ \t　]*(?=xB[^a-zA-Z])/g, '。\n')
     .split(/\n+|\*{2,}|(?<=[)）])\s*(?=[^\s、。()（）:：]{1,12}[:：])/)
     .map((x) => x.trim())
     .filter(Boolean);
@@ -3625,20 +3628,25 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       continue;
     }
     // キズナ：「このクリーチャーが出た時、自分のクリーチャーの[P]能力を1つ使う」。[P] で始まる行がその能力
-    if (kind === 'creature' && /^キズナ\s*[（(]このクリーチャーが(?:バトルゾーンに)?出た時、自分のクリーチャー(?:[1１]体)?の(?:\[P\]|P)能力を(?:[1１]つ)?使う[）)]$/.test(nfkc)) {
+    if (kind === 'creature' && /^キズナ\s*[（(]このクリーチャーが(?:バトルゾーンに)?出た時、自分のクリーチャー(?:[1１]体)?の(?:\[P\]|P|o[PB])\s*能力を(?:[1１]つ)?使う[）)]$/.test(nfkc)) {
       result.abilities.push({ when: 'onSummon', effects: [{ type: 'useAbilityOf', target: { owner: 'self', zone: 'battle', count: 1, filter: { hasAbilityWhen: 'onLabelP' } }, when: 'onLabelP' }] });
       result.parsedLines.push(rawLine);
       continue;
     }
-    if (kind === 'creature' && /^キズナプラス\s*[（(].*このクリーチャーと自分の他のクリーチャー[1１]体のP\s*能力を使う[）)]$/.test(nfkc)) {
+    if (kind === 'creature' && /^キズナプラス\s*[（(].*このクリーチャーと自分の他のクリーチャー[1１]体の\s*(?:P|o[PB])\s*能力を使う[）)]$/.test(nfkc)) {
       const use = (self: boolean): EffectDef => ({ type: 'useAbilityOf', target: { owner: 'self', zone: 'battle', count: 1, filter: { hasAbilityWhen: 'onLabelP', ...(self ? { selfOnly: true } : { excludeSelf: true }) } }, when: 'onLabelP' });
       result.abilities.push({ when: 'onAttack', condition: { type: 'compare', left: { who: 'self', zone: 'under' }, op: '>=', right: 1 }, effects: [{ type: 'optional', effects: [{ type: 'discardUnder', count: 1 }, use(true), use(false)] }] });
       result.parsedLines.push(rawLine);
       continue;
     }
-    const pM = kind === 'creature' && !options.length ? nfkc.match((/キズナ|[PＰ]\s*能力/.test(text) ? /^(?:\[P\]|P(?![a-zA-Z0-9]))\s*([\s\S]+)$/ : /^\[P\]\s*([\s\S]+)$/)) : null;
+    if (kind === 'creature' && /^キズナコンプ\s*[（(]このクリーチャーが攻撃する時、好きな数の自分のクリーチャーの\s*P\s*能力を使う[）)]$/.test(nfkc)) {
+      result.abilities.push({ when: 'onAttack', effects: [{ type: 'useAbilityOf', target: { owner: 'self', zone: 'battle', count: 99, upTo: true, filter: { hasAbilityWhen: 'onLabelP' } }, when: 'onLabelP' }] });
+      result.parsedLines.push(rawLine);
+      continue;
+    }
+    const pM = kind === 'creature' && !options.length ? nfkc.match((/キズナ|[PＰ]\s*能力/.test(text) ? /^(?:\[P\]|o[PB](?![a-zA-Z0-9])|P(?![a-zA-Z0-9]))\s*([\s\S]+)$/ : /^\[P\]\s*([\s\S]+)$/)) : null;
     if (pM) {
-      const effects = parseOverloadBody(pM[1], options);
+      const effects = findLineDef(pM[1], options, kind)?.abilities?.[0].effects ?? parseOverloadBody(pM[1], options);
       if (effects) {
         result.abilities.push({ when: 'onLabelP', effects });
         result.parsedLines.push(rawLine);
@@ -3783,8 +3791,10 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
     }
     // 条件つきの能力のアイコン：{S} サバイバー、{x+} S・トリガー・プラス、{xB} スーパー・S・トリガー
     // （アイコンが文字になって「xB次の自分のターンの〜」のように本文の頭に付いていることもある）
-    const iconM = rawLine.normalize('NFKC').trim().match(/^(?:\{(S|x\+|xB)\}|(x\+|xB)(?=[^\x00-\x7F])|o(S)(?=\s|[^\x00-\x7F]))\s*([\s\S]*)$/);
-    const icon = iconM ? [iconM[0], iconM[1] ?? iconM[2] ?? iconM[3], iconM[4]] : null;
+    const iconM = rawLine.normalize('NFKC').trim().match(/^(?:\{(S|x\+|xB)\}|(x\+|xB)(?=\s*[^\x00-\x7F])|o(S)(?=\s|[^\x00-\x7F]))\s*([\s\S]*)$/)
+      // 「oB」はスーパー・S・トリガーのアイコン。キズナのあるカードでは「oB」「oP」はキズナの能力の印
+      ?? (/キズナ/.test(text) ? null : rawLine.normalize('NFKC').trim().match(/^()()()o(B)(?=\s|[^\x00-\x7F])\s*([\s\S]*)$/));
+    const icon = iconM ? [iconM[0], iconM.length > 5 ? 'xB' : iconM[1] ?? iconM[2] ?? iconM[3], iconM[iconM.length - 1]] : null;
     const line = icon ? modernWording(icon[2]) : rawLine;
     const t = stripIcons(normalizeText(line));
     // 補足説明（カッコ書き）だけの行は能力ではない
@@ -3871,7 +3881,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
     if (icon) {
       let tmp = empty();
       const key = [rawLine, ...options.map((o) => `▶${o}`)].join('\n');
-      const lineDef = findLineDef(line, options, kind);
+      const lineDef = findLineDef(icon[2], options, kind) ?? findLineDef(line, options, kind);
       if (lineDef?.abilities) tmp.abilities = lineDef.abilities;
       let ok = !!lineDef?.abilities || applyKeywordLine(line, tmp.keywords) || parseLine(line, options, kind, tmp);
       if (!ok) {

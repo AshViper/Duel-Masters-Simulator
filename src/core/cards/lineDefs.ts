@@ -2,6 +2,9 @@
 // 能力テキストの読み取り（textParser）が読めない文に、エンジンの部品（EffectDef など）で書いた定義を持たせる。
 // キーはカードに書かれた能力の文（1つの能力。選択肢は「▶」でつなぐ）。全角・半角、空白、カッコの補足説明の違いは無視して照合する。
 // 同じ文を持つカードすべてに効く。読み取りより優先するので、読み取りが間違う文の直しにも使える。
+import { REST_RP01 } from './officialRestRP01';
+import { REST_RP04 } from './officialRestRP04';
+import { REST_RP20 } from './officialRestRP20';
 import { REST_C } from './officialRestC';
 import { REST_F } from './officialRestF';
 import { REST_G } from './officialRestG';
@@ -192,6 +195,9 @@ export const BUILT_IN_LINE_DEFS: LineDefs = {
   ...REST_EX02,
   ...REST_EX01,
   ...REST_EXM,
+  ...REST_RP01,
+  ...REST_RP04,
+  ...REST_RP20,
   'このクリーチャーの攻撃の終わりに、自分のマナゾーンにあるカードの枚数よりコストが小さい、進化ではないクリーチャーを1体、自分のマナゾーンから出してもよい。': {
     note: '轟腕のR ダグラジャパニカン',
     abilities: [

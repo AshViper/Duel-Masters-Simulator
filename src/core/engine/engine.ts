@@ -297,6 +297,7 @@ function bindSubjectFilters<T>(x: T, subjectDef: CardDefinition | undefined, sub
       const v = subjectRel.stat === 'cost' ? subjectDef.cost : subjectPower;
       const lim = subjectRel.cmp === 'lt' ? v - 1 : v;
       if (subjectRel.cmp === 'oneLess') out.minCost = out.maxCost = v - 1;
+      else if (subjectRel.cmp === 'oneMore') out.minCost = out.maxCost = v + 1;
       else if (subjectRel.cmp === 'eq') {
         if (subjectRel.stat === 'cost') out.minCost = out.maxCost = v;
         else out.minPower = out.maxPower = v;
@@ -4610,6 +4611,7 @@ export class Ctx {
           this.log(`${s.players[who].name} の手札から ${this.name(pick)} を捨てさせた`, controller);
           this.emit({ type: 'CARD_DISCARDED', player: who, iid: pick, by: { player: controller, source } });
         }
+        if (e.remember) s.lastChosen = picked;
         // 「その捨てたカードが手札に戻したクリーチャーと同じ名前なら」
         if (e.sameNameThen) {
           const names = new Set((s.lastChosen ?? []).filter((x) => s.cards[x]).map((x) => def(s, this.reg, x).name));
@@ -10370,9 +10372,9 @@ export class Ctx {
     // 「相手は自身の山札から手札以外のゾーンにカードを置けない」
     if (from === 'deck' && to !== 'deck' && to !== 'hand' && activeStatics(s, this.reg).some((a) => a.static.type === 'deckOnlyToHand' && (a.static.both || a.controller !== inst.owner))) return;
     // 「自分の墓地にカードが置かれる時、かわりに超次元ゾーンに置く」
-    if (from === 'graveyard' && to !== 'graveyard' && activeStatics(s, this.reg).some((a) => a.static.type === 'graveLocked' && a.controller !== inst.owner)) return;
+    if (from === 'graveyard' && to !== 'graveyard' && activeStatics(s, this.reg).some((a) => a.static.type === 'graveLocked' && (a.static.who === 'both' || a.controller !== inst.owner))) return;
     if (to === 'hyperspatial' && activeStatics(s, this.reg).some((a) => a.static.type === 'noHyperspatial' && a.controller === inst.owner && matchFilter(s, this.reg, iid, a.static.filter, a.source))) return;
-    if (from === 'graveyard' && to !== 'graveyard' && activeStatics(s, this.reg).some((a) => a.static.type === 'graveLocked' && a.controller !== inst.owner)) return;
+    if (from === 'graveyard' && to !== 'graveyard' && activeStatics(s, this.reg).some((a) => a.static.type === 'graveLocked' && (a.static.who === 'both' || a.controller !== inst.owner))) return;
     if (to === 'hyperspatial' && activeStatics(s, this.reg).some((a) => a.static.type === 'noHyperspatial' && a.controller === inst.owner && matchFilter(s, this.reg, iid, a.static.filter, a.source))) return;
     // 《ザビ・ポリマ》：相手の効果で相手自身のカードがシールドに置かれるなら墓地へ
     if (to === 'shield' && this.acting === inst.owner && activeStatics(s, this.reg).some((a) => a.static.type === 'shieldInstead' && a.controller !== inst.owner)) to = 'graveyard';
