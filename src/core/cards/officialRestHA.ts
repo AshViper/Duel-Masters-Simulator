@@ -26,7 +26,6 @@ export const REST_HA: LineDefs = {
   'このようにして闇のサイキック・クリーチャーをバトルゾーンに出した場合、バトルゾーンにある相手のクリーチャーを１体選ぶ。そのクリーチャーは、次の相手のターン、可能であれば攻撃する。': cast(when({ type: 'chosenMatches', any: true, filter: psychicDark }, [{ type: 'choose', target: foe(1, creature) }, { type: 'grantKeyword', target: that('battle'), keywords: { mustAttack: true }, untilNextTurn: true }])),
   // 「クリーチャーを」の後で行が割れている公式の表記。2行目は1行目にまとめて読む
   'このクリーチャーがバトルに勝った時、コスト７以下のクリーチャーを': on({ when: 'onBattleWin', effects: [may(mv(mine('mana', 1, { ...creature, maxCost: 7 }), 'battle'))] }),
-  '１体、自分のマナゾーンから出してもよい。': {},
   'メテオバーン-このクリーチャーが攻撃する時、このクリーチャーの下にあるカードをすべて自分の手札に加え、その後、自分の山札の上から１枚目をすべてのプレイヤーに見せる。それがクリーチャーであれば、このクリーチャーの下に置いてもよい。': on(emptyUnderThenTop),
   'メテオバーン：このクリーチャーが攻撃する時、このクリーチャーの下にあるカードを好きな数選び墓地に置いてもよい。こうして墓地に置いたカード１枚につき、相手の手札から１枚見ないで選ぶ。相手はそれを見せてから、自身の山札の下に置く。': on(underToFoeHand),
   'このクリーチャーが破壊された時、このクリーチャーの下にあったクリーチャーをすべて、墓地からバトルゾーンに出してもよい。': on({ when: 'onDestroyed', effects: [may(mv(revive({}), 'battle'))] }),

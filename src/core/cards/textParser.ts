@@ -3365,6 +3365,8 @@ export function splitAbilityLines(text: string): { line: string; options: string
     .replace(/(枚につき、このクリーチャーの能力を使う[)）])\s*\n+/g, '$1 ')
     // 「タップして次の能力を使ってもよい。　本文」：本文が同じ行に続いている
     .replace(/(タップして次の\s*能力を使ってもよい。)[ \t　]*(?=\S)/g, '$1\n')
+    // 「コスト7以下のクリーチャーを（空行）1体、自分のマナゾーンから…」：公式データが文の途中で改行している
+    .replace(/を[ \t　]*\n+(?=[１1]体、)/g, 'を')
     .replace(OLD_SHIELD_FORCE, (_, head: string, body: string) => {
       const lines = body.split(/\n+/);
       const end = lines.findIndex((l) => !/^\s*この/.test(l));
