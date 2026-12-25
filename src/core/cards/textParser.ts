@@ -3392,6 +3392,11 @@ export function splitAbilityLines(text: string): { line: string; options: string
       last.options.push(raw);
       continue;
     }
+    // 「次の能力を3回行う。」の次の行に、▶ の記号なしで能力がある再録
+    if (last && !last.options.length && /次の能力を\d回行う。?$/.test(last.line.normalize('NFKC').trim()) && /^相手の/.test(raw)) {
+      last.options.push(raw);
+      continue;
+    }
     // 「→」：古い書式の選択肢（「次の中から2回選ぶ。」の後の行）
     const arrow = /^→/.test(raw.normalize('NFKC').trim()) && !!last && (last.options.length > 0 || /選(?:ぶ|んでもよい)。?(?:[(（][^()（）]*[)）])?$/.test(last.line.normalize('NFKC').trim()));
     if ((/^[▶►■・▼▽]/.test(raw.normalize('NFKC').replace(/[︎️]/g, '').trim()) || arrow) && last) {
