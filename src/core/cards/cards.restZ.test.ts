@@ -15,6 +15,9 @@ const { T, put, cast, setup, attack } = harness({
   cost5: c('ご', [], { cost: '5' }),
   scratch: spell('すくらっち', L('それ以外なら、手札に加える')),
   techno: spell('てくの', L('裏向きにしてマナゾーンに')),
+  reactor: c('りあく', [L('上から２枚目に置く')]),
+  storm: spell('すとーむ', L('表向きのまま山札の上に')),
+  wed: c('うぇでぃんぐ', [L('合計４枚選び')]),
   zen: c('ぜにす', [], { race: 'ゼニス', cost: '11' }),
 });
 
@@ -51,5 +54,26 @@ describe('officialRestZ', () => {
     const t = setup();
     const r = cast(t, T.techno.id);
     expect(r.players[0].zones.deck.length).toBe(t.players[0].zones.deck.length - 1);
+  });
+  it('手札を山札の上から2枚目に置く', () => {
+    const s = setup();
+    s.players[0].zones.hand = [];
+    const a = put(s, 0, T.small.id, 'hand');
+    const r = cast(s, T.reactor.id);
+    expect(r.players[0].zones.deck.at(-2)).toBe(a);
+  });
+  it('山札の上に置いて戻し、シールドを1つブレイクする', () => {
+    const s = setup();
+    const a = put(s, 0, T.small.id, 'battle');
+    put(s, 1, T.big.id, 'shield');
+    const r = cast(s, T.storm.id);
+    expect(r.cards[a].zone).toBe('battle');
+    expect(r.players[1].zones.shield.length).toBe(0);
+  });
+  it('相手は4枚をシールドにする', () => {
+    const s = setup();
+    for (let i = 0; i < 4; i++) put(s, 1, T.small.id, 'battle');
+    const r = cast(s, T.wed.id);
+    expect(r.players[1].zones.shield.length).toBe(4);
   });
 });
