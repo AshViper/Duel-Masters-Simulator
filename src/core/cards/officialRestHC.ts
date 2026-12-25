@@ -1,29 +1,19 @@
-import { statics, on, cast, count, creature, dragon, foe, mine, mv, may, when, EVENT } from './officialRestX';
+import { statics, on, cast, count, creature, dragon, foe, mine, mv, may, when } from './officialRestX';
 import type { LineDefs } from './lineDefs';
-import type { CardFilter, EffectDef, TriggeredAbility } from './types';
+import type { CardFilter, TriggeredAbility } from './types';
 
 /** 手動の文のうち、今ある部品（小さな条件の追加まで）で書けるもの。
- *  3面ドラグハートの龍解と3面目の文は、3面目を持てないので手動のまま */
+ *  3面ドラグハートの龍解と3面目の文は、3面目を持てない（読まれない）ので定義しない */
 const summonedFromHand = (more: CardFilter): TriggeredAbility => ({ when: 'onOtherSummon', who: 'self', filter: creature, condition: { type: 'entry', summoned: true, from: ['hand'] }, optional: true, effects: [mv(mine('mana', 1, more), 'battle')] });
 const nature: CardFilter = { ...creature, civilization: 'nature' };
 const dragonOrHumanoid: CardFilter = { ...creature, nonEvolution: true, anyOf: [dragon, { race: 'ヒューマノイド' }] };
 /** 「それがXなら pickTo に、それ以外なら山札の下に」 */
 const equippedPeek = (pickFilter: CardFilter, pickTo: 'hand' | 'battle'): LineDefs[string] =>
   on({ when: 'onAttack', viaEquip: true, optional: true, effects: [{ type: 'lookAtTop', count: 1, pickCount: 1, mustPick: true, pickFilter, pickTo, restTo: 'deckBottom' }] });
-const batorai: EffectDef = {
-  type: 'revealMatching',
-  count: 3,
-  filter: dragonOrHumanoid,
-  to: 'battle',
-  allThen: { filter: dragon, effects: [{ type: 'turnStatic', static: { type: 'grantKeyword', keywords: { speedAttacker: true }, appliesTo: { owner: 'self', filter: creature } } }] },
-};
-
 export const REST_HC: LineDefs = {
   'クリーチャーが自分の手札から召喚によって出た時、自然のコスト５以下のクリーチャーを１体、自分のマナゾーンから出してもよい。': on(summonedFromHand({ ...nature, maxCost: 5 })),
   'これを装備したクリーチャーが攻撃する時、自分の山札の上から１枚目を表向きにしてもよい。それが進化ではないドラゴンまたは進化ではないドラグナーなら、手札に加える。それ以外なら、山札の下に置く。': equippedPeek({ ...creature, nonEvolution: true, anyOf: [dragon, { race: 'ドラグナー' }] }, 'hand'),
   'これを装備したクリーチャーが攻撃する時、自分の山札の上から１枚を表向きにしてもよい。それが進化ではない、ドラゴンまたはヒューマノイドなら出す。それ以外なら、山札の下に置く。': equippedPeek(dragonOrHumanoid, 'battle'),
-  'このクリーチャーが攻撃する時、自分の山札の上から３枚を表向きにする。その中から進化ではない、ドラゴンまたはヒューマノイドをすべて出す。こうして表向きにしたカードが３枚ともドラゴン・カードなら、そのターン、自分のクリーチャーすべてに「スピードアタッカー」を与える。その後、残りのカードを好きな順序で山札の下に置く。': on({ when: 'onAttack', effects: [batorai] }),
-  'このクリーチャーが攻撃する時、自分の山札の上から３枚を表向きにする。その中の進化ではないドラゴンと進化ではないヒューマノイドをすべてバトルゾーンに出す。こうして表向きにしたカードが３枚ともドラゴンなら、そのターン、自分のクリーチャーすべてに「スピードアタッカー」を与える。その後、残りのカードを好きな順序で山札の一番下に戻す。': on({ when: 'onAttack', effects: [batorai] }),
   'このクリーチャーがサムライとバトルする時、自分の山札を見る。その中から呪文を１枚選んで相手に見せ、手札に加えてもよい。その後、山札をシャッフルする。': on({ when: 'onBattle', filter: { race: 'サムライ' }, effects: [mv(mine('deck', 1, { cardType: 'spell' }, { upTo: true }), 'hand'), { type: 'shuffleDeck' }] }),
   'マスター・ブレイカー（このクリーチャーがバトルゾーンに出たターン、各ブレイクの前に、相手クリーチャーを１体破壊する）': on({ when: 'onBeforeShieldBreak', condition: { type: 'selfEnteredThisTurn' }, effects: [{ type: 'destroy', target: foe(1, creature) }] }),
   '相手のターンの終わりに、そのターン、自分のクリーチャーが４体以上離れていれば、このクリーチャーをコストを支払わずに召喚してもよい。': { handTriggers: [{ when: 'opponentTurnEnd', condition: { type: 'leftBattleThisTurn', who: 'self', min: 4 } }] },

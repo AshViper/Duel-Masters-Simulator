@@ -708,7 +708,7 @@ export type EffectDef =
   | { type: 'pickEachCivFromGrave'; picked?: string[]; rest?: Civilization[] }
   /** 山札の上から count 枚を表向きにする。合うカードを手札に加え、残りは好きな順序で山札の下。
    * allBonus: すべて合えばクリーチャーを1体出し、残りを手札に加える */
-  | { type: 'revealMatching'; /** 当てはまるカードの行き先（省略時は手札） */ to?: 'battle'; count: number; filter: CardFilter; allBonus?: boolean; /** 表向きにしたカードがすべて filter に合えば行う */ allThen?: { filter: CardFilter; effects: EffectDef[] } }
+  | { type: 'revealMatching'; count: number; filter: CardFilter; allBonus?: boolean; /** 表向きにしたカードがすべて filter に合えば行う */ allThen?: { filter: CardFilter; effects: EffectDef[] } }
   /** upTo: 0〜count 枚の範囲で引く枚数を選ぶ（「N枚まで引く」） */
   /** who: chosenOwner は直前に選んだカードの持ち主が引く（「その持ち主は、それを山札の下に置き、カードを1枚引く」） */
   /** 山札の上 count 枚を表向きにし、filter に合う1枚につき、このターン自分のパワーを amount 上げる。その後、好きな順で上に戻す */

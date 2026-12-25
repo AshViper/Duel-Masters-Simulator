@@ -17,7 +17,6 @@ const { T, put, cast, foeCast, setup, zone, attack, endTurn } = harness({
   peekPut: c('ばとらい刃', [L('ドラゴンまたはヒューマノイドなら出す')], { type: 'ドラグハート・ウエポン' }),
   dragon: c('どら', [], { race: 'アーマード・ドラゴン' }),
   human: c('ひと', [], { race: 'ヒューマノイド' }),
-  batorai: c('ばとらい武神', [L('すべて出す。こうして表向き')], { power: '9000' }),
   samurai: c('さむらい', [], { race: 'サムライ' }),
   rodomia: c('ろどみあ', [L('サムライとバトルする時')], { power: '9000' }),
   master: c('じょにー', [L('マスター・ブレイカー'), 'スピードアタッカー'], { power: '9000' }),
@@ -72,17 +71,6 @@ describe('officialRestHC の定義', () => {
       const r = attack(s, a);
       expect(drop(r, t)).toBe(to);
       if (to === 'deck') expect(r.players[0].zones.deck[0]).toBe(t);
-    }
-  });
-
-  it('３枚ともドラゴンなら全部出て、自分のクリーチャーがスピードアタッカーになる。混ざれば出るだけ', () => {
-    for (const [third, fast] of [[T.dragon.id, true], [T.human.id, false]] as const) {
-      const s = setup();
-      const a = put(s, 0, T.batorai.id, 'battle');
-      const tops = [T.dragon.id, T.dragon.id, third].map((id) => put(s, 0, id, 'deck'));
-      const r = attack(s, a);
-      expect(zone(r, ...tops)).toEqual(['battle', 'battle', 'battle']);
-      expect(JSON.stringify(r).includes('speedAttacker')).toBe(fast);
     }
   });
 
