@@ -1500,7 +1500,8 @@ function canAttackWithImpl(state: GameState, reg: CardRegistry, player: PlayerId
 export function attackTargets(state: GameState, reg: CardRegistry, player: PlayerId, iid: string): AttackTarget[] {
   return cached(state, `at:${player}:${iid}`, () => {
     const only = keywords(state, reg, iid).attackOnly;
-    const out = attackTargetsImpl(state, reg, player, iid).filter((t) => !only || (t.kind === 'player' ? !!keywords(state, reg, iid).attackPlayersAnyway : matchFilter(state, reg, t.iid, only)));
+    const creatureOnly = keywords(state, reg, iid).creatureTargetOnly;
+    const out = attackTargetsImpl(state, reg, player, iid).filter((t) => !creatureOnly || t.kind === 'player' || matchFilter(state, reg, t.iid, creatureOnly)).filter((t) => !only || (t.kind === 'player' ? !!keywords(state, reg, iid).attackPlayersAnyway : matchFilter(state, reg, t.iid, only)));
     const face = out.filter((t) => t.kind === 'player');
     return face.length && keywords(state, reg, iid).mustTargetPlayer ? face : out;
   });

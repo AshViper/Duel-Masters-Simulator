@@ -2166,6 +2166,8 @@ export interface Keywords {
   destroyOthersToAttack?: number;
   /** 条件に合うクリーチャーだけを攻撃できる（プレイヤーは攻撃できない） */
   attackOnly?: CardFilter;
+  /** 指定以外のクリーチャーは攻撃できない（プレイヤーは攻撃できる） */
+  creatureTargetOnly?: CardFilter;
   /** 可能なら、パワーがこの数以下のクリーチャーを攻撃する */
   attackPowerAtMostIfAble?: number;
   /** バトルゾーンか墓地にある間、すべての文明を持つ */
