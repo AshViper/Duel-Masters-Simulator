@@ -740,7 +740,8 @@ export function canTapAbility(state: GameState, reg: CardRegistry, player: Playe
   if (inst?.zone === 'mana')
     return inst.owner === player && state.activePlayer === player && isIdle(state) && !inst.tapped && inst.faceUp !== false && (state.phase === 'charge' || state.phase === 'main') && (def(state, reg, iid).abilities ?? []).some((a) => a.when === 'onTapAbility' && a.fromMana && (!a.condition || evalCondition(state, reg, player, a.condition, false, iid)));
   if (activeStatics(state, reg).some((a) => a.static.type === 'noTapAbilities')) return false;
-  return canAttackWith(state, reg, player, iid) && tapAbilitySources(state, reg, player, iid).length > 0;
+  const usable = canAttackWith(state, reg, player, iid) || ((def(state, reg, iid).abilities ?? []).some((a) => a.anyAttacker) && battleCards(state, reg, player).some((x) => canAttackWith(state, reg, player, x)));
+  return usable && tapAbilitySources(state, reg, player, iid).length > 0;
 }
 
 /** このクリーチャーがタップして使える能力の出どころ：自分自身（クロスしたギアの能力を含む）と、能力を使わせてくれる自分のクリーチャー */

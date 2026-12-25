@@ -9,6 +9,7 @@ import { REST_D } from './officialRestD';
 import { lastD } from './officialLastD';
 import { hardF } from './officialHardF';
 import { lastE } from './officialLastE';
+import { manualG } from './officialManualG';
 import { restE } from './officialRestE';
 import { CIV, X_LINES, X_REWRITES, X_SENTENCES } from './officialRestX';
 import { CIVILIZATIONS } from './types';
@@ -294,6 +295,10 @@ const REWRITES: [RegExp, string][] = [
   [/自分の墓地にあるカードを数える。それと同じ枚数のカードを、自分の山札の上から墓地に置いてもよい/g, '自分の墓地にあるカードと同じ枚数、自分の山札の上から墓地に置いてもよい'],
   [/自分の山札の上から1枚を表向きにする。それが([^。]+?)なら、手札に加えてもよい。[^。]+?ではない場合、または、手札に加えない場合は、墓地に置く/g, '自分の山札の上から1枚を表向きにし、それが$1なら手札に加えてもよく、残りは墓地に置く'],
   [/相手がコストを支払わずにエレメントを出した時/g, '相手のエレメントがコストを支払わずに出た時'],
+  // 公式の文字データの乱れ（「進化；」、箇条書きの記号の l、閉じかっこだけの残り）
+  [/^進化[;；]/g, '進化-'],
+  [/^[lｌ] ?(?=このクリーチャー)/g, ''],
+  [/とばす。[)）]/g, 'とばす。'],
 ];
 
 const replaceAll = (table: [RegExp, string][]) => (t: string) => table.reduce((x, [re, to]) => x.replace(re, to), t);
@@ -5133,7 +5138,7 @@ const LINES: LineRule[] = [
 let everyLine: typeof LINES | undefined;
 /** all: ふつうに読めなかった行（LINES も使う） */
 export function officialLineDef(key: string, kind: Kind, all: boolean): LineDef | undefined {
-  const restB = hardF(key) ?? lastD(key) ?? lastE(key) ?? restE(key) ?? REST_D[key] ?? REST_B[key];
+  const restB = manualG(key) ?? hardF(key) ?? lastD(key) ?? lastE(key) ?? restE(key) ?? REST_D[key] ?? REST_B[key];
   if (restB) return typeof restB === 'function' ? restB() : restB;
   for (const [re, build] of all ? (everyLine ??= [...FIRST_LINES, ...LINES]) : FIRST_LINES) {
     const m = key.match(re);

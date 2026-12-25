@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-25
 ---
-# コード地図（307ファイル）
+# コード地図（285ファイル）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -11,32 +11,7 @@ generated: 2026-12-25
 | ファイル | 行 | 中身（先頭コメント / export / describe） | 地図 |
 |---|---|---|---|
 | `e2e/smoke.spec.ts` | 18 |  |  |
-| `src/__scratch__/b4probe.test.ts` | 14 |  |  |
-| `src/__scratch__/b5.test.ts` | 15 |  |  |
-| `src/__scratch__/b5probe.test.ts` | 9 |  |  |
-| `src/__scratch__/b6parse.test.ts` | 14 |  |  |
-| `src/__scratch__/b6probe.test.ts` | 13 |  |  |
-| `src/__scratch__/b7parse.test.ts` | 16 |  |  |
-| `src/__scratch__/b7probe.test.ts` | 15 |  |  |
-| `src/__scratch__/cover.test.ts` | 49 |  |  |
-| `src/__scratch__/d.test.ts` | 1 |  |  |
-| `src/__scratch__/dbg.test.ts` | 23 |  |  |
-| `src/__scratch__/diag.test.ts` | 28 |  |  |
-| `src/__scratch__/fetch.test.ts` | 34 |  |  |
-| `src/__scratch__/jenny.test.ts` | 28 |  |  |
-| `src/__scratch__/jprobe.test.ts` | 24 |  |  |
-| `src/__scratch__/keep.test.ts` | 2055 | 古い言い回しの読み取り / DM-06 の古い言い回し / DM-07 の古い言い回し / DM-08 の古い言い回し | [[codemap/src-__scratch__-keep.test\|地図]] |
-| `src/__scratch__/keys.test.ts` | 27 |  |  |
-| `src/__scratch__/madogu.test.ts` | 19 |  |  |
-| `src/__scratch__/measure.test.ts` | 33 |  |  |
-| `src/__scratch__/measureSd1.test.ts` | 32 |  |  |
-| `src/__scratch__/nown.test.ts` | 11 |  |  |
-| `src/__scratch__/p30.test.ts` | 17 |  |  |
-| `src/__scratch__/probe.test.ts` | 20 |  |  |
-| `src/__scratch__/probe29.test.ts` | 14 |  |  |
-| `src/__scratch__/sd1fetch.test.ts` | 26 |  |  |
-| `src/__scratch__/sim.test.ts` | 81 |  |  |
-| `src/__scratch__/snapshot.test.ts` | 22 |  |  |
+| `src/__scratch__/m.test.ts` | 16 |  |  |
 | `src/core/ai/agentPick.ts` | 11 | vite.config から読まれるので、エンジンを import しない（エンジンを編集するたびに開発サーバーが再起動してしまう） |  |
 | `src/core/ai/agentView.test.ts` | 102 | 外部AIとの対戦 |  |
 | `src/core/ai/agentView.ts` | 175 | 外部のAI（Muse・Claude など）に渡す盤面。見えてよい情報だけを文にし、取れる行動は番号つきの選択肢にする。 |  |
@@ -52,6 +27,7 @@ generated: 2026-12-25
 | `src/core/cards/cards.kizunaP.test.ts` | 16 | キズナ（公式の表記） |  |
 | `src/core/cards/cards.lastD.test.ts` | 462 | officialLastD | [[codemap/src-core-cards-cards.lastD.test\|地図]] |
 | `src/core/cards/cards.lastE.test.ts` | 288 | officialLastE | [[codemap/src-core-cards-cards.lastE.test\|地図]] |
+| `src/core/cards/cards.manualG.test.ts` | 241 | breakShields の確認が二重に積まれない / officialManualG |  |
 | `src/core/cards/cards.newParser.test.ts` | 1010 | lexer / 語に分ける / 動詞の活用 / カッコ・カード名・能力語 | [[codemap/src-core-cards-cards.newParser.test\|地図]] |
 | `src/core/cards/cards.official.test.ts` | 2481 | 公式の言い回し：読み取り / 公式の言い回し：挙動 / 公式の言い回し：2回目に足したもの / 公式の言い回し：3回目に足したもの（2023〜2024年の商品） | [[codemap/src-core-cards-cards.official.test\|地図]] |
 | `src/core/cards/cards.restA.test.ts` | 177 | 公式の残りの手動カード |  |
@@ -166,7 +142,8 @@ generated: 2026-12-25
 | `src/core/cards/officialHardF.ts` | 86 | 手動が残っていた公式カードの難しい文（F）。キーは文そのまま（lineDefKey は呼ばれる時に作る） |  |
 | `src/core/cards/officialLastD.ts` | 149 | 手動が残っていた公式カードの文（3回目の担当分）。キーは文そのまま（lineDefKey は呼ばれる時に作る） |  |
 | `src/core/cards/officialLastE.ts` | 103 | 手動が残っていた公式カードの文（最後の難しい分）。キーは文そのまま（lineDefKey は呼ばれる時に作る） |  |
-| `src/core/cards/officialPatterns.ts` | 5145 | 公式カード検索で見つかった「まだ読めない言い回し」を足す場所。 | [[codemap/src-core-cards-officialPatterns\|地図]] |
+| `src/core/cards/officialManualG.ts` | 145 | 手動が残っていた公式カードの文（G担当）。キーは文そのまま（lineDefKey は呼ばれる時に作る） |  |
+| `src/core/cards/officialPatterns.ts` | 5150 | 公式カード検索で見つかった「まだ読めない言い回し」を足す場所。 | [[codemap/src-core-cards-officialPatterns\|地図]] |
 | `src/core/cards/officialRestB.ts` | 164 | 手動が残っていた公式カードの文（残り分B）。キーは lineDefKey(文) |  |
 | `src/core/cards/officialRestC.ts` | 66 | 手動が残っていた公式カードの文（残り分C）。BUILT_IN_LINE_DEFS に混ぜる（キーは lineDefKey で正規化される） |  |
 | `src/core/cards/officialRestD.ts` | 72 | 手動が残っていた公式カードの文（新しい仕組みが要ったもの）。キーは lineDefKey(文) |  |
@@ -222,7 +199,7 @@ generated: 2026-12-25
 | `src/core/cards/officialRestate.ts` | 102 | 公式の文のうち、言い回しだけが違うものを、すでに読める文に言い換える表（1行まるごと。textParser の parseAbilityText が、読めない行だけに使う） |  |
 | `src/core/cards/registry.ts` | 93 | カードIDからカード定義を引く辞書。エンジン・UI 共通で使う。 |  |
 | `src/core/cards/textParser.ts` | 5946 | 公式カードの能力テキスト（日本語）を、エンジンが処理できる効果定義に変換する。 | [[codemap/src-core-cards-textParser\|地図]] |
-| `src/core/cards/types.ts` | 3072 | カードの基本情報（カードデータ）の型定義。 | [[codemap/src-core-cards-types\|地図]] |
+| `src/core/cards/types.ts` | 3078 | カードの基本情報（カードデータ）の型定義。 | [[codemap/src-core-cards-types\|地図]] |
 | `src/core/deck/deckShare.test.ts` | 35 | デッキの URL 共有 |  |
 | `src/core/deck/deckShare.ts` | 75 | デッキ構成を URL で共有する。deckToText のテキストを URL のハッシュ（#deck=…）に入れる。 |  |
 | `src/core/deck/deckText.test.ts` | 106 | parseDeckText / カード名の照合 / deckToText |  |
@@ -235,19 +212,20 @@ generated: 2026-12-25
 | `src/core/deck/rules.ts` | 156 | デッキ構成ルール。フォーマットごとに差し替えられる。 |  |
 | `src/core/engine/effects.test.ts` | 425 | 常在効果 / 置換効果 / 誘発タイミング / ツインパクト | [[codemap/src-core-engine-effects.test\|地図]] |
 | `src/core/engine/engine.test.ts` | 451 | ゲーム開始 / ターン進行 / 終わらない処理 / 誘発を1つずつ解決 | [[codemap/src-core-engine-engine.test\|地図]] |
-| `src/core/engine/engine.ts` | 11982 | ゲームエンジン本体。applyAction(state, action) で新しい状態を返す純粋な入口を持ち、 | [[codemap/src-core-engine-engine\|地図]] |
+| `src/core/engine/engine.ts` | 11995 | ゲームエンジン本体。applyAction(state, action) で新しい状態を返す純粋な入口を持ち、 | [[codemap/src-core-engine-engine\|地図]] |
 | `src/core/engine/facesNamed.test.ts` | 13 |  |  |
+| `src/core/engine/gacha.ts` | 28 | ドギラゴン・ガチャ（DMD-34）／ドキンダム・ガチャ（DMD-35）の6つの目。出る確率は均等とする（中身は dmwiki で確認） |  |
 | `src/core/engine/legal.ts` | 76 | 入力待ちでない時にターンプレイヤーが取れる合法アクションの一覧。 |  |
 | `src/core/engine/loop.test.ts` | 55 | ループ証明 |  |
 | `src/core/engine/loop.ts` | 121 | ループ証明：1周分の操作を記録し、もう1周同じ操作ができて増減が同じなら、相手の承認を得て勝敗がつくまでくり返す |  |
 | `src/core/engine/order.test.ts` | 165 | 効果の処理順 / 各ターンに一度（公式Q&A 44212） / 置換効果が2つ以上ある時 |  |
-| `src/core/engine/queries.ts` | 2494 | ゲーム状態を読むだけの関数群（状態を変更しない）。UI・AI・エンジンで共用する。 | [[codemap/src-core-engine-queries\|地図]] |
+| `src/core/engine/queries.ts` | 2495 | ゲーム状態を読むだけの関数群（状態を変更しない）。UI・AI・エンジンで共用する。 | [[codemap/src-core-engine-queries\|地図]] |
 | `src/core/engine/queryCache.test.ts` | 25 |  |  |
 | `src/core/engine/rng.ts` | 10 | 決定的な乱数（mulberry32）。状態を GameState に保存するので保存・復元・リプレイで再現できる。 |  |
 | `src/core/engine/setup.ts` | 133 | PlayerSetup, NewGameOptions, createGame |  |
 | `src/core/engine/simRegression.test.ts` | 75 | 大量対戦で見つかった不具合 / 身代わり |  |
 | `src/core/engine/timing.test.ts` | 191 | 総合ルールの処理順 / 手動操作 |  |
-| `src/core/engine/types.ts` | 600 | 対戦中のカード個体。同名カードでも iid で個別に識別する。 | [[codemap/src-core-engine-types\|地図]] |
+| `src/core/engine/types.ts` | 604 | 対戦中のカード個体。同名カードでも iid で個別に識別する。 | [[codemap/src-core-engine-types\|地図]] |
 | `src/core/print/proxyPdf.test.ts` | 59 | proxyLayout / buildPdf |  |
 | `src/core/print/proxyPdf.ts` | 184 | プロキシカード印刷用の A4 レイアウトと、最小限の PDF 書き出し（外部ライブラリなし）。 |  |
 | `src/core/testing/abilitySamples.ts` | 86 | 能力テキストの例文集（ユーザーが挙げた実際のカードの文）。 |  |
