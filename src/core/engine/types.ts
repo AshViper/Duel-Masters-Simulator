@@ -354,7 +354,7 @@ export type Task =
   | { kind: 'orderShieldTriggers'; player: PlayerId; iids: string[]; by?: string }
   /** subChecked: 「かわりにこのクリーチャーにバトルさせてもよい」をもう確かめた */
   | { kind: 'battle'; /** 身代わりを聞いた後 */ proxied?: boolean; /** onOwnBattle を誘発した */ announced?: boolean; attacker: string; defender: string; subChecked?: boolean; /** battleBecomeTop を行った */ becameTop?: boolean; /** sacrificeToWin を聞いた発生源と、勝つと決まったクリーチャー */ winAsked?: string[]; forceWin?: string }
-  | { kind: 'battleWon'; winner: string; loser: string; /** 勝ったのがブロックしたクリーチャー */ blocked?: boolean }
+  | { kind: 'battleWon'; winner: string; loser: string; /** 勝った側と負けた側のパワーの差 */ margin?: number; /** 勝ったのがブロックしたクリーチャー */ blocked?: boolean }
   /** after: 唱えた後、墓地のかわりに置く場所 */
   /** paid: マナゾーンのカードをタップして唱えた */
   /** from: 唱える前にカードがあったゾーン（「自分の手札から呪文を唱えた時」「自分の墓地から呪文を唱えた時」） */

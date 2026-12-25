@@ -994,6 +994,8 @@ export type EffectDef =
   /** onlyOpponentTurn: 相手のターンの間だけ有効（「次の相手のターン中、」） */
   /** untilNextTurnEnd: 次の自分のターンの終わりまで */
   /** forGame: 残りのゲーム中ずっと有効（「残りのゲーム中、〜」） */
+  /** 一番パワーの大きいクリーチャー2体をバトルさせる */
+  | { type: 'battleStrongest'; first?: string }
   | { type: 'turnStatic'; static: StaticAbility; untilNextTurn?: boolean; untilNextTurnEnd?: boolean; onlyOpponentTurn?: boolean; forGame?: boolean }
   /**
    * コストが同じカードが count 枚出るまで、自分の山札の上からカードを表向きにする。表向きにしたカードは山札の上に残り、
@@ -1781,7 +1783,9 @@ export type StaticAbility = (
   /** 「スピードアタッカー」を持つクリーチャーは、出たターン攻撃できない（両方のプレイヤー） */
   | { type: 'speedAttackersWait' }
   /** 誰もシールドゾーンにカードを置けない */
-  | { type: 'noShieldEntry'; condition?: Condition }
+  | { type: 'noShieldEntry'; condition?: Condition; /** 相手のカードだけ */ who?: 'opponent'; /** 置けないかわりにマナゾーンに置く */ toMana?: boolean }
+  /** 相手は自身の墓地の呪文を手札に戻せない */
+  | { type: 'noGraveSpellReturn' }
   /** 自分が唱える呪文に、各ターンに1度「ハイパーエナジー」を与える */
   | { type: 'spellHyperEnergy'; /** コスト違いを問わず、タップ1体につきこの数だけ少なくする */ perTap?: number } | { type: 'shieldsOnlyToHand' }
   /** シールドが墓地か山札に置かれる時、かわりに持ち主の手札に加える */
@@ -1800,7 +1804,7 @@ export type StaticAbility = (
   | { type: 'gachinkoCostUp'; amount: number; filter?: CardFilter }
   /** ガチンコ・ジャッジで見せたカードを、山札の下に置くかわりにマナゾーンに置いてもよい */
   | { type: 'gachinkoToMana' }
-  | { type: 'enterInstead'; who: 'self' | 'opponent' | 'both'; filter?: CardFilter; to: 'graveyard' | 'mana' | 'hand' | 'deck' | 'hyperspatial'; exceptFromHand?: boolean; anyCard?: boolean; thenSelfTo?: 'mana' | 'deckBottom'; nonSummonOnly?: boolean; nonCreatureOnly?: boolean; optional?: boolean; oncePerTurn?: boolean; /** コストを支払わずに出る時だけ */ freeOnly?: boolean }
+  | { type: 'enterInstead'; who: 'self' | 'opponent' | 'both'; filter?: CardFilter; to: 'graveyard' | 'mana' | 'hand' | 'deck' | 'hyperspatial'; exceptFromHand?: boolean; anyCard?: boolean; thenSelfTo?: 'mana' | 'deckBottom'; nonSummonOnly?: boolean; nonCreatureOnly?: boolean; optional?: boolean; oncePerTurn?: boolean; /** コストを支払わずに出る時だけ */ freeOnly?: boolean; /** 発生源の持ち主から見た条件 */ condition?: Condition }
   /** そのプレイヤーが手札以外から（exceptFromHand）マナゾーンにカードを置く時、かわりに to に置く（《星空に浮かぶニンギョ》。置くプレイヤーはカードの持ち主で見る） */
   | { type: 'manaInstead'; who: 'self' | 'opponent' | 'both'; to: 'graveyard'; exceptFromHand?: boolean }
   /** シールドゾーンから自分の手札に加えられる呪文はすべて「S・トリガー」を得る（《天雷龍姫エリザベス》。ツインパクトは呪文側） */
@@ -2066,6 +2070,8 @@ export interface ReplacementAbility {
   count?: number;
   /** destroyOther：クリーチャー以外の自分のカード（タマシード・フィールドなど）も選べる（「自分の表向きのカード」） */
   anyCard?: boolean;
+  /** instead: 'toShield'：下のカードごと、裏向きの1つのシールドにする */
+  withUnder?: boolean;
   /** underToDeckBottom：自分がゲームに負ける時にも、かわりに使う（《大魔王 ウラギリダムス》） */
   alsoLose?: boolean;
   /** この条件を満たす時だけ置換する（マナ武装：「自分のマナゾーンに光のカードが5枚以上あれば」） */
@@ -2290,6 +2296,16 @@ export interface Keywords {
   cannotBlockFilter?: CardFilter;
   /** このクリーチャーにバトルで負けたクリーチャーは破壊されない */
   loserStays?: boolean;
+  /** このクリーチャーとのバトルで相手が破壊される時、かわりにタップする（次のアンタップもしない） */
+  battleLoserTaps?: boolean;
+  /** このクリーチャーとのバトルに負けたクリーチャーを、墓地のかわりに手札に戻してもよい */
+  battleLoserMayReturn?: boolean;
+  /** バトルに勝った時、負けた側よりパワーがこれ以上大きければ、相手のシールドを1つブレイクする */
+  winMarginBreak?: number;
+  /** この条件に合うカードの効果では選べない */
+  untargetableBySource?: CardFilter;
+  /** untargetableBySource が自分のカードの効果にも効く（「すべてのプレイヤーは」） */
+  untargetableBySourceAll?: boolean;
   /** バトルを始める時、自分の他のこの種族を代わりにバトルさせてもよい */
   battleProxy?: string;
   /** このクリーチャーをブロックしたクリーチャーは、バトルの後、破壊される */
@@ -2773,6 +2789,8 @@ export interface EvolveSpec {
   slots?: CardFilter[];
   /** 進化元のコストの合計がこの数以上（「コストの合計が20以上になるように」） */
   minCostTotal?: number;
+  /** 進化元の文明を合わせて、これがすべて揃う（超無限進化「光・水・闇・火・自然がすべて揃うように」） */
+  allCivs?: Civilization[];
   /** 各ゾーンから1枚ずつ選ぶ（進化GV・Ω） */
   eachZone?: boolean;
   /** 重ねずに出してもよい（NEO進化の仲間） */

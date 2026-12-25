@@ -2014,6 +2014,7 @@ export class Ctx {
               !(a.static.exceptFromHand && fromZone === 'hand') &&
               !(a.static.nonSummonOnly && task.summoned) &&
               !(a.static.freeOnly && task.paid) &&
+              (!a.static.condition || evalCondition(s, this.reg, a.controller, a.static.condition, false, a.source)) &&
               (a.static.who === 'both' || (a.static.who === 'self') === (a.controller === inst.owner)) &&
               matchFilter(s, this.reg, task.iid, a.static.filter, a.source),
           );
@@ -2711,11 +2712,16 @@ export class Ctx {
         for (const l of losers) this.triggerFrom(l, 'onBattleLose', undefined, l === attacker ? defender : attacker);
         for (const l of losers)
           if (keywords(s, this.reg, l).battleDeathBreak) this.addTrigger(s.cards[l].owner, l, this.effectTasks(s.cards[l].owner, l, [{ type: 'optional', effects: [{ type: 'breakShields', count: 1 }] }]));
-        this.insertFront(...leaves, ...(winner && !losers.includes(winner) ? [{ kind: 'battleWon', winner, loser: winner === attacker ? defender : attacker, blocked: winner === blocker } as Task] : []));
+        this.insertFront(...leaves, ...(winner && !losers.includes(winner) ? [{ kind: 'battleWon', winner, loser: winner === attacker ? defender : attacker, blocked: winner === blocker, margin: winner === attacker ? pa - pd : pd - pa } as Task] : []));
         return false;
       }
 
       case 'battleWon':
+        if (s.cards[task.winner]?.zone === 'battle') {
+          const need = keywords(s, this.reg, task.winner).winMarginBreak;
+          const owner = s.cards[task.winner].owner;
+          if (need && (task.margin ?? 0) >= need) this.addTrigger(owner, task.winner, this.effectTasks(owner, task.winner, [{ type: 'breakShields', count: 1 }]));
+        }
         if (s.cards[task.winner]?.zone === 'battle') this.emit({ type: 'BATTLE_WON', winner: task.winner, loser: task.loser, blocked: task.blocked });
         return false;
 
@@ -3651,6 +3657,24 @@ export class Ctx {
       }
       task.spareAsked = true;
     }
+    if (task.inBattle && task.by && s.cards[task.by]?.zone === 'battle' && s.cards[task.by].owner !== inst.owner) {
+      const winner = keywords(s, this.reg, task.by);
+      if (winner.battleLoserTaps) {
+        inst.tapped = true;
+        inst.skipUntap = true;
+        this.log(`${this.name(task.iid)} は破壊されるかわりにタップされた`, s.cards[task.by].owner);
+        return false;
+      }
+      if (winner.battleLoserMayReturn && task.to === 'graveyard') {
+        const r = this.takeResponse();
+        if (!r) {
+          s.pending = { kind: 'confirm', player: s.cards[task.by].owner, source: task.by, prompt: `${this.name(task.by)}：${this.name(task.iid)} を墓地に置くかわりに手札に戻しますか？` };
+          return true;
+        }
+        this.insertFront({ ...task, inBattle: false, ...(r.accept ? { to: 'hand' as const, cause: 'effect' as const } : {}) });
+        return false;
+      }
+    }
     const replaced = task.replaced ?? [];
     const exShields = [inst.exLifeShield, ...(inst.exLifeShields ?? [])].filter((x): x is string => !!x && s.cards[x]?.zone === 'shield');
     const reps = this.findReplacements(task.iid, task.cause, replaced, task.substitute, task.inBattle).filter((x) => !x.ability.byOpponentEffect || (task.byPlayer !== undefined && task.byPlayer !== s.cards[task.iid].owner)).filter((x) => !x.ability.onlyTo || x.ability.onlyTo === task.to);
@@ -4039,6 +4063,21 @@ export class Ctx {
           if (ability.ontoShield) {
             this.placeOnShield(task.iid);
             this.emit({ type: 'CREATURE_LEFT', player: inst.owner, iid: task.iid, to: 'shield' });
+            return false;
+          }
+          if (ability.withUnder) {
+            const under = [...inst.under];
+            inst.under = [];
+            this.moveCard(task.iid, 'shield');
+            if (s.cards[task.iid].zone === 'shield') {
+              for (const u of under) s.cards[u].zone = 'shield';
+              s.cards[task.iid].under = under;
+              s.cards[task.iid].faceUp = false;
+            } else for (const u of under) {
+              s.cards[u].zone = 'graveyard';
+              s.players[s.cards[u].owner].zones.graveyard.push(u);
+            }
+            this.emit({ type: 'CREATURE_LEFT', player: inst.owner, iid: task.iid, to: s.cards[task.iid].zone });
             return false;
           }
           if (ability.underTo) for (const u of [...inst.under]) {
@@ -8187,6 +8226,24 @@ export class Ctx {
       case 'toDeckTop':
       case 'putIntoBattle':
         return false;
+      case 'battleStrongest': {
+        const pool = [...battleCards(s, this.reg, 0), ...battleCards(s, this.reg, 1)].filter((x) => x !== e.first);
+        const top = Math.max(...pool.map((x) => power(s, this.reg, x)));
+        const cands = pool.filter((x) => power(s, this.reg, x) === top);
+        if (!cands.length) return false;
+        let pick = cands[0];
+        if (cands.length > 1) {
+          const r = this.takeResponse();
+          if (!r) {
+            s.pending = { kind: 'selectCards', player: controller, source, prompt: '一番パワーの大きいクリーチャーを選んでください', candidates: cands, min: 1, max: 1 };
+            return true;
+          }
+          pick = r.selected?.[0] ?? pick;
+        }
+        if (!e.first) this.insertFront(...this.effectTasks(controller, source, [{ type: 'battleStrongest', first: pick }]));
+        else if (s.cards[e.first]?.zone === 'battle') this.insertFront({ kind: 'battle', attacker: e.first, defender: pick });
+        return false;
+      }
       case 'destroy': {
         // 「《X》の能力によってパワー6000以下を破壊する時、かわりにパワー12000以下を破壊する」
         const prev = s.lastChosen;
@@ -8935,6 +8992,14 @@ export class Ctx {
    * 表向きにして、持ち主のシールド1つの上に置く（シールドがなければ表向きの新しいシールドにする）。
    * 上に置いたカードがシールドとして数えられ、元のシールドはその下に入る。どのシールドの上に置くかは、重なりが一番少ないものを選ぶ
    */
+  /** 「すべてのプレイヤーは」：自分のカードの効果でも選べない */
+  private selfUntargetable(iid: string, controller: PlayerId, source: string): boolean {
+    const inst = this.s.cards[iid];
+    if (inst?.zone !== 'battle' || inst.owner !== controller) return false;
+    const kw = keywords(this.s, this.reg, iid);
+    return !!kw.untargetableBySourceAll && !!kw.untargetableBySource && matchFilter(this.s, this.reg, source, kw.untargetableBySource, iid);
+  }
+
   private placeOnShield(iid: string, onto?: string, faceUp = true): void {
     const s = this.s;
     const inst = s.cards[iid];
@@ -9516,6 +9581,7 @@ export class Ctx {
         (!spec.minCostOwnerMana || def(s, this.reg, c).cost >= s.players[s.cards[c].owner].zones.mana.length) &&
         // 「相手に選ばれない」クリーチャーは、相手が選ぶ効果の候補にしない（「すべて」は選ばないので対象になる）
         !(spec.count !== 'all' && spec.chooser !== 'owner' && s.cards[c].owner !== controller && isUntargetable(s, this.reg, c, spellCost, creatureCost, source)) &&
+        !this.selfUntargetable(c, controller, source) &&
         // 「多色ではない呪文の効果、または、多色ではないクリーチャーの能力によって選べない」
         !(spec.count !== 'all' && spec.chooser !== 'owner' && s.cards[c].owner !== controller && keywords(s, this.reg, c).untargetableByMono && src && def(s, this.reg, source).civilizations.length === 1) &&
         // 「火の呪文または火のクリーチャーの能力によって選べない」
@@ -10387,7 +10453,14 @@ export class Ctx {
       this.log(`${this.name(iid)} は${ZONE_LABEL[to]}に置けない`, inst.owner);
       return;
     }
-    if (to === 'shield' && from !== 'shield' && activeStatics(s, this.reg).some((a) => a.static.type === 'noShieldEntry')) return;
+    if (to === 'shield' && from !== 'shield') {
+      const lock = activeStatics(s, this.reg).find((a) => a.static.type === 'noShieldEntry' && (a.static.who !== 'opponent' || a.controller !== inst.owner));
+      if (lock?.static.type === 'noShieldEntry') {
+        if (lock.static.toMana) this.moveCard(iid, 'mana', opts);
+        return;
+      }
+    }
+    if (from === 'graveyard' && to === 'hand' && this.reg[inst.cardId]?.type === 'spell' && activeStatics(s, this.reg).some((a) => a.static.type === 'noGraveSpellReturn' && a.controller !== inst.owner)) return;
     if (to === 'shield' && from === 'battle' && isCreatureType(def(s, this.reg, iid).type) && activeStatics(s, this.reg).some((a) => a.static.type === 'noCreatureToShield')) return;
     if (from === 'shield' && to !== 'shield' && this.shieldStays(iid)) return;
     if (from === 'mana' && to === 'graveyard' && this.acting !== undefined && this.acting !== inst.owner && activeStatics(s, this.reg).some((a) => a.static.type === 'manaStays' && a.controller === inst.owner)) return;
