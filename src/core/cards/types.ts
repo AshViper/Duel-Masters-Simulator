@@ -1243,6 +1243,8 @@ export type EffectDef =
   | { type: 'bottomAndRevive'; who: 'self' | 'opponent'; chosen?: boolean }
   /** 山札の上から3枚を表向きにし、無色の数だけ自分のクリーチャーを選んで追加ブレイクを与える */
   | { type: 'colorlessExtraBreak' }
+  /** ドギラゴン／ドキンダム・ガチャを回し、出た目の能力を使う（times 回） */
+  | { type: 'gacha'; kind: 'dogiragon' | 'dokindam'; times: number }
   /** 次の自分のターンのはじめまで、相手のマナゾーンのカードのマナの数字は0 */
   | { type: 'foeManaZero' }
   /** 名前の違う同じ種族のデュエルメイトが3枚そろったら、裏返してリンクする */
@@ -1689,6 +1691,10 @@ export interface TriggeredAbility {
   movedTo?: ZoneName;
   /** onTapAbility：タップせずに使う（「このクリーチャーが攻撃できる時、〜してもよい」） */
   noTap?: boolean;
+  /** onTapAbility：このクリーチャーが攻撃できなくても、自分の攻撃できるクリーチャーがいれば使える（「自分のクリーチャーが攻撃できる時」） */
+  anyAttacker?: boolean;
+  /** 相手の呪文でパワーを減らされ、0以下になって破壊された時だけ */
+  byFoeSpellZero?: boolean;
   /** onSelfMoved：表向きのシールドとして置かれた（movedTo）／表向きのまま離れた（movedFrom）時だけ */
   faceUp?: boolean;
   /** onOtherSummon：召喚以外の方法（効果など）で出た時だけ（「相手が召喚以外の方法でクリーチャーを出した時」） */

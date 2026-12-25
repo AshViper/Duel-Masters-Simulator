@@ -168,6 +168,10 @@ export interface CardInstance {
   formerHost?: string;
   /** 破壊されたターン */
   destroyedTurn?: number;
+  /** 相手の呪文でパワーを減らされたターン */
+  foeSpellWeakened?: number;
+  /** その減少で0以下になって破壊される */
+  zeroedByFoeSpell?: boolean;
   /** このターンに破壊された時、持ち主が引く枚数 */
   drawWhenDestroyed?: { turn: number; player: PlayerId; draw: number };
   /** G・リンクしているゴッド（このカードが1体のクリーチャーの代表。ここに入ったカードはバトルゾーンの一覧に入らない） */

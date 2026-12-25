@@ -106,6 +106,7 @@ import {
   zoneList,
 } from './queries';
 import { nextRandom } from './rng';
+import { GACHA } from './gacha';
 import {
   INTERACTIVE_PHASES,
   other,
@@ -2498,7 +2499,6 @@ export class Ctx {
           const r = this.takeResponse();
           if (!r) {
             s.pending = { kind: 'selectCards', player, source: me, prompt: `${this.name(me)}：かわりにバトルするクリーチャー`, candidates: cands, min: 0, max: 1 };
-            this.insertFront(task);
             return true;
           }
           task.proxied = true;
@@ -2519,7 +2519,6 @@ export class Ctx {
           const r = this.takeResponse();
           if (!r) {
             s.pending = { kind: 'selectCards', player: s.cards[manaSide].owner, source: manaSide, prompt: `${this.name(manaSide)}：バトルのかわりにマナゾーンに置くなら選んでください`, candidates: [manaSide], min: 0, max: 1 };
-            this.insertFront(task);
             return true;
           }
           task.manaAsked = true;
@@ -2793,7 +2792,6 @@ export class Ctx {
           const r = this.takeResponse();
           if (!r) {
             s.pending = { kind: 'confirm', player: task.defender, source: burner.source, prompt: `${this.name(burner.source)}：ブレイクされるシールドを墓地に置いて、攻撃クリーチャーを破壊しますか？` };
-            this.insertFront(task);
             return true;
           }
           task.burnAsked = true;
@@ -8550,6 +8548,14 @@ export class Ctx {
         this.insertFront(...this.effectTasks(controller, source, [...names.map((nm): EffectDef => ({ type: 'move', target: { owner: 'self', zone: 'deck', count: 1, upTo: true, filter: { nameEquals: nm, cardType: 'creature' } }, to: 'battle' })), { type: 'shuffleDeck' }]));
         return false;
       }
+      case 'gacha': {
+        if (e.times <= 0) return false;
+        const face = Math.floor(this.random() * 6);
+        const [label, effects] = GACHA[e.kind][face];
+        this.log(`${e.kind === 'dogiragon' ? 'ドギラゴン' : 'ドキンダム'}・ガチャ：${face + 1}.${label}`, controller);
+        this.insertFront(...this.effectTasks(controller, source, effects), ...this.effectTasks(controller, source, [{ ...e, times: e.times - 1 }]));
+        return false;
+      }
       case 'colorlessExtraBreak': {
         const top = s.players[controller].zones.deck.slice(-3);
         const n = top.filter((x) => def(s, this.reg, x).civilizations.every((c) => c === 'zero')).length;
@@ -8970,6 +8976,7 @@ export class Ctx {
         const apply = (iid: string) => {
           const inst = s.cards[iid];
           const amount = e.double ? power(s, this.reg, iid) : base;
+          if (amount < 0 && inst.owner !== controller && (def(s, this.reg, source).type === 'spell' || s.queue.some((t) => t.kind === 'spellToGrave' && t.iid === source))) inst.foeSpellWeakened = s.turn;
           if (e.thisBattle) inst.battleMod = (inst.battleMod ?? 0) + amount;
           else if (e.untilLeave) inst.powerModLasting = (inst.powerModLasting ?? 0) + amount;
           else if (e.untilNextTurn) {
@@ -10600,6 +10607,7 @@ export class Ctx {
 
   /** いま処理している破壊が、相手の呪文によるもの */
   private foeSpellKill = false;
+  private foeSpellZero = false;
 
   private triggerFrom(iid: string, when: TriggeredAbility['when'], extra?: (ab: TriggeredAbility) => boolean, subject?: string, again?: boolean, wrap?: (effects: EffectDef[]) => EffectDef[]): void {
     if (!again && this.doublesLeave(iid, when)) this.triggerFrom(iid, when, extra, subject, true);
@@ -10675,6 +10683,7 @@ export class Ctx {
       if (ab.dSwitch && (inst.dSwitched || activeStatics(s, this.reg).some((a) => a.static.type === 'noDSwitch' && a.controller !== inst.owner))) return;
       if (ab.oncePerGame && inst.usedOnce) return;
       if (ab.byFoeSpell && !this.foeSpellKill) return;
+      if (ab.byFoeSpellZero && !this.foeSpellZero) return;
       if (ab.firstSpellThisTurn && s.players[inst.owner].spellsThisTurn !== 1) return;
       if (ab.onceName && s.players[inst.owner].usedOnceNames?.includes(ab.onceName)) return;
       // 「相手のターンにこのクリーチャーが出た時」
@@ -10879,6 +10888,8 @@ export class Ctx {
       case 'CREATURE_DESTROYED':
         if (s.cards[e.iid]) s.cards[e.iid].destroyedTurn = s.turn;
         this.foeSpellKill = !!e.by && !!s.cards[e.by] && s.cards[e.by].owner !== e.player && (def(s, this.reg, e.by).type === 'spell' || s.queue.some((t) => t.kind === 'spellToGrave' && t.iid === e.by));
+        this.foeSpellZero = !!s.cards[e.iid]?.zeroedByFoeSpell;
+        delete s.cards[e.iid]?.zeroedByFoeSpell;
         s.destroyedCount = (s.destroyedCount ?? 0) + 1;
         if (s.cards[e.iid]) {
           const owner = s.players[s.cards[e.iid].owner];
@@ -11708,6 +11719,8 @@ export class Ctx {
     const dead = [...battleCards(s, this.reg, 0), ...battleCards(s, this.reg, 1)].filter(
       (iid) => !queued.has(iid) && def(s, this.reg, iid).power !== undefined && (power(s, this.reg, iid) <= 0 || (keywords(s, this.reg, iid).destroyAtPower ?? Infinity) <= power(s, this.reg, iid)) && (s.ignoreStayTurn === s.turn || (!cannotLeaveNow(s, this.reg, iid, true) && !keywords(s, this.reg, iid).leaveOnlyByBattle)),
     );
+    // shortcut: 呪文の powerMod だけを見る（呪文が置く継続的な修整は数えない）
+    for (const x of dead) if (s.cards[x].foeSpellWeakened === s.turn && power(s, this.reg, x) <= 0) s.cards[x].zeroedByFoeSpell = true;
     if (dead.length) this.insertFront(...dead.map((iid): Task => ({ kind: 'leave', iid, to: 'graveyard', cause: 'destroy' })));
     // 「自分のマナゾーンまたは墓地に、同じ名前を持つカードが2枚以上あれば、このクリーチャーを破壊する」
     const twinNamed = (p: PlayerId) => (['mana', 'graveyard'] as const).some((z) => { const names = s.players[p].zones[z].map((x) => def(s, this.reg, x).name); return new Set(names).size < names.length; });
