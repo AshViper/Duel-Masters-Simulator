@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-25
 ---
-# src/core/cards/cards.basic.test.ts（1324行）
+# src/core/cards/cards.basic.test.ts（1351行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -34,8 +34,8 @@ generated: 2026-12-25
 - L958 ブレイカー
 - L972 呪文・常在
 - L1045 autoMore
-- L1095 読み取り
-- L1109 エンジンで動く
-- L1239 resetDiscard
-- L1280 読み取り
-- L1292 効果
+- L1101 読み取り
+- L1115 エンジンで動く
+- L1266 resetDiscard
+- L1307 読み取り
+- L1319 効果
