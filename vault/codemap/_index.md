@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-25
 ---
-# コード地図（311ファイル）
+# コード地図（315ファイル）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -53,6 +53,8 @@ generated: 2026-12-25
 | `src/core/cards/cards.lastD.test.ts` | 462 | officialLastD | [[codemap/src-core-cards-cards.lastD.test\|地図]] |
 | `src/core/cards/cards.lastE.test.ts` | 288 | officialLastE | [[codemap/src-core-cards-cards.lastE.test\|地図]] |
 | `src/core/cards/cards.manualG.test.ts` | 241 | breakShields の確認が二重に積まれない / officialManualG |  |
+| `src/core/cards/cards.manualH.test.ts` | 166 | H担当：公式の文の自動処理 |  |
+| `src/core/cards/cards.manualI.test.ts` | 124 | officialManualI |  |
 | `src/core/cards/cards.newParser.test.ts` | 1010 | lexer / 語に分ける / 動詞の活用 / カッコ・カード名・能力語 | [[codemap/src-core-cards-cards.newParser.test\|地図]] |
 | `src/core/cards/cards.official.test.ts` | 2481 | 公式の言い回し：読み取り / 公式の言い回し：挙動 / 公式の言い回し：2回目に足したもの / 公式の言い回し：3回目に足したもの（2023〜2024年の商品） | [[codemap/src-core-cards-cards.official.test\|地図]] |
 | `src/core/cards/cards.realWorld.test.ts` | 20 | 実物が必要な文 |  |
@@ -169,7 +171,9 @@ generated: 2026-12-25
 | `src/core/cards/officialLastD.ts` | 149 | 手動が残っていた公式カードの文（3回目の担当分）。キーは文そのまま（lineDefKey は呼ばれる時に作る） |  |
 | `src/core/cards/officialLastE.ts` | 103 | 手動が残っていた公式カードの文（最後の難しい分）。キーは文そのまま（lineDefKey は呼ばれる時に作る） |  |
 | `src/core/cards/officialManualG.ts` | 145 | 手動が残っていた公式カードの文（G担当）。キーは文そのまま（lineDefKey は呼ばれる時に作る） |  |
-| `src/core/cards/officialPatterns.ts` | 5150 | 公式カード検索で見つかった「まだ読めない言い回し」を足す場所。 | [[codemap/src-core-cards-officialPatterns\|地図]] |
+| `src/core/cards/officialManualH.ts` | 64 | 手動が残っていた公式カードの文（H担当）。キーは文そのまま（lineDefKey は呼ばれる時に作る） |  |
+| `src/core/cards/officialManualI.ts` | 86 | 再録で言い回しが違うだけで手動だった文（I担当）。定義は、自動で読めている元の文の読み取り結果と同じ |  |
+| `src/core/cards/officialPatterns.ts` | 5152 | 公式カード検索で見つかった「まだ読めない言い回し」を足す場所。 | [[codemap/src-core-cards-officialPatterns\|地図]] |
 | `src/core/cards/officialRestB.ts` | 164 | 手動が残っていた公式カードの文（残り分B）。キーは lineDefKey(文) |  |
 | `src/core/cards/officialRestC.ts` | 66 | 手動が残っていた公式カードの文（残り分C）。BUILT_IN_LINE_DEFS に混ぜる（キーは lineDefKey で正規化される） |  |
 | `src/core/cards/officialRestD.ts` | 72 | 手動が残っていた公式カードの文（新しい仕組みが要ったもの）。キーは lineDefKey(文) |  |
@@ -224,8 +228,8 @@ generated: 2026-12-25
 | `src/core/cards/officialRestZC.ts` | 173 | 古い商品に残った手動の文（その3） |  |
 | `src/core/cards/officialRestate.ts` | 102 | 公式の文のうち、言い回しだけが違うものを、すでに読める文に言い換える表（1行まるごと。textParser の parseAbilityText が、読めない行だけに使う） |  |
 | `src/core/cards/registry.ts` | 93 | カードIDからカード定義を引く辞書。エンジン・UI 共通で使う。 |  |
-| `src/core/cards/textParser.ts` | 5946 | 公式カードの能力テキスト（日本語）を、エンジンが処理できる効果定義に変換する。 | [[codemap/src-core-cards-textParser\|地図]] |
-| `src/core/cards/types.ts` | 3088 | カードの基本情報（カードデータ）の型定義。 | [[codemap/src-core-cards-types\|地図]] |
+| `src/core/cards/textParser.ts` | 5965 | 公式カードの能力テキスト（日本語）を、エンジンが処理できる効果定義に変換する。 | [[codemap/src-core-cards-textParser\|地図]] |
+| `src/core/cards/types.ts` | 3091 | カードの基本情報（カードデータ）の型定義。 | [[codemap/src-core-cards-types\|地図]] |
 | `src/core/deck/deckShare.test.ts` | 35 | デッキの URL 共有 |  |
 | `src/core/deck/deckShare.ts` | 75 | デッキ構成を URL で共有する。deckToText のテキストを URL のハッシュ（#deck=…）に入れる。 |  |
 | `src/core/deck/deckText.test.ts` | 106 | parseDeckText / カード名の照合 / deckToText |  |
@@ -238,7 +242,7 @@ generated: 2026-12-25
 | `src/core/deck/rules.ts` | 157 | デッキ構成ルール。フォーマットごとに差し替えられる。 |  |
 | `src/core/engine/effects.test.ts` | 425 | 常在効果 / 置換効果 / 誘発タイミング / ツインパクト | [[codemap/src-core-engine-effects.test\|地図]] |
 | `src/core/engine/engine.test.ts` | 451 | ゲーム開始 / ターン進行 / 終わらない処理 / 誘発を1つずつ解決 | [[codemap/src-core-engine-engine.test\|地図]] |
-| `src/core/engine/engine.ts` | 11995 | ゲームエンジン本体。applyAction(state, action) で新しい状態を返す純粋な入口を持ち、 | [[codemap/src-core-engine-engine\|地図]] |
+| `src/core/engine/engine.ts` | 12005 | ゲームエンジン本体。applyAction(state, action) で新しい状態を返す純粋な入口を持ち、 | [[codemap/src-core-engine-engine\|地図]] |
 | `src/core/engine/facesNamed.test.ts` | 13 |  |  |
 | `src/core/engine/gacha.ts` | 28 | ドギラゴン・ガチャ（DMD-34）／ドキンダム・ガチャ（DMD-35）の6つの目。出る確率は均等とする（中身は dmwiki で確認） |  |
 | `src/core/engine/legal.ts` | 76 | 入力待ちでない時にターンプレイヤーが取れる合法アクションの一覧。 |  |

@@ -11,6 +11,7 @@ import { hardF } from './officialHardF';
 import { lastE } from './officialLastE';
 import { manualG } from './officialManualG';
 import { manualH } from './officialManualH';
+import { manualI } from './officialManualI';
 import { restE } from './officialRestE';
 import { CIV, X_LINES, X_REWRITES, X_SENTENCES } from './officialRestX';
 import { CIVILIZATIONS } from './types';
@@ -5139,7 +5140,7 @@ const LINES: LineRule[] = [
 let everyLine: typeof LINES | undefined;
 /** all: ふつうに読めなかった行（LINES も使う） */
 export function officialLineDef(key: string, kind: Kind, all: boolean): LineDef | undefined {
-  const restB = manualG(key) ?? manualH(key) ?? hardF(key) ?? lastD(key) ?? lastE(key) ?? restE(key) ?? REST_D[key] ?? REST_B[key];
+  const restB = manualI(key) ?? manualG(key) ?? manualH(key) ?? hardF(key) ?? lastD(key) ?? lastE(key) ?? restE(key) ?? REST_D[key] ?? REST_B[key];
   if (restB) return typeof restB === 'function' ? restB() : restB;
   for (const [re, build] of all ? (everyLine ??= [...FIRST_LINES, ...LINES]) : FIRST_LINES) {
     const m = key.match(re);
