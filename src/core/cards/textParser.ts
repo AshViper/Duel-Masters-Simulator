@@ -3730,7 +3730,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
     if (qM && (qM[1] || chargeCivs !== null)) {
       const once = /この能力は、?各ターン1度しか使えない。?$/.test(normalizeText(qM[2]));
       const body = qM[2].replace(/この能力は、?各ターン[1１一]度しか使えない。?\s*$/, '').trim();
-      const effects = parseOverloadBody(body, options);
+      const effects = findLineDef(body, options, kind)?.abilities?.[0].effects ?? parseOverloadBody(body, options);
       const civs = [...(qM[1] ?? chargeCivs ?? '')].flatMap((c) => CIV[c === '自' ? '自然' : c] ?? []);
       const filter = chargeCivs === '多色' && !qM[1] ? { multicolor: true } : civs.length > 1 ? { anyOf: civs.map((civilization) => ({ civilization })) } : civs.length ? { civilization: civs[0] } : undefined;
       if (effects) {

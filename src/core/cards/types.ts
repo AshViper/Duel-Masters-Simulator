@@ -713,7 +713,7 @@ export type EffectDef =
   /** who: chosenOwner は直前に選んだカードの持ち主が引く（「その持ち主は、それを山札の下に置き、カードを1枚引く」） */
   /** 山札の上 count 枚を表向きにし、filter に合う1枚につき、このターン自分のパワーを amount 上げる。その後、好きな順で上に戻す */
   | { type: 'powerPerTop'; count: number; filter: CardFilter; amount: number }
-  | { type: 'draw'; count: number; upTo?: boolean; /** both: 各プレイヤー（ターンプレイヤーから） */ who?: 'chosenOwner' | 'both' | 'opponent'; noReplace?: boolean }
+  | { type: 'draw'; count: number; /** 相手の手札と同じ枚数になるまで引く */ toFoeHand?: boolean; upTo?: boolean; /** both: 各プレイヤー（ターンプレイヤーから） */ who?: 'chosenOwner' | 'both' | 'opponent'; noReplace?: boolean }
   | { type: 'addManaFromDeck'; count: number }
   | { type: 'addShieldFromDeck'; count: number; faceUp?: boolean }
   /** 山札の上から N 枚を指定ゾーンへ（墓地肥やし・マナ加速など） */
@@ -932,7 +932,7 @@ export type EffectDef =
   | { type: 'playRevealed'; invasionZero?: boolean; iid: string; as: 'creature' | 'spell'; /** 呪文と呪文のツインパクトで、唱える面を決めた */ face?: 'main' | 'twin'; confirmed?: boolean; after?: 'deckBottom' | 'hand' | 'hyperspatial' | 'mana' | 'shield'; /** 進化クリーチャーを効果で出す：進化元を選んで重ねる */ evolve?: boolean; /** evolve：出る時に付ける条件 */ enter?: { endOfTurn?: EndOfTurnLeave; grant?: { keywords: Keywords; untilNextTurn?: boolean; by: 0 | 1 }; summoned?: boolean; paid?: boolean } }
   /** 相手のシールドをブレイクする（S・トリガー可） */
   /** self: 自分のシールドをブレイクする（G・ブレイカーの「その攻撃の後、自分のシールドをすべてブレイクする」） */
-  | { type: 'breakShields'; count: number; /** 誘発の原因のクリーチャーがブレイクする（breakerIid はエンジン内部用） */ eventBreaker?: boolean; breakerIid?: string; /** 好きな数（0〜count） */ upTo?: boolean; self?: boolean; /** 発生源のシールド以外 */ excludeSource?: boolean; /** どのシールドかは持ち主が選ぶ */ ownerPicks?: boolean; /** 直前に選んだシールドだけ */ onlyChosen?: boolean; /** 直前に選んだシールド以外すべて */ exceptChosen?: boolean }
+  | { type: 'breakShields'; count: number; /** 直前に選んだクリーチャーがブレイクする */ chosenBreaker?: boolean; /** 誘発の原因のクリーチャーがブレイクする（breakerIid はエンジン内部用） */ eventBreaker?: boolean; breakerIid?: string; /** 好きな数（0〜count） */ upTo?: boolean; self?: boolean; /** 発生源のシールド以外 */ excludeSource?: boolean; /** どのシールドかは持ち主が選ぶ */ ownerPicks?: boolean; /** 直前に選んだシールドだけ */ onlyChosen?: boolean; /** 直前に選んだシールド以外すべて */ exceptChosen?: boolean }
   | { type: 'extraTurn'; who?: 'opponent' }
   /** 直前に選んだ山札のカードを、好きな順序で山札の上に置く */
   | { type: 'chosenOnTop' }
@@ -1051,7 +1051,7 @@ export type EffectDef =
   /** upTo: 下にあるカードを0枚から好きな数まで選んで墓地に置く（「好きな数、墓地に置いてもよい」） */
   /** 下にあるカードを1枚相手に見ないで選ばせ墓地に置く。火のクリーチャーなら墓地から出す（愛銀河マーズ） */
   | { type: 'underRandomToGrave' }
-  | { type: 'discardUnder'; /** 見ないで選ぶ（無作為） */ random?: boolean; count: number; upTo?: boolean; /** 墓地のかわりに置く先（battle: 出す） */ to?: 'hand' | 'battle' | 'shield'; /** 進化クリーチャーではないカードだけ */ nonEvolution?: boolean }
+  | { type: 'discardUnder'; /** 見ないで選ぶ（無作為） */ random?: boolean; count: number; upTo?: boolean; /** 墓地のかわりに置く先（battle: 出す） */ to?: 'hand' | 'battle' | 'shield' | 'deckBottom'; /** 進化クリーチャーではないカードだけ */ nonEvolution?: boolean }
   /** 捨てた下のカードが最後の1枚で、この種族なら勝つ */
   | { type: 'winIfLastUnder'; race: string }
   /** 墓地か自分の下のカードを好きな数、選んだクリーチャーの下に置く */
@@ -1945,7 +1945,7 @@ export type StaticAbility = (
    */
   | { type: 'cannotUse'; who: 'self' | 'opponent' | 'both'; filter?: CardFilter; nonCreature?: boolean }
   /** 自分の他の（filter に合う）クリーチャーが相手のクリーチャーとバトルする時、かわりにこのクリーチャーにバトルさせてもよい（《銀河竜 ゴルファンタジスタ》） */
-  | { type: 'battleSubstitute'; filter?: CardFilter; /** このクリーチャーのかわりに、条件に合う自分の他のクリーチャーにバトルさせてもよい */ delegate?: CardFilter; /** 「かわりにバトルする」：確認しない */ forced?: boolean }
+  | { type: 'battleSubstitute'; /** かわりにバトルするには、このクリーチャーをタップする（タップしていると使えない） */ tap?: boolean; filter?: CardFilter; /** このクリーチャーのかわりに、条件に合う自分の他のクリーチャーにバトルさせてもよい */ delegate?: CardFilter; /** 「かわりにバトルする」：確認しない */ forced?: boolean }
   /** このクロスギアを、条件に合う自分のクリーチャーにコストを支払わずにクロスしてもよい */
   | { type: 'freeCross'; /** 自分のクロスギアすべてを、自分のどのクリーチャーにも */ allOwn?: boolean; filter?: CardFilter; /** これをクロスしたクリーチャーに、ほかの自分のクロスギアを */ onHost?: boolean; /** このクリーチャーにだけ、自分のクロスギアを */ onlySelf?: boolean }
   /** クロスするコストを少なくする（1より少なくならない）。on='gear' はこのクロスギアを、'target' はこのクリーチャーへクロスする時 */
@@ -1968,6 +1968,8 @@ export type StaticAbility = (
   | { type: 'peekTop' }
   /** バトルゾーンにある自分のカードは、すべての文明を持つ */
   | { type: 'ownAllCivs' }
+  /** 誰も、クリーチャーの直接攻撃以外ではゲームに負けない */
+  | { type: 'lossOnlyByAttack' }
   /** 自分が唱える呪文は「チャージャー」を得る */
   | { type: 'spellsCharger' }
   /** 自分の手札にある呪文はすべて「S・バック-同文明」を得る */

@@ -107,6 +107,7 @@ function defImpl(state: GameState, reg: CardRegistry, iid: string): CardDefiniti
   }
   if (found.keywords?.allCivsInBattleAndGrave && (zone === 'battle' || zone === 'graveyard')) return { ...found, civilizations: ALL_CIVS };
   if (zone === 'battle' && state.players[state.cards[iid].owner].zones.battle.some((b) => (baseDef(state, reg, b).statics ?? []).some((st) => st.type === 'ownAllCivs'))) found = { ...found, civilizations: ALL_CIVS };
+  if ((zone === 'battle' || zone === 'mana') && state.turnStatics?.some((t) => t.static.type === 'ownAllCivs' && t.controller === state.cards[iid].owner)) found = { ...found, civilizations: ALL_CIVS };
   if (found.keywords?.allCivsInBattle && zone === 'battle') return { ...found, civilizations: ALL_CIVS };
   if ((zone === 'battle' || zone === 'deck') && state.players[state.cards[iid].owner].zones.battle.some((b) => reg[state.cards[b].cardId]?.statics?.some((st) => st.type === 'allCivsBattleDeck'))) found = { ...found, civilizations: ALL_CIVS };
   if (found.races.includes('サバイバー') && isCreatureType(found.type)) {
