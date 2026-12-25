@@ -104,13 +104,12 @@ export const MISSING_TWIN_SPELLS: Record<string, Omit<TwinSide, 'name'>> = {
 
 /** 公式ページが呪文側を1面目の能力欄に「---／名前／コスト／呪文／本文」と並べているツインパクトを、2面に分け直す */
 function splitInlineTwin(d: OfficialCardDetail): OfficialCardDetail {
-  const main = d.faces[0];
-  // 区切りと呪文側が、1つの能力の中に改行で入っていることもある
-  const lines = main?.abilities.flatMap((a) => (a.includes('\n---') ? a.split('\n').map((x) => x.trim()).filter(Boolean) : [a])) ?? [];
-  const at = lines.indexOf('---');
-  if (at < 0 || lines[at + 3] !== '呪文') return d;
-  const [, name, cost, type, ...abilities] = lines.slice(at);
-  return { ...d, faces: [{ ...main, name: main.name.split('/')[0], abilities: lines.slice(0, at) }, { ...main, name, cost, type, abilities, power: '', race: '' }] };
+  const first = d.faces[0];
+  const main = first && { ...first, abilities: first.abilities.flatMap((a) => (/(^|\n)---(\n|$)/.test(a) ? a.split('\n').map((l) => l.trim()).filter(Boolean) : a.split(/(?<=。)\s*(?=oB)/))) };
+  const at = main?.abilities.indexOf('---') ?? -1;
+  if (at < 0 || main.abilities[at + 3] !== '呪文') return main ? { ...d, faces: [main, ...d.faces.slice(1)] } : d;
+  const [, name, cost, type, ...abilities] = main.abilities.slice(at);
+  return { ...d, faces: [{ ...main, name: main.name.split('/')[0], abilities: main.abilities.slice(0, at) }, { ...main, name, cost, type, abilities, power: '', race: '' }] };
 }
 
 /** 進化条件と同じ行に続けて書かれた能力を、別の行にする */
@@ -134,6 +133,7 @@ export function convertOfficialCard(input: OfficialCardDetail): CardDefinition {
   const forbidden: ForbiddenSide | undefined = forbiddenFace
     ? {
         seals: forbiddenSealCount(faceText(main)) ?? 0,
+        ...(/ゲーム開始時の[5５]枚の手札に含める/.test(faceText(main)) ? { inHand: true } : {}),
         creature: {
           name: forbiddenFace.name,
           cost: parseNumber(forbiddenFace.cost) ?? 0,
@@ -196,6 +196,7 @@ export function convertOfficialCard(input: OfficialCardDetail): CardDefinition {
     ...(cellFace ? { kingForm: { name: cellFace.name, cost: parseNumber(cellFace.cost) ?? 0, civilizations: parseCivs(cellFace.civilization), races: cellFace.race ? [cellFace.race] : [], power: parseNumber(cellFace.power) ?? 0, text: faceText(cellFace), typeLabel: cellFace.type } } : {}),
     ...(hyperText !== undefined ? { hyperText } : {}),
     ...(forbidden ? { forbidden } : {}),
+    ...(forbidden?.inHand ? { type: 'field' as const } : {}),
     ...(psychic ? { psychic } : {}),
     support: 'manual',
   });
@@ -215,7 +216,7 @@ function isForbiddenLabel(label: string | undefined): boolean {
 /** 「この鼓動は、ゲーム開始時、封印を6つ付けてバトルゾーンに置く」の封印の数 */
 function forbiddenSealCount(text: string): number | undefined {
   const t = text.normalize('NFKC');
-  const m = t.match(/ゲーム開始時、?封印を(\d+)つ付けてバトルゾーンに(?:置く|出す)/);
+  const m = t.match(/ゲーム開始時、?封印を(\d+)つ付けてバトルゾーンに(?:置く|出す)/) ?? t.match(/この鼓動は、?封印を(\d+)つ付けてバトルゾーンに出す/);
   if (m) return Number(m[1]);
   // 手札から使う鼓動（《禁断 ～目醒めの刻～》）
   const played = t.match(/この鼓動は、?封印を(\d+)つ付けてバトルゾーンに出す/);
@@ -227,7 +228,9 @@ function forbiddenSealCount(text: string): number | undefined {
 /** 禁断の鼓動・最終禁断フィールドの面で、エンジンが処理する決まった文（開始時の封印・離れない・禁断解放・禁断爆発など） */
 const FORBIDDEN_RULE_LINES = [
   /^この(?:鼓動|フィールド)は、?ゲーム開始時、?封印を\d+つ付けてバトルゾーンに置く。?$/,
-  /^この(?:鼓動|(?:最終禁断)?フィールド)はバトルゾーンを離れない。?$/,
+  /^この(?:鼓動|(?:最終禁断)?フィールド)は(?:バトルゾーンを)?離れない。?$/,
+  /^このカードは、?ゲーム開始時の5枚の手札に含める。?$/,
+  /^この鼓動は、?封印を\d+つ付けてバトルゾーンに出す。?$/,
   /^禁断解放/,
   /^このカードは、?ゲーム開始時の5枚の手札に含める。?$/,
   /^この鼓動は、?封印を\d+つ付けてバトルゾーンに出す。?$/,
@@ -327,13 +330,15 @@ export function applyParsedEffects(card: CardDefinition): CardDefinition {
   const isForbidden = !!card.forbidden;
   const classic = CLASSIC_ID.test(card.id);
   const parsed = parseAbilityText(classic ? classicText(mainFaceText(card)) : mainFaceText(card), faceKind(card));
-  if (card.forbidden && /ゲーム開始時の[5５]枚の手札に含める/.test(card.text)) parsed.keywords.startInHand = true;
+  // 1面だけのデータから作った禁断の鼓動（上の twin の経路）にも、開始手札の印を付ける
+  if (card.forbidden && !card.forbidden.inHand && /ゲーム開始時の[5５]枚の手札に含める/.test(card.text)) card = { ...card, type: 'field', forbidden: { ...card.forbidden, inHand: true } };
   const main = classic ? classicFix(parsed, card.name) : parsed;
   const fParsed = card.forbidden ? parseAbilityText(card.forbidden.creature.text, 'creature') : undefined;
   const finalSide = card.forbidden ? finalForbidden(card.text) : undefined;
   const forbidden: ForbiddenSide | undefined = card.forbidden
     ? {
         seals: card.forbidden.seals || (forbiddenSealCount(card.text) ?? 0),
+        ...(card.forbidden.inHand ? { inHand: true } : {}),
         ...(finalSide ? { final: finalSide } : {}),
         creature: {
           ...card.forbidden.creature,

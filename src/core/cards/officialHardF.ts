@@ -50,7 +50,7 @@ const RAW: Record<string, LineDef> = {
     replacements: [{ event: 'lose', subject: 'self', instead: 'retryTurn', onlyAttack: true }],
   },
   '各ターン、自分のシールドがはじめてブレイクされる時、かわりに自分の山札の上から1枚目を裏向きのまま、新しいシールドとして自分のシールドゾーンに置いてもよい。': { statics: [{ type: 'firstBreakAddShield' }] },
-  'このカードは、ゲーム開始時の5枚の手札に含める。': { keywords: { startInHand: true } },
+  'このカードは、ゲーム開始時の5枚の手札に含める。': { note: '開始手札と封印は変換（forbidden.inHand）で扱う' },
   'バトルゾーンにある自分のクリーチャーを1体、タップする。次の自分のターンのはじめまで、相手のクリーチャーが攻撃するたび、そのクリーチャーは可能であればこのようにしてタップしたクリーチャーを攻撃する。このようにしてタップしたクリーチャーが水または闇のクリーチャーであれば、カードを1枚引いてもよい。': cast(
     { type: 'tap', target: { owner: 'self', zone: 'battle', count: 1, filter: creature } },
     { type: 'grantKeyword', target: chosen, keywords: { attackLure: true }, untilNextTurn: true },

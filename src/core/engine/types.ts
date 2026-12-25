@@ -5,6 +5,8 @@ export const other = (p: PlayerId): PlayerId => (p === 0 ? 1 : 0);
 
 /** 対戦中のカード個体。同名カードでも iid で個別に識別する。 */
 export interface CardInstance {
+  /** このターンにバトルに勝ったら、墓地から手札に戻る呪文 */
+  returnOnWin?: { iid: string; turn: number }[];
   /** このゲームで持ち主が最初に出した、この名前のカード */
   firstOfName?: boolean;
   /** 「種族を1つ選ぶ」で選んだ種族 */
@@ -363,7 +365,7 @@ export type Task =
   /** ブレイクされたシールドのS・トリガーが2枚以上ある時、使う順番をそのプレイヤーが選ぶ（1枚選ぶごとに使うかを聞く） */
   | { kind: 'orderShieldTriggers'; player: PlayerId; iids: string[]; by?: string }
   /** subChecked: 「かわりにこのクリーチャーにバトルさせてもよい」をもう確かめた */
-  | { kind: 'battle'; /** 身代わりを聞いた後 */ proxied?: boolean; /** onOwnBattle を誘発した */ announced?: boolean; attacker: string; defender: string; subChecked?: boolean; /** battleBecomeTop を行った */ becameTop?: boolean; /** sacrificeToWin を聞いた発生源と、勝つと決まったクリーチャー */ winAsked?: string[]; forceWin?: string }
+  | { kind: 'battle'; manaAsked?: boolean; /** 身代わりを聞いた後 */ proxied?: boolean; /** onOwnBattle を誘発した */ announced?: boolean; attacker: string; defender: string; subChecked?: boolean; /** battleBecomeTop を行った */ becameTop?: boolean; /** sacrificeToWin を聞いた発生源と、勝つと決まったクリーチャー */ winAsked?: string[]; forceWin?: string }
   | { kind: 'battleWon'; winner: string; loser: string; /** 勝った側と負けた側のパワーの差 */ margin?: number; /** 勝ったのがブロックしたクリーチャー */ blocked?: boolean }
   /** after: 唱えた後、墓地のかわりに置く場所 */
   /** paid: マナゾーンのカードをタップして唱えた */

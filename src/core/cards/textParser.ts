@@ -3735,7 +3735,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       const civs = [...(qM[1] ?? chargeCivs ?? '')].flatMap((c) => CIV[c === '自' ? '自然' : c] ?? []);
       const filter = chargeCivs === '多色' && !qM[1] ? { multicolor: true } : civs.length > 1 ? { anyOf: civs.map((civilization) => ({ civilization })) } : civs.length ? { civilization: civs[0] } : undefined;
       if (effects) {
-        result.abilities.push({ when: 'onManaPut', optional: true, ...(filter ? { filter } : {}), effects, ...(once ? { oncePerTurn: true } : {}) });
+        result.abilities.push({ when: 'onManaPut', optional: true, spaceCharge: true, ...(filter ? { filter } : {}), effects, ...(once ? { oncePerTurn: true } : {}) });
         result.parsedLines.push(rawLine);
       } else result.manualLines.push(rawLine);
       continue;
@@ -3845,6 +3845,14 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
     // 「〜があれば、このクリーチャーは次の能力を得る」：次の行を、その条件つきの能力として読む
     // G・リンクの行でアクセルの能力は終わり。ブレイカーは元から持つ能力
     if (pendingFrame?.sticky && /^G・リンク/.test(t)) pendingFrame = null;
+    // フォートEで得るのがパワーアタッカーの時は、出た時の能力ではなく条件つきの常在能力
+    const fortPA = pendingFrame?.enter ? rawLine.normalize('NFKC').match(/^パワーアタッカー\+(\d+)/) : null;
+    if (fortPA) {
+      result.statics.push({ type: 'grantKeyword', keywords: { powerAttacker: Number(fortPA[1]) }, appliesTo: { owner: 'self', onlySelf: true }, condition: pendingFrame!.condition });
+      result.parsedLines.push(pendingFrame!.line, rawLine);
+      pendingFrame = null;
+      continue;
+    }
     if (pendingFrame && !/^[WTQ]・ブレイカー/.test(t)) {
       const frame: Frame = pendingFrame;
       pendingFrame = null;
