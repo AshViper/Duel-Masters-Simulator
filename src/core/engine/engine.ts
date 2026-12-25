@@ -3231,7 +3231,7 @@ export class Ctx {
     const side = sides.length === 1 ? (r.accept ? sides[0] : null) : (sides[Number(r.selected?.[0])] ?? null);
     if (!side) return false;
     const face = playFace(d, side);
-    const restricted = playRestriction(s, this.reg, player, iid, side);
+    const restricted = playRestriction(s, this.reg, player, iid, side) ?? freeCastLocked(s, this.reg, player, iid, side);
     if (restricted) {
       this.log(`${face.name}：${restricted}`, player);
       return false;
@@ -6857,7 +6857,7 @@ export class Ctx {
         const castFrom = (iid: string): void => {
           const d = def(s, this.reg, iid);
           if (!d.twin || s.cards[iid]?.zone !== 'battle') return;
-          const restricted = playRestriction(s, this.reg, controller, iid, 'twin');
+          const restricted = playRestriction(s, this.reg, controller, iid, 'twin') ?? freeCastLocked(s, this.reg, controller, iid, 'twin');
           if (restricted) {
             this.log(`${d.twin.name}：${restricted}`, controller);
             return;

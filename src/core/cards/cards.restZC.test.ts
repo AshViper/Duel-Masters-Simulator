@@ -50,6 +50,7 @@ const { T, reg, put, act, cast, setup, attack, some, settle, bodies, foeCast } =
   devil: c('べる', [L('アンタップされている進化ではない')]),
   knight: c('らいこう', [L('手札を１枚捨ててもよい')]),
   crystal: c('すいしょう', [L('水晶武装')]),
+  trigDraw: spell('とりどろ', ['S・トリガー', 'カードを１枚引く。']),
   almeric: c('あるめ', [L('カード名をひとつ')]),
 });
 const zoneOf = (s: ReturnType<typeof setup>, i: string) => s.cards[i].zone;
@@ -277,5 +278,12 @@ describe('officialRestZC', () => {
     expect(manaHasAllCivs(s, reg, 0, undefined, m[0])).toBe(false);
     for (const x of m) s.cards[x].faceUp = false;
     expect(manaHasAllCivs(s, reg, 0, undefined, m[0])).toBe(true);
+  });
+  it('アルカディアス：S・トリガーの呪文も唱えられない', () => {
+    const s = setup();
+    put(s, 0, T.alc.id, 'battle');
+    const a = put(s, 0, T.body.id, 'battle');
+    const sh = put(s, 1, T.trigDraw.id, 'shield');
+    expect(zoneOf(attack(s, a), sh)).toBe('hand');
   });
 });
