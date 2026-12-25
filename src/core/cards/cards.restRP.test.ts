@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { parseAbilityText } from './textParser';
+import { REST_RP01 } from './officialRestRP01';
+import { REST_RP04 } from './officialRestRP04';
+import { REST_RP20 } from './officialRestRP20';
 
 const manual = (text: string, kind: 'creature' | 'spell' = 'creature') => {
   const p = parseAbilityText(text, kind);
@@ -28,5 +31,9 @@ describe('DMRPの手動だった文', () => {
     expect(x.abilities.map((a) => !!a.superBack)).toEqual([false, true]);
     const comp = parseAbilityText('キズナコンプ（このクリーチャーが攻撃する時、好きな数の自分のクリーチャーのP能力を使う）', 'creature');
     expect(comp.abilities[0]).toMatchObject({ when: 'onAttack', effects: [{ type: 'useAbilityOf', target: { count: 99 } }] });
+  });
+  it('定義した文は、どれもその定義で読まれる（手動にならない）', () => {
+    const bad = Object.keys({ ...REST_RP01, ...REST_RP04, ...REST_RP20 }).filter((k) => !(['creature', 'spell'] as const).some((kind) => !manual(k.replace(/▶/g, '\n▶'), kind)));
+    expect(bad).toEqual([]);
   });
 });
