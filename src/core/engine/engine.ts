@@ -1018,7 +1018,7 @@ export class Ctx {
   }
 
   /** 「自分の他のジャイアントが相手のクリーチャーとバトルする時、かわりにこのクリーチャーにバトルさせてもよい」：かわりにバトルできるクリーチャーと、置き換える側 */
-  private battleSubstitute(attacker: string, defender: string): { source: string; side: 'attacker' | 'defender'; forced?: boolean; choices?: string[] } | null {
+  private battleSubstitute(attacker: string, defender: string): { source: string; side: 'attacker' | 'defender'; forced?: boolean; choices?: string[]; tap?: boolean } | null {
     const s = this.s;
     for (const [side, me, opp] of [['attacker', attacker, defender], ['defender', defender, attacker]] as const) {
       const owner = s.cards[me].owner;
@@ -1031,9 +1031,9 @@ export class Ctx {
         if (choices.length) return { source: me, side, choices };
       }
       const a = activeStatics(s, this.reg).find(
-        (x) => x.static.type === 'battleSubstitute' && !x.static.delegate && x.controller === owner && x.source !== me && x.source !== opp && s.cards[x.source]?.zone === 'battle' && matchFilter(s, this.reg, me, x.static.filter, x.source),
+        (x) => x.static.type === 'battleSubstitute' && !x.static.delegate && x.controller === owner && x.source !== me && x.source !== opp && !(x.static.tap && s.cards[x.source]?.tapped) && s.cards[x.source]?.zone === 'battle' && matchFilter(s, this.reg, me, x.static.filter, x.source),
       );
-      if (a) return { source: a.source, side, forced: a.static.type === 'battleSubstitute' && !!a.static.forced };
+      if (a && a.static.type === 'battleSubstitute') return { source: a.source, side, forced: !!a.static.forced, tap: !!a.static.tap };
     }
     return null;
   }
@@ -2521,6 +2521,7 @@ export class Ctx {
             if (r.accept) {
               this.log(`${this.name(sub.source)} が ${this.name(task[sub.side])} のかわりにバトルする`, s.cards[sub.source].owner);
               task[sub.side] = sub.source;
+              if (sub.tap) s.cards[sub.source].tapped = true;
             }
           }
           task.subChecked = true;
@@ -4219,7 +4220,7 @@ export class Ctx {
     if (mv) e = mv;
     switch (e.type) {
       case 'draw': {
-        let count = e.count;
+        let count = e.toFoeHand ? Math.max(0, handCards(s, opp).length - handCards(s, controller).length) : e.count;
         if (e.who === 'both') {
           for (const p of [s.activePlayer, other(s.activePlayer)]) this.draw(p, count);
           this.log(`各プレイヤーはカードを${count}枚引く`, controller);
@@ -5119,7 +5120,7 @@ export class Ctx {
           s.lastChosen = [];
           return false;
         }
-        let picked = e.random ? [...under].sort(() => this.random() - 0.5).slice(0, e.count) : under.slice(0, e.count);
+        let picked = e.random ? this.shuffled(under).slice(0, e.count) : under.slice(0, e.count);
         if (under.length > e.count && !e.random) {
           const r = this.takeResponse();
           if (!r) {
@@ -5128,11 +5129,13 @@ export class Ctx {
           }
           picked = (r.selected ?? picked).filter((x) => under.includes(x));
         }
+        // 山札の下に置く時はシャッフルしてから
+        if (e.to === 'deckBottom') picked = this.shuffled(picked);
         for (const u of picked) {
           inst.under = inst.under.filter((x) => x !== u);
           s.cards[u].zone = 'battle';
           // 出す時は、どのゾーンからでもない扱いにするため abyss を通す
-          this.moveCard(u, e.to === 'hand' ? 'hand' : e.to === 'battle' ? 'abyss' : e.to === 'shield' ? 'shield' : 'graveyard');
+          this.moveCard(u, e.to === 'hand' ? 'hand' : e.to === 'battle' ? 'abyss' : e.to === 'shield' ? 'shield' : e.to === 'deckBottom' ? 'deck' : 'graveyard', { toTop: e.to !== 'deckBottom' });
           if (e.to === 'battle') {
             const t = this.putIntoBattle(u, controller);
             if (t) this.insertFront(t);
@@ -6578,7 +6581,7 @@ export class Ctx {
         this.gameOver(controller, `${this.name(source)} の効果`);
         return false;
       case 'breakShields':
-        this.insertFront({ kind: 'breakShields', breaker: controller, source: e.breakerIid ?? source, defender: e.self ? controller : opp, count: e.count, ...(e.upTo ? { upTo: true } : {}), ...(e.excludeSource ? { exclude: source } : {}), ...(e.ownerPicks ? { ownerPicks: true } : {}), ...(e.onlyChosen ? { chosen: [...(s.lastChosen ?? [])] } : {}), ...(e.exceptChosen ? { chosen: s.players[opp].zones.shield.filter((x) => !(s.lastChosen ?? []).includes(x)) } : {}) });
+        this.insertFront({ kind: 'breakShields', breaker: controller, source: (e.chosenBreaker ? s.lastChosen?.[0] : e.breakerIid) ?? source, defender: e.self ? controller : opp, count: e.count, ...(e.upTo ? { upTo: true } : {}), ...(e.excludeSource ? { exclude: source } : {}), ...(e.ownerPicks ? { ownerPicks: true } : {}), ...(e.onlyChosen ? { chosen: [...(s.lastChosen ?? [])] } : {}), ...(e.exceptChosen ? { chosen: s.players[opp].zones.shield.filter((x) => !(s.lastChosen ?? []).includes(x)) } : {}) });
         return false;
       case 'doubleAttackTriggers':
         return this.withTargets(controller, source, e.target, '攻撃時の能力を2度トリガーするクリーチャー', false, (iid) => {
@@ -10858,6 +10861,8 @@ export class Ctx {
   gameOver(winner: PlayerId | null, reason: string): void {
     const s = this.s;
     if (s.gameOverReason !== null) return;
+    // 「誰もクリーチャーで攻撃される以外の方法でゲームに負けない」
+    if (reason !== '投了' && reason !== 'ダイレクトアタック' && activeStatics(s, this.reg).some((a) => a.static.type === 'lossOnlyByAttack')) return;
     // 鬼S-MAX進化：「自分がゲームに負ける時、かわりに自分の表向きのカードを3枚破壊してもよい」（投了は除く）
     if (winner !== null && reason !== '投了' && (this.avertLoss(other(winner)) || this.avertLossUnder(other(winner)) || this.avertLossFromHand(other(winner), reason === 'ダイレクトアタック') || this.avertLossDestroyOwn(other(winner)))) return;
     // 「自分はゲームに負けない」「相手はゲームに勝てない」
