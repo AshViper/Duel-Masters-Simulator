@@ -29,6 +29,7 @@ import { REST_EX03 } from './officialRestEx03';
 import { REST_EX04 } from './officialRestEx04';
 import { REST_EX05 } from './officialRestEx05';
 import { REST_R01 } from './officialRestR01';
+import { REST_X01 } from './officialRestX01';
 import { REST_EX08 } from './officialRestEx08';
 import { REST_EX10 } from './officialRestEx10';
 import { REST_EX12 } from './officialRestEx12';
@@ -185,6 +186,7 @@ export const BUILT_IN_LINE_DEFS: LineDefs = {
   ...REST_EX08,
   ...REST_EX05,
   ...REST_R01,
+  ...REST_X01,
   ...REST_EX04,
   ...REST_EX03,
   ...REST_EX02,
