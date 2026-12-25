@@ -157,7 +157,6 @@ export const REST_RP20: LineDefs = {
   'このクリーチャーが出た時、自分のクリーチャー１体またはタマシード１枚につき、自分の山札の上から１枚目を墓地に置く。': enter({ type: 'repeat', per: { who: 'self', zone: 'battle', withPermanents: true, filter: ct }, unit: 1, effects: [{ type: 'deckTopTo', count: 1, to: 'graveyard' }] }),
   'このターン、他の火のクリーチャーが攻撃していなければ、このクリーチャーは攻撃できない。': statics(self({ cannotAttack: true }, { type: 'not', condition: { type: 'turnTally', what: 'attacks', who: 'self', min: 1, filter: { ...creature, civilization: 'fire', excludeSelf: true } } })),
   'このクリーチャーが出た時、相手のコスト３以下のクリーチャー１体または相手のコスト３以下のタマシードを１枚破壊する。': enter({ type: 'destroy', target: foeCT(1, { maxCost: 3 }) }),
-  'G（ルビ：ギャラクシー）・ブレイカー（このクリーチャーは、相手のシールドをすべてブレイクし、その攻撃の後、自分のシールドをすべてブレイクする）': { keywords: { gBreaker: true } },
   'クリーチャーが攻撃する時、それがこのターン最初の攻撃なら、自分の山札の下から２枚を表向きにする。その中から、コスト５以下の進化クリーチャーを最大１体とコスト５以下のタマシードを最大１枚出す。その後、残りを墓地に置く。': when(['onAttack', 'onOtherAttack'], [{ type: 'lookAtTop', count: 2, fromBottom: true, pickCount: 1, pickTo: 'battle', pickFilter: { ...creature, evolution: true, maxCost: 5 }, more: [{ pickCount: 1, pickTo: 'battle', pickFilter: { ...tama, maxCost: 5 } }], restTo: 'graveyard' }], { who: 'any', condition: { type: 'firstAttackThisTurn' } }),
 
   // ── DMRP-22 ──
