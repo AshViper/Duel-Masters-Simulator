@@ -204,6 +204,8 @@ export interface CardFilter {
   maxCostStrict?: boolean;
   /** いま攻撃しているクリーチャーよりコストが小さい（攻撃中でなければ合うものはない） */
   ltAttackerCost?: boolean;
+  /** いま攻撃しているクリーチャー */
+  isAttacker?: boolean;
   /** コストが、発生源の持ち主から数えた数より小さい（「自分のマナゾーンにあるツインパクトカードの枚数よりコストの小さい」） */
   costBelowCount?: Quantity;
   /** 効果の発生源（このクリーチャー）がバトルゾーンを離れた時に、その下にあったカード（「下にあったカード」） */
@@ -518,7 +520,7 @@ export type Condition =
   /** このクリーチャー自身が条件に合う（「このクリーチャーの名前が《〜》であれば」） */
   | { type: 'selfMatches'; filter: CardFilter }
   /** このターン、そのプレイヤーのシールドゾーンにカードが置かれた */
-  | { type: 'shieldAddedThisTurn'; who: 'self' | 'opponent'; min?: number }
+  | { type: 'shieldAddedThisTurn'; who: 'self' | 'opponent'; min?: number; /** このターンではなく、そのプレイヤーの前の自身のターン */ lastTurn?: boolean }
   | { type: 'discardedThisTurn'; who: 'self' | 'opponent'; min: number }
   /** このターン、破壊されたエレメントの数が min 以上 */
   | { type: 'destroyedThisTurn'; min: number; who?: 'opponent' | 'self'; /** who がある時だけ効く */ filter?: CardFilter }
@@ -1289,7 +1291,7 @@ export type EffectDef =
    * per: 'chosen' は直前の効果で選んだ（動かした）カードの数（「こうして破壊したクリーチャー1体につき」）。n: エンジン内部用
    */
   /** per 'hostAuras'：発生源のオーラを付けたクリーチャーに付いているオーラの数（「そのクリーチャーに付いているオーラ1つにつき」） */
-  | { type: 'repeat'; /** くり返す前に1度だけ行う（0回でも行う） */ first?: EffectDef[]; per: Quantity | 'chosen' | /** 直前に選んだカードの文明の数 */ 'chosenCivs' | /** 直前に選んだカードのコストの合計 */ 'chosenCost' | /** 直前に選んだクリーチャーに含まれるカードの枚数 */ 'chosenStack' | 'hostAuras' | 'formerAuras' | 'formerGears' | 'brokeThisAttack' | 'foeBrokenThisTurn'; /** 回数に足す */ plus?: number; unit: number; effects: EffectDef[]; n?: number; /** per: 'chosen' で数えるカードの条件（「こうして捨てた、名前に《ボルシャック》とあるカード1枚につき」） */ chosenFilter?: CardFilter }
+  | { type: 'repeat'; /** くり返す前に1度だけ行う（0回でも行う） */ first?: EffectDef[]; per: Quantity | 'chosen' | /** 直前に選んだカードの文明の数 */ 'chosenCivs' | /** 直前に選んだカードのコストの合計 */ 'chosenCost' | /** 直前に選んだクリーチャーに含まれるカードの枚数 */ 'chosenStack' | 'hostAuras' | 'formerAuras' | 'formerGears' | 'brokeThisAttack' | 'foeBrokenThisTurn' | /** 離れる前にこのクリーチャーの下にあった枚数 */ 'formerUnder'; /** 回数に足す */ plus?: number; unit: number; effects: EffectDef[]; n?: number; /** per: 'chosen' で数えるカードの条件（「こうして捨てた、名前に《ボルシャック》とあるカード1枚につき」） */ chosenFilter?: CardFilter }
   /** マナを支払う（タップする）。払えなければ何もしない（「[dd02]支払って」） */
   | { type: 'payMana'; amount: number; civs?: Civilization[]; /** 支払えた時だけ行う */ then?: EffectDef[]; /** 支払えなかった時に行う */ else?: EffectDef[] }
   /** 「そのクリーチャーは進化元になれる〜の上に置く」：手札にあるこのカードを、条件に合う自分のクリーチャーの上に置いてもよい */
@@ -1681,7 +1683,7 @@ export type StaticAbility = (
   /** perCount: amount を「〜1枚につき」の数だけ掛ける */
   | { type: 'drawSecondToMana' } // 相手が引く、そのターン2枚目以降はかわりにマナゾーンへ
   | { type: 'creatureUntapLimit'; who: 'self' | 'opponent' | 'both'; max: number }
-  | { type: 'powerMod'; /** 自分の他のタップしているクリーチャーのパワーを足す */ addOtherTapped?: boolean; /** バトル相手が、発生源が選ばせた種族でない時だけ */ vsNotChosenRace?: boolean; addFoeMaxPrinted?: boolean; /** amount を、そのクリーチャーが持つ文明の数だけ掛ける */ perOwnCiv?: boolean; amount: number; appliesTo: Applies; attackingOnly?: boolean; perCount?: Quantity; battleOnly?: boolean; /** この条件を満たす間だけ */ condition?: Condition; /** パワーを2倍にする（amount は使わない） */ double?: boolean }
+  | { type: 'powerMod'; /** 自分の他のタップしているクリーチャーのパワーを足す */ addOtherTapped?: boolean; /** このクリーチャーの下に重ねたカードのパワーの合計を足す */ addUnderPower?: boolean; /** バトル相手が、発生源が選ばせた種族でない時だけ */ vsNotChosenRace?: boolean; addFoeMaxPrinted?: boolean; /** amount を、そのクリーチャーが持つ文明の数だけ掛ける */ perOwnCiv?: boolean; amount: number; appliesTo: Applies; attackingOnly?: boolean; perCount?: Quantity; battleOnly?: boolean; /** この条件を満たす間だけ */ condition?: Condition; /** パワーを2倍にする（amount は使わない） */ double?: boolean }
   | { type: 'grantKeyword'; keywords: Keywords; appliesTo: Applies }
   /**
    * 手札のカードのコストを増減する。コストは minCost（既定1）未満にならない。
@@ -1722,7 +1724,7 @@ export type StaticAbility = (
   /** below: このパワー未満（省略時は発生源のパワー） */
   | { type: 'protectFromWeaker'; below?: number }
   | { type: 'cannotSummon'; who: 'self' | 'opponent' | 'both'; filter?: CardFilter }
-  | { type: 'cannotCast'; who: 'self' | 'opponent' | 'both'; filter?: CardFilter; /** 唱える人の墓地にある、この条件に合うカードと同じ名前の呪文だけ */ namedInGrave?: CardFilter }
+  | { type: 'cannotCast'; who: 'self' | 'opponent' | 'both'; filter?: CardFilter; /** コストを支払わずに唱える時だけ */ freeOnly?: boolean; /** 唱える人の墓地にある、この条件に合うカードと同じ名前の呪文だけ */ namedInGrave?: CardFilter }
   /** カードをマナゾーンにタップして置く（「相手はカードをマナゾーンに置く時、タップして置く」） */
   | { type: 'manaEntersTapped'; who: 'self' | 'opponent' | 'both' }
   /** 各ターンに使える（出せる）数の上限（「相手は各ターン1回までしか呪文を唱えられない」「各ターン1体までしかクリーチャーを出せない」） */
@@ -1826,7 +1828,7 @@ export type StaticAbility = (
   /** 山札からバトルゾーン・マナゾーンに置かれるカードは、かわりに山札の下に置く（両方のプレイヤー） */
   | { type: 'deckEntryToBottom'; opponentOnly?: boolean; anyZone?: boolean }
   /** 相手は自身の山札から手札以外のゾーンにカードを置けない */
-  | { type: 'deckOnlyToHand'; /** 自分の山札にも適用する */ both?: boolean }
+  | { type: 'deckOnlyToHand'; /** 自分の山札にも適用する */ both?: boolean; /** 置くかわりに山札をシャッフルする */ shuffle?: boolean }
   /** 相手のクリーチャーの攻撃先は、この能力の持ち主が選ぶ */
   | { type: 'chooseAttackTarget' }
   /** 相手はターンを追加できない */
@@ -2072,6 +2074,8 @@ export interface ReplacementAbility {
   tapped?: boolean;
   /** millCheck：山札の上から1枚を墓地に置き、それが millFilter に合えばバトルゾーンにとどまる（《インフィニティ・ドラゴン》） */
   millFilter?: CardFilter;
+  /** millCheck：墓地に置かず、表向きにするだけ */
+  millKeep?: boolean;
   /** instead: 'toMana' の時、裏向きで置く */
   faceDown?: boolean;
   pay?: { from: 'mana' | 'hand' | 'graveyard' | 'deckTop' | 'shield' | 'battle' | 'under'; count: number; filter?: CardFilter; to: 'graveyard' | 'deckBottom' | 'deckShuffle' | 'deckBottomShuffled' | 'hand' | 'faceUp' | 'hyperspatial' | 'under' };
@@ -2382,6 +2386,12 @@ export interface Keywords {
   mustBlock?: boolean;
   /** ブレイクしたシールドを、相手は手札に加えるかわりに墓地に置く */
   shieldBurn?: boolean;
+  /** ブレイクしたシールドに「S・トリガー」があれば、手札に加えるかわりに墓地に置く */
+  breakBurnTrigger?: boolean;
+  /** このクリーチャーを攻撃できるクリーチャーは、持ち主を攻撃できない */
+  attackShelter?: boolean;
+  /** このクリーチャーの上にカードを置けない */
+  cannotBeEvolvedOnto?: boolean;
   /** EXライフ：出る時に山札の上から1枚（エクストラEXライフは2枚）をシールド化し、離れる時かわりにそのシールドを1つ墓地に置く */
   exLife?: boolean;
   extraExLife?: boolean;
@@ -2805,6 +2815,8 @@ export interface EvolveSpec {
   count: number;
   /** count 枚以上（超無限進化） */
   atLeast?: boolean;
+  /** count 枚まで（1枚以上） */
+  upTo?: boolean;
   /** 別々の1枚ずつがこの条件に合う（文明の違う進化V） */
   slots?: CardFilter[];
   /** 進化元のコストの合計がこの数以上（「コストの合計が20以上になるように」） */

@@ -99,6 +99,7 @@ import {
   faceUpShieldCards,
   playLimitReached,
   playRestriction,
+  freeCastLocked,
   power,
   targetCandidates,
   handCards,
@@ -726,6 +727,7 @@ export class Ctx {
 
   private turnSwitch(): void {
     const s = this.s;
+    s.players[s.activePlayer].shieldsAddedLastOwnTurn = s.players[s.activePlayer].shieldsAddedThisTurn ?? 0;
     for (const c of Object.values(s.cards)) {
       c.powerModTurn = 0;
       delete c.keywordsTurn;
@@ -3101,7 +3103,7 @@ export class Ctx {
           }
           // シールド・ゴーで表向きのシールドは、手札に加えるかわりに墓地へ
           const goDown = s.cards[sh].faceUp && !!def(s, this.reg, sh).keywords?.shieldGo;
-          this.moveCard(sh, burn || goDown || (srcKw?.breakBurnNonTrigger && !this.hasShieldTrigger(task.defender, sh)) ? 'graveyard' : 'hand');
+          this.moveCard(sh, burn || goDown || (srcKw?.breakBurnTrigger && this.hasShieldTrigger(task.defender, sh)) || (srcKw?.breakBurnNonTrigger && !this.hasShieldTrigger(task.defender, sh)) ? 'graveyard' : 'hand');
           if (activeStatics(s, this.reg).some((a) => a.static.type === 'revealBroken' && a.controller === task.breaker)) this.log(`ブレイクされたシールドを見せた：${this.name(sh)}`, task.defender);
           if (goDown) continue;
           this.emit({ type: 'SHIELD_BROKEN', player: task.defender, iid: sh });
@@ -3818,8 +3820,8 @@ export class Ctx {
           const deck = s.players[owner].zones.deck;
           const top = deck[deck.length - 1];
           if (top) {
-            this.moveCard(top, 'graveyard');
-            this.log(`${this.name(top)} を山札の上から墓地に置いた`, owner);
+            if (!ability.millKeep) this.moveCard(top, 'graveyard');
+            this.log(ability.millKeep ? `山札の上の ${this.name(top)} を見せた` : `${this.name(top)} を山札の上から墓地に置いた`, owner);
           }
           if (top && matchFilter(s, this.reg, top, ability.millFilter, source, true)) return false;
           this.insertFront({ ...task, replaced: [...replaced, key] });
@@ -5200,6 +5202,8 @@ export class Ctx {
             ? (s.cards[host ?? source]?.brokeThisAttack ?? 0)
             : e.per === 'formerGears'
             ? (s.cards[source]?.formerGears?.length ?? 0)
+            : e.per === 'formerUnder'
+            ? (s.cards[source]?.formerUnder?.length ?? 0)
             : e.per === 'chosenCost'
             ? (s.lastChosen ?? []).reduce((a, c) => a + (s.cards[c] ? def(s, this.reg, c).cost : 0), 0)
             : e.per === 'chosenStack'
@@ -6595,7 +6599,7 @@ export class Ctx {
         this.gameOver(controller, `${this.name(source)} の効果`);
         return false;
       case 'breakShields':
-        this.insertFront({ kind: 'breakShields', breaker: controller, source: (e.chosenBreaker ? s.lastChosen?.[0] : e.breakerIid) ?? source, defender: e.self ? controller : opp, count: e.count, ...(e.upTo ? { upTo: true } : {}), ...(e.excludeSource ? { exclude: source } : {}), ...(e.ownerPicks ? { ownerPicks: true } : {}), ...(e.onlyChosen ? { chosen: [...(s.lastChosen ?? [])] } : {}), ...(e.exceptChosen ? { chosen: s.players[opp].zones.shield.filter((x) => !(s.lastChosen ?? []).includes(x)) } : {}) });
+        this.insertFront({ kind: 'breakShields', breaker: controller, source: (e.chosenBreaker ? s.lastChosen?.[0] : e.breakerIid) ?? source, defender: e.self ? controller : opp, count: e.count, ...(e.upTo ? { upTo: true } : {}), ...(e.excludeSource ? { exclude: source } : {}), ...(e.ownerPicks ? { ownerPicks: true } : {}), ...(e.onlyChosen ? { chosen: [...(s.lastChosen ?? [])] } : {}), ...(e.exceptChosen ? { chosen: s.players[e.self ? controller : opp].zones.shield.filter((x) => !(s.lastChosen ?? []).includes(x)) } : {}) });
         return false;
       case 'doubleAttackTriggers':
         return this.withTargets(controller, source, e.target, '攻撃時の能力を2度トリガーするクリーチャー', false, (iid) => {
@@ -8847,7 +8851,7 @@ export class Ctx {
       return;
     }
     const side: 'main' | 'twin' = d.type === 'spell' ? (face ?? 'main') : 'twin';
-    const restricted = playRestriction(s, this.reg, controller, iid, side);
+    const restricted = playRestriction(s, this.reg, controller, iid, side) ?? freeCastLocked(s, this.reg, controller, iid, side);
     if (restricted) {
       this.log(`${playFace(d, side).name}：${restricted}`, controller);
       return;
@@ -9187,11 +9191,11 @@ export class Ctx {
       }
       const cands = evolveSourceCandidates(s, this.reg, controller, iid);
       let picks = auto;
-      if (spec.atLeast ? cands.length > auto.length || auto.length > spec.count : cands.length > spec.count) {
+      if (spec.atLeast ? cands.length > auto.length || auto.length > spec.count : spec.upTo ? cands.length > 1 : cands.length > spec.count) {
         const r = this.takeResponse();
         if (!r) {
           const cond = spec.minCostTotal ? `（コストの合計${spec.minCostTotal}以上）` : '';
-          s.pending = { kind: 'selectCards', player: controller, source: iid, prompt: `${name}：進化元を選んでください${cond}`, candidates: cands, min: spec.count, max: spec.atLeast ? cands.length : spec.count };
+          s.pending = { kind: 'selectCards', player: controller, source: iid, prompt: `${name}：進化元を選んでください${cond}`, candidates: cands, min: spec.upTo ? 1 : spec.count, max: spec.atLeast ? cands.length : spec.count };
           return true;
         }
         // 条件に合わない選び方（コストの合計が足りない等）は、選び直させず自動で選ぶ（CPU が同じ選び方を繰り返して止まらないように）
@@ -10026,7 +10030,8 @@ export class Ctx {
             for (const ht of def(s, this.reg, h).handTriggers ?? []) {
               if (ht.when !== 'ownSummon' || (ht.zones && !ht.zones.includes('hand')) || !matchFilter(s, this.reg, e.iid, ht.filter)) continue;
               if (ht.condition && !evalCondition(s, this.reg, e.player, ht.condition, false, h)) continue;
-              this.addTrigger(e.player, h, this.effectTasks(e.player, h, [{ type: 'playRevealed', iid: h, as: 'creature' }]));
+              const effects: EffectDef[] = ht.effects?.map((x) => (x.type === 'putSelfOnto' && x.event ? { ...x, iid: e.iid } : x)) ?? [{ type: 'playRevealed', iid: h, as: 'creature' }];
+              this.addTrigger(e.player, h, this.effectTasks(e.player, h, effects));
             }
           }
         }
@@ -10558,7 +10563,13 @@ export class Ctx {
     if (from === 'battle' && to === 'hand' && activeStatics(s, this.reg).some((a) => a.static.type === 'noBounce' && a.controller === inst.owner && matchFilter(s, this.reg, iid, a.static.filter, a.source))) return;
     if (from === 'deck' && to !== 'deck' && this.acting !== undefined && this.acting !== inst.owner && activeStatics(s, this.reg).some((a) => a.static.type === 'deckHeld' && a.controller === inst.owner)) return;
     // 「相手は自身の山札から手札以外のゾーンにカードを置けない」
-    if (from === 'deck' && to !== 'deck' && to !== 'hand' && activeStatics(s, this.reg).some((a) => a.static.type === 'deckOnlyToHand' && (a.static.both || a.controller !== inst.owner))) return;
+    if (from === 'deck' && to !== 'deck' && to !== 'hand') {
+      const only = activeStatics(s, this.reg).find((a) => a.static.type === 'deckOnlyToHand' && (a.static.both || a.controller !== inst.owner));
+      if (only) {
+        if (only.static.type === 'deckOnlyToHand' && only.static.shuffle) this.shuffle(inst.owner);
+        return;
+      }
+    }
     // 「自分の墓地にカードが置かれる時、かわりに超次元ゾーンに置く」
     if (from === 'graveyard' && to !== 'graveyard' && activeStatics(s, this.reg).some((a) => a.static.type === 'graveLocked' && (a.static.who === 'both' || a.controller !== inst.owner))) return;
     if (to === 'hyperspatial' && activeStatics(s, this.reg).some((a) => a.static.type === 'noHyperspatial' && a.controller === inst.owner && matchFilter(s, this.reg, iid, a.static.filter, a.source))) return;

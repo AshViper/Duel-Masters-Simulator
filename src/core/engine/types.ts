@@ -239,6 +239,8 @@ export interface PlayerState {
   shieldsLeftThisTurn?: number;
   /** このターンにシールドゾーンに置かれたカードの枚数 */
   shieldsAddedThisTurn?: number;
+  /** 直前の自分のターンにシールドゾーンに置かれた枚数 */
+  shieldsAddedLastOwnTurn?: number;
   /** このターンに墓地に置かれたカードの数 */
   gravePutThisTurn?: number;
   shieldBuriedThisTurn?: string[];

@@ -480,7 +480,7 @@ export function manaHasAllCivs(state: GameState, reg: CardRegistry, player: Play
   return state.players[player].zones.battle.some(
     (b) =>
       !!reg[state.cards[b].cardId]?.statics?.some(
-        (x) => x.type === 'manaAllCivs' && !x.only && !x.inMana && (!x.zone || (!!forIid && state.cards[forIid]?.zone === x.zone)) && (!x.filter || (!!forIid && matchFilter(state, reg, forIid, x.filter, b, true))) && (!x.which || (!!manaIid && matchFilter(state, reg, manaIid, x.which, b, true))),
+        (x) => x.type === 'manaAllCivs' && !x.only && !x.inMana && (!x.zone || (!!forIid && state.cards[forIid]?.zone === x.zone)) && (!x.filter || (!!forIid && matchFilter(state, reg, forIid, x.filter, b, true))) && (!x.which || (!!manaIid && matchFilter(state, reg, manaIid, x.which, b, true))) && (!x.condition || evalCondition(state, reg, player, x.condition, true, b)),
       ),
   );
 }
@@ -660,6 +660,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.hyperForm && !d.hyperForm) return false;
   if (f.hyperMode && !inst.hyper) return false;
   if (f.twinpact && !d.twin) return false;
+  if (f.isAttacker && state.combat?.attacker !== iid) return false;
   if (f.ltAttackerCost) {
     const a = state.combat?.attacker;
     if (!a || !state.cards[a] || d.cost >= def(state, reg, a).cost) return false;
@@ -1022,6 +1023,7 @@ function powerImpl(state: GameState, reg: CardRegistry, iid: string, noAttacker 
       if (!foe || !race || !battling || def(state, reg, foe).races.includes(race)) continue;
     }
     if (s.type === 'powerMod' && s.addOtherTapped && a.source === iid && (!s.attackingOnly || attacking)) p += battleCards(state, reg, inst.owner).filter((x) => x !== iid && state.cards[x].tapped).reduce((sum, x) => sum + staticPower(state, reg, x), 0);
+    if (s.type === 'powerMod' && s.addUnderPower && a.source === iid) p += inst.under.reduce((sum, x) => sum + (def(state, reg, x).power ?? 0), 0);
     if (s.type === 'powerMod' && s.addFoeMaxPrinted && a.source === iid) p += Math.max(0, ...battleCards(state, reg, inst.owner === 0 ? 1 : 0).map((x) => def(state, reg, x).power ?? 0));
     if (s.type === 'powerMod' && (!s.attackingOnly || attacking) && (!s.battleOnly || battling) && appliesToCreature(state, reg, a, s.appliesTo, iid)) {
       if (s.double) times *= 2;
@@ -1482,6 +1484,7 @@ export function playRestriction(state: GameState, reg: CardRegistry, player: Pla
   for (const a of activeStatics(state, reg)) {
     const s = a.static;
     if (s.type !== 'cannotSummon' && s.type !== 'cannotCast') continue;
+    if (s.type === 'cannotCast' && s.freeOnly) continue;
     // 「呪文を唱えられない」は呪文だけ、「召喚できない」はクリーチャーだけ（タマシード・フィールドなどには効かない）
     if (s.type === 'cannotSummon' ? !isCreatureType(face.type) : !spell) continue;
     // 卍 新世壊 卍：「自分の魔導具呪文を唱えられなくする能力を無視する」
@@ -1494,6 +1497,15 @@ export function playRestriction(state: GameState, reg: CardRegistry, player: Pla
     if (hit && matchFace(face, d, s.filter)) return `${def(state, reg, a.source).name} の効果で${s.type === 'cannotSummon' ? '召喚' : '呪文を唱えることが'}できません`;
   }
   return null;
+}
+
+/** 「コストを支払わずに呪文を唱えられない」 */
+export function freeCastLocked(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, side: 'main' | 'twin'): string | null {
+  const d = def(state, reg, iid);
+  const face = playFace(d, side);
+  if (face.type !== 'spell' || isCastleDef(d)) return null;
+  const a = activeStatics(state, reg).find((x) => x.static.type === 'cannotCast' && x.static.freeOnly && (x.static.who === 'both' || (x.static.who === 'self') === (x.controller === player)));
+  return a ? `${def(state, reg, a.source).name} の効果で、コストを支払わずに唱えられません` : null;
 }
 
 // ───────────────────────── 攻撃・ブロック ─────────────────────────
@@ -1599,6 +1611,7 @@ function attackTargetsImpl(state: GameState, reg: CardRegistry, player: PlayerId
   if (creatureLures.length) return out.filter((t) => t.kind !== 'creature' || creatureLures.includes(t));
   // 「各ターン、相手のクリーチャーがはじめて攻撃する時、可能ならクリーチャーを攻撃する」
   if (firstAttack && out.some((t) => t.kind === 'creature') && activeStatics(state, reg).some((a) => a.static.type === 'firstAttackCreature' && a.controller === other(player))) return out.filter((t) => t.kind === 'creature');
+  if (out.some((t) => t.kind === 'creature' && keywords(state, reg, t.iid).attackShelter)) return out.filter((t) => t.kind !== 'player');
   if (kw.attackPowerAtMostIfAble !== undefined) {
     const small = out.filter((t) => t.kind === 'creature' && power(state, reg, t.iid) <= kw.attackPowerAtMostIfAble!);
     if (small.length) return small;
@@ -1842,7 +1855,7 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
     case 'attackingPlayer':
       return state.combat?.target.kind === 'player' || (!!c.beforeBlock && !!state.combat?.playerBlocked);
     case 'shieldAddedThisTurn':
-      return (state.players[c.who === 'self' ? controller : other(controller)].shieldsAddedThisTurn ?? 0) >= (c.min ?? 1);
+      return (state.players[c.who === 'self' ? controller : other(controller)][c.lastTurn ? 'shieldsAddedLastOwnTurn' : 'shieldsAddedThisTurn'] ?? 0) >= (c.min ?? 1);
     case 'discardedThisTurn':
       return (state.players[c.who === 'self' ? controller : other(controller)].discardedThisTurn ?? 0) >= c.min;
     case 'attackCount': {
@@ -2046,7 +2059,7 @@ export function evolveSourceCandidates(state: GameState, reg: CardRegistry, play
     const anyCiv = z === 'battle' && spec.filter && activeStatics(state, reg).some((a) => a.static.type === 'evolveAnyCiv' && a.controller === player);
     for (const c of list) {
       const f = anyCiv && isCreatureType(def(state, reg, c).type) ? { ...spec.filter, civilization: undefined } : spec.filter;
-      if (c !== iid && (z === 'shield' && !spec.filter ? true : matchFilter(state, reg, c, f, iid, true))) out.push(c);
+      if (c !== iid && !(z === 'battle' && keywords(state, reg, c).cannotBeEvolvedOnto) && (z === 'shield' && !spec.filter ? true : matchFilter(state, reg, c, f, iid, true))) out.push(c);
     }
   }
   return out;
@@ -2070,6 +2083,7 @@ export function validEvolveSources(state: GameState, reg: CardRegistry, player: 
   if (spec.eachZone) return sources.length === spec.zones.length && spec.zones.every((z) => sources.filter((x) => state.cards[x].zone === z).length === 1);
   if (spec.minCostTotal && sources.reduce((a, x) => a + def(state, reg, x).cost, 0) < spec.minCostTotal) return false;
   if (spec.allCivs && !coversCivs(state, reg, sources, spec.allCivs)) return false;
+  if (spec.upTo) return sources.length >= 1 && sources.length <= spec.count;
   return spec.atLeast ? sources.length >= spec.count : sources.length === spec.count;
 }
 
@@ -2110,11 +2124,11 @@ export function evolutionBases(state: GameState, reg: CardRegistry, player: Play
   // 究極進化・スター進化など：バトルゾーンの条件に合う1体
   if (d.evolveSpec) {
     const all = [...battleCards(state, reg, player), ...state.players[player].zones.battle.filter((b) => !isCreatureType(def(state, reg, b).type) && def(state, reg, b).keywords?.shinkarize)];
-    return all.filter((b) => b !== iid && (matchFilter(state, reg, b, d.evolveSpec!.filter, iid, true) || wildBase(state, reg, b, d)));
+    return all.filter((b) => b !== iid && !keywords(state, reg, b).cannotBeEvolvedOnto && (matchFilter(state, reg, b, d.evolveSpec!.filter, iid, true) || wildBase(state, reg, b, d)));
   }
   // NEO進化：条件に合うクリーチャーの上に重ねてもよい
   // シンカライズ：クリーチャーであるかのように進化元にできるタマシード
-  const bases = [...battleCards(state, reg, player), ...state.players[player].zones.battle.filter((b) => !isCreatureType(def(state, reg, b).type) && def(state, reg, b).keywords?.shinkarize)];
+  const bases = [...battleCards(state, reg, player), ...state.players[player].zones.battle.filter((b) => !isCreatureType(def(state, reg, b).type) && def(state, reg, b).keywords?.shinkarize)].filter((b) => !keywords(state, reg, b).cannotBeEvolvedOnto);
   if (d.neoEvolution) return bases.filter((b) => matchFilter(state, reg, b, d.neoEvolution, undefined, true));
   if (d.type !== 'evolution') return [];
   return bases.filter((b) => matchesEvolvesFrom(def(state, reg, b), d) || wildBase(state, reg, b, d) || anyRaceBase(state, reg, b, d));
