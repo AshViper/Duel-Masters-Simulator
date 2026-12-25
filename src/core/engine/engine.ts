@@ -297,6 +297,7 @@ function bindSubjectFilters<T>(x: T, subjectDef: CardDefinition | undefined, sub
       const v = subjectRel.stat === 'cost' ? subjectDef.cost : subjectPower;
       const lim = subjectRel.cmp === 'lt' ? v - 1 : v;
       if (subjectRel.cmp === 'oneLess') out.minCost = out.maxCost = v - 1;
+      else if (subjectRel.cmp === 'oneMore') out.minCost = out.maxCost = v + 1;
       else if (subjectRel.cmp === 'eq') {
         if (subjectRel.stat === 'cost') out.minCost = out.maxCost = v;
         else out.minPower = out.maxPower = v;

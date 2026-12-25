@@ -3357,6 +3357,9 @@ export function splitAbilityLines(text: string): { line: string; options: string
       const n = end < 0 ? lines.length : end;
       return `${head}{l}能力を得る)\n${lines.map((l, i) => (i < n ? `{l} ${l}` : l)).join('\n')}`;
     })
+    // 「キズナ（補足説明）P本文」「本文。xB本文」：能力の印が前の文に続けて書かれている
+    .replace(/(キズナ[^\n]*?[)）])[ \t　]*(?=P[^a-zA-Z\s])/g, '$1\n')
+    .replace(/。[ \t　]*(?=xB[^a-zA-Z])/g, '。\n')
     .split(/\n+|\*{2,}|(?<=[)）])\s*(?=[^\s、。()（）:：]{1,12}[:：])/)
     .map((x) => x.trim())
     .filter(Boolean);
@@ -3632,6 +3635,11 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
     if (kind === 'creature' && /^キズナプラス\s*[（(].*このクリーチャーと自分の他のクリーチャー[1１]体の\s*(?:P|o[PB])\s*能力を使う[）)]$/.test(nfkc)) {
       const use = (self: boolean): EffectDef => ({ type: 'useAbilityOf', target: { owner: 'self', zone: 'battle', count: 1, filter: { hasAbilityWhen: 'onLabelP', ...(self ? { selfOnly: true } : { excludeSelf: true }) } }, when: 'onLabelP' });
       result.abilities.push({ when: 'onAttack', condition: { type: 'compare', left: { who: 'self', zone: 'under' }, op: '>=', right: 1 }, effects: [{ type: 'optional', effects: [{ type: 'discardUnder', count: 1 }, use(true), use(false)] }] });
+      result.parsedLines.push(rawLine);
+      continue;
+    }
+    if (kind === 'creature' && /^キズナコンプ\s*[（(]このクリーチャーが攻撃する時、好きな数の自分のクリーチャーの\s*P\s*能力を使う[）)]$/.test(nfkc)) {
+      result.abilities.push({ when: 'onAttack', effects: [{ type: 'useAbilityOf', target: { owner: 'self', zone: 'battle', count: 99, upTo: true, filter: { hasAbilityWhen: 'onLabelP' } }, when: 'onLabelP' }] });
       result.parsedLines.push(rawLine);
       continue;
     }

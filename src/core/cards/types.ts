@@ -226,7 +226,7 @@ export interface CardFilter {
    * 誘発の原因になったカードと比べる（「こうして捨てたカード以下のコストの」「それよりパワーの小さい」）。
    * エンジンが誘発の時に maxCost / maxPower に置き換える（置き換えられなければ何にも合わない）
    */
-  subjectRel?: { stat: 'cost' | 'power'; cmp: 'le' | 'lt' | 'oneLess' | 'eq' };
+  subjectRel?: { stat: 'cost' | 'power'; cmp: 'le' | 'lt' | 'oneLess' | 'oneMore' | 'eq' };
   /** 誘発の原因になったクリーチャーと同じ種族を持つ（エンジンが races に置き換える） */
   sameRaceAsSubject?: boolean;
   /** エンジン内部用：このカードは除く */

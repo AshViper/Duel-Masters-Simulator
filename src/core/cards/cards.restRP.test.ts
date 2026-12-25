@@ -19,4 +19,14 @@ describe('DMRPの手動だった文', () => {
     expect(manual('相手のクリーチャーは、次の相手のターンのはじめにアンタップしない。', 'spell')).toBe(false);
     expect(manual('このクリーチャーは、アンタップした時、相手のシールドを２つブレイクする。')).toBe(false);
   });
+  it('キズナと「xB」が同じ行に続いていても分けて読む', () => {
+    const k = parseAbilityText('キズナ（このクリーチャーがバトルゾーンに出た時、自分のクリーチャー１体のP能力を使う）P自分の山札の上から１枚目をマナゾーンに置く。', 'creature');
+    expect(k.manualLines).toEqual([]);
+    expect(k.abilities.map((a) => a.when)).toEqual(['onSummon', 'onLabelP']);
+    const x = parseAbilityText('このクリーチャーがバトルゾーンに出た時、カードを１枚、自分の墓地からマナゾーンに置く。xB相手のアンタップしているクリーチャーを３体選び、持ち主のマナゾーンに置く。', 'creature');
+    expect(x.manualLines).toEqual([]);
+    expect(x.abilities.map((a) => !!a.superBack)).toEqual([false, true]);
+    const comp = parseAbilityText('キズナコンプ（このクリーチャーが攻撃する時、好きな数の自分のクリーチャーのP能力を使う）', 'creature');
+    expect(comp.abilities[0]).toMatchObject({ when: 'onAttack', effects: [{ type: 'useAbilityOf', target: { count: 99 } }] });
+  });
 });
