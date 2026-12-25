@@ -1,4 +1,4 @@
-import { statics, on, enter, cast, count, creature, dragon, foe, mine, mv, may, when, one, SELF, EVENT, own, selfInGrave, others, self, that, summoned, topToShield } from './officialRestX';
+import { statics, on, enter, cast, count, creature, dragon, foe, mine, mv, may, when, one, EVENT, own, selfInGrave, others, self, that, summoned } from './officialRestX';
 import type { LineDefs } from './lineDefs';
 import type { CardFilter, Condition, EffectDef, TargetSpec } from './types';
 
@@ -99,4 +99,6 @@ export const REST_EZ: LineDefs = {
   'いずれかの墓地にカードが置かれた時、そのターン、バトルゾーンにある自分の、コスト２以下のクリーチャーはすべて「スレイヤー」を得る。(「スレイヤー」を得たクリーチャーがバトルする時、バトルの後、相手クリーチャーを破壊する)': on({ when: 'onGravePut', who: 'any', effects: [{ type: 'grantKeyword', target: own('all', { ...creature, maxCost: 2 }), keywords: { slayer: true } }] }),
   'このクリーチャーまたは自分の他のクリーチャーがバトルゾーンに出た時、それがこのターン、バトルゾーンに出た自分の１体目のクリーチャーなら、カードを１枚引いてもよい。': on({ when: 'onSummon', condition: { type: 'not', condition: { type: 'enteredThisTurn', who: 'self', min: 2 } }, optional: true, effects: [draw()] }, { when: 'onOtherSummon', who: 'self', condition: { type: 'not', condition: { type: 'enteredThisTurn', who: 'self', min: 2 } }, optional: true, effects: [draw()] }),
   '相手のクリーチャーが攻撃してブロックされなかった時、攻撃の後、そのクリーチャーを破壊する。': on({ when: 'onFoeUnblocked', effects: [{ type: 'afterAttack', effects: [{ type: 'destroy', target: EVENT }] }] }),
+  '自分の手札から呪文を唱えた時、その呪文をもう一度、コストを支払わずに墓地から唱えてもよい。': on({ when: 'onSpellCast', who: 'self', castFrom: 'hand', optional: true, effects: [{ type: 'playFree', as: 'spell', target: { owner: 'self', zone: 'graveyard', count: 1, upTo: true, ref: 'event' } }] }),
+  'このクリーチャーをバトルゾーンに出した時、自分の山札または超GRの上から１枚目を見る。それをその一番下に置いてもよい。': enter(one(['山札の上から1枚目を見る', [{ type: 'lookAtTop', count: 1, pickCount: 1, pickTo: 'deckBottom', restTo: 'top' }]], ['超GRの上から1枚目を見る', [{ type: 'grTopToBottom' }]])),
 };

@@ -17,7 +17,7 @@ const { T, put, cast, setup, zone } = harness({
 describe('REST_EZ', () => {
   it('定義した文はすべて全自動', () => {
     const cards = Object.keys(REST_EZ).map((line, i) => (isSpell(line) ? spell(`ez${i}`, line) : c(`ez${i}`, line)));
-    expect(cards.filter((d) => d.support !== 'full').map((d) => d.abilityText)).toEqual([]);
+    expect(cards.filter((d) => d.support !== 'full').map((d) => d.name)).toEqual([]);
   });
 
   it('破壊されるかわりにNEOの下に置く。NEOがなければ破壊される', () => {
