@@ -94,7 +94,7 @@ const attackPlayer = (s: GameState, iid: string, block = false) =>
 
 describe('足した仕組みがエンジンで動く', () => {
   it('定義を使うカードはすべて手動にならない', () => {
-    expect(Object.values(T).filter((d) => d.support !== 'full' && d.support !== 'vanilla').map((d) => d.name)).toEqual([]);
+    expect(Object.values(T).filter((d) => d.support !== 'full').map((d) => d.name)).toEqual([]);
   });
 
   it('手札から捨てられるかわりに出す／マナゾーンに置く', () => {
