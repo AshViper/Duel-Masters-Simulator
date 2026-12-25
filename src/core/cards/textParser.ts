@@ -3546,6 +3546,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
   let drive = false;
   let oldDrive: { amounts: (readonly [string, number])[]; key: string } | null = null;
   // 「（このクリーチャー／これをクロスしたクリーチャー）で攻撃するかわりに、タップして次の能力を使ってもよい」：次の行がその能力
+  let chargeCivs: string | null = null;
   let pendingTap: { viaEquip: boolean; key: string; lendTo?: CardFilter; mana?: number } | null = null;
   // マーシャル・タッチ：次の行が、他のクリーチャーを戻した時に使う能力
   let pendingMartial: string | null = null;
@@ -3681,18 +3682,26 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       result.parsedLines.push(rawLine);
       continue;
     }
-    // スペース・チャージ：「自分のマナゾーンにカードが置かれた時、そのカードの文明に合うq能力を使ってもよい」。q 火：〜 の行がその能力
-    if (kind === 'creature' && /^スペース・チャージ\s*(?:[:：]多色)?\s*[（(]/.test(nfkc)) {
-      result.parsedLines.push(rawLine);
-      continue;
+    // スペース・チャージ：「自分のマナゾーンにカードが置かれた時、そのカードの文明に合うq能力を使ってもよい」。q 火：〜 の行がその能力。
+    // 見出しに文明がある形（スペース・チャージ：光/水（…） q 本文）は、文明のない q 行も見出しの文明で読む
+    const chargeM = kind === 'creature' ? rawLine.trim().match(/^スペース・チャージ\s*(?:[:：]\s*([光水闇火自然/／]+|多色)?)?\s*[（(][^（()）]*[）)]\s*([\s\S]*)$/) : null;
+    if (chargeM) {
+      chargeCivs = chargeM[1] ?? '';
+      if (!chargeM[2]) {
+        result.parsedLines.push(rawLine);
+        continue;
+      }
     }
-    const qM = kind === 'creature' && !options.length ? nfkc.match(/^q\s*(光|水|闇|火|自然)\s*[:：]\s*([\s\S]+)$/) : null;
-    if (qM) {
+    const qText = chargeM ? chargeM[2].normalize('NFKC') : nfkc;
+    const qM = kind === 'creature' && !options.length ? qText.match(/^q\s*(?:(光|水|闇|火|自然)\s*[:：])?\s*([\s\S]+)$/) : null;
+    if (qM && (qM[1] || chargeCivs !== null)) {
       const once = /この能力は、?各ターン1度しか使えない。?$/.test(normalizeText(qM[2]));
       const body = qM[2].replace(/この能力は、?各ターン[1１一]度しか使えない。?\s*$/, '').trim();
       const effects = parseOverloadBody(body, options);
+      const civs = [...(qM[1] ?? chargeCivs ?? '')].flatMap((c) => CIV[c === '自' ? '自然' : c] ?? []);
+      const filter = chargeCivs === '多色' && !qM[1] ? { multicolor: true } : civs.length > 1 ? { anyOf: civs.map((civilization) => ({ civilization })) } : civs.length ? { civilization: civs[0] } : undefined;
       if (effects) {
-        result.abilities.push({ when: 'onManaPut', optional: true, filter: { civilization: CIV[qM[1]] }, effects, ...(once ? { oncePerTurn: true } : {}) });
+        result.abilities.push({ when: 'onManaPut', optional: true, ...(filter ? { filter } : {}), effects, ...(once ? { oncePerTurn: true } : {}) });
         result.parsedLines.push(rawLine);
       } else result.manualLines.push(rawLine);
       continue;
