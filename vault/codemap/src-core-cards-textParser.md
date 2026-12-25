@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-25
 ---
-# src/core/cards/textParser.ts（5903行）
+# src/core/cards/textParser.ts（5910行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -65,29 +65,29 @@ generated: 2026-12-25
 - L3468 fn `dropMisread`
 - L3479 fn `markFromGrave`
 - L3500 **export** fn `parseAbilityText`
-- L3546 fn `waveBodies`
-- L3554 fn `parseAbilityLines`
-- L4048 fn `parseOverloadBody`
-- L4068 fn `readByGrammar`
-- L4090 **export** type `ManualDiagnosis`
-- L4109 **export** fn `diagnoseManualLine`
-- L4140 fn `cardInfoOf`
-- L4145 fn `auditGrammar`
-- L4176 fn `mergeGrammar`
-- L4187 type `Snapshot`
-- L4188 fn `snapshot`
-- L4192 fn `restore`
-- L4205 fn `parseAwakenLink`
-- L4218 fn `splitCondition`
-- L4538 fn `parseLine`
-- L5419 fn `isUnsafe`
-- L5424 fn `selfKeywordStatic`
-- L5438 **export** fn `parseMark`
-- L5531 fn `parseAltPlay`
-- L5606 fn `evolveFilter`
-- L5635 fn `parseEvolveSpec`
-- L5689 fn `sClassZones`
-- L5705 fn `parseSwapCondition`
-- L5752 fn `parseReplacement`
-- L5886 **export** fn `explainManual`
+- L3552 fn `waveBodies`
+- L3560 fn `parseAbilityLines`
+- L4055 fn `parseOverloadBody`
+- L4075 fn `readByGrammar`
+- L4097 **export** type `ManualDiagnosis`
+- L4116 **export** fn `diagnoseManualLine`
+- L4147 fn `cardInfoOf`
+- L4152 fn `auditGrammar`
+- L4183 fn `mergeGrammar`
+- L4194 type `Snapshot`
+- L4195 fn `snapshot`
+- L4199 fn `restore`
+- L4212 fn `parseAwakenLink`
+- L4225 fn `splitCondition`
+- L4545 fn `parseLine`
+- L5426 fn `isUnsafe`
+- L5431 fn `selfKeywordStatic`
+- L5445 **export** fn `parseMark`
+- L5538 fn `parseAltPlay`
+- L5613 fn `evolveFilter`
+- L5642 fn `parseEvolveSpec`
+- L5696 fn `sClassZones`
+- L5712 fn `parseSwapCondition`
+- L5759 fn `parseReplacement`
+- L5893 **export** fn `explainManual`
 
