@@ -89,7 +89,7 @@ generated: 2026-12-25
 | `src/core/cards/cards.restHB.test.ts` | 94 | REST_HB |  |
 | `src/core/cards/cards.restHC.test.ts` | 179 | officialRestHC の定義 |  |
 | `src/core/cards/cards.restI.test.ts` | 358 | 残り分I / 26RP4 境界主クゥオーン・ゲルド（ディメンジョン・セル） | [[codemap/src-core-cards-cards.restI.test\|地図]] |
-| `src/core/cards/cards.restJ.test.ts` | 240 | rp11 / rp11 エンジンの追加 |  |
+| `src/core/cards/cards.restJ.test.ts` | 223 | 裏面の文 |  |
 | `src/core/cards/cards.restK.test.ts` | 549 | rp10 | [[codemap/src-core-cards-cards.restK.test\|地図]] |
 | `src/core/cards/cards.restL.test.ts` | 456 | rp09 | [[codemap/src-core-cards-cards.restL.test\|地図]] |
 | `src/core/cards/cards.restM.test.ts` | 564 | rp08 | [[codemap/src-core-cards-cards.restM.test\|地図]] |
@@ -167,7 +167,7 @@ generated: 2026-12-25
 | `src/core/cards/lineDefs.ts` | 1525 | 能力の文ごとの効果定義。 | [[codemap/src-core-cards-lineDefs\|地図]] |
 | `src/core/cards/linePatterns.ts` | 1264 | 能力の文の「形」ごとの効果定義。lineDefs が1文ずつの定義なのに対し、こちらは枚数・コスト・文明・種族を文から取る。 | [[codemap/src-core-cards-linePatterns\|地図]] |
 | `src/core/cards/officialClassic.ts` | 1089 | 初期の商品（DM-01〜）の古い言い回し。ほかの読み方で読めない行だけに使う（textParser の parseAbilityText・findLineDef）。 | [[codemap/src-core-cards-officialClassic\|地図]] |
-| `src/core/cards/officialConvert.ts` | 545 | 公式カード検索の詳細（OfficialCardDetail）を、デッキ構築・対戦で使うカード定義に変換する。 | [[codemap/src-core-cards-officialConvert\|地図]] |
+| `src/core/cards/officialConvert.ts` | 547 | 公式カード検索の詳細（OfficialCardDetail）を、デッキ構築・対戦で使うカード定義に変換する。 | [[codemap/src-core-cards-officialConvert\|地図]] |
 | `src/core/cards/officialHardF.ts` | 86 | 手動が残っていた公式カードの難しい文（F）。キーは文そのまま（lineDefKey は呼ばれる時に作る） |  |
 | `src/core/cards/officialLastD.ts` | 149 | 手動が残っていた公式カードの文（3回目の担当分）。キーは文そのまま（lineDefKey は呼ばれる時に作る） |  |
 | `src/core/cards/officialLastE.ts` | 103 | 手動が残っていた公式カードの文（最後の難しい分）。キーは文そのまま（lineDefKey は呼ばれる時に作る） |  |
@@ -183,7 +183,7 @@ generated: 2026-12-25
 | `src/core/cards/officialRestDM36.ts` | 175 | DM-36〜39 の1文ごとの定義 |  |
 | `src/core/cards/officialRestDmc.ts` | 528 | 手動が残っていた公式カードの文（DMC：コロコロ・構築済みデッキの旧カード）。BUILT_IN_LINE_DEFS に混ぜる | [[codemap/src-core-cards-officialRestDmc\|地図]] |
 | `src/core/cards/officialRestE.ts` | 241 | 手動が残っていた公式カードの文（新しい仕組みが要ったもの）。キーは lineDefKey(文) |  |
-| `src/core/cards/officialRestEZ.ts` | 105 | 全商品の手動で残っていた文のうち、今ある部品で書けるもの |  |
+| `src/core/cards/officialRestEZ.ts` | 133 | 全商品の手動で残っていた文のうち、今ある部品で書けるもの |  |
 | `src/core/cards/officialRestEx01.ts` | 93 | 手動が残っていた公式カードの文（ex01）。BUILT_IN_LINE_DEFS に混ぜる |  |
 | `src/core/cards/officialRestEx02.ts` | 96 | 手動が残っていた公式カードの文（ex02）。BUILT_IN_LINE_DEFS に混ぜる |  |
 | `src/core/cards/officialRestEx03.ts` | 89 | 手動が残っていた公式カードの文（ex03）。BUILT_IN_LINE_DEFS に混ぜる |  |
@@ -229,8 +229,8 @@ generated: 2026-12-25
 | `src/core/cards/officialRestZC.ts` | 173 | 古い商品に残った手動の文（その3） |  |
 | `src/core/cards/officialRestate.ts` | 102 | 公式の文のうち、言い回しだけが違うものを、すでに読める文に言い換える表（1行まるごと。textParser の parseAbilityText が、読めない行だけに使う） |  |
 | `src/core/cards/registry.ts` | 93 | カードIDからカード定義を引く辞書。エンジン・UI 共通で使う。 |  |
-| `src/core/cards/textParser.ts` | 5965 | 公式カードの能力テキスト（日本語）を、エンジンが処理できる効果定義に変換する。 | [[codemap/src-core-cards-textParser\|地図]] |
-| `src/core/cards/types.ts` | 3091 | カードの基本情報（カードデータ）の型定義。 | [[codemap/src-core-cards-types\|地図]] |
+| `src/core/cards/textParser.ts` | 5970 | 公式カードの能力テキスト（日本語）を、エンジンが処理できる効果定義に変換する。 | [[codemap/src-core-cards-textParser\|地図]] |
+| `src/core/cards/types.ts` | 3099 | カードの基本情報（カードデータ）の型定義。 | [[codemap/src-core-cards-types\|地図]] |
 | `src/core/deck/deckShare.test.ts` | 35 | デッキの URL 共有 |  |
 | `src/core/deck/deckShare.ts` | 75 | デッキ構成を URL で共有する。deckToText のテキストを URL のハッシュ（#deck=…）に入れる。 |  |
 | `src/core/deck/deckText.test.ts` | 106 | parseDeckText / カード名の照合 / deckToText |  |
@@ -243,20 +243,20 @@ generated: 2026-12-25
 | `src/core/deck/rules.ts` | 157 | デッキ構成ルール。フォーマットごとに差し替えられる。 |  |
 | `src/core/engine/effects.test.ts` | 425 | 常在効果 / 置換効果 / 誘発タイミング / ツインパクト | [[codemap/src-core-engine-effects.test\|地図]] |
 | `src/core/engine/engine.test.ts` | 451 | ゲーム開始 / ターン進行 / 終わらない処理 / 誘発を1つずつ解決 | [[codemap/src-core-engine-engine.test\|地図]] |
-| `src/core/engine/engine.ts` | 12005 | ゲームエンジン本体。applyAction(state, action) で新しい状態を返す純粋な入口を持ち、 | [[codemap/src-core-engine-engine\|地図]] |
+| `src/core/engine/engine.ts` | 12021 | ゲームエンジン本体。applyAction(state, action) で新しい状態を返す純粋な入口を持ち、 | [[codemap/src-core-engine-engine\|地図]] |
 | `src/core/engine/facesNamed.test.ts` | 13 |  |  |
 | `src/core/engine/gacha.ts` | 28 | ドギラゴン・ガチャ（DMD-34）／ドキンダム・ガチャ（DMD-35）の6つの目。出る確率は均等とする（中身は dmwiki で確認） |  |
 | `src/core/engine/legal.ts` | 76 | 入力待ちでない時にターンプレイヤーが取れる合法アクションの一覧。 |  |
 | `src/core/engine/loop.test.ts` | 55 | ループ証明 |  |
 | `src/core/engine/loop.ts` | 121 | ループ証明：1周分の操作を記録し、もう1周同じ操作ができて増減が同じなら、相手の承認を得て勝敗がつくまでくり返す |  |
 | `src/core/engine/order.test.ts` | 165 | 効果の処理順 / 各ターンに一度（公式Q&A 44212） / 置換効果が2つ以上ある時 |  |
-| `src/core/engine/queries.ts` | 2495 | ゲーム状態を読むだけの関数群（状態を変更しない）。UI・AI・エンジンで共用する。 | [[codemap/src-core-engine-queries\|地図]] |
+| `src/core/engine/queries.ts` | 2504 | ゲーム状態を読むだけの関数群（状態を変更しない）。UI・AI・エンジンで共用する。 | [[codemap/src-core-engine-queries\|地図]] |
 | `src/core/engine/queryCache.test.ts` | 25 |  |  |
 | `src/core/engine/rng.ts` | 10 | 決定的な乱数（mulberry32）。状態を GameState に保存するので保存・復元・リプレイで再現できる。 |  |
 | `src/core/engine/setup.ts` | 133 | PlayerSetup, NewGameOptions, createGame |  |
 | `src/core/engine/simRegression.test.ts` | 75 | 大量対戦で見つかった不具合 / 身代わり |  |
 | `src/core/engine/timing.test.ts` | 191 | 総合ルールの処理順 / 手動操作 |  |
-| `src/core/engine/types.ts` | 604 | 対戦中のカード個体。同名カードでも iid で個別に識別する。 | [[codemap/src-core-engine-types\|地図]] |
+| `src/core/engine/types.ts` | 606 | 対戦中のカード個体。同名カードでも iid で個別に識別する。 | [[codemap/src-core-engine-types\|地図]] |
 | `src/core/print/proxyPdf.test.ts` | 59 | proxyLayout / buildPdf |  |
 | `src/core/print/proxyPdf.ts` | 184 | プロキシカード印刷用の A4 レイアウトと、最小限の PDF 書き出し（外部ライブラリなし）。 |  |
 | `src/core/testing/abilitySamples.ts` | 86 | 能力テキストの例文集（ユーザーが挙げた実際のカードの文）。 |  |
