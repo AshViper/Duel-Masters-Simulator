@@ -68,13 +68,16 @@ function ManualPart({ line, part }: { line: string; part: string }) {
 /** 手動になる能力ごとに、文のどこで読めなくなったかを出す */
 export function ManualLines({ card }: { card: CardDefinition }) {
   // 種族名を辞書に足す（「辞書にない語」に種族名を出さない）
-  registerRaces(card.races);
+  const entries = useMemo(() => {
+    registerRaces(card.races);
+    return manualEntries(card).map((e) => ({ e, diag: e.part ? null : diagnoseManualLine(e.line, e.kind) }));
+  }, [card]);
   return (
     <>
       <ManualLegend />
       <ul>
-        {manualEntries(card).map((e, i) => (
-          <li key={i}>{e.part ? <ManualPart line={e.line} part={e.part} /> : <ManualDiag diag={diagnoseManualLine(e.line, e.kind)} />}</li>
+        {entries.map(({ e, diag }, i) => (
+          <li key={i}>{diag ? <ManualDiag diag={diag} /> : <ManualPart line={e.line} part={e.part!} />}</li>
         ))}
       </ul>
     </>
@@ -101,7 +104,7 @@ function CardInfoBody({ card: front, actions }: { card: CardDefinition; actions?
   const back = useMemo(() => backFace(front), [front]);
   const showBack = !!back && flip.id === front.id && flip.back;
   const card = showBack ? back : front;
-  const manual = manualLines(front);
+  const manual = useMemo(() => manualLines(front), [front]);
   return (
     <div className="detail">
       <div className="detail-face">
@@ -161,7 +164,7 @@ function ArtThumb({ imgKey, label, on, onPick, onDelete }: { imgKey?: string; la
   const url = useCachedImage(imgKey);
   return (
     <div className={'look-art' + (on ? ' on' : '')} role="button" title={label} onClick={onPick} data-testid="look-art">
-      {url ? <img src={url} alt={label} draggable={false} /> : <span>枠</span>}
+      {url ? <img src={url} alt={label} draggable={false} decoding="async" /> : <span>枠</span>}
       <span className="look-tag">{label}</span>
       {onDelete && (
         <button

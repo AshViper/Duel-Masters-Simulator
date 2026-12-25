@@ -5127,11 +5127,12 @@ const LINES: LineRule[] = [
   }],
 ];
 
+let everyLine: typeof LINES | undefined;
 /** all: ふつうに読めなかった行（LINES も使う） */
 export function officialLineDef(key: string, kind: Kind, all: boolean): LineDef | undefined {
   const restB = restE(key) ?? REST_D[key] ?? REST_B[key];
   if (restB) return typeof restB === 'function' ? restB() : restB;
-  for (const [re, build] of all ? [...FIRST_LINES, ...LINES] : FIRST_LINES) {
+  for (const [re, build] of all ? (everyLine ??= [...FIRST_LINES, ...LINES]) : FIRST_LINES) {
     const m = key.match(re);
     const def = m && build(m, kind);
     if (def) return def;

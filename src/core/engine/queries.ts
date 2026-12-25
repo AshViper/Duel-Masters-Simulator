@@ -27,7 +27,8 @@ import { other, type AttackTarget, type CardInstance, type GameState, type Playe
 // ───────────────────────── 問い合わせのキャッシュ ─────────────────────────
 // 画面の描画では、同じ盤面に対して同じ問い合わせ（パワー・コスト・使えるか・攻撃先）を何度もする。
 // 盤面（GameState）はアクションのたびに新しく作られるので、「もう変更しない」と印を付けた状態に限り結果を覚える。
-// エンジンの処理中の状態（その場で書き換える）には印がないので、いつも計算し直す。
+// エンジンの処理中の状態（その場で書き換える）には印がないので、1つの問い合わせを計算している間だけ覚える
+//（問い合わせは盤面を書き換えない。中で同じ常在効果・カード定義を何百回も調べるため）。
 const sealedStates = new WeakSet<GameState>();
 const queryCaches = new WeakMap<GameState, Map<string, unknown>>();
 
@@ -36,11 +37,28 @@ export function sealForQueries(state: GameState): void {
   sealedStates.add(state);
 }
 
-function cached<T>(state: GameState, key: string, fn: () => T): T {
-  if (!sealedStates.has(state)) return fn();
-  let m = queryCaches.get(state);
-  if (!m) queryCaches.set(state, (m = new Map()));
-  if (m.has(key)) return m.get(key) as T;
+/** 計算中の問い合わせの控え（印のない状態用）。いちばん外側の問い合わせが終わったら捨てる */
+let running: { state: GameState; map: Map<string, unknown> } | null = null;
+
+function cached<T>(state: GameState, name: string, fn: () => T): T {
+  let m: Map<string, unknown> | undefined;
+  if (sealedStates.has(state)) {
+    m = queryCaches.get(state);
+    if (!m) queryCaches.set(state, (m = new Map()));
+  } else if (running?.state === state) m = running.map;
+  else {
+    const outer = running;
+    running = { state, map: new Map() };
+    try {
+      return fn();
+    } finally {
+      running = outer;
+    }
+  }
+  // 循環を避けるために一部を見ない間の結果は、ふつうの結果と分けて覚える
+  const key = grantDepth || inStaticPower ? `${grantDepth ? 'g' : ''}${inStaticPower ? 'p' : ''}!${name}` : name;
+  const hit = m.get(key);
+  if (hit !== undefined || m.has(key)) return hit as T;
   const v = fn();
   m.set(key, v);
   return v;
@@ -59,6 +77,10 @@ function civStatics(state: GameState, reg: CardRegistry): { st: StaticAbility; o
 }
 
 export function def(state: GameState, reg: CardRegistry, iid: string): CardDefinition {
+  return cached(state, `def:${iid}`, () => defImpl(state, reg, iid));
+}
+
+function defImpl(state: GameState, reg: CardRegistry, iid: string): CardDefinition {
   let found = baseDef(state, reg, iid);
   const zone = state.cards[iid].zone;
   // def は何度も呼ばれるので、文明を変える常在能力を持つカードがある時だけ調べる
@@ -140,6 +162,10 @@ function turnGrants(state: GameState, reg: CardRegistry, iid: string): Extract<S
 }
 
 function baseDef(state: GameState, reg: CardRegistry, iid: string): CardDefinition {
+  return cached(state, `base:${iid}`, () => baseDefImpl(state, reg, iid));
+}
+
+function baseDefImpl(state: GameState, reg: CardRegistry, iid: string): CardDefinition {
   const inst = state.cards[iid];
   const d = inst && reg[inst.cardId];
   if (!d) throw new Error(`unknown card ${iid}`);

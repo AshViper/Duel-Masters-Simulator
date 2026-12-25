@@ -5,7 +5,7 @@ import { useApp } from '../../store/appStore';
 import { saveOfficialCard } from '../../store/officialCards';
 import { api } from '../officialApi';
 import { ManualLines, manualLines, Modal } from './CardDetail';
-import { groupManualLines, ManualCopyButton } from './ManualCopy';
+import { groupManualLines, ManualCopyButton, manualOf } from './ManualCopy';
 
 function ManualNotice({ detail }: { detail: OfficialCardDetail }) {
   const card = convertOfficialCard(detail);
@@ -15,7 +15,7 @@ function ManualNotice({ detail }: { detail: OfficialCardDetail }) {
     <div className="manual-notice" data-testid="official-manual">
       <b>⚠ 対戦中に手動操作が必要な能力（{lines.length}）</b>
       <ManualLines card={card} />
-      <ManualCopyButton groups={groupManualLines([card])} />
+      <ManualCopyButton groups={groupManualLines([{ card, value: manualOf(card) }])} />
     </div>
   );
 }

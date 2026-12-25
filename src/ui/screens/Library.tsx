@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { CUSTOM_PREFIX } from '../../core/cards/customCard';
 import { OFFICIAL_PREFIX } from '../../core/cards/officialConvert';
 import { buildBackup, isBackupFile, parseBackup, restoreBackup } from '../../db/backup';
@@ -13,6 +13,7 @@ import { CardDetail } from '../components/CardDetail';
 import { CardEditor } from '../components/CardEditor';
 import { CardFilter } from '../components/CardFilter';
 import { CardView } from '../components/CardView';
+import { MoreOnScroll } from '../components/MoreOnScroll';
 import { Header } from './Menus';
 
 export function LibraryScreen() {
@@ -28,7 +29,9 @@ export function LibraryScreen() {
   // 作成中・編集中のオリジナルカード（'new' は新規）
   const [editing, setEditing] = useState<CardDefinition | 'new' | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const results = useMemo(() => searchCards(cards, q), [cards, q]);
+  // 一覧の描き直しより、検索欄の入力を先に反映する
+  const listQ = useDeferredValue(q);
+  const results = useMemo(() => searchCards(cards, listQ), [cards, listQ]);
   // 同名カード（公式の別イラスト版）は1枚にまとめ、絵を切り替えられるようにする
   const looks = useCardLooks((s) => s.looks);
   const groups = useMemo(() => groupByName(results), [results]);
@@ -171,7 +174,7 @@ export function LibraryScreen() {
         <main className="panel library-main">
           <div className="result-count muted small">{groups.length}種類（{results.length}枚）　右クリックで詳細</div>
           <div className="pool-grid lib">
-            {groups.map(([c, ...rest]) => (
+            <MoreOnScroll items={groups} resetKey={listQ} render={([c, ...rest]) => (
               <div key={c.id} className="pool-cell">
                 <CardView
                   card={c}
@@ -192,7 +195,7 @@ export function LibraryScreen() {
                   </div>
                 )}
               </div>
-            ))}
+            )} />
           </div>
         </main>
       </div>

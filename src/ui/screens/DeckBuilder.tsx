@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { groupByName, searchCards, type CardQuery } from '../../core/cards/registry';
 import { CIVILIZATIONS, CIV_LABEL, type CardDefinition } from '../../core/cards/types';
 import { copyLimit, deckCount, finalForbiddenCount, GR_MAX_COPIES, GR_ZONE_SIZE, grCount, HYPERSPATIAL_MAX, hyperspatialCount, isGrDef, sameNameCount, validateDeck, type Deck } from '../../core/deck/rules';
@@ -12,6 +12,7 @@ import { CardDetail, Modal } from '../components/CardDetail';
 import { CardFilter } from '../components/CardFilter';
 import { CardView, CIV_COLOR } from '../components/CardView';
 import { DeckTextImport } from '../components/DeckTextImport';
+import { MoreOnScroll } from '../components/MoreOnScroll';
 import { OfficialPicker } from '../components/OfficialPicker';
 import { ProxyPrintDialog } from '../components/ProxyPrintDialog';
 import { SleevePicker } from '../components/SleevePicker';
@@ -72,7 +73,9 @@ export function DeckBuilderScreen() {
   const [copied, setCopied] = useState(false);
   const [urlCopied, setUrlCopied] = useState(false);
   const [sleeveOpen, setSleeveOpen] = useState(false);
-  const groups = useMemo(() => groupByName(searchCards(cards, q)), [cards, q]);
+  // 一覧の描き直しより、検索欄の入力を先に反映する
+  const listQ = useDeferredValue(q);
+  const groups = useMemo(() => groupByName(searchCards(cards, listQ)), [cards, listQ]);
 
   const entries = useMemo(
     () =>
@@ -266,7 +269,7 @@ export function DeckBuilderScreen() {
                 </p>
               )}
               <div className="pool-grid">
-                {groups.map((group) => {
+                <MoreOnScroll items={groups} resetKey={listQ} render={(group) => {
                   // 同名は1枚にまとめる。デッキに入っている版があればそれを出す
                   const c = group.find((x) => deck.cards[x.id]) ?? group[0];
                   const n = count(c.id);
@@ -288,7 +291,7 @@ export function DeckBuilderScreen() {
                       />
                     </div>
                   );
-                })}
+                }} />
               </div>
             </>
           )}

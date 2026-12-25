@@ -1451,13 +1451,18 @@ let userDefs: LineDefs = {};
 /** 定義が変わるたびに増える番号（読み取り側が照合用の表を作り直す合図） */
 let revision = 0;
 
+/** まとめた表。数千件あり、行を読むたびに作ると重いので使い回す */
+let merged: LineDefs | null = null;
+
 export function setUserLineDefs(defs: LineDefs | undefined): void {
   userDefs = defs ?? {};
   revision++;
+  merged = null;
 }
 
 export function allLineDefs(): { defs: LineDefs; revision: number } {
-  return { defs: { ...BUILT_IN_LINE_DEFS, ...userDefs }, revision };
+  merged ??= { ...BUILT_IN_LINE_DEFS, ...userDefs };
+  return { defs: merged, revision };
 }
 
 /** 取り込む JSON の形を確かめる。使える定義と、直す必要のある点を返す */

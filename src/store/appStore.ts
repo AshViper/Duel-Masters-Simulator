@@ -1,13 +1,29 @@
 import { create } from 'zustand';
 import { buildRegistry, type CardRegistry } from '../core/cards/registry';
 import type { CardDefinition } from '../core/cards/types';
-import { CUSTOM_PREFIX } from '../core/cards/customCard';
-import { applyParsedEffects, OFFICIAL_PREFIX, unifySameName } from '../core/cards/officialConvert';
+import { unifySameName } from '../core/cards/officialConvert';
 import { setUserLineDefs, type LineDefs } from '../core/cards/lineDefs';
 
-/** 保存済みの公式カードとオリジナルカードは、読み込むたびに能力テキストを読み直す（読み取りの改良を反映するため） */
-function withParsedEffects(cards: CardDefinition[]): CardDefinition[] {
-  return unifySameName(cards.map((c) => (c.id.startsWith(OFFICIAL_PREFIX) || c.id.startsWith(CUSTOM_PREFIX) ? applyParsedEffects(c) : c)));
+/** 能力を読み終えたカード（同名カードをそろえる前）。1枚足した時に、ほかのカードを読み直さないために持つ */
+let parsed = new Map<string, CardDefinition>();
+
+/** 保存済みのカードをすべて読み込む */
+async function loadAllCards(lineDefs: LineDefs | undefined): Promise<{ cards: CardDefinition[]; registry: CardRegistry }> {
+  parsed = new Map((await parseCards(await db.customCards.toArray(), lineDefs)).map((c) => [c.id, c]));
+  return cardState();
+}
+/** parsed から画面・対戦で使う一覧と辞書を作る（並びは IndexedDB と同じ ID 順） */
+function cardState(): { cards: CardDefinition[]; registry: CardRegistry } {
+  const cards = unifySameName([...parsed.values()].sort((a, b) => (a.id < b.id ? -1 : 1)));
+  return { cards, registry: registryOf(cards) };
+}
+
+/** カードの読み込みと変更は1つずつ行う（読み込みの途中に足したカードが一覧から漏れないように） */
+let cardJobs: Promise<unknown> = Promise.resolve();
+function inOrder<T>(job: () => Promise<T>): Promise<T> {
+  const p = cardJobs.then(job);
+  cardJobs = p.catch(() => undefined);
+  return p;
 }
 
 /** オンライン対戦中に相手から受け取ったカード。手元のカードを読み直しても辞書から消さない（消すと盤面が描けない） */
@@ -25,6 +41,7 @@ export function setBattleCards(cards: CardDefinition[] | null): void {
 }
 import { DEFAULT_FORMAT, type Deck, type DeckFormat } from '../core/deck/rules';
 import { db } from '../db/db';
+import { parseCards } from './parsedCards';
 
 export type Screen = 'home' | 'decks' | 'builder' | 'library' | 'coverage' | 'setup' | 'battle' | 'settings' | 'history' | 'official' | 'online';
 
@@ -115,10 +132,9 @@ export const useApp = create<AppState>((set, get) => ({
 
   go: (screen) => set({ screen }),
 
-  init: async () => {
+  init: () => inOrder(async () => {
     await removeLegacySampleData();
-    const [custom, decks, settingsRow, recentRow] = await Promise.all([
-      db.customCards.toArray(),
+    const [decks, settingsRow, recentRow] = await Promise.all([
       db.decks.orderBy('updatedAt').reverse().toArray(),
       db.settings.get('settings'),
       db.settings.get('recentDecks'),
@@ -126,17 +142,16 @@ export const useApp = create<AppState>((set, get) => ({
     const settings: Settings = { ...DEFAULT_SETTINGS, ...((settingsRow?.value as Partial<Settings>) ?? {}) };
     // 能力を読み直す前に、取り込んである効果定義を使えるようにする
     setUserLineDefs(settings.lineDefs);
-    const cards = withParsedEffects(custom);
+    const loaded = await loadAllCards(settings.lineDefs);
     const deckIds = new Set(decks.map((d) => d.id));
     set({
-      cards,
-      registry: registryOf(cards),
+      ...loaded,
       decks,
       settings,
       recentDeckIds: ((recentRow?.value as string[]) ?? []).filter((id) => deckIds.has(id)),
       ready: true,
     });
-  },
+  }),
 
   saveDeck: async (d) => {
     const deck = { ...d, updatedAt: Date.now() };
@@ -169,22 +184,24 @@ export const useApp = create<AppState>((set, get) => ({
 
   editDeck: (id) => set({ editingDeckId: id, screen: 'builder' }),
 
-  importCards: async (cards) => {
+  importCards: (cards) => inOrder(async () => {
     await db.customCards.bulkPut(cards);
-    const all = withParsedEffects(await db.customCards.toArray());
-    set({ cards: all, registry: registryOf(all) });
-  },
+    for (const c of await parseCards(cards, get().settings.lineDefs)) parsed.set(c.id, c);
+    set(cardState());
+  }),
 
-  deleteCard: async (id) => {
+  deleteCard: (id) => inOrder(async () => {
     await db.customCards.delete(id);
-    const cards = get().cards.filter((c) => c.id !== id);
-    set({ cards, registry: registryOf(cards) });
-  },
+    parsed.delete(id);
+    set(cardState());
+  }),
 
-  clearCustomCards: async () => {
+  clearCustomCards: () => inOrder(async () => {
     await db.customCards.clear();
-    set({ cards: [], registry: registryOf([]) });
-  },
+    await db.parsedCards.clear();
+    parsed.clear();
+    set(cardState());
+  }),
 
   updateSettings: async (patch) => {
     const settings = { ...get().settings, ...patch };
@@ -192,9 +209,10 @@ export const useApp = create<AppState>((set, get) => ({
     set({ settings });
     // 効果定義が変わったら、保存済みのカードの能力を読み直す
     if ('lineDefs' in patch) {
-      setUserLineDefs(settings.lineDefs);
-      const all = withParsedEffects(await db.customCards.toArray());
-      set({ cards: all, registry: registryOf(all) });
+      await inOrder(async () => {
+        setUserLineDefs(settings.lineDefs);
+        set(await loadAllCards(settings.lineDefs));
+      });
     }
   },
 

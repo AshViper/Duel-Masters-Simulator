@@ -462,13 +462,16 @@ export function unifySameName(cards: CardDefinition[]): CardDefinition[] {
   const complete = (c: CardDefinition) => (c.twin?.missing || (c.psychic && c.psychic.back.power === undefined) || (c.forbidden && c.forbidden.creature.power === undefined) ? 0 : 1);
   const better = (a: CardDefinition, b: CardDefinition) => complete(a) - complete(b) || rank[a.support] - rank[b.support] || a.text.length - b.text.length || a.id.localeCompare(b.id);
   const best = new Map<string, CardDefinition>();
-  for (const c of cards) {
-    if (!c.id.startsWith(OFFICIAL_PREFIX)) continue;
-    const cur = best.get(key(c));
-    if (!cur || better(c, cur) > 0) best.set(key(c), c);
-  }
-  return cards.map((c) => {
-    const b = c.id.startsWith(OFFICIAL_PREFIX) ? best.get(key(c))! : c;
+  const keys = cards.map((c) => (c.id.startsWith(OFFICIAL_PREFIX) ? key(c) : null));
+  cards.forEach((c, i) => {
+    const k = keys[i];
+    if (k === null) return;
+    const cur = best.get(k);
+    if (!cur || better(c, cur) > 0) best.set(k, c);
+  });
+  return cards.map((c, i) => {
+    const k = keys[i];
+    const b = k === null ? c : best.get(k)!;
     if (b === c) return c;
     return { ...b, id: c.id, imageRef: c.imageRef, imageUrl: c.imageUrl, set: c.set, rarity: c.rarity, reading: c.reading };
   });

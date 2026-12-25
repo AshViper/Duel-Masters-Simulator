@@ -39,6 +39,15 @@ export interface ImageRow {
   source: string;
 }
 
+/** 能力テキストを読み取った結果の控え（store/parsedCards.ts）。消えても読み直すだけ */
+export interface ParsedCardRow {
+  /** 「計算の種類:カードID」 */
+  id: string;
+  /** 元データの指紋。違っていたら計算し直す */
+  key: string;
+  value: unknown;
+}
+
 /**
  * IndexedDB。スキーマを変える時は version を上げ、必要なら upgrade() で移行処理を書く。
  */
@@ -49,6 +58,7 @@ export class AppDB extends Dexie {
   matches!: Table<MatchRecord, number>;
   savedGames!: Table<SavedGame, string>;
   images!: Table<ImageRow, string>;
+  parsedCards!: Table<ParsedCardRow, string>;
 
   constructor(name = 'card-duel-simulator') {
     super(name);
@@ -61,7 +71,9 @@ export class AppDB extends Dexie {
     });
     // v2: 画像キャッシュを追加（既存データはそのまま）
     this.version(2).stores({ images: 'key, savedAt' });
-    // 例: this.version(3).stores({...}).upgrade(tx => tx.table('decks').toCollection().modify(d => { d.formatId ??= 'standard'; }));
+    // v3: 読み取り結果の控えを追加
+    this.version(3).stores({ parsedCards: 'id' });
+    // 例: this.version(4).stores({...}).upgrade(tx => tx.table('decks').toCollection().modify(d => { d.formatId ??= 'standard'; }));
   }
 }
 

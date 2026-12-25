@@ -468,17 +468,20 @@ a.btn { display: inline-block; padding: 6px 12px; border: 1px solid var(--line);
 .card-lg.has-image { --w: 300px; }
 
 /* キラ加工（カード名ごとに選ぶ。cardLooks.ts）。カードの上に重ねる光の層 */
-.foil-layer { position: absolute; inset: 0; border-radius: 6px; pointer-events: none; overflow: hidden; background-size: 300% 300%; animation: foilSweep 7s linear infinite; }
-.foil-shine { background-image: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.55) 47%, rgba(255, 255, 255, 0.15) 52%, transparent 62%); mix-blend-mode: screen; }
+.foil-layer { position: absolute; inset: 0; border-radius: 6px; pointer-events: none; overflow: hidden; }
+/* 光の帯は transform で動かす（background-position を動かすと、毎フレーム全部のカードを塗り直して重い）。
+   カードの3倍の柄を4倍の面に敷き、柄1つ分ずらすと継ぎ目なくつながる */
+.foil-layer::before { content: ''; position: absolute; top: 0; left: 0; width: 400%; height: 400%; background: var(--foil) 0 0 / 75% 75%; animation: foilSweep 3.5s linear infinite; }
+.foil-shine { --foil: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.55) 47%, rgba(255, 255, 255, 0.15) 52%, transparent 62%); mix-blend-mode: screen; }
 .foil-rainbow {
-  background-image: linear-gradient(115deg, #ff3c8e, #ffd23c, #4dff9a, #3cc8ff, #a04dff, #ff3c8e, #ffd23c, #4dff9a);
+  --foil: linear-gradient(115deg, #ff3c8e, #ffd23c, #4dff9a, #3cc8ff, #a04dff, #ff3c8e, #ffd23c, #4dff9a);
   mix-blend-mode: color-dodge; opacity: 0.38;
 }
 .foil-rainbow::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(60deg, rgba(255, 255, 255, 0.12) 0 2px, transparent 2px 6px); mix-blend-mode: overlay; }
-.foil-gold { background-image: linear-gradient(115deg, rgba(255, 215, 120, 0.15) 20%, rgba(255, 236, 170, 0.75) 45%, rgba(190, 130, 30, 0.35) 55%, rgba(255, 215, 120, 0.15) 80%); mix-blend-mode: overlay; }
-.card:hover .foil-layer { animation-duration: 2.5s; }
-@keyframes foilSweep { from { background-position: 0% 0%; } to { background-position: 300% 300%; } }
-@media (prefers-reduced-motion: reduce) { .foil-layer { animation: none; background-position: 50% 50%; } }
+.foil-gold { --foil: linear-gradient(115deg, rgba(255, 215, 120, 0.15) 20%, rgba(255, 236, 170, 0.75) 45%, rgba(190, 130, 30, 0.35) 55%, rgba(255, 215, 120, 0.15) 80%); mix-blend-mode: overlay; }
+.card:hover .foil-layer::before { animation-duration: 1.25s; }
+@keyframes foilSweep { from { transform: none; } to { transform: translate(-75%, -75%); } }
+@media (prefers-reduced-motion: reduce) { .foil-layer::before { animation: none; transform: translate(-25%, -25%); } }
 
 /* カード詳細：見た目（イラスト・キラ）の選択 */
 .look-editor { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }

@@ -173,6 +173,7 @@ export async function saveAllPrintsOf(name: string, onProgress?: (done: number, 
 export async function deleteAllOfficialCards(): Promise<number> {
   const rows = await db.customCards.filter((c) => c.id.startsWith(OFFICIAL_PREFIX)).toArray();
   await db.customCards.bulkDelete(rows.map((r) => r.id));
+  await db.parsedCards.clear();
   await deleteImages(rows.map((r) => r.imageRef).filter((x): x is string => !!x));
   await useApp.getState().init();
   return rows.length;

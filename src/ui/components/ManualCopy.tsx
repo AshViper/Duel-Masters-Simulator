@@ -5,12 +5,14 @@ import { manualDiags, manualLines } from './CardDetail';
 
 type ManualGroup = { line: string; cards: CardDefinition[]; diag?: ManualDiagnosis };
 
+type ManualOf = { lines: string[]; diags: ManualDiagnosis[] };
+/** 1枚のカードの、手動の能力の行と診断（重いので usePerCard で結果を使い回す） */
+export const manualOf = (c: CardDefinition): ManualOf => ({ diags: manualDiags(c), lines: manualLines(c).map((l) => l.replace(/\n/g, '')) });
+
 /** 手動の能力を文ごとにまとめる（同じ文のカードを束ねる）。多いカードの文から並べる */
-export function groupManualLines(cards: CardDefinition[]): ManualGroup[] {
+export function groupManualLines(items: { card: CardDefinition; value: ManualOf }[]): ManualGroup[] {
   const map = new Map<string, ManualGroup>();
-  for (const c of cards) {
-    const diags = manualDiags(c);
-    const lines = manualLines(c).map((l) => l.replace(/\n/g, ''));
+  for (const { card: c, value: { lines, diags } } of items) {
     for (const line of new Set(lines)) {
       const g = map.get(line) ?? { line, cards: [], diag: diags[lines.indexOf(line)] };
       g.cards.push(c);

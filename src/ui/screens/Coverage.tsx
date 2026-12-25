@@ -4,6 +4,7 @@ import { registerRaces } from '../../core/cards/lexer';
 import { diagnoseManualLine, parseAbilityText, type ManualDiagnosis } from '../../core/cards/textParser';
 import type { CardDefinition } from '../../core/cards/types';
 import { useApp } from '../../store/appStore';
+import { usePerCard } from '../../store/parsedCards';
 import { CardDetail, manualEffectTexts } from '../components/CardDetail';
 import { Header } from '../components/AppShell';
 import { ManualCopyButton } from '../components/ManualCopy';
@@ -18,28 +19,34 @@ const isChoice = (line: string) => line.includes('▶');
  * 手動操作のある能力の行を集めて、文のどこで読めなくなったかを診断する（同じ行は束ねる）。
  * 読み取りで手動になった行と、カード定義に入っている手動の効果の両方。選択肢の行は除く
  */
-function collectRows(cards: CardDefinition[]): Row[] {
+function collectRows(items: { card: CardDefinition; value: CardLine[] }[]): Row[] {
   const map = new Map<string, Row>();
-  // 持っているカードの種族名を辞書に足す（「辞書にない語」に種族名を出さない）
-  registerRaces(cards.flatMap((c) => c.races ?? []));
-  const add = (line: string, kind: 'creature' | 'spell' | 'other', c: CardDefinition) => {
-    if (isChoice(line)) return;
-    const key = `${kind}|${line}`;
-    const row = map.get(key) ?? { diag: diagnoseManualLine(line, kind), cards: [] };
-    if (!row.cards.includes(c)) row.cards.push(c);
-    map.set(key, row);
-  };
-  for (const c of cards) {
-    const faces: [string, 'creature' | 'spell' | 'other'][] = [
-      [mainFaceText(c), faceKind(c)],
-      ...(c.twin ? [[c.twin.text, 'spell'] as [string, 'spell']] : []),
-      ...(c.forbidden ? [[c.forbidden.creature.text, 'creature'] as [string, 'creature']] : []),
-    ];
-    for (const [text, kind] of faces) for (const line of new Set(parseAbilityText(text, kind).manualLines)) add(line, kind, c);
-    for (const t of manualEffectTexts(c, new Set())) add(t, faceKind(c), c);
-    if (c.twin) for (const t of manualEffectTexts(c.twin, new Set())) add(t, 'spell', c);
-  }
+  for (const { card, value } of items)
+    for (const { key, diag } of value) {
+      const row = map.get(key) ?? { diag, cards: [] };
+      row.cards.push(card);
+      map.set(key, row);
+    }
   return [...map.values()].sort((a, b) => b.cards.length - a.cards.length || a.diag.line.localeCompare(b.diag.line, 'ja'));
+}
+
+type CardLine = { key: string; diag: ManualDiagnosis };
+/** 1枚のカードの、手動操作のある行と診断（重いので usePerCard で結果を使い回す） */
+function linesOf(c: CardDefinition): CardLine[] {
+  const map = new Map<string, CardLine>();
+  const add = (line: string, kind: 'creature' | 'spell' | 'other') => {
+    const key = `${kind}|${line}`;
+    if (!isChoice(line) && !map.has(key)) map.set(key, { key, diag: diagnoseManualLine(line, kind) });
+  };
+  const faces: [string, 'creature' | 'spell' | 'other'][] = [
+    [mainFaceText(c), faceKind(c)],
+    ...(c.twin ? [[c.twin.text, 'spell'] as [string, 'spell']] : []),
+    ...(c.forbidden ? [[c.forbidden.creature.text, 'creature'] as [string, 'creature']] : []),
+  ];
+  for (const [text, kind] of faces) for (const line of new Set(parseAbilityText(text, kind).manualLines)) add(line, kind);
+  for (const t of manualEffectTexts(c, new Set())) add(t, faceKind(c));
+  if (c.twin) for (const t of manualEffectTexts(c.twin, new Set())) add(t, 'spell');
+  return [...map.values()];
 }
 
 type Filter = 'all' | 'trigger' | 'body' | 'engine' | 'other';
@@ -54,7 +61,10 @@ const kindOf = (d: ManualDiagnosis): Filter => (d.note && !d.stuckText ? 'engine
 
 export function CoverageScreen() {
   const cards = useApp((s) => s.cards);
-  const rows = useMemo(() => collectRows(cards), [cards]);
+  // 持っているカードの種族名を辞書に足す（「辞書にない語」に種族名を出さない）
+  useMemo(() => registerRaces(cards.flatMap((c) => c.races ?? [])), [cards]);
+  const items = usePerCard('coverage', cards, linesOf);
+  const rows = useMemo(() => collectRows(items ?? []), [items]);
   const [filter, setFilter] = useState<Filter>('all');
   const [q, setQ] = useState('');
   const [detail, setDetail] = useState<CardDefinition | null>(null);
@@ -92,7 +102,7 @@ export function CoverageScreen() {
           <textarea readOnly aria-label="コピペ用の一覧" rows={12} value={listText} onFocus={(e) => e.target.select()} />
         </details>
       )}
-      {shown.length === 0 && <p className="muted pad">該当する能力はありません</p>}
+      {shown.length === 0 && <p className="muted pad">{items ? '該当する能力はありません' : 'カードを調べています…'}</p>}
       <ol className="cov-list">
         {shown.map((r) => {
           const d = r.diag;

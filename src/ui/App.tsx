@@ -48,6 +48,8 @@ function Shell() {
 function CurrentScreen() {
   const { screen, ready, init, editingDeckId, go } = useApp();
   useEffect(() => {
+    // 対戦画面との行き来でこの部品は作り直されるので、読み込みは起動時の1回だけにする
+    if (useApp.getState().ready) return;
     // 起動後、裏面の画像が抜けている公式カード（禁断・サイキック）の画像を裏で取り直す
     void init().then(() => repairBackImages());
   }, [init]);

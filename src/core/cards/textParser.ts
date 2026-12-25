@@ -127,8 +127,21 @@ export const INFINITE_POWER = 999999999;
 
 const CIV: Record<string, Civilization> = { 光: 'light', 水: 'water', 闇: 'darkness', 火: 'fire', 自然: 'nature' };
 
+/** normalizeText の結果。同じ文を言い換えながら何度も読むので覚えておく */
+const normalized = new Map<string, string>();
+
 /** 全角→半角、空白除去、カッコ内の補足説明（リマインダー）を除く */
 export function normalizeText(s: string): string {
+  let t = normalized.get(s);
+  if (t === undefined) {
+    t = normalizeUncached(s);
+    if (normalized.size >= 20000) normalized.clear();
+    normalized.set(s, t);
+  }
+  return t;
+}
+
+function normalizeUncached(s: string): string {
   let t = s.normalize('NFKC').replace(/[\s　]+/g, '').replace(/[−‐－–―—]/g, '-').replace(/をー(?=\d)/g, 'を-').replace(/[︎️]/g, '');
   // 「次の中から2回選ぶ。（同じものを選んでもよい）」：カッコの中が大事な指定なので、カッコを消す前に文にする
   t = t.replace(/。?\(同じものを選んでもよい\)。?/g, (m: string, off: number, str: string) => `。同じものを選んでもよい${off + m.length < str.length ? '。' : ''}`);
@@ -383,7 +396,8 @@ const looseKey = (key: string): string =>
 function findLineDef(line: string, options: string[], kind: 'creature' | 'spell' | 'other'): LineDef | undefined {
   const { defs, revision } = allLineDefs();
   if (!lineDefTable || lineDefTable.revision !== revision) {
-    lineDefTable = { revision, map: new Map(Object.entries(defs).map(([k, v]) => [lineDefKey(k), v])), loose: new Map(Object.entries(defs).map(([k, v]) => [looseKey(lineDefKey(k)), v])) };
+    const entries = Object.entries(defs).map(([k, v]): [string, LineDef] => [lineDefKey(k), v]);
+    lineDefTable = { revision, map: new Map(entries), loose: new Map(entries.map(([k, v]) => [looseKey(k), v])) };
   }
   const key = lineDefKey(line, options);
   // 表記ゆれの引き当ては、ほかの読み方で読めない時だけ（先にすると、正しく読める行を古い定義で上書きする）

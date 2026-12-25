@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { CardDefinition } from '../../core/cards/types';
-import { groupManualLines } from '../components/ManualCopy';
+import { usePerCard } from '../../store/parsedCards';
+import { groupManualLines, manualOf } from '../components/ManualCopy';
 import { deckCountLabel, isDeckLegal, type Deck } from '../../core/deck/rules';
 import { db, type SavedGame } from '../../db/db';
 import { DEFAULT_DECKS, type DefaultDeck } from '../../core/deck/defaultDecks';
@@ -99,7 +100,10 @@ export function HomeScreen() {
 
 /** 保存カードのうち、手動で処理する能力の一覧。コピーは未対応の画面でする */
 function ManualAbilitiesPanel({ cards }: { cards: CardDefinition[] }) {
-  const groups = useMemo(() => groupManualLines(cards), [cards]);
+  // 手動の能力が残るカードだけ調べる
+  const targets = useMemo(() => cards.filter((c) => c.support !== 'full'), [cards]);
+  const items = usePerCard('manual', targets, manualOf);
+  const groups = useMemo(() => groupManualLines(items ?? []), [items]);
   if (groups.length === 0) return null;
   return (
     <section className="panel home-manual" data-testid="home-manual">
