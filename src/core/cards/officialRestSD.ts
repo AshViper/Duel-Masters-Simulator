@@ -28,6 +28,8 @@ const weapon = (maxCost: number): EffectDef => ({ type: 'move', target: at('self
 const graveDown: EffectDef = { type: 'powerMod', target: foe(), amount: -1000, perCount: { who: 'self', zone: 'graveyard' } };
 const darkOrAura = at('self', 'graveyard', 1, { civilization: 'darkness', anyOf: [creature, { typeLabelIncludes: 'オーラ' }] });
 
+const requiem: EffectDef[] = [{ type: 'choose', target: own() }, { type: 'powerMod', target: chosen, amount: 50000 }, gain(chosen, { breaker: 99, untapOnBattleWin: true })];
+
 export const REST_SD: LineDefs = {
   // ---- DMD ----
   '自分のターンの終わりに、そのターン、このクリーチャーがシールドをブレイクしていた場合、このクリーチャーを自分の手札に戻す。': on({ when: 'onTurnEnd', who: 'self', condition: { type: 'brokeShieldThisTurn' }, effects: [{ type: 'selfAction', action: 'toHand' }] }),
@@ -230,4 +232,12 @@ export const REST_SD: LineDefs = {
   'このクリーチャーがバトルゾーンを離れる時、かわりに自分のドラグハートを１枚、超次元ゾーンに戻してもよい。': { replacements: [{ event: 'leaveBattle', subject: 'self', instead: 'stay', optional: true, pay: { from: 'battle', count: 1, filter: { typeLabelIncludes: 'ドラグハート' }, to: 'hyperspatial' } }] },
   '自分の山札の上から６枚を見る。その中から、名前に《ボルシャック》とあるドラゴンを好きな数出してもよい。残りを好きな順序で、山札の下に置く。': enter({ type: 'lookAtTop', count: 6, pickCount: 6, pickFilter: { ...dragon, nameIncludes: 'ボルシャック' }, pickTo: 'battle', restTo: 'deckBottom', ordered: true }),
   '相手のパワー4000以下のクリーチャーを１体破壊する。バトルゾーンに自分のドラゴンがあれば、かわりに相手のパワー12000以下のクリーチャーを１体破壊する。': cast({ type: 'conditional', condition: count({ who: 'self', zone: 'battle', filter: dragon }, '>=', 1), then: [{ type: 'destroy', target: foe(1, { ...creature, maxPower: 12000 }) }], else: [{ type: 'destroy', target: foe(1, { ...creature, maxPower: 4000 }) }] }),
+  'このターン、バトルゾーンにある自分のクリーチャー１体のパワーを+50000し、「ワールド・ブレイカー」と「このクリーチャーがバトルに勝った時、このクリーチャーをアンタップしてもよい」を与える。': cast(...requiem),
+  'このターン、自分のクリーチャー１体のパワーを+50000し、「ワールド・ブレイカー」と「このクリーチャーがバトルに勝った時、アンタップしてもよい」を与える。': cast(...requiem),
+  'このクリーチャーが出た時または自分が名前に《スパーク》とある呪文を唱えた時、相手のクリーチャーは次の相手のターンのはじめにアンタップしない。': on({ when: 'onSummon', effects: [gain(foe('all'), { noUntap: true }, true)] }, { when: 'onSpellCast', who: 'self', filter: { nameIncludes: 'スパーク' }, effects: [gain(foe('all'), { noUntap: true }, true)] }),
+  'プレイヤー１人につき、自分はカードを１枚引く。その後、コスト３以下のクリーチャーを１体、自分の手札から出してもよい。': cast({ type: 'draw', count: 2 }, { type: 'move', target: { ...at('self', 'hand', 1, { ...creature, maxCost: 3 }), upTo: true }, to: 'battle' }),
+  'このターン、自分のクリーチャー１体は「スピードアタッカー」を得、次の自分のターンのはじめまで攻撃されない。': cast({ type: 'choose', target: own() }, gain(chosen, { speedAttacker: true }), gain(chosen, { cannotBeAttacked: true }, true)),
+  'このクリーチャーが攻撃する時、プレイヤーを１人選んでもよい。そのプレイヤーは自身の手札と墓地にあるカードをすべて山札に加えてシャッフルし、カードを５枚引く。': attack(may({ type: 'chooseOne', options: (['self', 'opponent'] as const).map((who) => ({ label: who === 'self' ? '自分' : '相手', effects: [
+    { type: 'move', target: at(who, 'hand', 'all'), to: 'deckBottom' }, { type: 'graveyardToDeck', who }, { type: 'shuffleDeck', ...(who === 'opponent' ? { who } : {}) }, { type: 'draw', count: 5, ...(who === 'opponent' ? { who } : {}) },
+  ] as EffectDef[] })) })),
 };
