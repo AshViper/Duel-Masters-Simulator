@@ -255,8 +255,7 @@ export function psychicBackDef(d: CardDefinition, third?: boolean): CardDefiniti
   const c = (third && d.psychic!.third) || d.psychic!.back;
   let f = psychicCache.get(c);
   if (!f) {
-    // shortcut: 3面目の画像は保存していないので2面目と同じ絵になる。imageRef ':c' を保存する時に分ける
-    f = { id: d.id, imageUrl: d.imageUrl, imageRef: d.imageRef ? `${d.imageRef}:b` : undefined, set: d.set, rarity: d.rarity, ...c, power: c.power ?? 0, type: /クロスギア|フィールド|フォートレス/.test(c.typeLabel ?? '') ? 'field' : 'creature', support: d.support, psychic: d.psychic };
+    f = { id: d.id, imageUrl: d.imageUrl, imageRef: d.imageRef ? `${d.imageRef}:${c === d.psychic!.third ? 'c' : 'b'}` : undefined, set: d.set, rarity: d.rarity, ...c, power: c.power ?? 0, type: /クロスギア|フィールド|フォートレス/.test(c.typeLabel ?? '') ? 'field' : 'creature', support: d.support, psychic: d.psychic };
     psychicCache.set(c, f);
   }
   return f;
@@ -337,7 +336,12 @@ export function backFace(card: CardDefinition): CardDefinition | undefined {
 
 /** その名前の面（表・裏）を、カードの一覧から集める。裏面は表のカードの中にあるので、一覧の名前だけでは見つからない */
 export function facesNamed(name: string, cards: CardDefinition[]): CardDefinition[] {
-  return cards.flatMap((c) => [c, backFace(c)]).filter((f): f is CardDefinition => f?.name === name);
+  return cards.flatMap(facesOf).filter((f) => f.name === name);
+}
+
+/** 表から順に並べたカードのすべての面 */
+export function facesOf(card: CardDefinition): CardDefinition[] {
+  return [card, backFace(card), card.psychic?.third ? psychicBackDef(card, true) : undefined].filter((f): f is CardDefinition => !!f);
 }
 
 /**

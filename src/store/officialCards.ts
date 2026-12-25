@@ -36,11 +36,7 @@ export async function saveOfficialCard(id: string, onlyName?: string): Promise<'
     await saveImage(card.imageRef, await img.blob(), imageUrl);
   }
   // 禁断の鼓動・サイキック・クリーチャーは、裏返った後の面の画像も保存する
-  const backUrl = backImageUrl(card, detail);
-  if (backUrl && card.imageRef) {
-    const img = await apiFetch(`/dm-api/image?path=${encodeURIComponent(new URL(backUrl).pathname)}`);
-    if (img.ok) await saveImage(`${card.imageRef}:b`, await img.blob(), backUrl);
-  }
+  await saveBackImages(card, detail);
   await useApp.getState().importCards([card]);
   return 'saved';
 }
@@ -56,18 +52,30 @@ function isStaleOfficial(card: CardDefinition): boolean {
   // 呪文側のデータがないと保存した後で、補うデータ（MISSING_TWIN_SPELLS）が入ったもの
   const patch = card.twin && MISSING_TWIN_SPELLS[card.twin.name];
   if (patch && (card.twin!.missing || card.twin!.cost !== patch.cost)) return true;
+  // 3面目を捨てていた版で保存したドラグハート（ウエポン→フォートレス→クリーチャー）
+  if (card.psychic && !card.psychic.third && /ウエポン/.test(card.typeLabel ?? '') && /フォートレス/.test(card.psychic.back.typeLabel ?? '')) return true;
   return (!!card.forbidden && card.forbidden.creature.power === undefined) || (!!card.psychic && card.psychic.back.power === undefined) || (!!card.twin && /サイキック/.test(card.typeLabel ?? ''));
 }
 
-/** 裏返った後（ディメンジョン・セルは合体した後）の面の画像 */
-function backImageUrl(card: CardDefinition, detail: OfficialCardDetail): string | undefined {
-  if (card.type === 'cell') return detail.faces[2]?.imageUrl;
-  return card.forbidden || card.psychic ? detail.faces[1]?.imageUrl : undefined;
+/** 裏返った後（ディメンジョン・セルは合体した後）の面の画像。キーは 2面目が「:b」、3面目が「:c」 */
+async function saveBackImages(card: CardDefinition, detail: OfficialCardDetail): Promise<boolean> {
+  if (!card.imageRef) return false;
+  const faces: Array<[string, string | undefined]> = card.type === 'cell' ? [['b', detail.faces[2]?.imageUrl]] : card.forbidden || card.psychic ? [['b', detail.faces[1]?.imageUrl], ...(card.psychic?.third ? [['c', detail.faces[2]?.imageUrl] as [string, string | undefined]] : [])] : [];
+  let saved = false;
+  for (const [key, url] of faces) {
+    if (!url) continue;
+    const img = await apiFetch(`/dm-api/image?path=${encodeURIComponent(new URL(url).pathname)}`);
+    if (!img.ok) continue;
+    await saveImage(`${card.imageRef}:${key}`, await img.blob(), url);
+    saved = true;
+  }
+  return saved;
 }
 
 /** 裏返る面（禁断クリーチャー・サイキックの裏面）がある公式カードで、裏面の画像が保存されていないか */
 async function backImageMissing(card: CardDefinition): Promise<boolean> {
-  return !!(card.forbidden || card.psychic || (card.type === 'cell' && card.kingForm)) && !!card.imageRef && !(await hasImage(`${card.imageRef}:b`));
+  if (!(card.forbidden || card.psychic || (card.type === 'cell' && card.kingForm)) || !card.imageRef) return false;
+  return !(await hasImage(`${card.imageRef}:b`)) || (!!card.psychic?.third && !(await hasImage(`${card.imageRef}:c`)));
 }
 
 /** 1枚分の修理：古い版で保存したカードは保存し直し、裏面の画像だけ無いカードは画像を取り直す。直せたら true */
@@ -83,12 +91,7 @@ function repairCard(card: CardDefinition): Promise<boolean> {
         const res = await apiFetch(`/dm-api/detail?id=${encodeURIComponent(card.id.slice(OFFICIAL_PREFIX.length))}`);
         if (!res.ok || isProxyMissing(res)) return false;
         const detail = (await res.json()) as OfficialCardDetail;
-        const backUrl = backImageUrl(card, detail);
-        if (!backUrl) return false;
-        const img = await apiFetch(`/dm-api/image?path=${encodeURIComponent(new URL(backUrl).pathname)}`);
-        if (!img.ok) return false;
-        await saveImage(`${card.imageRef}:b`, await img.blob(), backUrl);
-        return true;
+        return await saveBackImages(card, detail);
       } catch {
         // 通信できない時は次の機会（起動・中継の接続・表示）にまた試す
         return false;
@@ -124,10 +127,10 @@ export async function repairBackImages(): Promise<number> {
   return fixed;
 }
 
-// 裏面の画像（「…:b」）を表示しようとして無かった時は、その場でそのカードの画像を取りに行く。
+// 裏面の画像（「…:b」「…:c」）を表示しようとして無かった時は、その場でそのカードの画像を取りに行く。
 // 取れたら saveImage が表示中のカードに知らせる
 setMissingImageHandler((key) => {
-  if (!key.endsWith(':b') || !canReachOfficial()) return;
+  if (!/:[bc]$/.test(key) || !canReachOfficial()) return;
   const front = key.slice(0, -2);
   const card = Object.values(useApp.getState().registry).find((c) => c.imageRef === front && c.id.startsWith(OFFICIAL_PREFIX));
   if (card) void repairCard(card);

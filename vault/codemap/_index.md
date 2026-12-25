@@ -145,7 +145,7 @@ generated: 2026-12-25
 | `src/core/cards/cards.sd1b6.test.ts` | 554 | SD1その6の読み取り / SD1その6の動作 | [[codemap/src-core-cards-cards.sd1b6.test\|地図]] |
 | `src/core/cards/cards.sd1b7.test.ts` | 602 | SD1その7の読み取り / SD1その7の動作 | [[codemap/src-core-cards-cards.sd1b7.test\|地図]] |
 | `src/core/cards/cards.special.test.ts` | 1743 | hyperspatial / 読み取り / 覚醒・解除 / ドラグハート | [[codemap/src-core-cards-cards.special.test\|地図]] |
-| `src/core/cards/cards.thirdface.test.ts` | 36 | 3面のドラグハート |  |
+| `src/core/cards/cards.thirdface.test.ts` | 38 | 3面のドラグハート |  |
 | `src/core/cards/customCard.test.ts` | 80 | オリジナルカード / 呪文と呪文のツインパクト |  |
 | `src/core/cards/customCard.ts` | 83 | 利用者が画面で作るオリジナルカード。能力は公式と同じ書き方の日本語で書き、公式カードと同じ読み取りで自動処理にする。 |  |
 | `src/core/cards/effects.ts` | 53 | 移動先ごとの情報。新しい移動先を足す時はここと MoveDest に1行足すだけで、 |  |
@@ -227,7 +227,7 @@ generated: 2026-12-25
 | `src/core/engine/loop.test.ts` | 55 | ループ証明 |  |
 | `src/core/engine/loop.ts` | 121 | ループ証明：1周分の操作を記録し、もう1周同じ操作ができて増減が同じなら、相手の承認を得て勝敗がつくまでくり返す |  |
 | `src/core/engine/order.test.ts` | 165 | 効果の処理順 / 各ターンに一度（公式Q&A 44212） / 置換効果が2つ以上ある時 |  |
-| `src/core/engine/queries.ts` | 2436 | ゲーム状態を読むだけの関数群（状態を変更しない）。UI・AI・エンジンで共用する。 | [[codemap/src-core-engine-queries\|地図]] |
+| `src/core/engine/queries.ts` | 2440 | ゲーム状態を読むだけの関数群（状態を変更しない）。UI・AI・エンジンで共用する。 | [[codemap/src-core-engine-queries\|地図]] |
 | `src/core/engine/queryCache.test.ts` | 25 |  |  |
 | `src/core/engine/rng.ts` | 10 | 決定的な乱数（mulberry32）。状態を GameState に保存するので保存・復元・リプレイで再現できる。 |  |
 | `src/core/engine/setup.ts` | 130 | PlayerSetup, NewGameOptions, createGame |  |
@@ -257,7 +257,7 @@ generated: 2026-12-25
 | `src/server/vitePlugin.ts` | 42 | 公式カード検索の中継。開発サーバー（npm run dev）とプレビュー（npm run preview）で動く。経路は dmApi.ts を参照。 |  |
 | `src/store/appStore.ts` | 225 | 能力を読み終えたカード（同名カードをそろえる前）。1枚足した時に、ほかのカードを読み直さないために持つ |  |
 | `src/store/battleStore.ts` | 220 | BattleMode, Opponent, NetBridge, setNetBridge, isCpuTurnPlayer, useBattle |  |
-| `src/store/officialCards.ts` | 181 | isOfficialSaved, saveOfficialCard, repairBackImages, saveOfficialCards, saveAllPrintsOf, d |  |
+| `src/store/officialCards.ts` | 184 | isOfficialSaved, saveOfficialCard, repairBackImages, saveOfficialCards, saveAllPrintsOf, d |  |
 | `src/store/onlineStore.ts` | 430 | OnlineRole, OnlineStatus, useOnline | [[codemap/src-store-onlineStore\|地図]] |
 | `src/store/parsedCards.ts` | 98 | perCard, usePerCard, parseCards |  |
 | `src/ui/App.tsx` | 109 | App |  |
@@ -265,7 +265,7 @@ generated: 2026-12-25
 | `src/ui/cardLooks.ts` | 137 | カードの見た目の好み（カード名ごと）：どのイラストで表示するか、キラ加工をかけるか。 |  |
 | `src/ui/components/AppShell.tsx` | 49 | アプリ全体の枠組み（design/app-ui.md）：左ナビ 64px ＋ 上部バー 48px ＋ メイン。対戦画面だけは枠なしの全画面。 |  |
 | `src/ui/components/BridgeImport.tsx` | 55 | ブックマークレット（またはユーザースクリプトの「DMシミュへ保存」）を押したページ（公式の検索結果・カード詳細）に出ていたカードを、自動で保存する。 |  |
-| `src/ui/components/CardDetail.tsx` | 278 | manualEffectTexts, manualDiags, manualLines, ManualLines, Modal, CardDetail | [[codemap/src-ui-components-CardDetail\|地図]] |
+| `src/ui/components/CardDetail.tsx` | 280 | manualEffectTexts, manualDiags, manualLines, ManualLines, Modal, CardDetail | [[codemap/src-ui-components-CardDetail\|地図]] |
 | `src/ui/components/CardEditor.tsx` | 332 | CardEditor | [[codemap/src-ui-components-CardEditor\|地図]] |
 | `src/ui/components/CardFilter.tsx` | 67 | カード検索フォーム（デッキ構築・図鑑で共用）。2列にまとめて縦に伸ばさない |  |
 | `src/ui/components/CardView.tsx` | 276 | CIV_COLOR, civGradient, CardSize, CardView | [[codemap/src-ui-components-CardView\|地図]] |

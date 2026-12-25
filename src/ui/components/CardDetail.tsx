@@ -10,7 +10,7 @@ import { CUSTOM_PREFIX } from '../../core/cards/customCard';
 import { registerRaces } from '../../core/cards/lexer';
 import { diagnoseManualLine, parseAbilityText, type ManualDiagnosis } from '../../core/cards/textParser';
 import { ManualDiag, ManualLegend } from './ManualDiag';
-import { backFace, facesNamed } from '../../core/engine/queries';
+import { facesOf, facesNamed } from '../../core/engine/queries';
 
 /** 公式カード・オリジナルカードのうち、自動処理できず手動で処理する能力の行 */
 /** カード定義の中の手動の効果（{ type: 'manual' }）の文 */
@@ -99,20 +99,22 @@ export function Modal({ children, onClose, wide }: { children: ReactNode; onClos
 
 /** カードの情報（画像・名前・数値・能力テキスト） */
 function CardInfoBody({ card: front, actions }: { card: CardDefinition; actions?: ReactNode }) {
-  // 裏面のあるカードは、表と裏を切り替えて見られる（別のカードを開いたら表に戻す）
-  const [flip, setFlip] = useState<{ id: string; back: boolean }>({ id: front.id, back: false });
-  const back = useMemo(() => backFace(front), [front]);
-  const showBack = !!back && flip.id === front.id && flip.back;
-  const card = showBack ? back : front;
+  // 裏面のあるカードは、面を順に切り替えて見られる（別のカードを開いたら表に戻す）
+  const [flip, setFlip] = useState({ id: front.id, at: 0 });
+  const faces = useMemo(() => facesOf(front), [front]);
+  const at = flip.id === front.id ? flip.at % faces.length : 0;
+  const card = faces[at];
+  const next = faces[(at + 1) % faces.length];
+  const faceLabel = (i: number) => (i === 0 ? '表面' : faces.length === 2 ? '裏面' : `${i + 1}面目`);
   const manual = useMemo(() => manualLines(front), [front]);
   return (
     <div className="detail">
       <div className="detail-face">
         <CardView card={card} size="lg" />
-        {back && (
-          <button className="face-toggle" onClick={() => setFlip({ id: front.id, back: !showBack })} data-testid="face-toggle" title={showBack ? `表面：${front.name}` : `裏面：${back.name}`}>
-            ⟲ {showBack ? '表面を見る' : '裏面を見る'}
-            <small>{showBack ? '裏面を表示中' : '表面を表示中'}</small>
+        {faces.length > 1 && (
+          <button className="face-toggle" onClick={() => setFlip({ id: front.id, at: at + 1 })} data-testid="face-toggle" title={`${faceLabel((at + 1) % faces.length)}：${next.name}`}>
+            ⟲ {faceLabel((at + 1) % faces.length)}を見る
+            <small>{faceLabel(at)}を表示中</small>
           </button>
         )}
       </div>

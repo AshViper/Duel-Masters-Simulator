@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { convertOfficialCard } from './officialConvert';
 import { buildRegistry } from './registry';
-import { def } from '../engine/queries';
+import { def, facesOf } from '../engine/queries';
 import { createGame } from '../engine/setup';
 import { parseAbilityText } from './textParser';
 
@@ -23,6 +23,8 @@ describe('3面のドラグハート', () => {
     expect(def(s, reg, inst.iid).name).toBe('ふぉーと');
     inst.third = true;
     expect([def(s, reg, inst.iid).name, def(s, reg, inst.iid).power, def(s, reg, inst.iid).type]).toEqual(['くりーちゃ', 15000, 'creature']);
+    expect(facesOf(card).map((f) => f.name)).toEqual(['うえぽん', 'ふぉーと', 'くりーちゃ']);
+    expect(def(s, reg, inst.iid).imageRef?.endsWith(':c') ?? !card.imageRef).toBe(true);
   });
   it('2・3面目の龍解などの文が手動にならない', () => {
     for (const line of [
