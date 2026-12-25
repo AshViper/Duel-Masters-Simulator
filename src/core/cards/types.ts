@@ -54,6 +54,8 @@ export const ZONE_LABEL: Record<ZoneName, string> = {
 
 /** カードの絞り込み条件（効果の対象・常在効果の範囲などで共用） */
 export interface CardFilter {
+  /** このターンに表向きにした山札のカード */
+  shownThisTurn?: boolean;
   /** 効果の発生源に付いているオーラ */
   attachedToSource?: boolean;
   /** 付いているオーラがこの枚数以上 */
@@ -634,6 +636,19 @@ export type MoveDest = 'hand' | 'mana' | 'graveyard' | 'shield' | 'deckTop' | 'd
 /** 構造化された効果定義 */
 type PlayerIndex = 0 | 1;
 export type EffectDef =
+  // ── officialLastE の効果 ──
+  | { type: 'summonFromTopThenDie'; count: number; filter: CardFilter }
+  | { type: 'gearPerDragon'; done?: string[] }
+  | { type: 'bottomIfNamed' }
+  | { type: 'forceUntap'; iid: string }
+  | { type: 'crossFromMana'; host: string }
+  | { type: 'underNeoSelf' }
+  | { type: 'returnSelfOnWin' }
+  | { type: 'peekShieldPair'; picks?: string[] }
+  | { type: 'topThenSelfOnIt'; filter: CardFilter; asked?: string }
+  | { type: 'mayShowTop' }
+  | { type: 'evolveEventFromGrave'; maxCost: number; target?: TargetSpec; host?: string }
+  | { type: 'oldDriveShields'; civs: Civilization[]; count?: number }
   /** 手札のこのオーラを、攻撃しているクリーチャーに付ける（コストは支払わない） */
   | { type: 'attachSelfToAttacker' }
   /** 山札の上から2枚を見て、オーラを1枚、オーラの付いていない自分のGRクリーチャーに付けてもよい。残りは山札の下 */
@@ -1350,7 +1365,7 @@ export type EffectDef =
   /** このターン、その名前の能力を使ったことを覚える */
   | { type: 'markUsed'; key: string }
   /** zone（mill なら山札の上から墓地に置いたカード）のゴッドを、リンクできる自分のゴッドにリンクして出す。max 体まで。toChosen は直前に出したゴッドにだけ */
-  | { type: 'linkGods'; zone: 'hand' | 'graveyard'; max: number; mill?: number; pool?: string[]; toChosen?: boolean; hosts?: string[] }
+  | { type: 'linkGods'; zone: 'hand' | 'graveyard' | 'deck'; max: number; mill?: number; pool?: string[]; toChosen?: boolean; hosts?: string[] }
   /** 各プレイヤーのクリーチャーを2体選び、1体をもう1体の下に置く */
   | { type: 'stackTwo'; player?: PlayerIndex; who?: 'opponent' }
   /** 出たクリーチャー（ref: event）の「出た時」の能力をもう1度使う（Dの機関 オール・フォー・ワン） */
@@ -1395,6 +1410,8 @@ export type EffectDef =
   | { type: 'manual'; text: string };
 
 export const TRIGGER_EVENTS = [
+  /** このカードを「G・ストライク」で相手に見せた時 */
+  'onSelfGStrike',
   'onSummon',
   /** 自分のクリーチャーの攻撃の終わりに、その攻撃中にシールドをブレイクしていた */
   'onAllyAttackBrokeEnd',
@@ -1588,6 +1605,12 @@ export const TRIGGER_EVENTS = [
 export type TriggerEvent = (typeof TRIGGER_EVENTS)[number];
 
 export interface TriggeredAbility {
+  /** このターン最初の自分の呪文だけ */
+  firstSpellThisTurn?: boolean;
+  /** 相手の呪文で破壊された時だけ */
+  byFoeSpell?: boolean;
+  /** スペース・チャージの q 能力 */
+  spaceCharge?: boolean;
   /** 表向きで自分のシールドゾーンにある時だけ誘発する */
   inShield?: boolean;
   /** onFoeJanken：相手が出した手（0 グー・1 チョキ・2 パー） */
@@ -1688,6 +1711,8 @@ export interface Applies {
 
 /** 常在効果（バトルゾーンにある間、または turnStatic でターン終了まで有効） */
 export type StaticAbility = (
+  | { type: 'optionalUntap' }
+  | { type: 'copyFoeEnter' }
   /** 相手が自分のシールドを選ぶ時、かわりに自分が選ぶ */
   | { type: 'chooseOwnShields'; /** 相手のシールドを、かわりに相手自身が選ぶ */ foe?: boolean }
   /** turnStatic で使う：このターン、合うクリーチャーは能力・置換効果・種族を得る。chosenOnly: 直前に選んだカードだけ（iids はエンジン内部用） */
@@ -2154,6 +2179,21 @@ export interface ReplacementAbility {
 }
 
 export interface Keywords {
+  // ── officialLastE ──
+  /** タマシードから進化して召喚する時のコスト軽減 */
+  tamaseedEvoDiscount?: number;
+  /** 自分のシールドゾーンに表向きである間、相手のクリーチャーはこのシールドを攻撃する */
+  shieldLure?: boolean;
+  /** 自分の山札にある間、name がバトルゾーンにあれば文明を足す */
+  deckCivIf?: { name: string; civ: Civilization };
+  /** この文明を持つ呪文では、相手に選ばれない */
+  untargetableBySpellCiv?: Civilization;
+  /** この種族にクロスギアをクロスする時、マナゾーンから出してクロスできる */
+  crossFromMana?: string;
+  /** この種族の味方の「スペース・チャージ」の能力をすべて得る */
+  gainSpaceCharge?: string;
+  battleToMana?: boolean;
+  discardUnderNeo?: boolean;
   /** カワイさ（このクリーチャー自身の値） */
   cute?: number;
   /** 下に重ねたカード1枚につき、カワイさ+1 */
@@ -2671,6 +2711,8 @@ export interface Keywords {
 
 /** 禁断の鼓動の裏側（禁断クリーチャー） */
 export interface ForbiddenSide {
+  /** ゲーム開始時の手札に含め、手札から出す時に封印を付ける */
+  inHand?: boolean;
   /** ゲーム開始時に付ける封印の数 */
   seals: number;
   /**

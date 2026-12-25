@@ -91,6 +91,9 @@ function defImpl(state: GameState, reg: CardRegistry, iid: string): CardDefiniti
   } else if (zone === 'battle' && isCreatureType(found.type)) {
     for (const { st, owner } of civs ?? []) if (st.type === 'addCiv' && owner === state.cards[iid].owner && !found.civilizations.includes(st.civ) && st.from.some((c) => found.civilizations.includes(c))) found = { ...found, civilizations: [...found.civilizations, st.civ] };
   }
+  const civIf = zone === 'deck' ? found.keywords?.deckCivIf : undefined;
+  if (civIf && state.players[state.cards[iid].owner].zones.battle.some((b) => baseDef(state, reg, b).name === civIf.name) && !found.civilizations.includes(civIf.civ))
+    found = { ...found, civilizations: [...found.civilizations, civIf.civ] };
   if (zone === 'battle' && found.keywords?.alsoName) found = { ...found, extraNames: [found.keywords.alsoName] };
   if (zone === 'battle' && isCreatureType(found.type)) {
     // 与えられた置換能力（セイバーなど）
@@ -553,6 +556,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.copyShield && (!source || state.cards[source]?.copyShield !== iid)) return false;
   // 表向きのカード：バトルゾーンのカードと、表向きにしたシールドなど
   if (f.faceUp && !(inst.zone === 'battle' || inst.faceUp === true)) return false;
+  if (f.shownThisTurn && inst.shownTurn !== state.turn) return false;
   if (f.enteredThisTurn && !(inst.zone === 'battle' && inst.enteredTurn === state.turn)) return false;
   if (f.attackedThisTurn && inst.attackedTurn !== state.turn) return false;
   if (f.blocking && state.combat?.blocker !== iid) return false;
@@ -1075,6 +1079,7 @@ export function isUntargetable(state: GameState, reg: CardRegistry, iid: string,
   const kw = keywords(state, reg, iid);
   if (kw.untargetableByLowerCost && (spellCost ?? creatureCost) !== undefined && (spellCost ?? creatureCost)! < def(state, reg, iid).cost) return true;
   if (kw.untargetableByLeCost && (spellCost ?? creatureCost) !== undefined && (spellCost ?? creatureCost)! <= def(state, reg, iid).cost) return true;
+  if (spellCost !== undefined && bySource && kw.untargetableBySpellCiv && def(state, reg, bySource).civilizations.includes(kw.untargetableBySpellCiv)) return true;
   if (spellCost !== undefined && kw.untargetableBySpellCost !== undefined && spellCost <= kw.untargetableBySpellCost) return true;
   if (creatureCost !== undefined && kw.untargetableByCreatureAbility) return true;
   if (creatureCost !== undefined && kw.untargetableByCreatureCost !== undefined && creatureCost <= kw.untargetableByCreatureCost) return true;
@@ -1187,7 +1192,8 @@ function effectiveCostImpl(state: GameState, reg: CardRegistry, player: PlayerId
   if (side === 'main' && (neo || face.type === 'evolution')) {
     const off = (b: string) => {
       const k = state.cards[b]?.zone === 'battle' ? keywords(state, reg, b).evolveFromDiscount : undefined;
-      return k && (!k.civ || face.civilizations.includes(k.civ)) ? k.amount : 0;
+      const tama = state.cards[b]?.zone === 'battle' && def(state, reg, b).typeLabel?.includes('タマシード') ? (d.keywords?.tamaseedEvoDiscount ?? 0) : 0;
+      return tama + (k && (!k.civ || face.civilizations.includes(k.civ)) ? k.amount : 0);
     };
     const less = state.evolveBaseHint ? state.evolveBaseHint.reduce((n, b) => n + off(b), 0) : Math.max(0, ...evolutionBases(state, reg, player, iid).map(off));
     if (less) {
@@ -1552,7 +1558,9 @@ export function attackTargets(state: GameState, reg: CardRegistry, player: Playe
     const creatureOnly = keywords(state, reg, iid).creatureTargetOnly;
     const out = attackTargetsImpl(state, reg, player, iid).filter((t) => !creatureOnly || t.kind === 'player' || matchFilter(state, reg, t.iid, creatureOnly)).filter((t) => !only || (t.kind === 'player' ? !!keywords(state, reg, iid).attackPlayersAnyway : matchFilter(state, reg, t.iid, only)));
     const face = out.filter((t) => t.kind === 'player');
-    return face.length && keywords(state, reg, iid).mustTargetPlayer ? face : out;
+    // 《焔の下の力持ち ワーゲン》：表向きのシールドがある間は、相手プレイヤーを攻撃する
+    const lured = state.players[other(player)].zones.shield.some((x) => state.cards[x].faceUp && def(state, reg, x).keywords?.shieldLure);
+    return face.length && (lured || keywords(state, reg, iid).mustTargetPlayer) ? face : out;
   });
 }
 
