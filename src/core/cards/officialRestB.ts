@@ -100,6 +100,9 @@ export const REST_B: Record<string, LineDef | (() => LineDef)> = {
   'マスター・W・メラビート:このクリーチャーが召喚によって出た時、「J・O・E」能力を持つジョーカーズを2体まで、自分の手札から出す。このターンの終わりに、それらを好きな順序で山札の下に置き、その後、こうして下に置いたクリーチャー1体につき、カードを1枚引く': {
     abilities: [{ when: 'onSummon', condition: { type: 'entry', self: true, summoned: true }, effects: [putWith({ race: 'ジョーカーズ', altPlayName: 'J・O・E' }, 2, 'deckBottomDraw')] }],
   },
+  'マスター・W・メラビート:このクリーチャーが召喚によってバトルゾーンに出た時、「J・O・E」能力を持つジョーカーズを2体まで、自分の手札からバトルゾーンに出す。このターンの終わりに、それらを好きな順序で自分の山札の一番下に置き、その後、こうして下に置いたクリーチャー1体につき、カードを1枚引く': {
+    abilities: [{ when: 'onSummon', condition: { type: 'entry', self: true, summoned: true }, effects: [putWith({ race: 'ジョーカーズ', altPlayName: 'J・O・E' }, 2, 'deckBottomDraw')] }],
+  },
   '各ターンの終わりに、そのターン、クリーチャーが攻撃していれば、そのプレイヤーはシールドを1つ選ぶ。そのシールドの持ち主は、それを自身の手札に加える。その「S・トリガー」を使ってもよい': () => {
     const pick = (who: 'self' | 'opponent') => ({ when: 'onTurnEnd' as const, who, condition: { type: 'turnTally' as const, what: 'attacks' as const, who, min: 1 }, effects: [{ type: 'move' as const, target: { owner: 'any' as const, zone: 'shield' as const, count: 1, ...(who === 'opponent' ? { chooser: 'opponent' as const } : {}) }, to: 'hand' as const, shieldTrigger: true }] });
     return { abilities: [pick('self'), pick('opponent')] };
