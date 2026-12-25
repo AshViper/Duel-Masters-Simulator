@@ -385,6 +385,8 @@ export interface TargetSpec {
 /** 数を数える式（条件判定用） */
 export interface Quantity {
   playedThisTurn?: boolean;
+  /** zone の代わりに、要塞化している城の枚数を数える */
+  castles?: boolean;
   /** このターンにバトルゾーンに出た（entered）／召喚した（summoned）カードを数える（今はいなくても数える） */
   thisTurnLog?: 'entered' | 'summoned';
   /** thisTurnLog で、発生源自身を数えない（「他の」） */
@@ -1208,6 +1210,8 @@ export type EffectDef =
   | { type: 'swapShieldsDeck' }
   /** シールドを要塞化している城を1枚選び、持ち主の手札に戻す */
   | { type: 'castleToHand' }
+  /** 直前にシールド・プラスした束を見る。toDeckTop：下のカードを1枚選び、山札の一番上に置く */
+  | { type: 'shieldStack'; toDeckTop?: boolean }
   /** 直前に選んだクリーチャーを、zones から max 枚まで選んだカードの上に重ねて出す */
   | { type: 'enterOnCards'; max: number; filter: CardFilter; zones: Array<'deck' | 'hand' | 'graveyard'>; iid?: string }
   /** このオーラを、自分の他のGRクリーチャー1体に付けてもよい */
@@ -1424,6 +1428,10 @@ export const TRIGGER_EVENTS = [
   'onTargeted',
   /** カードがシールドゾーンに置かれた時（who で誰のシールドゾーンか） */
   'onShieldAdded',
+  /** 自分が「シールド・プラス」を使った（who がなければ、その能力の持ち主が使った時だけ） */
+  'onShieldPlus',
+  /** 自分の城をシールドゾーンに置いた */
+  'onCastlePlaced',
   /** このクリーチャーが表向きでシールドゾーンに加えられた時 */
   'onSelfFaceUpShield',
   /** 手札を捨てた時（who で誰が捨てたか） */
@@ -1905,6 +1913,8 @@ export type StaticAbility = (
   | { type: 'takeBreakInstead' }
   /** この城だけが付いているシールドが相手のクリーチャーにブレイクされる時、かわりに自分のシールドを1枚手札に加えてもよい */
   | { type: 'castleShieldToHand' }
+  /** この城を付けたシールドから手札に加えるカードは「S・トリガー」を得る */
+  | { type: 'castleShieldTrigger' }
   /** 条件に合う自分のクリーチャーがバトルする時、このクリーチャーを破壊してもよい。そうしたら、それをアンタップしてバトルに勝たせる */
   | { type: 'sacrificeToWin'; filter: CardFilter }
   /**

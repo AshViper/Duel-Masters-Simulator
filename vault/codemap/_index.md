@@ -112,7 +112,7 @@ generated: 2026-12-25
 | `src/core/cards/cards.restY7.test.ts` | 42 | DMR-12・DMR-11 |  |
 | `src/core/cards/cards.restY8.test.ts` | 64 | DMX-15・DMR-10 |  |
 | `src/core/cards/cards.restY9.test.ts` | 55 | DMR-09・DMX-14 |  |
-| `src/core/cards/cards.restZ.test.ts` | 90 | officialRestZ |  |
+| `src/core/cards/cards.restZ.test.ts` | 119 | officialRestZ |  |
 | `src/core/cards/cards.restZA.test.ts` | 230 | 残り組Aの定義 |  |
 | `src/core/cards/cards.restZB.test.ts` | 233 | officialRestZB |  |
 | `src/core/cards/cards.ruling.test.ts` | 15 | 各ターンに一度（公式Q&A 44212：使わなければ次の機会に使える） |  |
@@ -208,7 +208,7 @@ generated: 2026-12-25
 | `src/core/cards/officialRestX.ts` | 775 | DMX・DMR（2011〜2017年の商品）で手動が残っていた公式カードの文。 | [[codemap/src-core-cards-officialRestX\|地図]] |
 | `src/core/cards/officialRestX01.ts` | 107 | DMX-01〜10（2011〜2013年の商品）で手動が残っていた公式カードの文。BUILT_IN_LINE_DEFS に混ぜる。 |  |
 | `src/core/cards/officialRestY.ts` | 1024 | 公式カードの1文ごとの定義（DMX-22・DMR-19 より古い商品）。共通の部品は officialRestX.ts | [[codemap/src-core-cards-officialRestY\|地図]] |
-| `src/core/cards/officialRestZ.ts` | 126 | 古い商品に残った手動の文（今ある部品で書けるもの） |  |
+| `src/core/cards/officialRestZ.ts` | 125 | 古い商品に残った手動の文（今ある部品で書けるもの） |  |
 | `src/core/cards/officialRestZA.ts` | 85 | 手動が残っていた公式カードの文（残り組A）。BUILT_IN_LINE_DEFS に混ぜる |  |
 | `src/core/cards/officialRestZB.ts` | 134 | 古い商品に残った手動の文（その2） |  |
 | `src/core/cards/officialRestate.ts` | 102 | 公式の文のうち、言い回しだけが違うものを、すでに読める文に言い換える表（1行まるごと。textParser の parseAbilityText が、読めない行だけに使う） |  |

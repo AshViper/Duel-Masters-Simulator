@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { c, harness, lineFinder, spell, type Pick } from '../testing/cardHarness';
 import { REST_Z } from './officialRestZ';
+import { REST_ZA } from './officialRestZA';
 
 // officialRestZ.ts の定義がエンジンで動く
 const L = lineFinder(REST_Z);
@@ -20,6 +21,11 @@ const { T, put, cast, setup, attack } = harness({
   wed: c('うぇでぃんぐ', [L('合計４枚選び')]),
   knight: spell('ざんじばる', ['k相手のクリーチャーを１体選ぶ。このターン、そのクリーチャーのパワーを－2000する。', 'ナイト・マジック（バトルゾーンに自分のナイトがあれば、この呪文の k能力をもう一度使ってもよい）']),
   mu: c('むー', ['W・ブレイカーoS このクリーチャーがバトルゾーンに出た時、相手のクリーチャーを１体選び、手札に戻す。', 'サバイバー（自分のサバイバーはすべて、上のoS 能力を持つ）'], { race: 'サバイバー' }),
+  sp: c('すーぱー', [lineFinder(REST_ZA)('すべてのシールドの下に置いても')]),
+  cherenko: c('ちぇれん', ['このクリーチャーをバトルゾーンに出した時、自分の山札の上から１枚目を裏向きのまま、自分のシールドいずれかの下に置いてもよい。', L('その重ねたシールドの束を見て')]),
+  tea: c('てぃーつー', ['城-自分のシールドをひとつ選び、このカードを付けて要塞化する。その要塞化されたシールドがシールドゾーンから離れた時、このカードを自分の墓地に置く。', L('要塞化されたシールドから')], { type: '城', power: '' }),
+  oga: c('おがぷー', [L('自分の城をシールドゾーンに置いた時')]),
+  orashion: c('おらしおん', [L('城１枚につき、自分の山札の上から')]),
   zen: c('ぜにす', [], { race: 'ゼニス', cost: '11' }),
 });
 
@@ -85,5 +91,28 @@ describe('officialRestZ', () => {
     const t = setup();
     const b = put(t, 1, T.big.id, 'battle');
     expect(cast(t, T.mu.id).cards[b].zone).toBe('hand');
+  });
+  it('シールド・プラス：全部の束に置き、置いた1枚を山札の上に戻せる', () => {
+    const s = setup();
+    const sh = [put(s, 0, T.small.id, 'shield'), put(s, 0, T.small.id, 'shield')];
+    const r = cast(s, T.sp.id);
+    expect(sh.map((x) => r.cards[x].under.length)).toEqual([1, 1]);
+    const t = setup();
+    put(t, 0, T.small.id, 'shield');
+    const u = cast(t, T.cherenko.id);
+    expect(u.players[0].zones.deck.length).toBe(t.players[0].zones.deck.length);
+    expect(u.cards[u.players[0].zones.shield[0]].under).toEqual([]);
+  });
+  it('城を付けると置いた時の能力が誘発し、数えられる', () => {
+    const s = setup();
+    const sh = put(s, 0, T.small.id, 'shield');
+    put(s, 0, T.oga.id, 'battle');
+    const hand = s.players[0].zones.hand.length;
+    const r = cast(s, T.tea.id);
+    expect(r.cards[sh].under.length).toBe(1);
+    expect(r.players[0].zones.hand.length).toBe(hand + 1);
+    const before = r.players[0].zones.shield.length;
+    const u = cast(r, T.orashion.id);
+    expect(u.players[0].zones.shield.length).toBe(before + 1);
   });
 });

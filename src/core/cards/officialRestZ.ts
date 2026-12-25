@@ -14,7 +14,16 @@ const shuffleReveal = (hit: CardFilter, other: EffectDef): EffectDef[] => [
 ];
 const drawOnce: Omit<TriggeredAbility, 'when'> = { optional: true, oncePerTurn: true, onceKey: 'z-first-play', effects: [{ type: 'draw', count: 1 }] };
 
+const castleCount = { who: 'self' as const, zone: 'shield' as const, castles: true };
+
 export const REST_Z: LineDefs = {
+  ["自分の「シールド・プラス」能力を使った後、そのシールドを見てもよい。"]: on({ when: 'onShieldPlus', who: 'self', effects: [{ type: 'shieldStack' }] }),
+  ["このクリーチャーの「シールド・プラス」能力を使った時、その重ねたシールドの束を見てその中から１枚選び、自分の山札の一番上に置く。"]: on({ when: 'onShieldPlus', effects: [{ type: 'shieldStack', toDeckTop: true }] }),
+  ["自分のシールドゾーンにある城１枚につき、自分のクリーチャーの召喚コストを１少なくしてもよい。ただしコストは１より少なくならない。"]: statics({ type: 'costMod', amount: -1, minCost: 1, perCount: castleCount, appliesTo: { owner: 'self', filter: creature } }),
+  ["この城を付けて要塞化されたシールドから、自分の手札に加えられるカードは「S・トリガー」を得る。"]: statics({ type: 'castleShieldTrigger' }),
+  ["自分の城をシールドゾーンに置いた時、カードを１枚引くか、バトルゾーンにあるクリーチャーを１体選んで持ち主の手札に戻してもよい。"]: on({ when: 'onCastlePlaced', optional: true, effects: [one(['1枚引く', [{ type: 'draw', count: 1 }]], ['クリーチャーを手札に戻す', [mv({ owner: 'any', zone: 'battle', count: 1, filter: creature }, 'hand')]])] }),
+  ["このクリーチャーをバトルゾーンに出した時、自分のシールドゾーンにある城１枚につき、自分の山札の上から１枚を裏向きにして自分のシールドに加え、バトルゾーンにある相手のクリーチャーを１体選んでタップしてもよい。"]: enter({ type: 'repeat', per: castleCount, unit: 1, effects: [{ type: 'deckTopTo', count: 1, to: 'shield' }, may({ type: 'tap', target: foe(1, creature) })] }),
+  ["このクリーチャーを自分のシールドゾーンから手札に加える時、自分のシールドゾーンに城があれば、このクリーチャーは「S・トリガー」を得る。"]: { shieldTriggerIf: { type: 'compare', left: castleCount, op: '>=', right: 1 } },
   'リベンジ・チャンス-各ターンの終わりに、相手がそのターン、クリーチャーを３体以上バトルゾーンに出していた場合、このクリーチャーをコストを支払わずに召喚してもよい。': {
     handTriggers: (['opponentTurnEnd'] as const).map((w) => ({ when: w, condition: { type: 'enteredThisTurn' as const, who: 'opponent' as const, min: 3 } })),
   },

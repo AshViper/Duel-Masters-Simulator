@@ -1663,6 +1663,7 @@ export class Ctx {
           }
           this.moveCard(task.iid, 'shield', { faceUp: true });
           this.log(`${this.name(task.iid)} を表向きでシールド化した`, s.cards[task.iid].owner);
+          this.castlePlaced(s.cards[task.iid].owner);
           return false;
         }
         // 唱えた後の「墓地のかわりに〜」（置換効果）。2つ以上あてはまる時は、持ち主がどれを使うか選ぶ
@@ -3026,6 +3027,9 @@ export class Ctx {
         chosen = chosen.flatMap((sh) => {
           const isCastle = (u: string) => s.cards[u].faceUp && isCastleDef(this.reg[s.cards[u].cardId]);
           castles.push(...s.cards[sh].under.filter(isCastle));
+          if (s.cards[sh].under.some((u) => isCastle(u) && this.reg[s.cards[u].cardId]?.statics?.some((a) => a.type === 'castleShieldTrigger'))) {
+            for (const x of [sh, ...s.cards[sh].under]) s.cards[x].breakTrigger = s.turn;
+          }
           const under = s.cards[sh].under.filter((u) => !isCastle(u));
           s.cards[sh].under = [];
           for (const u of under) {
@@ -3253,6 +3257,15 @@ export class Ctx {
     const d = def(this.s, this.reg, iid);
     if (d.type !== 'spell' && !d.twin) return false;
     return activeStatics(this.s, this.reg).some((a) => a.static.type === 'shieldSpellsTrigger' && a.controller === player);
+  }
+
+  private shieldPlusUsed(player: PlayerId, source: string, shields: string[]): void {
+    this.s.lastChosen = shields;
+    for (const iid of this.s.players[player].zones.battle) this.triggerFrom(iid, 'onShieldPlus', (ab) => ab.who === 'self' || iid === source);
+  }
+
+  private castlePlaced(player: PlayerId): void {
+    for (const iid of this.s.players[player].zones.battle) this.triggerFrom(iid, 'onCastlePlaced', () => true);
   }
 
   /** 直前に選んだ（動かした）カードの数。repeat の chosenFilter があれば合うものだけ */
@@ -6200,6 +6213,7 @@ export class Ctx {
             this.putUnder(e.card, shield, controller);
             s.cards[e.card].faceUp = true;
             this.log(`${this.name(e.card)} を表向きでシールドの上に置いた`, controller);
+            if (isCastleDef(this.reg[s.cards[e.card].cardId])) this.castlePlaced(controller);
             return;
           }
           const top = this.topOfDeck(controller);
@@ -6966,6 +6980,24 @@ export class Ctx {
           this.insertFront(...this.effectTasks(controller, source, [{ type: 'powerMod', target, amount }, ...(Object.keys(kw).length ? [{ type: 'grantKeyword' as const, target, keywords: kw }] : [])]));
         });
       }
+      case 'shieldStack': {
+        const stack = (s.lastChosen ?? []).filter((x) => s.cards[x]?.zone === 'shield');
+        const cards = stack.flatMap((sh) => [...(e.toDeckTop ? [] : [sh]), ...s.cards[sh].under.filter((u) => !isCastleDef(this.reg[s.cards[u].cardId]))]);
+        if (!cards.length) return false;
+        const r = this.takeResponse();
+        if (!r) {
+          s.pending = { kind: 'selectCards', player: controller, source, prompt: `${this.name(source)}：${e.toDeckTop ? '山札の一番上に置くカードを1枚選んでください' : '重ねたシールドの束'}`, candidates: cards, min: e.toDeckTop ? 1 : 0, max: 1 };
+          return true;
+        }
+        const picked = e.toDeckTop ? r.selected?.[0] : undefined;
+        if (!picked) return false;
+        // shortcut: 一番上のシールドそのものは選べない。選べるようにするなら束の繰り上げがいる
+        for (const sh of stack) s.cards[sh].under = s.cards[sh].under.filter((u) => u !== picked);
+        s.cards[picked].zone = 'deck';
+        s.players[controller].zones.deck.push(picked);
+        this.log('束の中の1枚を、山札の一番上に置いた', controller);
+        return false;
+      }
       case 'shieldPlus': {
         const shields = s.players[controller].zones.shield;
         const deck = s.players[controller].zones.deck;
@@ -6982,6 +7014,7 @@ export class Ctx {
         if (e.each) {
           for (const sh of shields) under(sh);
           this.log(`山札の上から1枚ずつを、自分の各シールドの下に置いた`, controller);
+          this.shieldPlusUsed(controller, source, [...shields]);
           return false;
         }
         // 「5枚まで」：先に枚数を選ぶ
@@ -7006,6 +7039,7 @@ export class Ctx {
         }
         for (let i = 0; i < e.count; i++) under(target);
         this.log(`山札の上から${e.count}枚を、シールド1つの下に置いた`, controller);
+        this.shieldPlusUsed(controller, source, [target]);
         return false;
       }
       case 'handPlay': {

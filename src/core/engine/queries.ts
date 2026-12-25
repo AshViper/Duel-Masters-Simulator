@@ -1686,6 +1686,7 @@ export function faceUpShieldCards(state: GameState, player: PlayerId): string[] 
 export function countQuantity(state: GameState, reg: CardRegistry, controller: PlayerId, q: Quantity, noPower = false, source?: string): number {
   if (q.shortOf !== undefined) return Math.max(0, q.shortOf - countQuantity(state, reg, controller, { ...q, shortOf: undefined }, noPower, source));
   const players: PlayerId[] = q.who === 'self' ? [controller] : q.who === 'opponent' ? [other(controller)] : [controller, other(controller)];
+  if (q.castles) return players.reduce<number>((a, p) => a + castleShields(state, reg, p).filter((x) => isCastleDef(reg[state.cards[x].cardId])).length, 0);
   // フィールド・タマシードを数える時はクリーチャー以外も見る
   const inBattle = (p: PlayerId) => (q.withPermanents || wantsPermanent(q.filter) ? battleAndFields(state, reg, p) : battleCards(state, reg, p));
   // 裏返る前の最終禁断フィールドは、封印があってもフィールドとして数える（選ぶ対象にはならない）
