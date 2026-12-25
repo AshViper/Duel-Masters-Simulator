@@ -1,9 +1,11 @@
 // DMR-01・02・03・05（2013〜2014年の商品）で手動が残っていた公式カードの文。BUILT_IN_LINE_DEFS に混ぜる。
 // 「このクリーチャーが出た時、〜」のキーは、スペース・チャージの q 能力の本文にも使う。
-import { statics, on, enter, cast, creature, foe, mine, mv, may, when, shieldsAtMost, SELF, own, EVENT, psychic } from './officialRestX';
+import { statics, on, enter, cast, creature, foe, mine, mv, may, when, shieldsAtMost, SELF, own, EVENT, psychic, summoned } from './officialRestX';
 import type { LineDefs } from './lineDefs';
 import type { CardFilter, Condition, EffectDef, Keywords, ReplacementAbility, TargetSpec } from './types';
 
+const onAttackJudge = (...then: EffectDef[]) => on({ when: 'onAttack', effects: [{ type: 'gachinko', then }] });
+const dreamMates = { who: 'self', zone: 'battle', filter: { cardType: 'creature', race: 'ドリームメイト' } } as const;
 const hunter: CardFilter = { ...creature, race: 'ハンター' };
 const chosen: TargetSpec = { owner: 'any', zone: 'battle', count: 'all', ref: 'chosen' };
 const pickOwn = (filter: CardFilter = creature): EffectDef => ({ type: 'choose', target: own(1, filter) });
@@ -203,4 +205,57 @@ export const REST_R01: LineDefs = {
   'このクリーチャーが破壊される時、墓地に置くかわりに新しいシールドとして自分のシールドゾーンに加える。': replace({ event: 'destroyed', subject: 'self', instead: 'toShield' }),
   'このターン、バトルゾーンにある自分のクリーチャーはすべて「パワーアタッカー+2000」を得、ブロックされない。': cast(give({ powerAttacker: 2000, unblockable: true }, own('all'))),
   '相手のサイキック・クリーチャーは、プレイヤーに攻撃できない。': statics({ type: 'grantKeyword', keywords: { cannotAttackPlayers: true }, appliesTo: { owner: 'opponent', filter: psychic } }),
+
+  // --- dmr05 ---
+  'このクリーチャーを召喚してバトルゾーンに出した時、自分のマナゾーンまたは墓地から好きな数のクリーチャーをコストの合計が７になるように選び、バトルゾーンに出す。': on({
+    when: 'onSummon',
+    condition: summoned,
+    effects: [mv({ owner: 'self', zone: 'mana', extraZones: ['graveyard'], count: 40, upTo: true, minTotalCost: 7, maxTotalCost: 7, filter: creature }, 'battle')],
+  }),
+  'このクリーチャーが攻撃する時、相手とガチンコ・ジャッジする。自分が勝ったら、「ブロッカー」を持つクリーチャーが出るまで自分の山札の上からカードをすべてのプレイヤーに見せ、そのクリーチャーをバトルゾーンに出してもよい。その後山札をシャッフルする。': onAttackJudge({ type: 'revealUntil', filter: { ...creature, hasKeyword: 'blocker' }, count: 1, mayPut: true, to: 'battle', restTo: 'shuffle' }),
+  'このクリーチャーが攻撃する時、相手とガチンコ・ジャッジする。自分が勝ったら、そのターン、このクリーチャーのパワーはバトルゾーンにある自分のドリームメイト１体につき+4000され、シールドをさらに１枚ブレイクする。': onAttackJudge(
+    { type: 'powerMod', target: 'self', amount: 4000, perCount: dreamMates },
+    { type: 'repeat', per: dreamMates, unit: 1, effects: [give({ extraBreak: 1 }, 'self')] },
+  ),
+  'このクリーチャーが攻撃する時、相手とガチンコ・ジャッジする。自分が勝ったら、このターンの終わりにバトルゾーンにある自分のクリーチャーをすべてアンタップする。': onAttackJudge({ type: 'atTurnEnd', effects: [{ type: 'untap', target: own('all') }] }),
+  'このクリーチャーが攻撃する時、自分が負けるか中止するまで、相手とガチンコ・ジャッジする。こうして自分が勝つたび、そのターン、このクリーチャーのパワーは+6000され、シールドをさらに１枚ブレイクし、相手は自身の「ブロッカー」を持つクリーチャーを１体選んで破壊する。': on({
+    when: 'onAttack',
+    effects: [{ type: 'gachinkoRepeat', per: 'each', effects: [power(6000, 'self'), give({ extraBreak: 1 }, 'self'), { type: 'destroy', target: { ...foe(1, { ...creature, hasKeyword: 'blocker' }), chooser: 'opponent' } }] }],
+  }),
+  'このクリーチャーをバトルゾーンに出した時、またはこのクリーチャーが攻撃する時、ドラゴン・ゾンビまたはコスト７以上のクリーチャーを１体、自分の墓地から手札に戻してもよい。そうした場合、相手のコスト６以下のクリーチャーを１体破壊する。': on(
+    ...(['onSummon', 'onAttack'] as const).map((w) => ({
+      when: w,
+      effects: [
+        mv(mine('graveyard', 1, { ...creature, anyOf: [{ race: 'ドラゴン・ゾンビ' }, { minCost: 7 }] }, { upTo: true }), 'hand'),
+        { type: 'ifChosen' as const, then: [{ type: 'destroy' as const, target: foe(1, { ...creature, maxCost: 6 }) }] },
+      ],
+    })),
+  ),
+  '自分の他のガーディアンが破壊される時、墓地に置くかわりにこのクリーチャーの下に置いてもよい。': replace({ event: 'destroyed', subject: 'otherOwn', filter: { ...creature, race: 'ガーディアン' }, instead: 'underSource' }),
+  'このクリーチャーをバトルゾーンに出した時、自分の山札の上から３枚をすべてのプレイヤーに見せる。その中からリキッド・ピープルをすべて手札に加え、残りを好きな順序で自分の山札の上に戻す。': enter({ type: 'revealTopAll', count: 3, filter: { race: 'リキッド・ピープル' }, to: 'hand', restTo: 'top' }),
+  'このクリーチャーが破壊される時、かわりにサイバーを３体、自分の墓地から山札に加えてシャッフルしてもよい。': replace({ event: 'destroyed', subject: 'self', instead: 'payCards', pay: { from: 'graveyard', count: 3, filter: { ...creature, race: 'サイバー' }, to: 'deckShuffle' } }),
+  'このクリーチャーがバトルに勝った時、そのターン、バトルゾーンにある自分のクリーチャーすべてはタップされていないクリーチャーを攻撃できる。': on({ when: 'onBattleWin', effects: [give({ attackUntapped: true }, own('all'))] }),
+  'このクリーチャーがタップされていて、相手のクリーチャーが攻撃する時、そのクリーチャーは可能であればこのクリーチャーを攻撃する。': statics({ type: 'grantKeyword', keywords: { attackLure: true }, appliesTo: SELF, condition: { type: 'selfTapped' } }),
+  '自分のターンのはじめに、バトルゾーンにある他のクリーチャーを１体選ぶ。そのクリーチャーとこのクリーチャーを持ち主の手札に戻す。': on({
+    when: 'onTurnStart',
+    who: 'self',
+    effects: [mv({ owner: 'any', zone: 'battle', count: 1, filter: { ...creature, excludeSelf: true } }, 'hand'), { type: 'selfAction', action: 'toHand' }],
+  }),
+  'バトルゾーンにある相手の進化ではないクリーチャーを１体選び、裏向きにし、新しいシールドとして持ち主のシールドゾーンに加える。その後、相手のシールドをひとつ選び、相手はそれを手札に加える。': cast(mv(foe(1, { ...creature, nonEvolution: true }), 'shield'), mv({ owner: 'opponent', zone: 'shield', count: 1 }, 'hand')),
+  '自分の手札を１枚見せる。そのカードのコストと同じ枚数のカードを引く。': cast({ type: 'choose', target: mine('hand', 1), reveal: true }, { type: 'repeat', per: 'chosenCost', unit: 1, effects: [{ type: 'draw', count: 1 }] }),
+  'このクリーチャーのパワーは、バトルゾーンにある自分の他の《跳箱男》１体につき+3000され、シールドをさらに１枚ブレイクする。': statics(
+    { type: 'powerMod', amount: 3000, appliesTo: SELF, perCount: { who: 'self', zone: 'battle', filter: { ...creature, nameEquals: '跳箱男', excludeSelf: true } } },
+    { type: 'breakerBonus', amount: 1, unit: 1, perCount: { who: 'self', zone: 'battle', filter: { ...creature, nameEquals: '跳箱男', excludeSelf: true } } },
+  ),
+  'バトルゾーンにある自分のヒューマノイドはすべて「パワーアタッカー+3000」を得、攻撃されない。': statics({ type: 'grantKeyword', keywords: { powerAttacker: 3000, cannotBeAttacked: true }, appliesTo: { owner: 'self', filter: { ...creature, race: 'ヒューマノイド' } } }),
+  'このターン、バトルゾーンにある自分のドリームメイトすべてのパワーは、バトルゾーンにある自分のドリームメイト１体につき+2000される。': cast({ type: 'powerMod', target: own('all', { ...creature, race: 'ドリームメイト' }), amount: 2000, perCount: dreamMates }),
+  '相手のサイキック・クリーチャーがバトルゾーンにある時、このクリーチャーのパワーは+15000される。': statics({ type: 'powerMod', amount: 15000, appliesTo: SELF, condition: { type: 'compare', left: { who: 'opponent', zone: 'battle', filter: psychic }, op: '>=', right: 1 } }),
+  '相手の呪文を唱えるコストは、相手の墓地にある呪文１枚につき１多くなる。': statics({ type: 'costMod', amount: 1, appliesTo: { owner: 'opponent', filter: { cardType: 'spell' } }, perCount: { who: 'opponent', zone: 'graveyard', filter: { cardType: 'spell' } } }),
+  '相手の呪文またはクリーチャーの能力によって、このクリーチャーが自分の手札から捨てられる時、墓地に置くかわりにバトルゾーンに出してもよい。': { keywords: { discardToBattle: 'may', discardToBattleCause: 'opponentEffect' } },
+  'コスト７以上の手札を１枚、相手に見せてもよい。そうした場合、カードを１枚引く。': cast({ type: 'choose', target: mine('hand', 1, { minCost: 7 }, { upTo: true }), reveal: true }, { type: 'ifChosen', then: [{ type: 'draw', count: 1 }] }),
+  'このクリーチャーが攻撃する時、そのターン、バトルゾーンにある自分の他のクリーチャー１体はブロックされない。': on({ when: 'onAttack', effects: [pickOwn({ ...creature, excludeSelf: true }), give({ unblockable: true })] }),
+  'このクリーチャーはコスト６以下のクリーチャーに攻撃されない。': { keywords: { notAttackedBy: { ...creature, maxCost: 6 } } },
+  'このクリーチャーは、コスト６以下のクリーチャーにブロックされない。': { keywords: { unblockableBy: { ...creature, maxCost: 6 } } },
+  'このクリーチャーをバトルゾーンに出した時、バトルゾーンにあるクリーチャーを１体選ぶ。そのターン、そのクリーチャーのパワーは+4000され、相手プレイヤーを攻撃できない。': enter({ type: 'choose', target: { owner: 'any', zone: 'battle', count: 1, filter: creature } }, power(4000), give({ cannotAttackPlayers: true })),
+  '自分のシールドを1つ、相手に選ばせる。そのシールドを自分の手札に加えてもよい。': cast(may(mv({ ...mine('shield', 1), chooser: 'opponent' }, 'hand'))),
 };
