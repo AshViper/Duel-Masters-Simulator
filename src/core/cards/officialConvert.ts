@@ -102,7 +102,17 @@ export const MISSING_TWIN_SPELLS: Record<string, Omit<TwinSide, 'name'>> = {
   },
 };
 
-export function convertOfficialCard(d: OfficialCardDetail): CardDefinition {
+/** 公式ページが呪文側を1面目の能力欄に「---／名前／コスト／呪文／本文」と並べているツインパクトを、2面に分け直す */
+function splitInlineTwin(d: OfficialCardDetail): OfficialCardDetail {
+  const main = d.faces[0];
+  const at = main?.abilities.indexOf('---') ?? -1;
+  if (at < 0 || main.abilities[at + 3] !== '呪文') return d;
+  const [, name, cost, type, ...abilities] = main.abilities.slice(at);
+  return { ...d, faces: [{ ...main, name: main.name.split('/')[0], abilities: main.abilities.slice(0, at) }, { ...main, name, cost, type, abilities, power: '', race: '' }] };
+}
+
+export function convertOfficialCard(input: OfficialCardDetail): CardDefinition {
+  const d = splitInlineTwin(input);
   const main = d.faces[0];
   if (!main) throw new Error('カード情報を読み取れませんでした');
   const power = parseNumber(main.power);

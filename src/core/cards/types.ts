@@ -651,6 +651,35 @@ export type EffectDef =
   | { type: 'magiFight'; iid: string }
   /** このターン、いま墓地にあるオーラを使ってもよい */
   | { type: 'auraFromGrave' }
+  // ── officialLastD の効果 ──
+  /** このターン、条件に合う相手クリーチャーの基本パワーが value になる */
+  | { type: 'setFoePower'; value: number; filter?: CardFilter }
+  /** 直前に選んだ自分のクリーチャーに含まれるカード1枚につき、相手クリーチャー1体を -amount */
+  | { type: 'downByChosenCards'; amount: number }
+  | { type: 'downByHostAuras'; amount: number }
+  /** side のシールドを1枚選び、残りを発生源がすべてブレイクする */
+  | { type: 'breakAllButOne'; side: 'self' | 'opponent' }
+  | { type: 'destroyBelowEvent' }
+  | { type: 'showOneFoeChooses'; /** 見せたカード（エンジン内部用） */ shown?: string }
+  | { type: 'sameCostBottom' }
+  | { type: 'jokersSlot' }
+  | { type: 'randomHandSwap' }
+  | { type: 'jankenStreak'; wins?: number }
+  | { type: 'extraBreakPerChosen' }
+  | { type: 'attackToll' }
+  | { type: 'repeatSpell'; target: TargetSpec }
+  | { type: 'auraFromGraveToHost'; maxCost: number }
+  | { type: 'eventUnderNeo'; target: TargetSpec }
+  | { type: 'castSameNameFromDeck'; target: TargetSpec }
+  | { type: 'spellRevealDuel' }
+  | { type: 'stripExLifeBattle' }
+  | { type: 'returnLeftThisTurn' }
+  | { type: 'eachPickManaFaceDown' }
+  | { type: 'lockNameIfMulti' }
+  /** 直前に選んだカードの枚数だけ、手札を山札の下に置く */
+  | { type: 'handBottomPerChosen' }
+  /** 山札の下の keep 枚を残してすべて引く */
+  | { type: 'drawAllButBottom'; keep: number }
   /** 相手のカードを各文明1枚ずつ選び、持ち主が好きな順序で山札の下に置く */
   | { type: 'civBury'; step?: number; picked?: string[] }
   // ── officialRestE の効果 ──
@@ -1440,6 +1469,12 @@ export const TRIGGER_EVENTS = [
   'onPlay',
   /** 呪文を唱えた時（who で誰が唱えたか） */
   'onSpellCast',
+  /** 呪文が山札以外から自分の手札に加えられた（event はその呪文） */
+  'onSpellToHand',
+  /** このカードの上の封印が外された */
+  'onSelfSealRemoved',
+  /** 相手のマナゾーンからカードが離れた（1枚ごと） */
+  'onFoeManaLeft',
   /** 自分が「G・ストライク」を使った時 */
   'onGStrike',
   /** シンカパワー：このクリーチャーが進化する時（上に進化クリーチャーが置かれた時。効果は進化した後のクリーチャーが使う） */
@@ -1612,6 +1647,8 @@ export interface TriggeredAbility {
   byEffect?: boolean;
   /** onOtherSummon：マナゾーンのカードをタップせずに（コストを支払わずに）出た時だけ（「相手がマナゾーンのカードをタップせずにクリーチャーを出した時」） */
   freeEntryOnly?: boolean;
+  /** onOtherSummon：召喚して出た時だけ */
+  summonedOnly?: boolean;
   /** onOtherSummon：クリーチャー以外のエレメント（フィールド・タマシード・ドラグハートなど）が出た時も誘発する（「相手のエレメントが出た時」） */
   elements?: boolean;
   /** onSummon：進化ではないクリーチャーの上に置いた（進化した）時だけ */
@@ -1837,7 +1874,7 @@ export type StaticAbility = (
   | { type: 'shieldsStay'; iids?: string[]; /** 自分のシールドゾーンのカードすべて */ allOwn?: boolean }
   /** このターン、自分が filter に合うカードを使った時 */
   /** turnStatic で与える誘発（「次の自分のターンのはじめまで、〜が出た時・タップした時」）。能力は when・who・filter だけを見る */
-  | { type: 'turnTrigger'; ability: TriggeredAbility & { when: 'onOtherSummon' | 'onOtherTap' } }
+  | { type: 'turnTrigger'; ability: TriggeredAbility & { when: 'onOtherSummon' | 'onOtherTap' | 'onOtherAttack' | 'onOwnBlocked' | 'onSpellCast' } }
   | { type: 'onPlayThisTurn'; filter: CardFilter; effects: EffectDef[] }
   /** 自分の墓地に置かれるカード（発生源以外）は、かわりにタップしてマナゾーンに置く */
   | { type: 'graveToMana' }
@@ -1865,7 +1902,9 @@ export type StaticAbility = (
   /** 相手のドラグハートは龍解できない */
   | { type: 'cannotDragonSolve' }
   /** 自分がカードを引く時、かわりに2枚引いてもよい */
-  | { type: 'drawDouble' }
+  | { type: 'drawDouble'; /** 「そうした場合、引いたカード2枚につき手札1枚を山札の下に置く」 */ thenBottom?: boolean; condition?: Condition }
+  /** 自分の手札の race を持つクリーチャーに「水晶ソウル amount」を与える */
+  | { type: 'grantCrystalSoul'; race: string; amount: number }
   /** 引くかわりに墓地のカードを手札に戻してもよい（山札が maxDeck 枚以下の時） */
   | { type: 'drawInsteadRecover'; maxDeck: number }
   /** 名前が name の代替コストを amount 少なくする */
@@ -2062,6 +2101,8 @@ export interface ReplacementAbility {
   onlyFrom?: ZoneName;
   /** 離れる先がこのゾーンの時だけ（「手札に戻される時」） */
   onlyTo?: ZoneName;
+  /** 山札の一番下に置かれる時だけ */
+  onlyBottom?: boolean;
   /** revealOdd（event: lose）：山札の上を表向きにし、コストが奇数なら負けるかわりに5枚引く */
   instead: 'toBattle' | 'foeTopParity' | 'effects' | 'discardSelf' | 'revealOdd' | 'gearBack' | 'toDeckShuffle' | 'toHand' | 'toMana' | 'toShield' | 'toDeckBottom' | 'toDeckTop' | 'destroySelf' | 'stay' | 'escape' | 'shedUnder' | 'seal' | 'destroyOther' | 'shedTop' | 'unflip' | 'faceUpShieldToGrave' | 'faceUpShieldDown' | 'awakenSelf' | 'detachGear' | 'avertCost' | 'underToDeckBottom' | 'payCards' | 'destroyOwn' | 'discardAllUnder' | 'evolveFromHand' | 'forbiddenCores' | 'shieldToGrave' | 'foeBreaksShield' | 'releaseCellToHyper' | 'millCheck' | 'selfToMana' | 'tapSelf' | 'tapSource' | 'flipSource' | 'underSource';
   /** unflip: 下のカードをすべて墓地に置いてから裏返す */
@@ -2310,6 +2351,10 @@ export interface Keywords {
   oniTimeChooseBoth?: boolean;
   /** このターン、このクリーチャーの最初の攻撃の終わりに、このクリーチャーをアンタップする（与えられる能力。そのターンにすでに攻撃していれば使わない） */
   untapAtFirstAttackEnd?: boolean;
+  /** 攻撃の後、このクリーチャーを破壊してもよい */
+  mayDieAfterAttack?: boolean;
+  /** このクリーチャーを召喚する時、自分のマナゾーンのゴッドのマナの数字はこの値になる */
+  godManaSelf?: number;
   /** ブロックできない */
   cannotBlock?: boolean;
   /** この条件のクリーチャーはブロックできない */
