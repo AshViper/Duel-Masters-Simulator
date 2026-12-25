@@ -1251,7 +1251,8 @@ export function sasageruCandidates(state: GameState, reg: CardRegistry, player: 
   if (usesHyperEnergy(state, reg, iid, side)) return battleCards(state, reg, player).filter((b) => b !== iid && !state.cards[b].tapped);
   const d = def(state, reg, iid);
   if (!isCreatureType(d.type) || !d.races.some((r) => r.includes('ディスペクター'))) return [];
-  return battleCards(state, reg, player).filter((b) => b !== iid && (keywords(state, reg, b).sasageru ?? 0) > 0);
+  // 「このエレメントを破壊する」：タマシードのササゲールも使える
+  return battleAndFields(state, reg, player).filter((b) => b !== iid && (keywords(state, reg, b).sasageru ?? 0) > 0);
 }
 
 /**

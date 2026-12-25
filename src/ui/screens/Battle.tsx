@@ -936,7 +936,7 @@ export function BattleScreen() {
           </Modal>
         );
       })()}
-      {sasa && g.cards[sasa.iid]?.zone === 'hand' && (() => {
+      {sasa && g.cards[sasa.iid] && canPlay(g, registry, g.cards[sasa.iid].owner, sasa.iid) && (() => {
         const owner = g.cards[sasa.iid].owner;
         const cost = effectiveCost(g, registry, owner, sasa.iid, 'main', sasa.chosen);
         const payable = choosePayment(g, registry, owner, sasa.iid, undefined, 'main', sasa.chosen) !== null;

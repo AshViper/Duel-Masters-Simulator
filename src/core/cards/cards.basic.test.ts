@@ -1072,6 +1072,12 @@ const C = {
   knight2: mk('a-11', [], { race: 'ナイト' }),
   sasa3: mk('a-13', ['ササゲール３（ディスペクターを召喚する時、コストを３少なくしてもよい。そうしたら、このクリーチャーを破壊する。そのディスペクターのコストは０以下にはならない）'], { race: 'ディスタス', cost: '3' }),
   sasa4: mk('a-14', ['ササゲール４（自分のディスペクター・クリーチャーの召喚コストを４少なくしてもよい。そうしたら、このエレメントを破壊する。ただしコストは０以下にならない）'], { race: 'ディスタス', cost: '4' }),
+  sasaTama: mk('a-13t', ['ササゲール３（自分のディスペクター・クリーチャーの召喚コストを３少なくしてもよい。そうしたら、このエレメントを破壊する。ただしコストは０以下にならない）'], { type: 'タマシード', race: 'ディスタス', cost: '3', power: '' }),
+  mana水: mk('a-150', [], { civ: '水' }),
+  mana闇: mk('a-151', [], { civ: '闇' }),
+  mana自然: mk('a-152', [], { civ: '自然' }),
+  zeroSai: mk('a-15z', [], { race: 'ディスペクター/マスター・ドラゴンZ/トリニティ・コマンド', cost: '8', civ: '水/闇/自然', power: '9000' }),
+  sasaGrave: mk('a-13g', ['自分のターンに１度、ディスペクター・クリーチャーを自分の墓地から召喚してもよい。', 'ササゲール３（自分のディスペクター・クリーチャーの召喚コストを３少なくしてもよい。そうしたら、このエレメントを破壊する。ただしコストは０以下にならない）'], { type: 'タマシード', race: 'ディスタス', cost: '3', power: '' }),
   dispecter: mk('a-15', [], { race: 'ディスペクター/テスト', cost: '7', power: '9000' }),
   reveal: mk('a-12', ['自分の山札の上から１枚目を表向きにする。そのカードが呪文であれば、自分の手札に加える。それ以外のカードであれば、自分の墓地に置く。'], { type: '呪文', power: '' }),
 };
@@ -1214,6 +1220,27 @@ describe('エンジンで動く', () => {
     expect(s.cards[a].zone).toBe('battle');
     expect(s.cards[d].zone).toBe('battle');
     expect(s.players[0].zones.mana.filter((m) => s.cards[m].tapped)).toHaveLength(3);
+  });
+
+  it('ササゲール：タマシードを破壊してもコストを少なくできる（零災を5マナで召喚）', () => {
+    let s = newGame();
+    const t = put(s, 0, C.sasaTama.id, 'battle');
+    const d = put(s, 0, C.zeroSai.id, 'hand');
+    for (const c of ['水', '闇', '自然', '自然', '自然'] as const) put(s, 0, C[`mana${c}`].id, 'mana');
+    expect(getLegalActions(s, reg, 0)).toContainEqual({ type: 'PLAY_CARD', player: 0, iid: d, sacrifice: [t] });
+    s = act(s, { type: 'PLAY_CARD', player: 0, iid: d, sacrifice: [t] });
+    expect(s.cards[t].zone).toBe('graveyard');
+    expect(s.cards[d].zone).toBe('battle');
+  });
+
+  it('ササゲール：墓地からの召喚を許しているタマシード自身を破壊しても、墓地から召喚できる', () => {
+    let s = newGame();
+    const t = put(s, 0, C.sasaGrave.id, 'battle');
+    const d = put(s, 0, C.zeroSai.id, 'graveyard');
+    for (const c of ['水', '闇', '自然', '自然', '自然'] as const) put(s, 0, C[`mana${c}`].id, 'mana');
+    s = act(s, { type: 'PLAY_CARD', player: 0, iid: d, sacrifice: [t] });
+    expect(s.cards[t].zone).toBe('graveyard');
+    expect(s.cards[d].zone).toBe('battle');
   });
 
   it('ササゲール：ササゲールを持たないクリーチャーは破壊に使えない', () => {
