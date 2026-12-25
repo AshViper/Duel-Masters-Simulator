@@ -88,7 +88,7 @@ export function createGame(opts: NewGameOptions, reg: CardRegistry): GameState {
     }
     for (const iid of gr) ctx.moveCard(iid, 'grZone');
     // 禁断の鼓動：山札から出してバトルゾーンに置き、シャッフル後に山札の上から封印を付ける
-    const forbidden = players[p].zones.deck.filter((iid) => reg[state.cards[iid].cardId].forbidden);
+    const forbidden = players[p].zones.deck.filter((iid) => reg[state.cards[iid].cardId].forbidden && !reg[state.cards[iid].cardId].keywords?.startInHand);
     for (const iid of forbidden) {
       ctx.moveCard(iid, 'battle');
       state.cards[iid].enteredTurn = 0;
@@ -101,11 +101,14 @@ export function createGame(opts: NewGameOptions, reg: CardRegistry): GameState {
       if (reg[state.cards[iid].cardId].forbidden!.final) state.cards[iid].cornerSeals = [...(state.cards[iid].seals ?? [])];
       ctx.log(`${reg[state.cards[iid].cardId].name} を封印${state.cards[iid].seals?.length ?? 0}つ付けてバトルゾーンに置いた`, p);
     }
+    // 「ゲーム開始時の5枚の手札に含める」
+    const opening = players[p].zones.deck.filter((x) => reg[state.cards[x].cardId].keywords?.startInHand).slice(0, config.initialHand);
+    for (const x of opening) ctx.moveCard(x, 'hand');
     for (let i = 0; i < config.initialShields; i++) {
       const top = ctx.topOfDeck(p);
       if (top) ctx.moveCard(top, 'shield');
     }
-    ctx.draw(p, config.initialHand);
+    ctx.draw(p, config.initialHand - opening.length);
   }
   // 「ゲーム開始時、相手はもう1枚カードを引く」
   for (const p of zeron) ctx.draw(p === 0 ? 1 : 0, 1);

@@ -5,7 +5,7 @@ import { saveAllPrintsOf } from '../../store/officialCards';
 import { FOIL_LABEL, useCardLooks, type Foil } from '../cardLooks';
 import { CARD_TYPE_LABEL, CIV_LABEL, SUPPORT_LABEL, type CardDefinition } from '../../core/cards/types';
 import { CardView } from './CardView';
-import { faceKind, OFFICIAL_PREFIX } from '../../core/cards/officialConvert';
+import { faceKind, OFFICIAL_PREFIX, mainFaceText } from '../../core/cards/officialConvert';
 import { CUSTOM_PREFIX } from '../../core/cards/customCard';
 import { registerRaces } from '../../core/cards/lexer';
 import { diagnoseManualLine, parseAbilityText, type ManualDiagnosis } from '../../core/cards/textParser';
@@ -37,7 +37,7 @@ function manualEntries(card: CardDefinition): ManualEntry[] {
       .map((part) => ({ line: text.split('\n').find((l) => l.includes(part)) ?? part, kind, part }));
     return [...whole, ...parts];
   };
-  return [...of(card.text, faceKind(card)), ...(card.kingForm ? of(card.kingForm.text ?? '', 'creature') : []), ...(card.twin ? of(card.twin.text, 'spell') : [])];
+  return [...of(mainFaceText(card), faceKind(card)), ...(card.kingForm ? of(card.kingForm.text ?? '', 'creature') : []), ...(card.twin ? of(card.twin.text, 'spell') : [])];
 }
 
 /** 手動の行ごとの、読み取りが止まった所（manualLines と同じ順） */

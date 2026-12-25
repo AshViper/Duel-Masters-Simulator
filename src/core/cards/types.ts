@@ -447,7 +447,7 @@ export type Condition =
   | { type: 'hasAura'; min?: number; /** この能力のオーラを付けたクリーチャーを数える */ host?: boolean } // このクリーチャーにオーラが付いている
   | { type: 'leftBattleThisTurn'; who: 'self' | 'opponent'; min: number }
   /** rightPlus: 右辺に足す数（「相手のクリーチャーが自分より4体以上多く」） */
-  | { type: 'compare'; left: Quantity; op: '>' | '>=' | '<' | '<=' | '=='; right: Quantity | number; rightPlus?: number }
+  | { type: 'compare'; /** ホーリー・フィールドの条件 */ holy?: boolean; left: Quantity; op: '>' | '>=' | '<' | '<=' | '=='; right: Quantity | number; rightPlus?: number }
   /** 直前に選んだ（動かした）カードが、すべて異なる名前 */
   | { type: 'chosenDistinctNames' }
   /** このターン、どちらかのシールドがシールドゾーンを離れた */
@@ -542,6 +542,11 @@ export type Condition =
   | { type: 'godLinkCount'; min: number; /** このクリーチャーのリンクだけを数える */ self?: boolean }
   /** この種族のカードをマナゾーンでタップして召喚していた（フォートE） */
   | { type: 'paidWithRace'; race: string }
+  | { type: 'leftAsEvolution' }
+  | { type: 'selfNotBrokeThisTurn' }
+  | { type: 'deckTopFaceUp' }
+  | { type: 'summonedCivThisTurn'; civ: Civilization }
+  | { type: 'suzakuZones'; min: number }
   /** バトルゾーンにあるカード（両方のプレイヤー）の文明の種類が min 以上（「バトルゾーンに5文明すべてのカードがそろっていれば」） */
   /** manaOf: バトルゾーンのかわりに、そのプレイヤーのマナゾーンのカードの文明を数える（「自分のマナゾーンにすべての文明が揃っていれば」） */
   /** バトルゾーンのクリーチャーの文明の数が、相手より多い */
@@ -674,6 +679,20 @@ export type EffectDef =
   | { type: 'eventUnderNeo'; target: TargetSpec }
   | { type: 'castSameNameFromDeck'; target: TargetSpec }
   | { type: 'spellRevealDuel' }
+  // ── officialHardF の効果 ──
+  | { type: 'creaturesOntoShields'; max: number; /** エンジン内部用 */ picks?: string[] }
+  | { type: 'searchShowKeepOne'; filter: CardFilter; max: number; shown?: string[] }
+  | { type: 'spergia' }
+  | { type: 'orderDeckTop'; iids: string[]; done?: string[] }
+  | { type: 'drawPerShieldTaken' }
+  | { type: 'paySuzaku'; count: number; paid?: string[]; keep?: string }
+  | { type: 'discardToCounter'; name: string; amount: number }
+  | { type: 'foeMayCastThis'; shielded?: boolean }
+  | { type: 'castEventSpell'; iid?: string }
+  | { type: 'foeShieldPerBuried' }
+  | { type: 'auraFollow'; iid?: string }
+  | { type: 'useShieldFaceUps'; iids?: string[] }
+  | { type: 'mayFaceUpDeckTop' }
   | { type: 'stripExLifeBattle' }
   | { type: 'returnLeftThisTurn' }
   | { type: 'eachPickManaFaceDown'; /** エンジン内部用 */ asked?: boolean; picks?: string[] }
@@ -1350,7 +1369,7 @@ export type EffectDef =
   /** このターン、その名前の能力を使ったことを覚える */
   | { type: 'markUsed'; key: string }
   /** zone（mill なら山札の上から墓地に置いたカード）のゴッドを、リンクできる自分のゴッドにリンクして出す。max 体まで。toChosen は直前に出したゴッドにだけ */
-  | { type: 'linkGods'; zone: 'hand' | 'graveyard'; max: number; mill?: number; pool?: string[]; toChosen?: boolean; hosts?: string[] }
+  | { type: 'linkGods'; zone: 'hand' | 'graveyard' | 'deck'; max: number; mill?: number; pool?: string[]; toChosen?: boolean; hosts?: string[] }
   /** 各プレイヤーのクリーチャーを2体選び、1体をもう1体の下に置く */
   | { type: 'stackTwo'; player?: PlayerIndex; who?: 'opponent' }
   /** 出たクリーチャー（ref: event）の「出た時」の能力をもう1度使う（Dの機関 オール・フォー・ワン） */
@@ -1851,6 +1870,10 @@ export type StaticAbility = (
   | { type: 'allColorless' }
   /** 自分の「鬼タイム」（自分と相手のシールドが合計6つ以下）を満たしているものとして扱う */
   | { type: 'oniTimeNow' }
+  /** このターン、自分のホーリー・フィールドは条件を満たしたものとする */
+  | { type: 'holyNow' }
+  /** 各ターンはじめて自分のシールドがブレイクされる時、かわりに山札の上をシールドに加えてもよい */
+  | { type: 'firstBreakAddShield' }
   /** 「各ターンに一度、自分のクリーチャーが出てその能力がトリガーする時、2度トリガーしてもよい」。firstOnly：「各ターンはじめて」 */
   | { type: 'doubleEnterTriggers'; filter: CardFilter; firstOnly?: boolean }
   /** ガチンコ・ジャッジで自分が見せる（filter に合う）カードのコストを amount 多くする */
@@ -2106,7 +2129,7 @@ export interface ReplacementAbility {
   /** 山札の一番下に置かれる時だけ */
   onlyBottom?: boolean;
   /** revealOdd（event: lose）：山札の上を表向きにし、コストが奇数なら負けるかわりに5枚引く */
-  instead: 'toBattle' | 'foeTopParity' | 'effects' | 'discardSelf' | 'revealOdd' | 'gearBack' | 'toDeckShuffle' | 'toHand' | 'toMana' | 'toShield' | 'toDeckBottom' | 'toDeckTop' | 'destroySelf' | 'stay' | 'escape' | 'shedUnder' | 'seal' | 'destroyOther' | 'shedTop' | 'unflip' | 'faceUpShieldToGrave' | 'faceUpShieldDown' | 'awakenSelf' | 'detachGear' | 'avertCost' | 'underToDeckBottom' | 'payCards' | 'destroyOwn' | 'discardAllUnder' | 'evolveFromHand' | 'forbiddenCores' | 'shieldToGrave' | 'foeBreaksShield' | 'releaseCellToHyper' | 'millCheck' | 'selfToMana' | 'tapSelf' | 'tapSource' | 'flipSource' | 'underSource';
+  instead: 'toBattle' | 'foeTopParity' | 'effects' | 'discardSelf' | 'revealOdd' | 'gearBack' | 'toDeckShuffle' | 'toHand' | 'toMana' | 'toShield' | 'toDeckBottom' | 'toDeckTop' | 'destroySelf' | 'stay' | 'escape' | 'shedUnder' | 'seal' | 'destroyOther' | 'shedTop' | 'unflip' | 'faceUpShieldToGrave' | 'faceUpShieldDown' | 'awakenSelf' | 'detachGear' | 'avertCost' | 'underToDeckBottom' | 'payCards' | 'destroyOwn' | 'discardAllUnder' | 'evolveFromHand' | 'forbiddenCores' | 'shieldToGrave' | 'foeBreaksShield' | 'releaseCellToHyper' | 'millCheck' | 'retryTurn' | 'selfToMana' | 'tapSelf' | 'tapSource' | 'flipSource' | 'underSource';
   /** unflip: 下のカードをすべて墓地に置いてから裏返す */
   discardUnder?: boolean;
   /** 離れる代わりの移動の前に、下のカードをこのゾーンに置く */
@@ -2119,7 +2142,7 @@ export interface ReplacementAbility {
   millKeep?: boolean;
   /** instead: 'toMana' の時、裏向きで置く */
   faceDown?: boolean;
-  pay?: { from: 'mana' | 'hand' | 'graveyard' | 'deckTop' | 'shield' | 'battle' | 'under'; count: number; filter?: CardFilter; to: 'graveyard' | 'deckBottom' | 'deckShuffle' | 'deckBottomShuffled' | 'hand' | 'faceUp' | 'hyperspatial' | 'under' };
+  pay?: { from: 'mana' | 'hand' | 'graveyard' | 'deckTop' | 'shield' | 'battle' | 'under'; count: number; filter?: CardFilter; /** 条件ごとに1枚ずつ */ each?: CardFilter[]; to: 'graveyard' | 'deckBottom' | 'deckShuffle' | 'deckBottomShuffled' | 'hand' | 'faceUp' | 'hyperspatial' | 'under' };
   /** payCards：支払った後、このカードを山札の一番下に置く */
   thenSelf?: 'deckBottom';
   /** 手札・マナゾーンなどに置いた後の効果（「そうしたら、自分の手札を1枚捨てる」） */
@@ -2512,6 +2535,12 @@ export interface Keywords {
   untapOnlyAtTurnStart?: boolean;
   /** 相手がクリーチャーを選ぶなら、可能ならこのクリーチャーを選ぶ */
   lure?: boolean;
+  /** このクリーチャーは攻撃するかわりに、バトルゾーンのクリーチャー1体の「タップして使う能力」を使える */
+  borrowAnyTap?: boolean;
+  /** ゲーム開始時の手札に含める */
+  startInHand?: boolean;
+  /** ブレイクするシールドを見せ、その中のカードよりコストが小さいサイキックを出してもよい */
+  peekShieldSummon?: boolean;
   /** このクリーチャーの攻撃中、相手は「G・ストライク」を使えない */
   noGStrikeAgainst?: boolean;
   /** シールド・セイバー：自分のシールドがブレイクされる時、かわりにこのクリーチャーを破壊してもよい */

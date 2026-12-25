@@ -745,7 +745,10 @@ export function tapAbilitySources(state: GameState, reg: CardRegistry, player: P
   const has = (b: string, viaEquip: boolean) => (def(state, reg, b).abilities ?? []).some((a, i) => a.when === 'onTapAbility' && !!a.viaEquip === viaEquip && (!a.condition || evalCondition(state, reg, player, a.condition, false, iid)) && !(a.oncePerTurn && state.usedThisTurn?.includes(`${b}:${a.onceKey ?? i}`)));
   const own = has(iid, false) || state.players[player].zones.battle.some((b) => state.cards[b].equippedTo === iid && has(b, true));
   const lent = battleCards(state, reg, player).filter((b) => (def(state, reg, b).abilities ?? []).some((a) => a.when === 'onTapLent' && matchFilter(state, reg, iid, a.filter)));
-  return own ? [iid, ...lent.filter((b) => b !== iid)] : lent;
+  const borrowed = def(state, reg, iid).keywords?.borrowAnyTap
+    ? [...battleCards(state, reg, 0), ...battleCards(state, reg, 1)].filter((b) => b !== iid && (def(state, reg, b).abilities ?? []).some((a) => a.when === 'onTapAbility' && !a.viaEquip && !a.fromMana))
+    : [];
+  return [...(own ? [iid, ...lent.filter((b) => b !== iid)] : lent), ...borrowed];
 }
 
 /** このクリーチャーにクロスされているクロスギア */
@@ -1750,6 +1753,7 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
     case 'compare': {
       // shortcut: 「合計6つ以下」を見る条件はすべて鬼タイムとみなす。別の能力が同じ条件を使うようになったら印を付けて分ける
       if (c.op === '<=' && c.right === 6 && c.left.who === 'any' && c.left.zone === 'shield' && state.turnStatics.some((t) => t.static.type === 'oniTimeNow' && t.controller === controller)) return true;
+      if (c.holy && state.turnStatics.some((t) => t.static.type === 'holyNow' && t.controller === controller)) return true;
       const l = countQuantity(state, reg, controller, c.left, noPower, source);
       const r = (typeof c.right === 'number' ? c.right : countQuantity(state, reg, controller, c.right, noPower, source)) + (c.rightPlus ?? 0);
       return c.op === '>' ? l > r : c.op === '>=' ? l >= r : c.op === '<' ? l < r : c.op === '<=' ? l <= r : l === r;
@@ -1848,6 +1852,21 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       return !!source && !!state.cards[source]?.paidRaces?.some((r) => r.includes(c.race));
     case 'hadUnderCost':
       return !!source && !!state.cards[source]?.underCosts?.includes(c.cost);
+    case 'selfNotBrokeThisTurn':
+      return !state.usedThisTurn?.includes(`broke:${controller}:${source}`);
+    case 'leftAsEvolution':
+      return !!source && !!state.cards[source]?.leftEvolved;
+    case 'deckTopFaceUp': {
+      const top = state.players[controller].zones.deck.at(-1);
+      return !!top && state.cards[top].faceUp === true && state.activePlayer === controller;
+    }
+    case 'summonedCivThisTurn':
+      return !!state.usedThisTurn?.includes(`summonedciv:${controller}:${c.civ}`);
+    case 'suzakuZones': {
+      const z = state.players[controller].zones;
+      const kinds = [z.hand.some((x) => x !== source), z.shield.length > 0, z.battle.some((x) => isCreatureType(reg[state.cards[x].cardId].type)), z.battle.some((x) => reg[state.cards[x].cardId].type === 'tamaseed')];
+      return kinds.filter(Boolean).length >= c.min;
+    }
     case 'godLinkCount':
       return (c.self ? (source && state.cards[source]?.zone === 'battle' ? [source] : []) : battleCards(state, reg, controller)).some((b) => (state.cards[b].godLinks?.length ?? 0) + 1 >= c.min);
     case 'selfMatches':

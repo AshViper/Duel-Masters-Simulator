@@ -129,6 +129,10 @@ export interface CardInstance {
   paidCards?: string[];
   /** バトルゾーンを離れる直前に下にあったカードのコスト */
   underCosts?: number[];
+  /** バトルゾーンを離れる直前に進化クリーチャーだった */
+  leftEvolved?: boolean;
+  /** 直前にマナゾーンから墓地に置かれた */
+  buriedFromMana?: boolean;
   /** 今の攻撃でブレイクしたシールドの数（攻撃を始めると0に戻す） */
   brokeThisAttack?: number;
   /** 進化ではないクリーチャーの上に置いて（進化して）出た */
@@ -235,6 +239,8 @@ export interface PlayerState {
   battleWinsThisTurn?: number;
   /** このターンにブレイクされたこのプレイヤーのシールドの数 */
   shieldsBrokenThisTurn?: number;
+  /** このターン以降の自分のターンの終わりにゲームに負ける（値は指定したターン） */
+  loseAtOwnTurnEnd?: number;
   /** このターンにシールドゾーンを離れたカードの枚数 */
   shieldsLeftThisTurn?: number;
   /** このターンにシールドゾーンに置かれたカードの枚数 */
@@ -350,7 +356,7 @@ export type Task =
   | { kind: 'attackResolve'; attacker: string }
   | { kind: 'directAttack'; attacker: string; player: PlayerId }
   /** byAttack: 攻撃によるブレイク（効果のブレイクではない） */
-  | { kind: 'breakShields'; swapAsked?: boolean; /** 墓地に置くか聞いた後 */ burnAsked?: boolean; /** 手札に加えるかわりに墓地に置くシールド */ toGrave?: string[]; preBreak?: boolean; triedMarked?: boolean; breaker: PlayerId; source: string; defender: PlayerId; count: number; byAttack?: boolean; split?: boolean; chosen?: string[]; saverAsked?: boolean; keeperAsked?: boolean; upTo?: boolean; castleAsked?: boolean; castlesAsked?: string[]; openAsked?: boolean; tapAsked?: boolean; discardAsked?: boolean; /** このシールド以外 */ exclude?: string; /** どのシールドかは持ち主が選ぶ */ ownerPicks?: boolean }
+  | { kind: 'breakShields'; swapAsked?: boolean; peeked?: boolean; addShieldAsked?: boolean; /** 墓地に置くか聞いた後 */ burnAsked?: boolean; /** 手札に加えるかわりに墓地に置くシールド */ toGrave?: string[]; preBreak?: boolean; triedMarked?: boolean; breaker: PlayerId; source: string; defender: PlayerId; count: number; byAttack?: boolean; split?: boolean; chosen?: string[]; saverAsked?: boolean; keeperAsked?: boolean; upTo?: boolean; castleAsked?: boolean; castlesAsked?: string[]; openAsked?: boolean; tapAsked?: boolean; discardAsked?: boolean; /** このシールド以外 */ exclude?: string; /** どのシールドかは持ち主が選ぶ */ ownerPicks?: boolean }
   /** 「各ブレイクの前に」の能力を誘発させる */
   | { kind: 'beforeBreak'; source: string; defender: PlayerId }
   | { kind: 'shieldTrigger'; player: PlayerId; iid: string; /** そのシールドをブレイクしたクリーチャー */ by?: string }
@@ -393,7 +399,7 @@ export type Task =
   /** shieldTop: 表向きにして持ち主のシールド1つの上に置く（to は 'shield'） */
   /** by: 破壊したクリーチャー（バトルの相手・破壊する能力の持ち主） */
   /** deckPos・sideways: 山札の上から何枚目の位置に置くか・横向きに刺すか（to は 'deck'） */
-  | { kind: 'leave'; effectSource?: string; spareAsked?: boolean; /** 「かわりにマナに置くか」を聞いた */ foeManaAsked?: boolean; by?: string; /** 効果で離れる時、その効果を使ったプレイヤー */ byPlayer?: PlayerId; tapped?: boolean; faceDown?: boolean; faceUp?: boolean; shieldTop?: boolean; /** これらのうちシールドゾーンにあるカードの上に重ねる（なければ新しいシールド） */ pile?: string[]; iid: string; to: ZoneName; cause: LeaveCause; toTop?: boolean; replaced?: string[]; confirmed?: string; chosen?: string; deckPos?: number; sideways?: boolean; /** バトルの結果で破壊される */ inBattle?: boolean; /** 身代わり能力で破壊される */ substitute?: boolean }
+  | { kind: 'leave'; payPicks?: string[]; effectSource?: string; spareAsked?: boolean; /** 「かわりにマナに置くか」を聞いた */ foeManaAsked?: boolean; by?: string; /** 効果で離れる時、その効果を使ったプレイヤー */ byPlayer?: PlayerId; tapped?: boolean; faceDown?: boolean; faceUp?: boolean; shieldTop?: boolean; /** これらのうちシールドゾーンにあるカードの上に重ねる（なければ新しいシールド） */ pile?: string[]; iid: string; to: ZoneName; cause: LeaveCause; toTop?: boolean; replaced?: string[]; confirmed?: string; chosen?: string; deckPos?: number; sideways?: boolean; /** バトルの結果で破壊される */ inBattle?: boolean; /** 身代わり能力で破壊される */ substitute?: boolean }
   /** 自動フェイズを進める（開始時誘発などを解決してから次へ） */
   | { kind: 'phase'; phase: Phase }
   /** ターン終了時の後片付けと手番の交代（追加ターンを含む） */

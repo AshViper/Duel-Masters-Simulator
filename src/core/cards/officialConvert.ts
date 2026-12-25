@@ -72,7 +72,7 @@ function joinDriveLines(abilities: string[]): string {
 }
 
 function faceText(f: OfficialCardFace): string {
-  const text = joinDriveLines(f.abilities);
+  const text = joinDriveLines(f.abilities.flatMap(splitJoined));
   const boost = text.match(/\n?爆進ダブル（([^（）]+?)[。]?）/);
   return boost ? text.replace(boost[0], '').replace(/(選ぶ。)/, `$1${boost[1]}。`) : text;
 }
@@ -105,11 +105,16 @@ export const MISSING_TWIN_SPELLS: Record<string, Omit<TwinSide, 'name'>> = {
 /** 公式ページが呪文側を1面目の能力欄に「---／名前／コスト／呪文／本文」と並べているツインパクトを、2面に分け直す */
 function splitInlineTwin(d: OfficialCardDetail): OfficialCardDetail {
   const main = d.faces[0];
-  const at = main?.abilities.indexOf('---') ?? -1;
-  if (at < 0 || main.abilities[at + 3] !== '呪文') return d;
-  const [, name, cost, type, ...abilities] = main.abilities.slice(at);
-  return { ...d, faces: [{ ...main, name: main.name.split('/')[0], abilities: main.abilities.slice(0, at) }, { ...main, name, cost, type, abilities, power: '', race: '' }] };
+  // 区切りと呪文側が、1つの能力の中に改行で入っていることもある
+  const lines = main?.abilities.flatMap((a) => (a.includes('\n---') ? a.split('\n').map((x) => x.trim()).filter(Boolean) : [a])) ?? [];
+  const at = lines.indexOf('---');
+  if (at < 0 || lines[at + 3] !== '呪文') return d;
+  const [, name, cost, type, ...abilities] = lines.slice(at);
+  return { ...d, faces: [{ ...main, name: main.name.split('/')[0], abilities: lines.slice(0, at) }, { ...main, name, cost, type, abilities, power: '', race: '' }] };
 }
+
+/** 進化条件と同じ行に続けて書かれた能力を、別の行にする */
+const splitJoined = (a: string) => a.split(/(?<=の上に置く。)\s*(?=クルー・ブレイカー)|(?<=出す。)\s+(?=相手のクリーチャーが攻撃する時、バトルゾーンに)/);
 
 export function convertOfficialCard(input: OfficialCardDetail): CardDefinition {
   const d = splitInlineTwin(input);
@@ -117,7 +122,8 @@ export function convertOfficialCard(input: OfficialCardDetail): CardDefinition {
   if (!main) throw new Error('カード情報を読み取れませんでした');
   const power = parseNumber(main.power);
   const typeLabel = main.type || '不明';
-  const type = mapType(typeLabel, power !== undefined, !!d.faces[1]);
+  // 手札に持って始める禁断の鼓動（《禁断 ～目醒めの刻～》）は、手札から使ってバトルゾーンに残るカード
+  const type = typeLabel === '禁断の鼓動' && main.abilities.join('').includes('手札に含める') ? 'field' : mapType(typeLabel, power !== undefined, !!d.faces[1]);
   const set = main.packName.match(/\(?\s*([A-Za-z0-9-]+)/)?.[1];
 
   // ハイパー化のカードは、2面目が同じ名前のクリーチャー（ハイパーモード）
@@ -209,8 +215,11 @@ function isForbiddenLabel(label: string | undefined): boolean {
 /** 「この鼓動は、ゲーム開始時、封印を6つ付けてバトルゾーンに置く」の封印の数 */
 function forbiddenSealCount(text: string): number | undefined {
   const t = text.normalize('NFKC');
-  const m = t.match(/ゲーム開始時、?封印を(\d+)つ付けてバトルゾーンに置く/);
+  const m = t.match(/ゲーム開始時、?封印を(\d+)つ付けてバトルゾーンに(?:置く|出す)/);
   if (m) return Number(m[1]);
+  // 手札から使う鼓動（《禁断 ～目醒めの刻～》）
+  const played = t.match(/この鼓動は、?封印を(\d+)つ付けてバトルゾーンに出す/);
+  if (played) return Number(played[1]);
   // 最終禁断フィールド：「ゲーム開始時、四隅に封印を1つずつ付けて…」
   return /ゲーム開始時、?四隅に封印を1つずつ付けて/.test(t) ? 4 : undefined;
 }
@@ -220,6 +229,8 @@ const FORBIDDEN_RULE_LINES = [
   /^この(?:鼓動|フィールド)は、?ゲーム開始時、?封印を\d+つ付けてバトルゾーンに置く。?$/,
   /^この(?:鼓動|(?:最終禁断)?フィールド)はバトルゾーンを離れない。?$/,
   /^禁断解放/,
+  /^このカードは、?ゲーム開始時の5枚の手札に含める。?$/,
+  /^この鼓動は、?封印を\d+つ付けてバトルゾーンに出す。?$/,
   /^この最終禁断フィールドは、?ゲーム開始時、?四隅に封印を1つずつ付けて/,
   /^バトルゾーンにある自分の封印は、?各ターン1つだけ、/,
   /^自分は、?コマンド、イニシャルズ、あるいは名前に《禁断》とあるクリーチャーでしか攻撃できない。?$/,
@@ -316,6 +327,7 @@ export function applyParsedEffects(card: CardDefinition): CardDefinition {
   const isForbidden = !!card.forbidden;
   const classic = CLASSIC_ID.test(card.id);
   const parsed = parseAbilityText(classic ? classicText(mainFaceText(card)) : mainFaceText(card), faceKind(card));
+  if (card.forbidden && /ゲーム開始時の[5５]枚の手札に含める/.test(card.text)) parsed.keywords.startInHand = true;
   const main = classic ? classicFix(parsed, card.name) : parsed;
   const fParsed = card.forbidden ? parseAbilityText(card.forbidden.creature.text, 'creature') : undefined;
   const finalSide = card.forbidden ? finalForbidden(card.text) : undefined;

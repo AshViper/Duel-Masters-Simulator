@@ -3573,6 +3573,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
   let buzz: { cost: number; key: string } | null = null;
   let drive = false;
   let oldDrive: { amounts: (readonly [string, number])[]; key: string } | null = null;
+  let pendingDrive: { amount: number; civs: Civilization[]; key: string } | null = null;
   // 「（このクリーチャー／これをクロスしたクリーチャー）で攻撃するかわりに、タップして次の能力を使ってもよい」：次の行がその能力
   let chargeCivs: string | null = null;
   let pendingTap: { viaEquip: boolean; key: string; lendTo?: CardFilter; mana?: number } | null = null;
@@ -3755,6 +3756,23 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       pendingTap = { viaEquip: false, key: rawLine, lendTo: { civilization: CIV[lendM[1] === '自' ? '自然' : lendM[1]] } };
       continue;
     }
+    // 呪文の O・ドライブ「O・ドライブ - 闇x1 と火x1:(…)」：次の行は、追加で支払った時だけ
+    const spellDrive = kind === 'spell' && nfkc.match(/^O・ドライブ\s*-\s*((?:[光水闇火]|自然)x\d+(?:\s*と\s*(?:[光水闇火]|自然)x\d+)*)\s*:/);
+    if (spellDrive) {
+      const amounts = [...spellDrive[1].matchAll(/([光水闇火]|自然)x(\d+)/g)];
+      pendingDrive = { amount: amounts.reduce((a, m) => a + Number(m[2]), 0), civs: amounts.map((m) => CIV[m[1]]), key: rawLine };
+      continue;
+    }
+    if (pendingDrive) {
+      const d: { amount: number; civs: Civilization[]; key: string } = pendingDrive;
+      pendingDrive = null;
+      const body = parseAbilityText(rawLine, kind);
+      if (body.abilities.length && !body.manualLines.length && !body.statics.length && body.abilities.every((a) => a.when === 'onCast')) {
+        result.abilities.push(...body.abilities.map((a) => ({ ...a, effects: [{ type: 'optional' as const, effects: [{ type: 'payMana' as const, amount: d.amount, civs: d.civs, then: a.effects }] }] })));
+        result.parsedLines.push(d.key, rawLine);
+      } else result.manualLines.push(d.key, rawLine);
+      continue;
+    }
     // 旧い書き方の O・ドライブ：見出し「O・ドライブ 水x4」の次の行が、追加で支払った時の能力
     const driveHead = nfkc.match(/^O・ドライブ\s*((?:(?:[光水闇火]|自然)x\d+[・、\s]*)+)/);
     if (driveHead) {
@@ -3838,7 +3856,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       while (lines[li + 1]?.line.startsWith('、')) rest.push(lines[++li].line);
       body += rest.join('');
       // フォートEで得る能力は、出た時に使う（文に「〜時」がない）
-      if (frame.enter && !/^このクリーチャーが/.test(body)) body = `このクリーチャーが出た時、${body}`;
+      if (frame.enter && !applyKeywordLine(body, {}) && !/^このクリーチャーが/.test(body)) body = `このクリーチャーが出た時、${body}`;
       const readable = () => kind !== 'other' && waveBodies(body).every((b) => applyKeywordLine(b, tmp.keywords) || parseLine(b, options, kind, tmp)) && !tmp.replacements.length && !tmp.abilities.some((a) => a.effects.some((e) => e.type === 'manual'));
       const key = [rawLine, ...rest, ...options.map((o) => `▶${o}`)].join('\n');
       let ok = readable();
@@ -4434,7 +4452,7 @@ function splitCondition(body: string): { body: string | null; condition?: Condit
   const holy = body.match(/^自分の(シールド|クリーチャー)(?:の数)?が相手(?:の(?:シールド|クリーチャー)?(?:の数)?)?(以上|より多)(?:であれば|なら|ければ)、(.+)$/);
   if (holy) {
     const zone = holy[1] === 'シールド' ? 'shield' : 'battle';
-    return { body: holy[3], condition: { type: 'compare', left: { who: 'self', zone }, op: holy[2] === '以上' ? '>=' : '>', right: { who: 'opponent', zone } } };
+    return { body: holy[3], condition: { type: 'compare', ...(holy[1] === 'シールド' && holy[2] === '以上' ? { holy: true } : {}), left: { who: 'self', zone }, op: holy[2] === '以上' ? '>=' : '>', right: { who: 'opponent', zone } } };
   }
   // 鬼タイム：「自分と相手のシールドの数が合計6つ以下なら、」
   const oni = body.match(/^自分と相手のシールド(?:の数)?が合計(\d+)(?:つ|枚)以下なら、(.+)$/);
