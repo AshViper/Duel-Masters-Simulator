@@ -188,6 +188,8 @@ export interface CardFilter {
   enteredThisTurn?: boolean;
   /** このターン攻撃したクリーチャー */
   attackedThisTurn?: boolean;
+  /** いまブロックしているクリーチャー */
+  blocking?: boolean;
   /** 「このクリーチャーがバトルゾーンに出た時」で始まる能力（出た時の誘発）を持つ */
   hasOnSummonAbility?: boolean;
   /** クロスギアがクロスされている（「クロスギアをクロスしているクリーチャー」） */
@@ -385,6 +387,8 @@ export interface Quantity {
   playedThisTurn?: boolean;
   /** このターンにバトルゾーンに出た（entered）／召喚した（summoned）カードを数える（今はいなくても数える） */
   thisTurnLog?: 'entered' | 'summoned';
+  /** thisTurnLog で、発生源自身を数えない（「他の」） */
+  exceptSource?: boolean;
   /** any: 両方のプレイヤー */
   who: 'self' | 'opponent' | 'any';
   /** under: 効果の発生源（このクリーチャー）の下にあるカード */
@@ -515,7 +519,11 @@ export type Condition =
   | { type: 'shieldAddedThisTurn'; who: 'self' | 'opponent'; min?: number }
   | { type: 'discardedThisTurn'; who: 'self' | 'opponent'; min: number }
   /** このターン、破壊されたエレメントの数が min 以上 */
-  | { type: 'destroyedThisTurn'; min: number; who?: 'opponent' }
+  | { type: 'destroyedThisTurn'; min: number; who?: 'opponent' | 'self'; /** who がある時だけ効く */ filter?: CardFilter }
+  /** このターンの自分の攻撃の回数がちょうど／以上。host: 発生源を装備したクリーチャーの攻撃、civ: その文明のクリーチャーの攻撃 */
+  | { type: 'attackCount'; host?: boolean; civ?: Civilization; min: number; exact?: boolean }
+  /** このターン、自分のクリーチャーがバトルに勝った回数がちょうど count */
+  | { type: 'battleWinCount'; count: number }
   /** このクリーチャーが攻撃中 */
   | { type: 'attackingCreature'; /** どのクリーチャーの攻撃でも（手札にある間の誘発など） */ anyAttacker?: boolean; filter: CardFilter }
   /** アバレチェーンの攻撃（このターン最初の攻撃。《剛力羅王 ゴリオ・ブゴリ》がいれば2度目も） */
@@ -971,6 +979,8 @@ export type EffectDef =
    * 効果の発生源（このクリーチャー）自身に対する処理。移動先（MoveDest）なら move と同じ移動をする。
    * 'toHand' / 'toMana' は旧形式（'hand' / 'mana' と同じ）。tapped: タップして置く
    */
+  /** 「このターン、そのクリーチャーが攻撃することによる能力は2度トリガーする」 */
+  | { type: 'doubleAttackTriggers'; target: TargetSpec }
   | { type: 'selfAction'; action: 'destroy' | 'tap' | 'untap' | 'toHand' | 'toMana' | Exclude<MoveDest, 'battle' | 'under' | 'shieldTop'>; tapped?: boolean }
   /** ターン終了時まで、パワーを変更する */
   /** perChosen: 直前に選んだ（動かした）カードのうち、これに合う枚数を amount に掛ける。double: 今のパワーの分だけ足す（2倍） */
@@ -1784,6 +1794,12 @@ export type StaticAbility = (
   | { type: 'allColorless' }
   /** 自分の「鬼タイム」（自分と相手のシールドが合計6つ以下）を満たしているものとして扱う */
   | { type: 'oniTimeNow' }
+  /** 「各ターンに一度、自分のクリーチャーが出てその能力がトリガーする時、2度トリガーしてもよい」。firstOnly：「各ターンはじめて」 */
+  | { type: 'doubleEnterTriggers'; filter: CardFilter; firstOnly?: boolean }
+  /** ガチンコ・ジャッジで自分が見せる（filter に合う）カードのコストを amount 多くする */
+  | { type: 'gachinkoCostUp'; amount: number; filter?: CardFilter }
+  /** ガチンコ・ジャッジで見せたカードを、山札の下に置くかわりにマナゾーンに置いてもよい */
+  | { type: 'gachinkoToMana' }
   | { type: 'enterInstead'; who: 'self' | 'opponent' | 'both'; filter?: CardFilter; to: 'graveyard' | 'mana' | 'hand' | 'deck' | 'hyperspatial'; exceptFromHand?: boolean; anyCard?: boolean; thenSelfTo?: 'mana' | 'deckBottom'; nonSummonOnly?: boolean; nonCreatureOnly?: boolean; optional?: boolean; oncePerTurn?: boolean; /** コストを支払わずに出る時だけ */ freeOnly?: boolean }
   /** そのプレイヤーが手札以外から（exceptFromHand）マナゾーンにカードを置く時、かわりに to に置く（《星空に浮かぶニンギョ》。置くプレイヤーはカードの持ち主で見る） */
   | { type: 'manaInstead'; who: 'self' | 'opponent' | 'both'; to: 'graveyard'; exceptFromHand?: boolean }
@@ -2025,7 +2041,7 @@ export interface ReplacementAbility {
   /** 離れる先がこのゾーンの時だけ（「手札に戻される時」） */
   onlyTo?: ZoneName;
   /** revealOdd（event: lose）：山札の上を表向きにし、コストが奇数なら負けるかわりに5枚引く */
-  instead: 'foeTopParity' | 'effects' | 'discardSelf' | 'revealOdd' | 'gearBack' | 'toDeckShuffle' | 'toHand' | 'toMana' | 'toShield' | 'toDeckBottom' | 'toDeckTop' | 'destroySelf' | 'stay' | 'escape' | 'shedUnder' | 'seal' | 'destroyOther' | 'shedTop' | 'unflip' | 'faceUpShieldToGrave' | 'faceUpShieldDown' | 'awakenSelf' | 'detachGear' | 'avertCost' | 'underToDeckBottom' | 'payCards' | 'destroyOwn' | 'discardAllUnder' | 'evolveFromHand' | 'forbiddenCores' | 'shieldToGrave' | 'foeBreaksShield' | 'releaseCellToHyper' | 'millCheck' | 'selfToMana' | 'tapSelf' | 'tapSource' | 'flipSource' | 'underSource';
+  instead: 'toBattle' | 'foeTopParity' | 'effects' | 'discardSelf' | 'revealOdd' | 'gearBack' | 'toDeckShuffle' | 'toHand' | 'toMana' | 'toShield' | 'toDeckBottom' | 'toDeckTop' | 'destroySelf' | 'stay' | 'escape' | 'shedUnder' | 'seal' | 'destroyOther' | 'shedTop' | 'unflip' | 'faceUpShieldToGrave' | 'faceUpShieldDown' | 'awakenSelf' | 'detachGear' | 'avertCost' | 'underToDeckBottom' | 'payCards' | 'destroyOwn' | 'discardAllUnder' | 'evolveFromHand' | 'forbiddenCores' | 'shieldToGrave' | 'foeBreaksShield' | 'releaseCellToHyper' | 'millCheck' | 'selfToMana' | 'tapSelf' | 'tapSource' | 'flipSource' | 'underSource';
   /** unflip: 下のカードをすべて墓地に置いてから裏返す */
   discardUnder?: boolean;
   /** 離れる代わりの移動の前に、下のカードをこのゾーンに置く */

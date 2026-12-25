@@ -119,6 +119,8 @@ export interface CardInstance {
   forbiddenCores?: number;
   /** 最後に攻撃したターン（「そのターンこのクリーチャーが攻撃していたら」） */
   attackedTurn?: number;
+  /** このターン番号の間、攻撃による能力が2度トリガーする */
+  doubleAttackTurn?: number;
   /** 召喚する時にタップしたマナのカードの種族（フォートE） */
   paidRaces?: string[];
   /** 召喚でタップしたカード */

@@ -549,6 +549,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.faceUp && !(inst.zone === 'battle' || inst.faceUp === true)) return false;
   if (f.enteredThisTurn && !(inst.zone === 'battle' && inst.enteredTurn === state.turn)) return false;
   if (f.attackedThisTurn && inst.attackedTurn !== state.turn) return false;
+  if (f.blocking && state.combat?.blocker !== iid) return false;
   if (f.hasOnSummonAbility && !(d.abilities ?? []).some((a) => a.when === 'onSummon')) return false;
   if (f.typeLabelIncludes && !(d.typeLabel ?? '').includes(f.typeLabelIncludes)) return false;
   if (f.ltHostAuraCost) {
@@ -1682,7 +1683,7 @@ export function countQuantity(state: GameState, reg: CardRegistry, controller: P
   // includeSource：「このクリーチャーに含まれるカード」＝下のカードとこのクリーチャー自身（バトルゾーンにある時）
   if (q.thisTurnLog) {
     const key = q.thisTurnLog === 'summoned' ? 'smn' : 'in';
-    return players.reduce<number>((a, p) => a + (state.usedThisTurn ?? []).filter((k) => k.startsWith(`${key}:${p}:`)).map((k) => k.slice(key.length + 3)).filter((x) => state.cards[x] && matchFilter(state, reg, x, q.filter, source, noPower)).length, 0);
+    return players.reduce<number>((a, p) => a + (state.usedThisTurn ?? []).filter((k) => k.startsWith(`${key}:${p}:`)).map((k) => k.slice(key.length + 3)).filter((x) => state.cards[x] && !(q.exceptSource && x === source) && matchFilter(state, reg, x, q.filter, source, noPower)).length, 0);
   }
   if (q.linkedCards) return (source && state.cards[source]?.godLinks?.length) || 0;
   if (q.attackedCreatures) return new Set((state.usedThisTurn ?? []).filter((k) => k.startsWith('atk:'))).size;
@@ -1831,8 +1832,21 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
       return (state.players[c.who === 'self' ? controller : other(controller)].shieldsAddedThisTurn ?? 0) >= (c.min ?? 1);
     case 'discardedThisTurn':
       return (state.players[c.who === 'self' ? controller : other(controller)].discardedThisTurn ?? 0) >= c.min;
+    case 'attackCount': {
+      const host = c.host && source ? state.cards[source]?.equippedTo : undefined;
+      if (c.host && !host) return false;
+      // usedThisTurn には攻撃のたびに「atkn:プレイヤー:攻撃クリーチャー」が積まれる
+      const n = (state.usedThisTurn ?? []).filter((k) => {
+        if (!k.startsWith(`atkn:${controller}:`)) return false;
+        const id = k.slice(`atkn:${controller}:`.length);
+        return (!host || id === host) && (!c.civ || def(state, reg, id).civilizations.includes(c.civ));
+      }).length;
+      return c.exact ? n === c.min : n >= c.min;
+    }
+    case 'battleWinCount':
+      return (state.players[controller].battleWinsThisTurn ?? 0) === c.count;
     case 'destroyedThisTurn':
-      if (c.who) return Object.values(state.cards).filter((x) => x.destroyedTurn === state.turn && x.owner === other(controller)).length >= c.min;
+      if (c.who) return Object.values(state.cards).filter((x) => x.destroyedTurn === state.turn && x.owner === (c.who === 'self' ? controller : other(controller)) && (!c.filter || matchFilter(state, reg, x.iid, c.filter, source, noPower))).length >= c.min;
       return (state.destroyedCount ?? 0) >= c.min;
     case 'attackingCreature':
       return (c.anyAttacker || state.combat?.attacker === source) && state.combat?.target.kind === 'creature' && matchFilter(state, reg, (state.combat.target as { iid: string }).iid, c.filter, source, noPower);

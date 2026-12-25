@@ -151,7 +151,7 @@ interface Response {
 }
 
 const INSTEAD_LABEL: Record<ReplacementAbility['instead'], string> = {
-  foeTopParity: '相手の山札の上のコストの偶奇を当てる',
+  toBattle: 'かわりに出す', foeTopParity: '相手の山札の上のコストの偶奇を当てる',
   revealOdd: '山札の上を表向きにする',
   effects: 'とどまって別の効果を行う',
   discardSelf: '手札から捨てる',
@@ -1332,6 +1332,18 @@ export class Ctx {
   }
 
   /** 誘発した能力を、解決待ちに加える */
+  /** ガチンコ・ジャッジで見せるカードのコスト（gachinkoCostUp を足す） */
+  private gachinkoCost(p: PlayerId, iid: string): number {
+    return activeStatics(this.s, this.reg).reduce((n, a) => (a.static.type === 'gachinkoCostUp' && a.controller === p && (!a.static.filter || matchFilter(this.s, this.reg, iid, a.static.filter, a.source)) ? n + a.static.amount : n), def(this.s, this.reg, iid).cost);
+  }
+
+  /** 見せたカードを山札の下に置く。gachinkoToMana があれば、マナゾーンに置くか聞く */
+  private gachinkoBottom(p: PlayerId, iid: string): void {
+    this.moveCard(iid, 'deck', { toTop: false });
+    const a = activeStatics(this.s, this.reg).find((x) => x.static.type === 'gachinkoToMana' && x.controller === p);
+    if (a) this.insertFront(...this.effectTasks(p, a.source, [{ type: 'optional', effects: [{ type: 'move', target: { owner: 'self', zone: 'deck', count: 'all', iids: [iid] }, to: 'mana' }] }]));
+  }
+
   private addTrigger(controller: PlayerId, source: string, tasks: Task[]): void {
     if (tasks.length) (this.s.waiting ??= []).push({ controller, source, tasks });
   }
@@ -4410,19 +4422,19 @@ export class Ctx {
           const top = this.topOfDeck(p);
           if (!top) return [null, -1];
           this.log(`ガチンコ・ジャッジ：${s.players[p].name} は ${this.name(top)}（コスト${def(s, this.reg, top).cost}）を公開`, controller);
-          return [top, def(s, this.reg, top).cost];
+          return [top, this.gachinkoCost(p, top)];
         };
         const [mine, a] = reveal(controller);
         const [theirs, b] = reveal(other(controller));
         for (const x of [mine, theirs]) if (x) this.triggerFrom(x, 'onGachinkoShown');
-        if (theirs) this.moveCard(theirs, 'deck', { toTop: false });
+        if (theirs) this.gachinkoBottom(other(controller), theirs);
         const next = this.effectTasks(controller, source, [{ type: 'gachinkoPlay', times: e.times - 1 }]);
         if (mine && a >= b) {
           const spell = def(s, this.reg, mine).type === 'spell';
           this.insertFront(...this.effectTasks(controller, source, [{ type: 'playRevealed', iid: mine, as: spell ? 'spell' : 'creature', confirmed: true }]), ...next);
         } else {
-          if (mine) this.moveCard(mine, 'deck', { toTop: false });
           this.insertFront(...next);
+          if (mine) this.gachinkoBottom(controller, mine);
         }
         return false;
       }
@@ -4905,10 +4917,10 @@ export class Ctx {
           const top = this.topOfDeck(p);
           if (!top) return -1;
           const td = def(s, this.reg, top);
-          const value = !e.power ? td.cost : td.keywords?.infinitePower ? Infinity : isCreatureType(td.type) ? (td.power ?? 0) : 0;
+          const value = !e.power ? this.gachinkoCost(p, top) : td.keywords?.infinitePower ? Infinity : isCreatureType(td.type) ? (td.power ?? 0) : 0;
           this.log(`${e.power ? 'パワー・' : ''}ガチンコ・ジャッジ：${s.players[p].name} は ${this.name(top)}（${value}）を公開`, controller);
           this.triggerFrom(top, 'onGachinkoShown');
-          this.moveCard(top, 'deck', { toTop: false });
+          this.gachinkoBottom(p, top);
           return value;
         };
         // 相手の山札が空だと勝ち続けるので、山札の枚数で打ち切る
@@ -6523,6 +6535,10 @@ export class Ctx {
       case 'breakShields':
         this.insertFront({ kind: 'breakShields', breaker: controller, source: e.breakerIid ?? source, defender: e.self ? controller : opp, count: e.count, ...(e.upTo ? { upTo: true } : {}), ...(e.excludeSource ? { exclude: source } : {}), ...(e.ownerPicks ? { ownerPicks: true } : {}), ...(e.onlyChosen ? { chosen: [...(s.lastChosen ?? [])] } : {}), ...(e.exceptChosen ? { chosen: s.players[opp].zones.shield.filter((x) => !(s.lastChosen ?? []).includes(x)) } : {}) });
         return false;
+      case 'doubleAttackTriggers':
+        return this.withTargets(controller, source, e.target, '攻撃時の能力を2度トリガーするクリーチャー', false, (iid) => {
+          s.cards[iid].doubleAttackTurn = s.turn;
+        });
       case 'selfAction': {
         const inst = s.cards[source];
         // 「このクリーチャーが破壊された時、このクリーチャーを（墓地から）手札に戻す」：墓地にあるこのカードを動かす
@@ -7844,10 +7860,10 @@ export class Ctx {
           const top = this.topOfDeck(p);
           if (!top) return [null, -1];
           const td = def(s, this.reg, top);
-          const cost = e.power ? (isCreatureType(td.type) ? (td.power ?? 0) : 0) : td.cost;
+          const cost = e.power ? (isCreatureType(td.type) ? (td.power ?? 0) : 0) : this.gachinkoCost(p, top);
           this.log(`${e.power ? 'パワー・' : ''}ガチンコ・ジャッジ：${s.players[p].name} は ${this.name(top)}（${e.power ? 'パワー' : 'コスト'}${cost}）を公開`, controller);
           this.triggerFrom(top, 'onGachinkoShown');
-          this.moveCard(top, 'deck', { toTop: false });
+          this.gachinkoBottom(p, top);
           return [top, cost];
         };
         const [myCard, mine] = reveal(controller);
@@ -9691,7 +9707,7 @@ export class Ctx {
     return activeStatics(this.s, this.reg).some((a) => a.static.type === 'noSuperTrigger' && a.controller !== player);
   }
 
-  private triggerFrom(iid: string, when: TriggeredAbility['when'], extra?: (ab: TriggeredAbility) => boolean, subject?: string, again?: boolean): void {
+  private triggerFrom(iid: string, when: TriggeredAbility['when'], extra?: (ab: TriggeredAbility) => boolean, subject?: string, again?: boolean, wrap?: (effects: EffectDef[]) => EffectDef[]): void {
     if (!again && this.doublesLeave(iid, when)) this.triggerFrom(iid, when, extra, subject, true);
     const s = this.s;
     const inst = s.cards[iid];
@@ -9709,11 +9725,29 @@ export class Ctx {
       this.triggerFrom(iid, when, extra, subject, true);
       if (size() > before) s.doubleNextEnter = s.doubleNextEnter.filter((p) => p !== inst.owner);
     }
+    if (!again && when === 'onAttack' && inst.doubleAttackTurn === s.turn) this.triggerFrom(iid, when, extra, subject, true);
+    // 「出てその能力がトリガーする時、2度トリガーする」（doubleEnterTriggers）
+    if (!again && when === 'onSummon') {
+      const a = activeStatics(s, this.reg).find((x) => x.static.type === 'doubleEnterTriggers' && x.controller === inst.owner && matchFilter(s, this.reg, iid, x.static.filter, x.source) && !(s.usedThisTurn ?? []).includes(`double:${x.source}`));
+      if (a && a.static.type === 'doubleEnterTriggers') {
+        const size = () => s.queue.length + (s.waiting?.length ?? 0);
+        const before = size();
+        this.triggerFrom(iid, when, extra, subject, true);
+        if (size() === before) return;
+        const key = `double:${a.source}`;
+        // 「はじめて」は使わなくても数える。「一度」は使った時に数える
+        if (a.static.firstOnly) (s.usedThisTurn ??= []).push(key);
+        const used: Condition = { type: 'usedThisTurn', key };
+        this.triggerFrom(iid, when, extra, subject, true, (effects) => [{ type: 'optional', effects: a.static.type === 'doubleEnterTriggers' && a.static.firstOnly ? effects : [{ type: 'conditional', condition: { type: 'not', condition: used }, then: [{ type: 'markUsed', key }, ...effects] }] }]);
+        return;
+      }
+    }
     // 呪文も「このカードを手札からマナゾーンに置いた時」（自身がゾーンを移った時）は誘発する
     if (!isCreatureType(d.type) && !isNonCreaturePermanent(d.type) && !castle && when !== 'onSelfMoved') return;
     // 「相手のクリーチャーが出て、その能力がトリガーする時、かわりに自分がその能力を使う」
     const user = when === 'onSummon' && isCreatureType(d.type) && activeStatics(s, this.reg).some((a) => a.static.type === 'stealEnterTriggers' && a.controller !== inst.owner) ? other(inst.owner) : inst.owner;
-    (d.abilities ?? []).forEach((ab, i) => {
+    (d.abilities ?? []).forEach((own, i) => {
+      const ab = wrap ? { ...own, effects: wrap(own.effects) } : own;
       // 「これを装備したクリーチャーが〜時」は、装備先の出来事でだけ誘発する（下で処理）
       if (ab.viaEquip) return;
       if (ab.inShield && !(inst.zone === 'shield' && inst.faceUp)) return;
@@ -10390,7 +10424,19 @@ export class Ctx {
     }
     // 「このクリーチャーがどこからでも墓地に置かれる時、かわりに〜」
     if (to === 'graveyard' && from !== 'graveyard' && !(from === 'battle' && abilitiesIgnored(s, this.reg, iid))) {
-      const rep = this.reg[inst.cardId]?.replacements?.find((r) => r.event === 'toGrave' && (!r.onlyFrom || r.onlyFrom === from) && (!r.condition || evalCondition(s, this.reg, inst.owner, r.condition, false, iid)));
+      const rep = this.reg[inst.cardId]?.replacements?.find((r) => r.event === 'toGrave' && (!r.onlyFrom || r.onlyFrom === from) && (!r.byOpponentEffect || (this.acting !== undefined && this.acting !== inst.owner)) && (!r.condition || evalCondition(s, this.reg, inst.owner, r.condition, false, iid)));
+      if (rep && (rep.instead === 'toBattle' || rep.instead === 'toMana')) {
+        // 「墓地に置くかわりに出す／マナゾーンに置く」：選ぶ間と出す処理の間は、いったん深淵に置く
+        const list = s.players[inst.owner].zones[from];
+        list.splice(list.indexOf(iid), 1);
+        inst.zone = 'abyss';
+        s.players[inst.owner].zones.abyss.push(iid);
+        const go = (to: 'battle' | 'mana' | 'graveyard'): EffectDef => ({ type: 'move', target: { owner: 'self', zone: 'abyss', count: 'all', iids: [iid] }, to });
+        const effects: EffectDef[] = [go(rep.instead === 'toBattle' ? 'battle' : 'mana')];
+        // 使わなければ墓地へ（手札から捨てる場合だけの定義なので、ここでは置換し直されない）
+        this.insertFront(...this.effectTasks(inst.owner, iid, rep.optional ? [{ type: 'optional', effects, otherwise: [go('graveyard')] }] : effects));
+        return;
+      }
       if (rep) {
         this.log(`${this.name(iid)} は墓地に置かれるかわりに${rep.instead === 'toHand' ? '手札に戻る' : '山札に加える'}`, inst.owner);
         this.moveCard(iid, rep.instead === 'toHand' ? 'hand' : 'deck', rep.instead === 'toDeckBottom' ? { ...opts, toTop: false } : opts);
