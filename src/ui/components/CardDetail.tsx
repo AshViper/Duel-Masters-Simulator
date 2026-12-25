@@ -3,7 +3,7 @@ import { useCachedImage } from '../../db/imageCache';
 import { useApp } from '../../store/appStore';
 import { saveAllPrintsOf } from '../../store/officialCards';
 import { FOIL_LABEL, useCardLooks, type Foil } from '../cardLooks';
-import { CARD_TYPE_LABEL, CIV_LABEL, SUPPORT_LABEL, type CardDefinition } from '../../core/cards/types';
+import { CARD_TYPE_LABEL, CIV_LABEL, SUPPORT_LABEL, isRealWorldText, needsManual, type CardDefinition } from '../../core/cards/types';
 import { CardView } from './CardView';
 import { faceKind, OFFICIAL_PREFIX, mainFaceText } from '../../core/cards/officialConvert';
 import { CUSTOM_PREFIX } from '../../core/cards/customCard';
@@ -28,7 +28,7 @@ export function manualEffectTexts(v: unknown, out: Set<string>): Set<string> {
 type ManualEntry = { line: string; kind: 'creature' | 'spell' | 'other'; part?: string };
 
 function manualEntries(card: CardDefinition): ManualEntry[] {
-  if (!(card.id.startsWith(OFFICIAL_PREFIX) || card.id.startsWith(CUSTOM_PREFIX)) || card.support === 'full') return [];
+  if (!(card.id.startsWith(OFFICIAL_PREFIX) || card.id.startsWith(CUSTOM_PREFIX)) || !needsManual(card)) return [];
   const of = (text: string, kind: ManualEntry['kind']): ManualEntry[] => {
     const parsed = parseAbilityText(text, kind);
     const whole = parsed.manualLines.map((line) => ({ line, kind }));
@@ -37,7 +37,7 @@ function manualEntries(card: CardDefinition): ManualEntry[] {
       .map((part) => ({ line: text.split('\n').find((l) => l.includes(part)) ?? part, kind, part }));
     return [...whole, ...parts];
   };
-  return [...of(mainFaceText(card), faceKind(card)), ...(card.kingForm ? of(card.kingForm.text ?? '', 'creature') : []), ...(card.twin ? of(card.twin.text, 'spell') : [])];
+  return [...of(mainFaceText(card), faceKind(card)), ...(card.kingForm ? of(card.kingForm.text ?? '', 'creature') : []), ...(card.twin ? of(card.twin.text, 'spell') : [])].filter((e) => !isRealWorldText(e.part ?? e.line));
 }
 
 /** 手動の行ごとの、読み取りが止まった所（manualLines と同じ順） */
@@ -129,7 +129,7 @@ function CardInfoBody({ card: front, actions }: { card: CardDefinition; actions?
             {card.power !== undefined && <tr><th>パワー</th><td>{card.power}</td></tr>}
             {card.set && <tr><th>収録</th><td>{card.set}</td></tr>}
             {card.rarity && <tr><th>レアリティ</th><td>{card.rarity}</td></tr>}
-            <tr><th>処理</th><td className={`support-${card.support}`}>{SUPPORT_LABEL[card.support]}</td></tr>
+            <tr><th>処理</th><td className={`support-${card.support}`}>{SUPPORT_LABEL[card.support]}{card.realWorld && card.support !== 'real' && '（実物が必要な効果あり）'}</td></tr>
           </tbody>
         </table>
         <pre className="detail-text">{card.text}</pre>

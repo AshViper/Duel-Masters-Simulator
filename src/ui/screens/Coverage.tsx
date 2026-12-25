@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { faceKind, mainFaceText } from '../../core/cards/officialConvert';
 import { registerRaces } from '../../core/cards/lexer';
 import { diagnoseManualLine, parseAbilityText, type ManualDiagnosis } from '../../core/cards/textParser';
-import type { CardDefinition } from '../../core/cards/types';
+import { isRealWorldText, type CardDefinition } from '../../core/cards/types';
 import { useApp } from '../../store/appStore';
 import { usePerCard } from '../../store/parsedCards';
 import { CardDetail, manualEffectTexts } from '../components/CardDetail';
@@ -36,7 +36,7 @@ function linesOf(c: CardDefinition): CardLine[] {
   const map = new Map<string, CardLine>();
   const add = (line: string, kind: 'creature' | 'spell' | 'other') => {
     const key = `${kind}|${line}`;
-    if (!isChoice(line) && !map.has(key)) map.set(key, { key, diag: diagnoseManualLine(line, kind) });
+    if (!isChoice(line) && !isRealWorldText(line) && !map.has(key)) map.set(key, { key, diag: diagnoseManualLine(line, kind) });
   };
   const faces: [string, 'creature' | 'spell' | 'other'][] = [
     [mainFaceText(c), faceKind(c)],

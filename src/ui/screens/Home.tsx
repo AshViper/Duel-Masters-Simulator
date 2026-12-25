@@ -1,3 +1,4 @@
+import { needsManual } from '../../core/cards/types';
 import { useEffect, useMemo, useState } from 'react';
 import type { CardDefinition } from '../../core/cards/types';
 import { usePerCard } from '../../store/parsedCards';
@@ -101,7 +102,7 @@ export function HomeScreen() {
 /** 保存カードのうち、手動で処理する能力の一覧。コピーは未対応の画面でする */
 function ManualAbilitiesPanel({ cards }: { cards: CardDefinition[] }) {
   // 手動の能力が残るカードだけ調べる
-  const targets = useMemo(() => cards.filter((c) => c.support !== 'full'), [cards]);
+  const targets = useMemo(() => cards.filter(needsManual), [cards]);
   const items = usePerCard('manual', targets, manualOf);
   const groups = useMemo(() => groupManualLines(items ?? []), [items]);
   if (groups.length === 0) return null;

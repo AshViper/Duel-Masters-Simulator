@@ -2,7 +2,7 @@
 // 能力テキストは textParser で読み取り、定型文の能力は自動処理にする。
 // 読み取れない能力は「手動処理」として残す（誤って自動処理しないため）。
 import type { OfficialCardDetail, OfficialCardFace } from '../../server/dmOfficial';
-import { isCreatureType, type CardDefinition, type CardType, type Civilization, type Condition, type EffectDef, type ForbiddenSide, type PsychicSide, type SupportLevel, type TwinSide } from './types';
+import { isCreatureType, type CardDefinition, type CardType, type Civilization, type Condition, type EffectDef, type ForbiddenSide, type PsychicSide, type SupportLevel, type TwinSide, isRealWorldText } from './types';
 import { classicFix, classicText } from './officialClassic';
 import { parseAbilityText, type ParsedAbilities } from './textParser';
 
@@ -78,11 +78,11 @@ function faceText(f: OfficialCardFace): string {
 }
 
 /** 自動処理できない効果（manual）の数。入れ子の効果も数える */
-function manualEffectCount(abilities: ParsedAbilities['abilities']): number {
+function manualEffectCount(abilities: ParsedAbilities['abilities'], only: (text: string) => boolean = () => true): number {
   const count = (effects: EffectDef[]): number => {
     let n = 0;
     for (const e of effects) {
-      if (e.type === 'manual') n++;
+      if (e.type === 'manual') n += only(e.text) ? 1 : 0;
       else if (e.type === 'chooseOne') n += e.options.reduce((m, o) => m + count(o.effects), 0);
       else if (e.type === 'conditional') n += count(e.then) + count(e.else ?? []);
       else if (e.type === 'gachinko') n += count(e.then) + count(e.lose ?? []);
@@ -440,7 +440,9 @@ export function applyParsedEffects(card: CardDefinition): CardDefinition {
     (twinParsed ? Object.keys(twinParsed.keywords).length + twinParsed.parsedLines.length : 0) +
     (hyperParsed ? Object.keys(hyperParsed.keywords).length + hyperParsed.parsedLines.length : 0) +
     (pParsed ? Object.keys(pParsed.keywords).length + pParsed.parsedLines.length : 0);
-  const support: SupportLevel = manual === 0 ? 'full' : auto > 0 ? 'partial' : 'manual';
+  const parsedAll = [main, twinParsed, hyperParsed, fParsed, kingParsed, pParsed].flatMap((p) => (p ? [p] : []));
+  const real = parsedAll.reduce((n, p) => n + p.manualLines.filter(isRealWorldText).length + manualEffectCount(p.abilities, isRealWorldText), 0);
+  const support: SupportLevel = manual === 0 ? 'full' : manual === real ? 'real' : auto > 0 ? 'partial' : 'manual';
   return {
     ...card,
     keywords: Object.keys(main.keywords).length ? main.keywords : undefined,
@@ -478,6 +480,7 @@ export function applyParsedEffects(card: CardDefinition): CardDefinition {
     handTriggers: main.handTriggers?.length ? main.handTriggers : undefined,
     zoneGates: main.zoneGates?.length ? main.zoneGates : undefined,
     support,
+    ...(real > 0 ? { realWorld: true } : {}),
   };
 }
 
@@ -488,7 +491,7 @@ export function applyParsedEffects(card: CardDefinition): CardDefinition {
  */
 export function unifySameName(cards: CardDefinition[]): CardDefinition[] {
   const key = (c: CardDefinition) => JSON.stringify([c.name, c.cost, c.type, c.power, [...c.civilizations].sort(), c.twin?.name, c.psychic?.back.name, c.forbidden?.creature.name]);
-  const rank: Record<SupportLevel, number> = { full: 2, partial: 1, manual: 0 };
+  const rank: Record<SupportLevel, number> = { full: 3, real: 2, partial: 1, manual: 0 };
   // 裏面のパワーがない版（古い保存）や呪文側がない版は、お手本にしない
   const complete = (c: CardDefinition) => (c.twin?.missing || (c.psychic && c.psychic.back.power === undefined) || (c.forbidden && c.forbidden.creature.power === undefined) ? 0 : 1);
   const better = (a: CardDefinition, b: CardDefinition) => complete(a) - complete(b) || rank[a.support] - rank[b.support] || a.text.length - b.text.length || a.id.localeCompare(b.id);

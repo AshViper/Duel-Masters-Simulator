@@ -1,3 +1,4 @@
+import { isRealWorldText, needsManual } from '../../core/cards/types';
 import { useEffect, useMemo, useState } from 'react';
 import { validateLineDefs } from '../../core/cards/lineDefs';
 import { faceKind, OFFICIAL_PREFIX } from '../../core/cards/officialConvert';
@@ -185,8 +186,8 @@ function LineDefsPanel() {
   const manual = useMemo(() => {
     const lines = new Set<string>();
     for (const c of cards) {
-      if (!c.id.startsWith(OFFICIAL_PREFIX) || c.support === 'full') continue;
-      for (const l of parseAbilityText(c.text, faceKind(c)).manualLines) lines.add(l.replace(/\n/g, ''));
+      if (!c.id.startsWith(OFFICIAL_PREFIX) || !needsManual(c)) continue;
+      for (const l of parseAbilityText(c.text, faceKind(c)).manualLines.filter((x) => !isRealWorldText(x))) lines.add(l.replace(/\n/g, ''));
       if (c.twin) for (const l of parseAbilityText(c.twin.text, 'spell').manualLines) lines.add(l.replace(/\n/g, ''));
     }
     return [...lines];

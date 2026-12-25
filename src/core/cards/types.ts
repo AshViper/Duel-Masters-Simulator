@@ -29,13 +29,21 @@ export const CARD_TYPE_LABEL: Record<CardType, string> = {
 };
 
 /** 効果の自動処理対応状況。manual のカードはエンジンが勝手に処理しない。 */
-export type SupportLevel = 'full' | 'partial' | 'manual';
+export type SupportLevel = 'full' | 'real' | 'partial' | 'manual';
 
 export const SUPPORT_LABEL: Record<SupportLevel, string> = {
   full: '自動処理対応',
+  real: '実物が必要',
   partial: '一部手動',
   manual: '手動処理',
 };
+
+/** 実物（未開封パック・本・体の動き・会場）がないと解決できない文。手動には数えない */
+export const isRealWorldText = (text: string): boolean =>
+  /未開封|sealed Duel Masters|叫びながら|」と叫んで|頭の上|この会場にいる|DUEL MASTERS CARD CHRONICLE/.test(text);
+
+/** 手動の印が要るカードか（実物だけが残るカードは手動ではない） */
+export const needsManual = (c: { support: SupportLevel }): boolean => c.support === 'partial' || c.support === 'manual';
 
 export type ZoneName = 'deck' | 'hand' | 'mana' | 'shield' | 'battle' | 'graveyard' | 'hyperspatial' | 'grZone' | 'seal' | 'abyss';
 
@@ -3028,6 +3036,8 @@ export interface CardDefinition {
   /** サイキック・クリーチャー：裏面（覚醒・覚醒リンクした後のクリーチャー）と覚醒リンクの条件 */
   psychic?: PsychicSide;
   support: SupportLevel;
+  /** 実物が必要な文を持つ */
+  realWorld?: boolean;
 }
 
 /** サイキック・クリーチャーの裏面 */

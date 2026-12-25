@@ -1,6 +1,6 @@
 import { useContext, useState, type CSSProperties, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { CUSTOM_PREFIX } from '../../core/cards/customCard';
-import { CARD_TYPE_LABEL, CIV_LABEL, type CardDefinition, type Civilization } from '../../core/cards/types';
+import { needsManual, CARD_TYPE_LABEL, CIV_LABEL, type CardDefinition, type Civilization } from '../../core/cards/types';
 import { useCachedImage } from '../../db/imageCache';
 import { LookOwnerContext, useCardLooks } from '../cardLooks';
 import { useCutoutImage } from '../cutoutImage';
@@ -156,7 +156,9 @@ function OricaFace({ card, size, power, cost }: { card: CardDefinition; size: Ca
       <span className="orica-kw">
         {card.keywords?.shieldTrigger && <span className="kw kw-st">S・T</span>}
         {card.keywords?.blocker && <span className="kw">B</span>}
-        {card.support !== 'full' && <span className="kw kw-manual" title="手動処理が必要な効果を含みます">手</span>}
+        {needsManual(card) && <span className="kw kw-manual" title="手動処理が必要な効果を含みます">手</span>}
+
+        {card.realWorld && <span className="kw kw-real" title="実物が必要な効果を含みます">実</span>}
       </span>
     </div>
   );
@@ -218,7 +220,9 @@ export function CardView({ card, faceDown, tapped, size = 'md', power, cost, sel
         {costChanged && <span className={'img-badge img-cost ' + (cost! < card.cost ? 'down' : 'up')}>{cost}</span>}
         {powerChanged && <span className={'img-badge img-power ' + (power! > card.power! ? 'up' : 'down')}>{power}</span>}
         {foil}
-        {card.support !== 'full' && size !== 'xs' && <span className="img-badge img-manual" title="手動処理が必要な効果を含みます">手</span>}
+        {needsManual(card) && size !== 'xs' && <span className="img-badge img-manual" title="手動処理が必要な効果を含みます">手</span>}
+
+        {card.realWorld && size !== 'xs' && <span className="img-badge img-real" title="実物が必要な効果を含みます">実</span>}
         <Marks selected={selected} chips={chips} />
         {badge}
       </div>
@@ -264,7 +268,9 @@ export function CardView({ card, faceDown, tapped, size = 'md', power, cost, sel
           {(card.keywords?.shieldTrigger || card.twin?.keywords?.shieldTrigger) && <span className="kw kw-st">S・T</span>}
           {card.twin && <span className="kw kw-twin" title={`ツインパクト：${card.twin.name}`}>T</span>}
           {card.keywords?.blocker && <span className="kw">B</span>}
-          {card.support !== 'full' && <span className="kw kw-manual" title="手動処理が必要な効果を含みます">手</span>}
+          {needsManual(card) && <span className="kw kw-manual" title="手動処理が必要な効果を含みます">手</span>}
+
+          {card.realWorld && <span className="kw kw-real" title="実物が必要な効果を含みます">実</span>}
         </div>
       </div>
       {foil}

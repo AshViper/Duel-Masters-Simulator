@@ -1,3 +1,4 @@
+import { needsManual } from '../cards/types';
 import type { CardRegistry } from '../cards/registry';
 import { HALL_LIMITS, HALL_PAIRS, hallKey } from './hallOfFame';
 
@@ -127,7 +128,7 @@ export function validateDeck(deck: Pick<Deck, 'cards'>, format: DeckFormat, regi
       issues.push({ level: 'error', message: `${label} は${kind}のため${limit}枚までです（${n}枚）` });
     }
     // カードの「手」マーク（support !== 'full'）と同じ基準で数える
-    if (card && card.support !== 'full') {
+    if (card && needsManual(card)) {
       const detail = card.support === 'manual' ? '効果は手動処理です' : '一部の効果が手動処理です';
       issues.push({ level: 'warning', message: `${label} の${detail}` });
     }

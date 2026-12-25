@@ -43,7 +43,7 @@ export function LibraryScreen() {
     useCardLooks.getState().setArt(g[0].name, next === g[0].imageRef ? undefined : next);
   };
   const coverage = useMemo(() => {
-    const by = { full: 0, partial: 0, manual: 0 };
+    const by = { full: 0, real: 0, partial: 0, manual: 0 };
     for (const c of cards) by[c.support]++;
     return by;
   }, [cards]);
@@ -138,6 +138,8 @@ export function LibraryScreen() {
             <h4>収録・対応状況</h4>
             <div>収録数 {cards.length}枚</div>
             <div className="support-full">自動処理 {coverage.full}</div>
+            <div className="support-real">実物が必要 {coverage.real}</div>
+
             <div className="support-partial">一部手動 {coverage.partial}</div>
             <div className="support-manual">手動処理 {coverage.manual}</div>
           </div>
