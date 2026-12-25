@@ -2541,7 +2541,10 @@ export class Ctx {
             };
             // バイオ・T：自分のクリーチャーが攻撃してバトルが始まった時
             if (attacking) this.offerHandTriggers(s.cards[task.attacker].owner, (ht) => ht.when === 'ownBattle' && matchFilter(s, this.reg, task.attacker, ht.filter), task.attacker);
-            for (const x of own) this.triggerFrom(x, 'onBattle');
+            for (const x of own) {
+              const vs = x === task.attacker ? task.defender : task.attacker;
+              this.triggerFrom(x, 'onBattle', (ab) => !ab.filter || matchFilter(s, this.reg, vs, ab.filter, x), vs);
+            }
             for (const [b, x] of watch) this.triggerFrom(b, 'onOwnBattle', (ab) => matchFilter(s, this.reg, x, ab.filter, b) && (!ab.ifLosing || losing(x)), x);
             this.flushTriggers();
             return false;

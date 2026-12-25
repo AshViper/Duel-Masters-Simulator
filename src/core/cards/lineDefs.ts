@@ -20,6 +20,7 @@ import { REST_DMC } from './officialRestDmc';
 import { REST_X } from './officialRestX';
 import { REST_Y } from './officialRestY';
 import { REST_EZ } from './officialRestEZ';
+import { REST_HB } from './officialRestHB';
 import { REST_M } from './officialRestM';
 import { REST_DM33 } from './officialRestDM33';
 import { REST_DM36 } from './officialRestDM36';
@@ -176,6 +177,7 @@ export const BUILT_IN_LINE_DEFS: LineDefs = {
   ...REST_X,
   ...REST_Y,
   ...REST_EZ,
+  ...REST_HB,
   ...REST_M,
   ...REST_EX18,
   ...REST_N,
