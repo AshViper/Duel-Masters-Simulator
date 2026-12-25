@@ -2179,6 +2179,14 @@ export function untappedPaySources(state: GameState, reg: CardRegistry, player: 
 }
 
 /** 「自分のマナゾーンにあるカードのマナの数字を2にする」：マナゾーンのカード1枚が出すマナ */
+function crystalSoulOf(state: GameState, reg: CardRegistry, player: PlayerId, iid: string): number | undefined {
+  const d = def(state, reg, iid);
+  let n = d.keywords?.crystalSoul;
+  if (state.cards[iid].zone === 'hand') for (const a of activeStatics(state, reg))
+    if (a.static.type === 'grantCrystalSoul' && a.controller === player && d.races.some((r) => r.includes((a.static as { race: string }).race))) n = Math.max(n ?? 0, a.static.amount);
+  return n;
+}
+
 export function manaNumber(state: GameState, reg: CardRegistry, player: PlayerId, forIid?: string): number {
   if (state.manaZero?.some((z) => z.player === player)) return 0;
   return activeStatics(state, reg).reduce((n, a) => (a.static.type === 'manaNumber' && a.controller === player && !(a.static.firstSpellOnly && state.usedThisTurn?.includes(`paidspell:${player}`)) && (!a.static.spellOnly || (forIid && def(state, reg, forIid).type === 'spell')) ? Math.max(n, a.static.amount) : n), 1);
@@ -2200,21 +2208,23 @@ export function payMana(state: GameState, reg: CardRegistry, player: PlayerId, c
   const doubled = (m: string) => doubles.some((a) => (a.static.type === 'zeroManaDouble' && a.static.multicolor ? def(state, reg, m).civilizations.length > 1 : isZero(m)));
   const doubleRace = forIid ? (def(state, reg, forIid).keywords?.raceManaDouble ?? (def(state, reg, forIid).keywords?.godManaDouble ? 'ゴッド' : undefined)) : undefined;
   const godDouble = !!doubleRace;
-  const manaValue = (m: string) => (state.cards[m].zone === 'mana' && (doubled(m) || (godDouble && def(state, reg, m).races.some((r) => r.includes(doubleRace!)))) ? 2 : 1);
+  const godSelf = forIid ? def(state, reg, forIid).keywords?.godManaSelf : undefined;
+  const isGod = (m: string) => !!godSelf && state.cards[m].zone === 'mana' && def(state, reg, m).races.some((r) => r.includes('ゴッド'));
+  const manaValue = (m: string) => (isGod(m) ? godSelf! : state.cards[m].zone === 'mana' && (doubled(m) || (godDouble && def(state, reg, m).races.some((r) => r.includes(doubleRace!)))) ? 2 : 1);
   const allCivs = manaHasAllCivs(state, reg, player, forIid);
   const mciv = (m: string) => payCivs(state, reg, m, allCivs || manaHasAllCivs(state, reg, player, forIid, m));
   if (preferred) {
     // 水晶ソウル：裏向きのマナがあると、枚数はコストより少なくてよい
-    const n = forIid ? def(state, reg, forIid).keywords?.crystalSoul : undefined;
+    const n = forIid ? crystalSoulOf(state, reg, player, forIid) : undefined;
     const num = manaNumber(state, reg, player, forIid);
     const total = preferred.reduce((a, m) => a + Math.max(n && state.cards[m]?.faceUp === false ? n : 1, state.cards[m]?.zone === 'mana' ? num : 1, manaValue(m)), 0);
-    if ((n || num > 1 || zeroDouble || godDouble ? total < cost : preferred.length !== cost) || preferred.some((m) => !untapped.includes(m)) || new Set(preferred).size !== preferred.length) return null;
+    if ((n || num > 1 || zeroDouble || godDouble || godSelf ? total < cost : preferred.length !== cost) || preferred.some((m) => !untapped.includes(m)) || new Set(preferred).size !== preferred.length) return null;
     return assignCivs(civs, preferred, mciv) ? preferred : null;
   }
   // 水晶ソウル：裏向きのマナは N として数える。「マナの数字を2にする」なら、マナゾーンのカードはすべて2
-  const soul = forIid ? def(state, reg, forIid).keywords?.crystalSoul : undefined;
+  const soul = forIid ? crystalSoulOf(state, reg, player, forIid) : undefined;
   const num = manaNumber(state, reg, player, forIid);
-  if (soul || num > 1 || zeroDouble || godDouble) {
+  if (soul || num > 1 || zeroDouble || godDouble || godSelf) {
     const weight = (m: string) => (state.cards[m].zone !== 'mana' ? 1 : Math.max(num, manaValue(m), soul && state.cards[m].faceUp === false ? soul : 1));
     const heavy = [...untapped].sort((a, b) => weight(b) - weight(a));
     const picked = assignCivs(civs, [...untapped].sort((a, b) => weight(a) - weight(b)), mciv);

@@ -6,6 +6,7 @@ import { parseAbilityText, parseMark, parseSubject } from './textParser';
 import { BUILT_IN_LINE_DEFS, type LineDef } from './lineDefs';
 import { REST_B } from './officialRestB';
 import { REST_D } from './officialRestD';
+import { lastD } from './officialLastD';
 import { restE } from './officialRestE';
 import { CIV, X_LINES, X_REWRITES, X_SENTENCES } from './officialRestX';
 import { CIVILIZATIONS } from './types';
@@ -5130,7 +5131,7 @@ const LINES: LineRule[] = [
 let everyLine: typeof LINES | undefined;
 /** all: ふつうに読めなかった行（LINES も使う） */
 export function officialLineDef(key: string, kind: Kind, all: boolean): LineDef | undefined {
-  const restB = restE(key) ?? REST_D[key] ?? REST_B[key];
+  const restB = lastD(key) ?? restE(key) ?? REST_D[key] ?? REST_B[key];
   if (restB) return typeof restB === 'function' ? restB() : restB;
   for (const [re, build] of all ? (everyLine ??= [...FIRST_LINES, ...LINES]) : FIRST_LINES) {
     const m = key.match(re);
