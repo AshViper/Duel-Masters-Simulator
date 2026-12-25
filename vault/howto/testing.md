@@ -24,3 +24,7 @@ updated: 2026-11-27
 ## 読み取りを確かめる使い捨てテスト
 `src/core/cards/__scratch.test.ts` のような使い捨てのファイルを作り、文を並べて `splitAbilityLines` / `parseAbilityText` の結果を console.log する
 （`npx vitest run src/core/cards/__scratch.test.ts --silent=false`）。見たい項目（`manualLines`、`abilities` など）だけ出す。終わったら必ず消す（コミットしない）。
+
+## 全カードの動作確認（scripts/effect-smoke.mjs）
+`node scripts/effect-smoke.mjs`（約10分超えるので背景で実行）。公式キャッシュの全カードを使う→攻撃→2ターン進める。落ちたIDだけ渡して再実行できる。
+見るのは例外・選択が終わらない・二重化だけで、文どおりの動きは見ない。進化元が要るカードは、進化の指定を外して使っている（進化そのものは確かめていない）。
