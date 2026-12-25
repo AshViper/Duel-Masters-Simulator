@@ -609,7 +609,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.firstDestroyedOfTurn && state.cards[iid]?.destroyOrder !== 1) return false;
   if (f.maxCostSumOfChosen) {
     const sum = (state.lastChosen ?? []).filter((x) => state.cards[x]).reduce((a, x) => a + def(state, reg, x).cost, 0);
-    if (d.cost > sum) return false;
+    if (d.cost > sum - (f.maxCostStrict ? 1 : 0)) return false;
   }
   if (f.geMaxCostOfChosen) {
     const c = (state.lastChosen ?? []).filter((x) => state.cards[x]).map((x) => def(state, reg, x).cost);

@@ -5041,7 +5041,7 @@ export class Ctx {
         if (e.count === 0) {
           for (const u of [...under]) {
             s.cards[u].zone = 'battle';
-            this.moveCard(u, 'graveyard');
+            this.moveCard(u, e.to === 'hand' ? 'hand' : 'graveyard');
             this.emit({ type: 'UNDER_LEFT', iid: source, card: u });
           }
           if (inst) inst.under = [];
