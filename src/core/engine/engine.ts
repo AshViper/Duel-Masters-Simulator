@@ -7720,7 +7720,7 @@ export class Ctx {
         return false;
       }
       case 'foePicksMyHand': {
-        const hand = [...s.players[controller].zones.hand];
+        const hand = s.players[controller].zones.hand.filter((x) => x !== source);
         const picked: string[] = [];
         while (hand.length && picked.length < e.count) {
           const [r, seed] = nextRandom(s.rngState);

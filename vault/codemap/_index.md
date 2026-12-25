@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-25
 ---
-# コード地図（293ファイル）
+# コード地図（295ファイル）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -112,6 +112,7 @@ generated: 2026-12-25
 | `src/core/cards/cards.restY7.test.ts` | 42 | DMR-12・DMR-11 |  |
 | `src/core/cards/cards.restY8.test.ts` | 64 | DMX-15・DMR-10 |  |
 | `src/core/cards/cards.restY9.test.ts` | 55 | DMR-09・DMX-14 |  |
+| `src/core/cards/cards.restZ.test.ts` | 56 | officialRestZ |  |
 | `src/core/cards/cards.ruling.test.ts` | 15 | 各ターンに一度（公式Q&A 44212：使わなければ次の機会に使える） |  |
 | `src/core/cards/cards.sample10.test.ts` | 308 | 例文10の読み取り / 例文10の動作 | [[codemap/src-core-cards-cards.sample10.test\|地図]] |
 | `src/core/cards/cards.sample11.test.ts` | 303 | 例文11の読み取り / 例文11の動作 | [[codemap/src-core-cards-cards.sample11.test\|地図]] |
@@ -152,7 +153,7 @@ generated: 2026-12-25
 | `src/core/cards/grammar.ts` | 2626 | 能力テキストの構文解析：字句解析（lexer.ts）で分けた語の並びを、誘発・条件・目的語・動詞の部品として読み、効果定義を組み立てる。 | [[codemap/src-core-cards-grammar\|地図]] |
 | `src/core/cards/labelFrames.ts` | 685 | 能力語の行と、その本文の行（または同じ行の続き）を組にして読む。 | [[codemap/src-core-cards-labelFrames\|地図]] |
 | `src/core/cards/lexer.ts` | 503 | 能力テキストの字句解析：カードの能力の文を「語」に分け、語ごとに品詞（種類）と意味を付ける。 | [[codemap/src-core-cards-lexer\|地図]] |
-| `src/core/cards/lineDefs.ts` | 1517 | 能力の文ごとの効果定義。 | [[codemap/src-core-cards-lineDefs\|地図]] |
+| `src/core/cards/lineDefs.ts` | 1519 | 能力の文ごとの効果定義。 | [[codemap/src-core-cards-lineDefs\|地図]] |
 | `src/core/cards/linePatterns.ts` | 1264 | 能力の文の「形」ごとの効果定義。lineDefs が1文ずつの定義なのに対し、こちらは枚数・コスト・文明・種族を文から取る。 | [[codemap/src-core-cards-linePatterns\|地図]] |
 | `src/core/cards/officialClassic.ts` | 1089 | 初期の商品（DM-01〜）の古い言い回し。ほかの読み方で読めない行だけに使う（textParser の parseAbilityText・findLineDef）。 | [[codemap/src-core-cards-officialClassic\|地図]] |
 | `src/core/cards/officialConvert.ts` | 509 | 公式カード検索の詳細（OfficialCardDetail）を、デッキ構築・対戦で使うカード定義に変換する。 | [[codemap/src-core-cards-officialConvert\|地図]] |
@@ -205,6 +206,7 @@ generated: 2026-12-25
 | `src/core/cards/officialRestX.ts` | 775 | DMX・DMR（2011〜2017年の商品）で手動が残っていた公式カードの文。 | [[codemap/src-core-cards-officialRestX\|地図]] |
 | `src/core/cards/officialRestX01.ts` | 107 | DMX-01〜10（2011〜2013年の商品）で手動が残っていた公式カードの文。BUILT_IN_LINE_DEFS に混ぜる。 |  |
 | `src/core/cards/officialRestY.ts` | 1024 | 公式カードの1文ごとの定義（DMX-22・DMR-19 より古い商品）。共通の部品は officialRestX.ts | [[codemap/src-core-cards-officialRestY\|地図]] |
+| `src/core/cards/officialRestZ.ts` | 49 | 古い商品に残った手動の文（今ある部品で書けるもの） |  |
 | `src/core/cards/officialRestate.ts` | 102 | 公式の文のうち、言い回しだけが違うものを、すでに読める文に言い換える表（1行まるごと。textParser の parseAbilityText が、読めない行だけに使う） |  |
 | `src/core/cards/registry.ts` | 93 | カードIDからカード定義を引く辞書。エンジン・UI 共通で使う。 |  |
 | `src/core/cards/textParser.ts` | 5912 | 公式カードの能力テキスト（日本語）を、エンジンが処理できる効果定義に変換する。 | [[codemap/src-core-cards-textParser\|地図]] |

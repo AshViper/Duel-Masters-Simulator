@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest';
+import { c, harness, lineFinder, spell, type Pick } from '../testing/cardHarness';
+import { REST_Z } from './officialRestZ';
+
+// officialRestZ.ts の定義がエンジンで動く
+const L = lineFinder(REST_Z);
+const none: Pick = (p) => (p.kind === 'selectCards' ? [] : undefined);
+
+const { T, put, cast, setup, attack } = harness({
+  zabaiku: spell('ざばいく', L('パワー4000以下')),
+  small: c('ちび', [], { power: '4000', cost: '2' }),
+  big: c('でか', [], { power: '5000', cost: '7' }),
+  gira: c('ぎら', [L('シールド１つの上に置く'), 'スピードアタッカー']),
+  ikki: spell('いっきうち', L('相手に１枚見ないで')),
+  cost5: c('ご', [], { cost: '5' }),
+  scratch: spell('すくらっち', L('それ以外なら、手札に加える')),
+  techno: spell('てくの', L('裏向きにしてマナゾーンに')),
+  zen: c('ぜにす', [], { race: 'ゼニス', cost: '11' }),
+});
+
+describe('officialRestZ', () => {
+  it('パワー4000以下を破壊する', () => {
+    const s = setup();
+    const a = put(s, 1, T.small.id, 'battle');
+    const b = put(s, 1, T.big.id, 'battle');
+    const r = cast(s, T.zabaiku.id);
+    expect(r.cards[a].zone).toBe('graveyard');
+    expect(r.cards[b].zone).toBe('battle');
+  });
+  it('攻撃する時、山札の上をシールドに重ねる', () => {
+    const s = setup();
+    const g = put(s, 0, T.gira.id, 'battle');
+    const before = s.players[0].zones.deck.length;
+    const r = attack(s, g, undefined, none);
+    expect(r.players[0].zones.deck.length).toBe(before - 1);
+  });
+  it('相手が選んだ手札よりコストが小さい相手を破壊する', () => {
+    const s = setup();
+    s.players[0].zones.hand = [];
+    put(s, 0, T.cost5.id, 'hand');
+    const a = put(s, 1, T.small.id, 'battle');
+    const b = put(s, 1, T.big.id, 'battle');
+    const r = cast(s, T.ikki.id);
+    expect(r.cards[a].zone).toBe('graveyard');
+    expect(r.cards[b].zone).toBe('battle');
+  });
+  it('表向きがゼニスでなければ手札かマナへ', () => {
+    const s = setup();
+    const hand = cast(s, T.scratch.id).players[0].zones.hand.length;
+    expect(hand).toBe(1);
+    const t = setup();
+    const r = cast(t, T.techno.id);
+    expect(r.players[0].zones.deck.length).toBe(t.players[0].zones.deck.length - 1);
+  });
+});
