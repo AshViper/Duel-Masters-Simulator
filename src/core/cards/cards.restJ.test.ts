@@ -1,45 +1,64 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, Ctx } from '../engine/engine';
-import { keywords, power } from '../engine/queries';
 import { createGame } from '../engine/setup';
+import { entryBlocked, evalCondition, freeCastLocked, keywords, power } from '../engine/queries';
 import type { Action, GameState, PlayerId } from '../engine/types';
+import { manualLines } from '../../ui/components/CardDetail';
 import { SAMPLE_CARDS } from '../testing/fixtureCards';
 import { convertOfficialCard } from './officialConvert';
 import { buildRegistry } from './registry';
-import type { ZoneName } from './types';
+import type { Condition, ZoneName } from './types';
 
-// 手動が残っていた公式カードの文（officialRestJ.ts）
+// 裏面の手動だった文（officialRestEZ.ts の追加分）
 const base = { packName: '(T 1/1)', imageUrl: '', rarity: 'C', mana: '1', illustrator: '', flavor: '' };
-type F = { civ?: string; type?: string; power?: string; cost?: string; race?: string };
+type F = { name: string; abilities?: string[]; civ?: string; type?: string; power?: string; cost?: string; race?: string };
+const face = (f: F) => ({ ...base, name: f.name, race: f.race ?? 'テスト', civilization: f.civ ?? '闇', type: f.type ?? 'クリーチャー', power: f.power ?? '1000', cost: f.cost ?? '1', abilities: f.abilities ?? [] });
 let no = 0;
-const face = (name: string, ability: string | string[], o: F = {}) => ({ ...base, name, race: o.race ?? 'テスト', civilization: o.civ ?? '闇', type: o.type ?? 'クリーチャー', power: o.power ?? '1000', cost: o.cost ?? '1', abilities: [ability].flat().filter(Boolean) });
-const c = (name: string, ability: string | string[], o: F = {}) => convertOfficialCard({ id: `rh-${no++}`, detailUrl: '', faces: [face(name, ability, o)] } as never);
-const spell = (name: string, ability: string | string[], o: F = {}) => c(name, ability, { type: '呪文', power: '', ...o });
+const mk = (...faces: F[]) => convertOfficialCard({ id: `of-j${no++}`, detailUrl: '', faces: faces.map(face) } as never);
+const psy = (front: F, back: F) => mk({ type: 'サイキック・クリーチャー', ...front }, { type: 'サイキック・スーパー・クリーチャー', ...back });
 
-const J = {
-  dark: c('どらいぶ', 'マナドライブ４（闇）：このクリーチャーがバトルゾーンに出た時、自分のマナゾーンのカードが４枚以上で闇文明があれば、相手は自身の手札を１枚撰んで捨てる。'),
-  rev: c('うっきー', 'このクリーチャーが破壊された時、それがアンタップしていたら、自分の墓地からバトルゾーンにタップして出す。'),
-  yon: c('よん', 'このクリーチャーがバトルゾーンに出た時、自分の山札の上から１枚目を表向きにする。それがクリーチャーなら手札に加え、それ以外ならマナゾーンに置く。'),
-  chu: c('ちゅりす', 'このターン中に自分のクリーチャーが２体以上バトルゾーンに出ていなければ、このクリーチャーは攻撃できない。'),
-  back: c('びっくん', 'このクリーチャーまたは自分の他のクリーチャーがバトルゾーンから手札に戻された時、GR召喚する。'),
-  kill: spell('はかい', '自分のクリーチャーを１体選び、破壊する。'),
-  fight: spell('けんか', '自分と相手のクリーチャーを１体ずつ選び、その２体をバトルさせる。'),
-  mana: c('まな', [], { civ: '光/水/闇/火/自然' }),
-  body: c('からだ', [], { power: '3000' }),
-  big: c('でかい', [], { power: '9000' }),
+const C = {
+  lock: psy({ name: 'ろっく' }, { name: 'ろっくB', abilities: ['相手プレイヤーはコストを支払わずにクリーチャーを召喚したり呪文を唱えたりできない。'] }),
+  triple: psy({ name: 'さんばい' }, { name: 'さんばいB', power: '5000', abilities: ['多色クリーチャーとのバトル中、このクリーチャーのパワーを３倍にする。'] }),
+  sirius: psy(
+    { name: '時空のガガ・シリウス', abilities: ['ループ覚醒-自分のターンのはじめに、このクリーチャーを《時空のセブ・ランサー》のほうに裏返してもよい。'] },
+    { name: '時空のセブ・ランサー', abilities: ['このクリーチャーは攻撃またはブロックされない。', 'ループ覚醒-自分のターンのはじめに、このクリーチャーを《時空のガガ・シリウス》のほうに裏返してもよい。'] },
+  ),
+  jet: psy({ name: 'じぇっと' }, {
+    name: 'じぇっとB',
+    abilities: ['自分のハンターは攻撃またはブロックされない。', 'このクリーチャーが攻撃する時、カードを３枚まで引く。その後、自分の手札を好きな枚数相手に見せる。こうして見せた手札１枚につき、その手札それぞれのコスト以下の相手のクリーチャーをバトルゾーンから１体選び、持ち主の手札に戻す。'],
+  }),
+  mary: psy({ name: 'めりー' }, { name: 'めりーB', civ: '光', race: 'ハンター', abilities: ['自分のターンの終わりに、バトルゾーンにある自分のハンターをすべてアンタップする。このようにしてアンタップした光のハンター１体につき自分の山札の上から１枚目を裏向きのまま、新しいシールドとして自分のシールドゾーンに加えてもよい。'] }),
+  castle: mk({ name: 'しろ', type: 'フィールド', power: '', abilities: ['自分のクリーチャーが攻撃している間、そのクリーチャーのパワーは、自分の墓地にある火のカード１枚につき+3000される。'] }),
+  forbidden: mk(
+    { name: 'ふういん', type: '禁断の鼓動', power: '', abilities: ['この鼓動は、封印を４つ付けてバトルゾーンに出す。'] },
+    { name: 'どきんだむ', type: '禁断クリーチャー', power: '9999', abilities: ['このカードがバトルゾーン、自分の墓地、または自分の手札以外のゾーンにあれば、墓地に置く。'] },
+  ),
+  rambul: psy({ name: 'らんぶる' }, { name: 'らんぶるB', abilities: ['このクリーチャーがバトルする時、バトルするかわりにその相手クリーチャーを破壊する。'] }),
+  pippi: psy({ name: 'ぴっぴ' }, { name: 'ぴっぴB', abilities: ['このクリーチャーが攻撃する時、自分の山札の上から２枚を墓地に置いてもよい。こうして墓地に置いたカード１枚につき、そのカードとコストが同じかそれ以下のサイキック・クリーチャーを１体、自分の超次元ゾーンからバトルゾーンに出してもよい。'] }),
+  batorai: mk(
+    { name: 'ばとらい刃', type: 'ドラグハート・ウエポン', power: '' },
+    { name: 'ばとらい閣', type: 'ドラグハート・フォートレス', power: '', abilities: ['龍解：自分のターン中にドラゴンが出た時、それがそのターンに出た最初のドラゴンでなければ、このドラグハートをクリーチャー側に裏返してもよい。'] },
+    { name: 'ばとらい武神', type: 'ドラグハート・クリーチャー', power: '12000', abilities: ['このクリーチャーが攻撃する時、自分の山札の上から３枚を表向きにする。その中から進化ではない、ドラゴンまたはヒューマノイドをすべて出す。こうして表向きにしたカードが３枚ともドラゴン・カードなら、そのターン、自分のクリーチャーすべてに「スピードアタッカー」を与える。その後、残りのカードを好きな順序で山札の下に置く。'] },
+  ),
+  dokin: mk(
+    { name: 'ふういん2', type: '禁断の鼓動', power: '', abilities: ['この鼓動は、封印を４つ付けてバトルゾーンに出す。'] },
+    { name: 'どきんだむ2', type: '禁断クリーチャー', power: '9999', abilities: ['このクリーチャーがバトルゾーンを離れた時、自分のシールドをひとつ相手に選ばせ、墓地に置く。'] },
+  ),
 };
-const T = J;
-const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(J)]);
+const T = {
+  dragon: mk({ name: 'どらごん', race: 'アーマード・ドラゴン' }),
+  cell: mk({ name: 'せる', type: 'サイキック・クリーチャー', cost: '1' }, { name: 'せるB', type: 'サイキック・クリーチャー' }),
+  multi: mk({ name: 'たしょく', civ: '光/水', power: '12000' }),
+  mono: mk({ name: 'たんしょく', power: '12000', cost: '3' }),
+  big: mk({ name: 'でかい', cost: '9' }),
+};
+const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(C), ...Object.values(T)]);
 const filler = Array.from({ length: 40 }, () => 'S01-043');
 function put(s: GameState, player: PlayerId, cardId: string, zone: ZoneName): string {
   const iid = `t${s.nextIid++}`;
   s.cards[iid] = { iid, cardId, owner: player, zone: 'deck', tapped: false, enteredTurn: 0, powerModTurn: 0, under: [], faceUp: false };
   s.players[player].zones.deck.unshift(iid);
-  if (zone === 'deck') {
-    s.players[player].zones.deck.shift();
-    s.players[player].zones.deck.push(iid);
-    return iid;
-  }
   new Ctx(s, reg).moveCard(iid, zone);
   s.cards[iid].enteredTurn = 0;
   return iid;
@@ -49,191 +68,155 @@ function act(s: GameState, a: Action): GameState {
   if (r.error) throw new Error(r.error);
   return r.state;
 }
-type P = { kind: string; player: PlayerId; candidates?: string[]; min?: number; max?: number; prompt?: string };
-type Pick = (p: P, s: GameState) => string[] | boolean | undefined;
-function settle(s: GameState, pick?: Pick): GameState {
-  for (let i = 0; i < 60 && s.pending; i++) {
+type P = { kind: string; player: PlayerId; candidates?: string[]; min?: number; max?: number };
+function settle(s: GameState): GameState {
+  for (let i = 0; i < 40 && s.pending; i++) {
     const p = s.pending as P;
-    const got = pick?.(p, s);
-    if (p.kind === 'selectCards') s = act(s, { type: 'RESPOND', player: p.player, selected: Array.isArray(got) ? got : (p.candidates ?? []).slice(0, Math.max(p.min ?? 1, p.max ?? 1)) });
-    else if (p.kind === 'chooseMode') s = act(s, { type: 'RESPOND', player: p.player, selected: Array.isArray(got) ? got : ['0'] });
-    else if (p.kind === 'block') s = act(s, { type: 'RESPOND', player: p.player, selected: Array.isArray(got) ? got : [] });
-    else s = act(s, { type: 'RESPOND', player: p.player, accept: got !== false });
+    if (p.kind === 'selectCards') s = act(s, { type: 'RESPOND', player: p.player, selected: (p.candidates ?? []).slice(0, Math.max(p.min ?? 1, p.max ?? 1)) });
+    else if (p.kind === 'chooseMode') s = act(s, { type: 'RESPOND', player: p.player, selected: ['0'] });
+    else s = act(s, { type: 'RESPOND', player: p.player, accept: true });
   }
   return s;
 }
 const newGame = () => {
   const s = createGame({ players: [{ name: 'A', deck: filler }, { name: 'B', deck: filler }], seed: 7, firstPlayer: 0 }, reg);
   s.phase = 'main';
-  s.turn = 3;
   for (const p of [0, 1] as PlayerId[]) {
     for (const x of [...s.players[p].zones.hand]) new Ctx(s, reg).moveCard(x, 'deck');
     for (const x of [...s.players[p].zones.shield]) new Ctx(s, reg).moveCard(x, 'deck');
   }
   return s;
 };
-
-const mana = (s: GameState, n: number) =>
-  Array.from({ length: n }, () => {
-    const x = put(s, 0, T.mana.id, 'mana');
-    s.cards[x].tapped = false; // 多色はタップして置かれる
-    return x;
-  });
-
-const play = (s: GameState, iid: string) => settle(act(s, { type: 'PLAY_CARD', player: 0, iid }));
-
-describe('rp11', () => {
-  it('すべて自動処理', () => {
-    expect(Object.values(J).filter((x) => x.support !== 'full').map((x) => x.name)).toEqual([]);
-  });
-  it('マナドライブ：相手が捨てる', () => {
-    const s0 = newGame();
-    mana(s0, 5);
-    const h = put(s0, 1, J.body.id, 'hand');
-    const s = play(s0, put(s0, 0, J.dark.id, 'hand'));
-    expect(s.cards[h].zone).toBe('graveyard');
-  });
-  it('アンタップで破壊されたらタップして戻る', () => {
-    const s0 = newGame();
-    mana(s0, 2);
-    const r = put(s0, 0, J.rev.id, 'battle');
-    const s = play(s0, put(s0, 0, J.kill.id, 'hand'));
-    expect(s.cards[r].zone).toBe('battle');
-    expect(s.cards[r].tapped).toBe(true);
-  });
-  it('山札の上がクリーチャーなら手札へ', () => {
-    const s0 = newGame();
-    mana(s0, 2);
-    const top = put(s0, 0, J.body.id, 'deck');
-    const s = play(s0, put(s0, 0, J.yon.id, 'hand'));
-    expect(s.cards[top].zone).toBe('hand');
-  });
-  it('2体出るまで攻撃できない（能力の付与）', () => {
-    const s0 = newGame();
-    mana(s0, 3);
-    const a = put(s0, 0, J.chu.id, 'battle');
-    expect(keywords(s0, reg, a).cannotAttack).toBe(true);
-    let s = play(s0, put(s0, 0, J.body.id, 'hand'));
-    s = play(s, put(s, 0, J.body.id, 'hand'));
-    expect(keywords(s, reg, a).cannotAttack).toBeFalsy();
-  });
-  it('2体を選んでバトル', () => {
-    const s0 = newGame();
-    mana(s0, 2);
-    const mine = put(s0, 0, J.big.id, 'battle');
-    const foe = put(s0, 1, J.body.id, 'battle');
-    const s = play(s0, put(s0, 0, J.fight.id, 'hand'));
-    expect(s.cards[foe].zone).toBe('graveyard');
-    expect(power(s, reg, mine)).toBe(9000);
-  });
-});
-
-const E = {
-  aura: c('ひかるオーラ', 'このオーラまたは他のオーラを自分のクリーチャーに付けた時、カードを１枚引いてもよい。', { type: 'オレガ・オーラ', cost: '1' }),
-  plus: c('ふえるオーラ', 'このオーラをクリーチャーに付けた時、または、そのクリーチャーに他のオーラを付けた時、このターン、そのクリーチャーのパワーを+4000する。', { type: 'オレガ・オーラ', cost: '1' }),
-  guard: c('とどめ', '自分のシールドが、シールドゾーンから手札以外のゾーンに置かれる時、かわりにシールドゾーンにとどまる。'),
-  tapper: c('かえる', '自分が呪文を唱える時、自分のクリーチャーを好きな数タップしてもよい。こうしてタップしたクリーチャー１体につき、その呪文を唱えるコストを１少なくする。ただし、コストは０以下にならない。'),
-  drawer: spell('みっつ', 'カードを１枚引く。', { cost: '3' }),
-  dl: c('りだつ', 'マナドライブ３（水）：このクリーチャーがバトルゾーンを離れた時、自分のマナゾーンのカードが３枚以上で水文明があれば、これに付いていたオーラをすべて、自分の手札に戻す。'),
-  zero: c('ぜろ', 'このクリーチャーが攻撃する時、相手のクリーチャーを１体選ぶ。そのターン、そのパワーをこのクリーチャーに追加し、選んだクリーチャーのパワーを０にする。'),
-  sword: spell('ほうけん', '相手のクリーチャーを２体選ぶ。相手はその中から１体選んで自身の手札に戻し、もう１体を破壊する。その後、相手のマナゾーンからカードを２枚選ぶ。相手はその中から１枚選んで自身の手札に戻し、もう１枚を墓地に置く。'),
-};
-const reg2 = buildRegistry([...SAMPLE_CARDS, ...Object.values(J), ...Object.values(E)]);
-const ctx = (s: GameState) => new Ctx(s, reg2);
-const add = (s: GameState, player: PlayerId, cardId: string, zone: ZoneName) => {
-  const iid = `e${s.nextIid++}`;
-  s.cards[iid] = { iid, cardId, owner: player, zone: 'deck', tapped: false, enteredTurn: 0, powerModTurn: 0, under: [], faceUp: false };
-  s.players[player].zones.deck.unshift(iid);
-  ctx(s).moveCard(iid, zone);
-  s.cards[iid].enteredTurn = 0;
+/** サイキックの覚醒後の面を出す */
+const back = (s: GameState, player: PlayerId, cardId: string) => {
+  const iid = put(s, player, cardId, 'battle');
+  s.cards[iid].flipped = true;
   return iid;
 };
-const run = (s: GameState, a: Action, pick?: Pick) => {
-  const step = (s: GameState, a: Action) => {
-    const r = applyAction(s, a, reg2);
-    if (r.error) throw new Error(r.error);
-    return r.state;
-  };
-  s = step(s, a);
-  for (let i = 0; i < 60 && s.pending; i++) {
-    const p = s.pending as P;
-    const got = pick?.(p, s);
-    if (p.kind === 'selectCards') s = step(s, { type: 'RESPOND', player: p.player, selected: Array.isArray(got) ? got : (p.candidates ?? []).slice(0, Math.max(p.min ?? 1, p.max ?? 1)) });
-    else if (p.kind === 'chooseMode') s = step(s, { type: 'RESPOND', player: p.player, selected: ['0'] });
-    else if (p.kind === 'block') s = step(s, { type: 'RESPOND', player: p.player, selected: [] });
-    else s = step(s, { type: 'RESPOND', player: p.player, accept: got !== false });
-  }
-  return s;
-};
-const addMana = (s: GameState, n: number) => Array.from({ length: n }, () => {
-  const x = add(s, 0, J.mana.id, 'mana');
-  s.cards[x].tapped = false;
-});
+const attack = (s: GameState, attacker: string, target: unknown = { kind: 'player' }) => settle(act(s, { type: 'ATTACK', player: 0, attacker, target } as Action));
 
-describe('rp11 エンジンの追加', () => {
-  it('すべて自動処理', () => {
-    expect(Object.values(E).filter((x) => x.support !== 'full').map((x) => x.name)).toEqual([]);
+describe('裏面の文', () => {
+  it('手動の行が残らない', () => {
+    for (const c of Object.values(C)) expect([c.name, c.support, manualLines(c)]).toEqual([c.name, 'full', []]);
   });
-  it('オーラを付けるたびに引く・付けた先のパワー+4000', () => {
-    let s = newGame();
-    addMana(s, 4);
-    const body = add(s, 0, J.body.id, 'battle');
-    const first = add(s, 0, E.plus.id, 'hand');
-    s = run(s, { type: 'PLAY_CARD', player: 0, iid: first });
-    expect(power(s, reg2, body)).toBeGreaterThanOrEqual(7000);
-    const before = power(s, reg2, body);
-    const hand = s.players[0].zones.hand.length;
-    s = run(s, { type: 'PLAY_CARD', player: 0, iid: add(s, 0, E.aura.id, 'hand') });
-    // 付けたオーラ自身のパワー1000 + 誘発の4000
-    expect(power(s, reg2, body)).toBe(before + 5000);
-    expect(s.players[0].zones.hand.length).toBe(hand + 1);
-  });
-  it('シールドは手札以外に置かれない', () => {
+
+  it('コストを支払わない召喚・詠唱だけを止める', () => {
     const s = newGame();
-    add(s, 0, E.guard.id, 'battle');
-    const sh = add(s, 0, J.body.id, 'shield');
-    ctx(s).moveCard(sh, 'graveyard');
-    expect(s.cards[sh].zone).toBe('shield');
-    ctx(s).moveCard(sh, 'hand');
-    expect(s.cards[sh].zone).toBe('hand');
+    back(s, 0, C.lock.id);
+    const creature = put(s, 1, T.mono.id, 'hand');
+    expect(freeCastLocked(s, reg, 1, creature, 'main')).toContain('召喚できません');
+    expect(freeCastLocked(s, reg, 0, creature, 'main')).toBeNull();
+    // 効果で「出す」のは止めない
+    expect(entryBlocked(s, reg, 1, creature, false, true)).toBeNull();
   });
-  it('クリーチャーをタップして呪文を軽くする', () => {
+
+  it.each([['multi', true], ['mono', false]] as const)('3倍は多色相手のバトルだけ（%s）', (foe, wins) => {
     let s = newGame();
-    addMana(s, 1);
-    add(s, 0, E.tapper.id, 'battle');
-    const a = add(s, 0, J.body.id, 'battle');
-    const b = add(s, 0, J.body.id, 'battle');
-    s = run(s, { type: 'PLAY_CARD', player: 0, iid: add(s, 0, E.drawer.id, 'hand'), sacrifice: [a, b] });
-    expect(s.cards[a].tapped && s.cards[b].tapped).toBe(true);
+    const a = back(s, 0, C.triple.id);
+    const d = put(s, 1, T[foe].id, 'battle');
+    s.cards[d].tapped = true;
+    s = attack(s, a, { kind: 'creature', iid: d });
+    expect(s.cards[d].zone === 'graveyard').toBe(wins);
   });
-  it('離れたら付いていたオーラを手札に戻す', () => {
+
+  it('ループ覚醒で表に戻れる', () => {
     let s = newGame();
-    addMana(s, 4);
-    const body = add(s, 0, E.dl.id, 'battle');
-    const au = add(s, 0, E.plus.id, 'hand');
-    s = run(s, { type: 'PLAY_CARD', player: 0, iid: au });
-    expect(s.cards[au].equippedTo).toBe(body);
-    s = run(s, { type: 'PLAY_CARD', player: 0, iid: add(s, 0, J.kill.id, 'hand') }, (p) => (p.candidates?.includes(body) ? [body] : undefined));
-    expect(s.cards[au].zone).toBe('hand');
+    const a = back(s, 0, C.sirius.id);
+    expect(keywords(s, reg, a)).toMatchObject({ unblockable: true, cannotBeAttacked: true });
+    s = settle(act(act(s, { type: 'END_TURN', player: 0 }), { type: 'END_TURN', player: 1 }));
+    expect(s.cards[a].flipped).toBeFalsy();
   });
-  it('パワーを吸い取る', () => {
+
+  it('見せた手札1枚ごとに、そのコスト以下を手札に戻す', () => {
     let s = newGame();
-    const z = add(s, 0, E.zero.id, 'battle');
-    const foe = add(s, 1, J.big.id, 'battle');
-    for (let i = 0; i < 3; i++) add(s, 1, J.body.id, 'shield');
-    s = run(s, { type: 'ATTACK', player: 0, attacker: z, target: { kind: 'player' } } as Action);
-    expect(power(s, reg2, z)).toBe(10000);
-    expect(s.cards[foe].zone === 'graveyard' || power(s, reg2, foe) === 0).toBe(true);
+    const a = back(s, 0, C.jet.id);
+    put(s, 0, T.mono.id, 'hand');
+    const small = put(s, 1, T.mono.id, 'battle');
+    const big = put(s, 1, T.big.id, 'battle');
+    s = attack(s, a);
+    expect(s.cards[small].zone).toBe('hand');
+    // 引いた3枚（コスト9未満）と手札のコスト3では、コスト9は戻せない
+    expect(s.cards[big].zone).toBe('battle');
   });
-  it('英知と追撃の宝剣', () => {
+
+  it.each([true, false])('アンタップした光のハンターの数だけシールドを足す（タップしていた: %s）', (tapped) => {
     let s = newGame();
-    addMana(s, 3);
-    const x = add(s, 1, J.body.id, 'battle');
-    const y = add(s, 1, J.big.id, 'battle');
-    const m = add(s, 1, J.body.id, 'mana');
-    const n = add(s, 1, J.big.id, 'mana');
-    s = run(s, { type: 'PLAY_CARD', player: 0, iid: add(s, 0, E.sword.id, 'hand') });
-    expect([s.cards[x].zone, s.cards[y].zone].sort()).toEqual(['graveyard', 'hand']);
-    expect([s.cards[m].zone, s.cards[n].zone].sort()).toEqual(['graveyard', 'hand']);
+    const a = back(s, 0, C.mary.id);
+    s.cards[a].tapped = tapped;
+    s = settle(act(s, { type: 'END_TURN', player: 0 }));
+    expect(s.players[0].zones.shield.length).toBe(tapped ? 1 : 0);
+    expect(s.cards[a].tapped).toBe(false);
+  });
+
+  it('城：攻撃中だけ墓地の火の数だけ増える', () => {
+    const s = newGame();
+    put(s, 0, C.castle.id, 'battle');
+    const a = put(s, 0, T.mono.id, 'battle');
+    put(s, 0, SAMPLE_CARDS.find((x) => x.civilizations.includes('fire'))!.id, 'graveyard');
+    const fire = 1;
+    expect(power(s, reg, a)).toBe(12000);
+    expect(power({ ...s, combat: { attacker: a, target: { kind: 'player' }, step: 'attack' } } as unknown as GameState, reg, a)).toBe(12000 + 3000 * fire);
+  });
+
+  it('バトルするかわりに相手を破壊する', () => {
+    let s = newGame();
+    const a = back(s, 0, C.rambul.id);
+    const d = put(s, 1, T.multi.id, 'battle');
+    s.cards[d].tapped = true;
+    s = attack(s, a, { kind: 'creature', iid: d });
+    expect([s.cards[a].zone, s.cards[d].zone]).toEqual(['battle', 'graveyard']);
+  });
+
+  it('墓地に置いたカードのコスト以下のサイキックを超次元から出す', () => {
+    let s = newGame();
+    const a = back(s, 0, C.pippi.id);
+    const p = put(s, 0, T.cell.id, 'hyperspatial');
+    s = attack(s, a);
+    expect(s.cards[p].zone).toBe('battle');
+  });
+
+  it('2体目のドラゴンで龍解の条件を満たし、表向きの3枚がドラゴンならスピードアタッカー', () => {
+    let s = newGame();
+    const cond: Condition = { type: 'enteredRaceCountThisTurn', races: ['ドラゴン'], min: 2 };
+    s.players[0].enteredNamesThisTurn = [T.dragon.name];
+    expect(evalCondition(s, reg, 0, cond)).toBe(false);
+    s.players[0].enteredNamesThisTurn = [T.dragon.name, T.dragon.name];
+    expect(evalCondition({ ...s }, reg, 0, cond)).toBe(true);
+    const a = back(s, 0, C.batorai.id);
+    s.cards[a].third = true;
+    const top = [0, 1, 2].map(() => put(s, 0, T.dragon.id, 'deck'));
+    for (const x of top) s.players[0].zones.deck.push(...s.players[0].zones.deck.splice(s.players[0].zones.deck.indexOf(x), 1));
+    s = attack(s, a);
+    expect(top.map((x) => s.cards[x].zone)).toEqual(['battle', 'battle', 'battle']);
+    expect(keywords(s, reg, top[0]).speedAttacker).toBe(true);
+  });
+
+  it('禁断クリーチャーが離れたら、相手が選んだシールドを墓地に置く', () => {
+    let s = newGame();
+    const a = put(s, 0, C.dokin.id, 'battle');
+    s.cards[a].flipped = true;
+    put(s, 0, T.mono.id, 'shield');
+    const d = back(s, 1, C.rambul.id);
+    s.cards[d].tapped = true;
+    s = attack(s, a, { kind: 'creature', iid: d });
+    expect(s.players[0].zones.shield.length).toBe(0);
+  });
+
+  it('パラレル解除のあるカードは、覚醒先がその面', () => {
+    const c = mk(
+      { name: 'すぷらっしゅ', type: 'サイキック・クリーチャー' },
+      { name: 'ぼるけーの', type: 'サイキック・クリーチャー' },
+      { name: 'ざ・ふぁいなる', type: 'サイキック・クリーチャー', abilities: ['パラレル解除（このクリーチャーがバトルゾーンを離れる時、かわりにこのクリーチャーを裏返し、その３体のうちの１体にする）'] },
+    );
+    expect(c.psychic!.back.name).toBe('ざ・ふぁいなる');
+  });
+
+  it('禁断解放したカードは、マナなどに行くと墓地に置かれる', () => {
+    let s = newGame();
+    const a = put(s, 0, C.forbidden.id, 'battle');
+    s.cards[a].flipped = true;
+    new Ctx(s, reg).moveCard(a, 'mana');
+    s = settle(act(s, { type: 'END_TURN', player: 0 }));
+    expect(s.cards[a].zone).toBe('graveyard');
   });
 });

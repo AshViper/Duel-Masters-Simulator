@@ -1054,6 +1054,7 @@ export class Ctx {
   private battleBonus(iid: string, opp: string): number {
     const kw = keywords(this.s, this.reg, iid);
     let bonus = kw.battlePower ?? 0;
+    const times = kw.battlePowerTimesVsMulti && def(this.s, this.reg, opp).civilizations.length > 1 ? kw.battlePowerTimesVsMulti : 1;
     // パワード・ブロッカー：ブロック中だけ
     if (kw.blockPower && this.s.combat?.blocker === iid) bonus += kw.blockPower;
     // 「ゼニスとバトル中、パワーを+N」
@@ -1067,6 +1068,7 @@ export class Ctx {
       const owner = this.s.cards[iid].owner;
       bonus += 1000 * battleCards(this.s, this.reg, owner).filter((b) => def(this.s, this.reg, b).races.some((r) => r.includes('ハンター'))).length;
     }
+    if (times > 1) bonus += (power(this.s, this.reg, iid) + bonus) * (times - 1);
     return bonus;
   }
 
@@ -1961,6 +1963,13 @@ export class Ctx {
           }
         }
         const entering = def(s, this.reg, task.iid);
+        if (task.summoned && !task.paid) {
+          const locked = freeCastLocked(s, this.reg, task.player, task.iid, 'main');
+          if (locked) {
+            this.log(`${entering.name}：${locked}`, task.player);
+            return false;
+          }
+        }
         // 「相手のエレメントは、実行以外の方法で出ない」
         if (!task.summoned && task.paid === undefined) {
           const only = activeStatics(s, this.reg).find((a) => a.static.type === 'entryOnlyPlayed' && (a.static.who === 'both' || (a.static.who === 'self') === (a.controller === inst.owner)));
@@ -10620,7 +10629,8 @@ export class Ctx {
     if (inst.muteOwnEntry && (when === 'onSummon' || (when === 'onOtherSummon' && !!subject && s.cards[subject]?.muteOwnEntry))) return;
     // 「このターン、相手のクリーチャーの能力すべてを無視する」
     if (abilitiesIgnored(s, this.reg, iid)) return;
-    const d = def(s, this.reg, iid);
+    const front = def(s, this.reg, iid);
+    const d = when === 'onLeave' && inst.zone !== 'battle' && inst.leftAsForbidden ? { ...front, type: 'creature' as const, abilities: front.forbidden!.creature.abilities } : front;
     // 城と、表向きの裁きの紋章（呪文）はシールドゾーンで働く
     const castle = (isCastleDef(d) || d.races.includes('裁きの紋章')) && inst.zone === 'shield' && inst.faceUp;
     // 「次に出る自分のクリーチャーの能力は、1度のかわりに2度トリガーする」
@@ -11496,6 +11506,8 @@ export class Ctx {
     const seals = from === 'battle' && to !== 'battle' ? (inst.seals ?? []) : [];
     if (from === 'battle' && to !== 'battle') {
       if (inst.flipped && this.reg[inst.cardId]?.forbidden) inst.forbiddenLeft = true;
+      // 「離れた時」は、表に戻る前の禁断クリーチャーの能力で調べる
+      inst.leftAsForbidden = !!inst.flipped && !!this.reg[inst.cardId]?.forbidden;
       delete inst.muteOwnEntry;
       delete inst.heldBy;
       delete inst.heldWhileTapped;
@@ -11714,6 +11726,10 @@ export class Ctx {
       // 禁断のカードは、クリーチャーとして（禁断解放した後で）バトルゾーンを離れた時だけ
       if (d?.forbidden && !inst.forbiddenLeft) continue;
       const kw = d?.forbidden?.creature.keywords ?? d?.keywords;
+      if (kw?.onlyBattleGraveHand && inst.zone !== 'graveyard' && inst.zone !== 'hand') {
+        this.log(`${d!.forbidden?.creature.name ?? d!.name} は墓地に置かれる`, inst.owner);
+        this.moveCard(inst.iid, 'graveyard');
+      }
       if (kw?.loseIfNotInBattle) {
         if (!losers.has(inst.owner)) this.log(`${d.forbidden?.creature.name ?? d.name} がバトルゾーン以外のゾーンにある`, inst.owner);
         losers.add(inst.owner);

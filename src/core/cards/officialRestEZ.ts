@@ -27,6 +27,34 @@ const jokers: CardFilter = { race: 'ジョーカーズ' };
 const always: Condition = { type: 'compare', left: { who: 'self', zone: 'hand' }, op: '>=', right: 0 };
 
 export const REST_EZ: LineDefs = {
+  'ループ覚醒-自分のターンのはじめに、このクリーチャーを《時空のガガ・シリウス》のほうに裏返してもよい。': on({ when: 'onTurnStart', who: 'self', optional: true, effects: [{ type: 'flipSelf', to: 'front' }] }),
+  '多色クリーチャーとのバトル中、このクリーチャーのパワーを３倍にする。': { keywords: { battlePowerTimesVsMulti: 3 } },
+  'このクリーチャーがバトルする時、バトルするかわりにその相手クリーチャーを破壊する。': { keywords: { battleInstead: [{ type: 'destroy', target: EVENT }] } },
+  '自分のクリーチャーが攻撃している間、そのクリーチャーのパワーは、自分の墓地にある火のカード１枚につき+3000される。': statics({ type: 'powerMod', amount: 3000, appliesTo: { owner: 'self', filter: creature }, attackingOnly: true, perCount: { who: 'self', zone: 'graveyard', filter: { civilization: 'fire' } } }),
+  'このクリーチャーがバトルゾーンを離れた時、自分のシールドをひとつ相手に選ばせ、墓地に置く。': on({ when: 'onLeave', effects: [mv({ owner: 'self', zone: 'shield', count: 1, chooser: 'opponent' }, 'graveyard')] }),
+  'このカードがバトルゾーン、自分の墓地、または自分の手札以外のゾーンにあれば、墓地に置く。': { keywords: { onlyBattleGraveHand: true } },
+  '龍解：自分のターン中にドラゴンが出た時、それがそのターンに出た最初のドラゴンでなければ、このドラグハートをクリーチャー側に裏返してもよい。': on({ when: 'onOtherSummon', who: 'any', filter: { ...creature, race: 'ドラゴン' }, optional: true, condition: { type: 'and', conditions: [{ type: 'not', condition: { type: 'opponentTurn' } }, { type: 'enteredRaceCountThisTurn', races: ['ドラゴン'], min: 2 }] }, effects: [{ type: 'flipSelf', to: 'back' }] }),
+  'このクリーチャーが攻撃する時、自分の山札の上から３枚を表向きにする。その中から進化ではない、ドラゴンまたはヒューマノイドをすべて出す。こうして表向きにしたカードが３枚ともドラゴン・カードなら、そのターン、自分のクリーチャーすべてに「スピードアタッカー」を与える。その後、残りのカードを好きな順序で山札の下に置く。': on({ when: 'onAttack', effects: [
+    when({ type: 'deckTopAll', count: 3, filter: { race: 'ドラゴン' } }, [{ type: 'turnStatic', static: { type: 'grantKeyword', keywords: { speedAttacker: true }, appliesTo: { owner: 'self', filter: creature } } }]),
+    { type: 'lookAtTop', count: 3, pickCount: 3, mustPick: true, pickFilter: { ...creature, nonEvolution: true, anyOf: [{ race: 'ドラゴン' }, { race: 'ヒューマノイド' }] }, pickTo: 'battle', restTo: 'deckBottom' },
+  ] }),
+  'このクリーチャーが攻撃する時、自分の山札の上から２枚を墓地に置いてもよい。こうして墓地に置いたカード１枚につき、そのカードとコストが同じかそれ以下のサイキック・クリーチャーを１体、自分の超次元ゾーンからバトルゾーンに出してもよい。': on({ when: 'onAttack', effects: [may(
+    top('graveyard', 2),
+    { type: 'eachChosen', effects: [mv({ owner: 'self', zone: 'hyperspatial', count: 1, upTo: true, maxCostOfChosen: true, filter: { ...creature, typeLabelIncludes: 'サイキック' } }, 'battle')] },
+  )] }),
+  '自分のターンの終わりに、バトルゾーンにある自分のハンターをすべてアンタップする。このようにしてアンタップした光のハンター１体につき自分の山札の上から１枚目を裏向きのまま、新しいシールドとして自分のシールドゾーンに加えてもよい。': on({ when: 'onTurnEnd', who: 'self', effects: [
+    // 選ぶ相手がいない時に前の「選んだカード」が残らないよう、いる時だけ数える
+    when({ type: 'compare', left: { who: 'self', zone: 'battle', filter: { ...creature, race: 'ハンター', civilization: 'light', tapped: true } }, op: '>=', right: 1 }, [
+      { type: 'choose', target: { owner: 'self', zone: 'battle', count: 99, filter: { ...creature, race: 'ハンター', civilization: 'light', tapped: true } } },
+      { type: 'eachChosen', effects: [may({ type: 'deckTopTo', count: 1, to: 'shield' })] },
+    ]),
+    { type: 'untap', target: { owner: 'self', zone: 'battle', count: 99, filter: { ...creature, race: 'ハンター' } } },
+  ] }),
+  'このクリーチャーが攻撃する時、カードを３枚まで引く。その後、自分の手札を好きな枚数相手に見せる。こうして見せた手札１枚につき、その手札それぞれのコスト以下の相手のクリーチャーをバトルゾーンから１体選び、持ち主の手札に戻す。': on({ when: 'onAttack', effects: [
+    { type: 'draw', count: 3, upTo: true },
+    { type: 'choose', target: { owner: 'self', zone: 'hand', count: 99, upTo: true }, reveal: true },
+    { type: 'eachChosen', effects: [mv({ owner: 'opponent', zone: 'battle', count: 1, filter: creature, maxCostOfChosen: true }, 'hand')] },
+  ] }),
   'このクリーチャーが破壊される時、墓地に置くかわりに自分のNEOクリーチャー１体の下に置いてもよい。': slideUnder({ ...creature, neo: true }),
   'このクリーチャーが破壊される時、墓地に置くかわりに、バトルゾーンにある自分の進化クリーチャーの下に置いてもよい。': slideUnder({ ...creature, evolution: true }),
   'このクリーチャーが出た時、山札の上から１枚目を表向きにしてもよい。それが、自分のマナゾーンにあるカードの枚数以下のコストを持つドラゴン・エレメントなら、出す。そうでなければ、タップしてマナゾーンに置く。': enter(may({ type: 'lookAtTop', count: 1, pickCount: 1, mustPick: true, pickFilter: { race: 'ドラゴン', maxCostCount: { who: 'self', zone: 'mana' } }, pickTo: 'battle', restTo: 'mana', restTapped: true })),

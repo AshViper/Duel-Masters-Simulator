@@ -37,7 +37,7 @@ function manualEntries(card: CardDefinition): ManualEntry[] {
       .map((part) => ({ line: text.split('\n').find((l) => l.includes(part)) ?? part, kind, part }));
     return [...whole, ...parts];
   };
-  return [...of(mainFaceText(card), faceKind(card)), ...(card.kingForm ? of(card.kingForm.text ?? '', 'creature') : []), ...(card.twin ? of(card.twin.text, 'spell') : [])].filter((e) => !isRealWorldText(e.part ?? e.line));
+  return [...of(mainFaceText(card), faceKind(card)), ...(card.kingForm ? of(card.kingForm.text ?? '', 'creature') : []), ...(card.twin ? of(card.twin.text, 'spell') : []), ...[card.hyperText, card.forbidden?.creature.text, card.psychic?.back.text, card.psychic?.third?.text].flatMap((t) => (t ? of(t, 'creature') : []))].filter((e) => !isRealWorldText(e.part ?? e.line));
 }
 
 /** 手動の行ごとの、読み取りが止まった所（manualLines と同じ順） */

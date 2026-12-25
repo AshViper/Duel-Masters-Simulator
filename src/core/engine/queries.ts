@@ -1493,7 +1493,8 @@ export function playRestriction(state: GameState, reg: CardRegistry, player: Pla
   for (const a of activeStatics(state, reg)) {
     const s = a.static;
     if (s.type !== 'cannotSummon' && s.type !== 'cannotCast') continue;
-    if (s.type === 'cannotCast' && s.freeOnly) continue;
+    // 支払わない場合だけの禁止は freeCastLocked で調べる
+    if (s.freeOnly) continue;
     // 「呪文を唱えられない」は呪文だけ、「召喚できない」はクリーチャーだけ（タマシード・フィールドなどには効かない）
     if (s.type === 'cannotSummon' ? !isCreatureType(face.type) : !spell) continue;
     // 卍 新世壊 卍：「自分の魔導具呪文を唱えられなくする能力を無視する」
@@ -1512,9 +1513,11 @@ export function playRestriction(state: GameState, reg: CardRegistry, player: Pla
 export function freeCastLocked(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, side: 'main' | 'twin'): string | null {
   const d = def(state, reg, iid);
   const face = playFace(d, side);
-  if (face.type !== 'spell' || isCastleDef(d)) return null;
-  const a = activeStatics(state, reg).find((x) => x.static.type === 'cannotCast' && x.static.freeOnly && (x.static.who === 'both' || (x.static.who === 'self') === (x.controller === player)));
-  return a ? `${def(state, reg, a.source).name} の効果で、コストを支払わずに唱えられません` : null;
+  const creature = isCreatureType(face.type);
+  if (!creature && (face.type !== 'spell' || isCastleDef(d))) return null;
+  const type = creature ? 'cannotSummon' : 'cannotCast';
+  const a = activeStatics(state, reg).find((x) => x.static.type === type && x.static.freeOnly && (x.static.who === 'both' || (x.static.who === 'self') === (x.controller === player)));
+  return a ? `${def(state, reg, a.source).name} の効果で、コストを支払わずに${creature ? '召喚でき' : '唱えられ'}ません` : null;
 }
 
 // ───────────────────────── 攻撃・ブロック ─────────────────────────
@@ -1768,6 +1771,12 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
     }
     case 'enteredRaceThisTurn':
       return (state.players[controller].enteredNamesThisTurn ?? []).some((nm) => Object.values(reg).some((d) => d.name === nm && d.races?.some((r) => c.races.some((x) => r.includes(x)))));
+    case 'enteredRaceCountThisTurn':
+      return state.players.flatMap((p) => p.enteredNamesThisTurn ?? []).filter((nm) => Object.values(reg).some((d) => d.name === nm && d.races?.some((r) => c.races.some((x) => r.includes(x))))).length >= c.min;
+    case 'deckTopAll': {
+      const top = state.players[controller].zones.deck.slice(-c.count);
+      return top.length === c.count && top.every((x) => matchFilter(state, reg, x, c.filter, source));
+    }
     case 'attackedThisTurn':
       return !!source && state.cards[source]?.attackedTurn === state.turn;
     case 'linkedWith': {

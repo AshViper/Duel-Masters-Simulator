@@ -154,6 +154,8 @@ function normalizeUncached(s: string): string {
   return fixWording(t
     // 「罪・無月の大罪3」：能力語の前の「罪・」は分類の印
     .replace(/^罪・(?=無月の)/, '')
+    .replace(/(?<!に)攻撃またはブロックされない/g, '攻撃もブロックもされない')
+    .replace(/攻撃・ブロックできない/g, '攻撃もブロックもできない')
     // 「ファイナル革命-このクリーチャーが〜時、」：能力語の見出しの「-」は「：」と同じ（「革命チェンジ-火または〜」のような条件の「-」は変えない）
     .replace(/^([^、。:：\-「」]{2,12})-(?=(?:この|自分の|相手の)[^。]*?時、)/, '$1：')
     // 「こうして山札の下に置かれたカードの枚数以下のコストを持つ」：直前に動かしたカードの枚数
@@ -2978,6 +2980,9 @@ function parseStatic(t: string): StaticAbility[] | null {
       { type: 'cannotEnter', who, ...(Object.keys(f2).length ? { filter: f2 } : {}) },
     ];
   }
+  if (/^相手(?:プレイヤー)?はコストを支払わずにクリーチャーを召喚したり呪文を唱えたりできない$/.test(t)) {
+    return [{ type: 'cannotSummon', who: 'opponent', freeOnly: true }, { type: 'cannotCast', who: 'opponent', freeOnly: true }];
+  }
   // 「誰もゼニスを召喚できない」「相手は光のクリーチャーを召喚できない」
   const noSummon = t.match(/^(誰も|相手は|自分は)、?(.+?)を召喚できない$/);
   if (noSummon) {
@@ -3995,7 +4000,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       continue;
     }
     // サイキック・スーパー・クリーチャーのルールの文（エンジンが処理する／能力ではない）
-    if (/^リンク解除$|^※覚醒リンクするために必要なカード/.test(t)) continue;
+    if (/^リンク解除$|^※覚醒リンクするために必要なカード|^【?サイキック・セル】?$/.test(t)) continue;
     if (t === '超魂X' && kind === 'creature') {
       soul = { keywords: {}, abilities: [], statics: [], replacements: [], manualLines: [], parsedLines: [] };
       result.parsedLines.push(line);

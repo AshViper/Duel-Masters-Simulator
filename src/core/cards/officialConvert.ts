@@ -155,6 +155,8 @@ export function convertOfficialCard(input: OfficialCardDetail): CardDefinition {
   const cellFace = typeLabel === 'ディメンジョン・セル' ? d.faces[2] : undefined;
   // サイキック・クリーチャー：2面目は覚醒・覚醒リンクした後のクリーチャー
   const psychicFace = !hyperFace && !forbiddenFace && /サイキック|ドラグハート|デュエルメイト/.test(typeLabel) && d.faces[1] && (d.faces[2] || /クリーチャー|ウエポン|クロスギア|サイキック・フィールド/.test(d.faces[1].type)) ? d.faces[1] : undefined;
+  // パラレル解除（《真羅万龍 リュウセイ・ザ・ファイナル》）：公式は3種の小さい面を並べて返すので、覚醒先は解除を持つ面
+  const backFace = psychicFace && (d.faces.find((f) => f.abilities.some((a) => a.startsWith('パラレル解除'))) ?? psychicFace);
   const sideOf = (f: NonNullable<typeof psychicFace>) => ({
     name: f.name,
     cost: parseNumber(f.cost) ?? 0,
@@ -165,7 +167,7 @@ export function convertOfficialCard(input: OfficialCardDetail): CardDefinition {
     typeLabel: f.type || 'サイキック・スーパー・クリーチャー',
   });
   const thirdFace = psychicFace && /ドラグハート/.test(typeLabel) ? d.faces[2] : undefined;
-  const psychic: PsychicSide | undefined = psychicFace ? { back: sideOf(psychicFace), ...(thirdFace ? { third: sideOf(thirdFace) } : {}) } : undefined;
+  const psychic: PsychicSide | undefined = backFace ? { back: sideOf(backFace), ...(thirdFace ? { third: sideOf(thirdFace) } : {}) } : undefined;
   const spellFace = hyperFace || forbiddenFace || psychicFace ? undefined : d.faces[1];
   const twinName = spellFace ? (splitTwinName(spellFace.name)?.[1] ?? spellFace.name) : '';
   const twinMissing = !!spellFace && !spellFace.cost && !spellFace.abilities.length;

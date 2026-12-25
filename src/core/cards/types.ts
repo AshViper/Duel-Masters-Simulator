@@ -498,6 +498,10 @@ export type Condition =
   | { type: 'enteredThisTurn'; who: 'self' | 'opponent' | 'any'; min: number }
   /** 自分がこのターンに、この種族のどれかを出した */
   | { type: 'enteredRaceThisTurn'; races: string[] }
+  /** このターン、両プレイヤー合わせて min 体以上、その種族のクリーチャーが出ていた */
+  | { type: 'enteredRaceCountThisTurn'; races: string[]; min: number }
+  /** 自分の山札の上から count 枚が、すべて条件に合う */
+  | { type: 'deckTopAll'; count: number; filter: CardFilter }
   /** このターンに、そのプレイヤーのクリーチャーがコストを支払わずに出ていた */
   | { type: 'enteredFreeThisTurn'; who: 'self' | 'opponent' }
   /** いまの攻撃が、このターン最初の攻撃（ターンプレイヤーのクリーチャーによる攻撃の1回目） */
@@ -1816,7 +1820,7 @@ export type StaticAbility = (
   /** 自分は、このクリーチャーよりパワーが小さいクリーチャーに攻撃されない（プレイヤーへの攻撃を防ぐ） */
   /** below: このパワー未満（省略時は発生源のパワー） */
   | { type: 'protectFromWeaker'; below?: number }
-  | { type: 'cannotSummon'; who: 'self' | 'opponent' | 'both'; filter?: CardFilter }
+  | { type: 'cannotSummon'; who: 'self' | 'opponent' | 'both'; filter?: CardFilter; /** コストを支払わずに召喚する時だけ */ freeOnly?: boolean }
   | { type: 'cannotCast'; who: 'self' | 'opponent' | 'both'; filter?: CardFilter; /** コストを支払わずに唱える時だけ */ freeOnly?: boolean; /** 唱える人の墓地にある、この条件に合うカードと同じ名前の呪文だけ */ namedInGrave?: CardFilter }
   /** カードをマナゾーンにタップして置く（「相手はカードをマナゾーンに置く時、タップして置く」） */
   | { type: 'manaEntersTapped'; who: 'self' | 'opponent' | 'both' }
@@ -2413,6 +2417,10 @@ export interface Keywords {
   sBackMulti?: boolean;
   /** バトル中だけパワーに加える */
   battlePower?: number;
+  /** 多色クリーチャーとのバトル中、パワーをこの倍にする */
+  battlePowerTimesVsMulti?: number;
+  /** 禁断解放した後、バトルゾーン・墓地・手札以外のゾーンにあれば墓地に置く */
+  onlyBattleGraveHand?: boolean;
   /** ハンティング：バトル中、自分のハンター1体につきパワー+1000 */
   hunting?: boolean;
   /** ササゲールN：ディスペクターを召喚する時、このクリーチャーを破壊してコストをN少なくしてもよい */

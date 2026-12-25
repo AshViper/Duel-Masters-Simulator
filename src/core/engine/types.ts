@@ -117,6 +117,8 @@ export interface CardInstance {
   third?: boolean;
   /** 禁断解放した（クリーチャーになった）禁断のカードがバトルゾーンを離れた（「バトルゾーン以外にあれば負ける」はこの時だけ。鼓動のまま離れても負けない） */
   forbiddenLeft?: boolean;
+  /** 直前にバトルゾーンを離れた時、禁断クリーチャーの面だった */
+  leftAsForbidden?: boolean;
   /** 最終禁断フィールドの四隅の封印（隅ごと。外れた隅は null） */
   cornerSeals?: (string | null)[];
   /** 禁断爆発したクリーチャーの禁断コアの残り枚数 */
