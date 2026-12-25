@@ -1,6 +1,6 @@
 ---
 tags: [codemap, generated]
-generated: 2026-12-24
+generated: 2026-12-25
 ---
 # src/ui/screens/Battle.tsx（1549行）
 

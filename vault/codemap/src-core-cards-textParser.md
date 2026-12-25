@@ -1,8 +1,8 @@
 ---
 tags: [codemap, generated]
-generated: 2026-12-24
+generated: 2026-12-25
 ---
-# src/core/cards/textParser.ts（5848行）
+# src/core/cards/textParser.ts（5870行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -60,33 +60,33 @@ generated: 2026-12-24
 - L3294 fn `parseZoneGate`
 - L3324 fn `parseGrantFrame`
 - L3340 **export** fn `splitAbilityLines`
-- L3420 fn `fixRaces`
-- L3448 fn `dropMisread`
-- L3459 fn `markFromGrave`
-- L3480 **export** fn `parseAbilityText`
-- L3526 fn `waveBodies`
-- L3534 fn `parseAbilityLines`
-- L3993 fn `parseOverloadBody`
-- L4013 fn `readByGrammar`
-- L4035 **export** type `ManualDiagnosis`
-- L4054 **export** fn `diagnoseManualLine`
-- L4085 fn `cardInfoOf`
-- L4090 fn `auditGrammar`
-- L4121 fn `mergeGrammar`
-- L4132 type `Snapshot`
-- L4133 fn `snapshot`
-- L4137 fn `restore`
-- L4150 fn `parseAwakenLink`
-- L4163 fn `splitCondition`
-- L4483 fn `parseLine`
-- L5364 fn `isUnsafe`
-- L5369 fn `selfKeywordStatic`
-- L5383 **export** fn `parseMark`
-- L5476 fn `parseAltPlay`
-- L5551 fn `evolveFilter`
-- L5580 fn `parseEvolveSpec`
-- L5634 fn `sClassZones`
-- L5650 fn `parseSwapCondition`
-- L5697 fn `parseReplacement`
-- L5831 **export** fn `explainManual`
+- L3423 fn `fixRaces`
+- L3451 fn `dropMisread`
+- L3462 fn `markFromGrave`
+- L3483 **export** fn `parseAbilityText`
+- L3529 fn `waveBodies`
+- L3537 fn `parseAbilityLines`
+- L4015 fn `parseOverloadBody`
+- L4035 fn `readByGrammar`
+- L4057 **export** type `ManualDiagnosis`
+- L4076 **export** fn `diagnoseManualLine`
+- L4107 fn `cardInfoOf`
+- L4112 fn `auditGrammar`
+- L4143 fn `mergeGrammar`
+- L4154 type `Snapshot`
+- L4155 fn `snapshot`
+- L4159 fn `restore`
+- L4172 fn `parseAwakenLink`
+- L4185 fn `splitCondition`
+- L4505 fn `parseLine`
+- L5386 fn `isUnsafe`
+- L5391 fn `selfKeywordStatic`
+- L5405 **export** fn `parseMark`
+- L5498 fn `parseAltPlay`
+- L5573 fn `evolveFilter`
+- L5602 fn `parseEvolveSpec`
+- L5656 fn `sClassZones`
+- L5672 fn `parseSwapCondition`
+- L5719 fn `parseReplacement`
+- L5853 **export** fn `explainManual`
 

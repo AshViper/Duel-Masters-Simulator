@@ -276,7 +276,7 @@ input.num { width: 56px; }
 
 .builder-body {
   flex: 1; min-height: 0; display: grid; gap: var(--panel-gap); padding-top: var(--panel-gap); padding-bottom: var(--panel-gap);
-  grid-template-columns: clamp(300px, 23vw, 440px) minmax(0, 1fr) clamp(250px, 18vw, 340px);
+  grid-template-columns: clamp(300px, 36vw, 760px) minmax(0, 1fr);
 }
 .builder-search, .builder-deck { display: flex; flex-direction: column; gap: 8px; overflow: hidden; transition: border-color var(--transition-fast), box-shadow var(--transition-fast); }
 .drop-on { border-color: var(--accent) !important; box-shadow: var(--shadow-panel), 0 0 0 1px var(--accent), 0 0 18px rgba(93, 217, 245, 0.3) !important; }
@@ -532,8 +532,11 @@ a.btn { display: inline-block; padding: 6px 12px; border: 1px solid var(--line);
 .official-picker { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; }
 .official-picker .grow { flex: 1; min-width: 0; }
 .official-picker .filter { flex: none; }
+.official-more summary { cursor: pointer; font-size: 12px; }
+.official-more .filter { margin-top: 6px; }
 .picker-grid { flex: 1; min-height: 0; grid-template-columns: repeat(auto-fill, minmax(clamp(80px, 5.4vw, 104px), 1fr)); overflow: auto; padding: 4px; align-content: start; grid-auto-rows: max-content; }
 .official-thumb.busy img { opacity: .4; }
+.official-thumb[aria-disabled=true] { opacity: .45; cursor: not-allowed; }
 .busy-badge { background: var(--gold); color: #111; }
 .issues .warning-summary { color: var(--gold); cursor: pointer; }
 

@@ -8,7 +8,7 @@ import { useApp } from '../../store/appStore';
 import { useBattle } from '../../store/battleStore';
 import { useOnline } from '../../store/onlineStore';
 import { Header } from '../components/AppShell';
-import { CardDetail, CardInfoPanel, Modal } from '../components/CardDetail';
+import { CardDetail, Modal } from '../components/CardDetail';
 import { CardFilter } from '../components/CardFilter';
 import { CardView, CIV_COLOR } from '../components/CardView';
 import { DeckTextImport } from '../components/DeckTextImport';
@@ -16,7 +16,7 @@ import { OfficialPicker } from '../components/OfficialPicker';
 import { ProxyPrintDialog } from '../components/ProxyPrintDialog';
 import { SleevePicker } from '../components/SleevePicker';
 
-// デッキ構築（design/app-ui.md）：検索｜デッキ40枚｜カード詳細 の3列。ページ全体はスクロールしない。
+// デッキ構築（design/app-ui.md）：検索｜デッキ40枚 の2列（カード詳細は右クリック）。ページ全体はスクロールしない。
 
 const DND_ADD = 'application/x-dm-add';
 const DND_REMOVE = 'application/x-dm-remove';
@@ -57,8 +57,6 @@ export function DeckBuilderScreen() {
   const original = decks.find((d) => d.id === editingDeckId);
   const [deck, setDeck] = useState<Deck | undefined>(original);
   const [q, setQ] = useState<CardQuery>({});
-  const [selected, setSelected] = useState<CardDefinition | null>(null);
-  const [hover, setHover] = useState<CardDefinition | null>(null);
   const [zoom, setZoom] = useState<CardDefinition | null>(null);
   const [saved, setSaved] = useState(true);
   const [source, setSource] = useState<'saved' | 'official'>('saved');
@@ -148,7 +146,6 @@ export function DeckBuilderScreen() {
   const civCount =CIVILIZATIONS.map((c) => ({ c, n: entries.filter((e) => e.card?.civilizations.includes(c)).reduce((s, e) => s + e.n, 0) })).filter((x) => x.n > 0);
   const curve = Array.from({ length: 8 }, (_, i) => entries.filter((e) => !e.card?.psychic && !isGrDef(e.card) && (i === 7 ? (e.card?.cost ?? 0) >= 7 : e.card?.cost === i)).reduce((s, e) => s + e.n, 0));
   const curveMax = Math.max(4, ...curve);
-  const info = hover ?? selected;
 
   // ドラッグ＆ドロップ（補助）：検索結果→デッキで追加、デッキ→検索側で1枚減らす
   const dragAdd = (id: string) => (e: DragEvent) => {
@@ -187,17 +184,15 @@ export function DeckBuilderScreen() {
           <CardView
             card={slot.card}
             size="sm"
-            selected={selected?.id === slot.id}
             onClick={() => remove(slot.id)}
             onContextMenu={(e) => {
               e.preventDefault();
               setZoom(slot.card!);
             }}
-            onHover={(on) => setHover(on ? slot.card! : null)}
             draggable
             onDragStart={dragRemove(slot.id)}
             badge={slot.k === 0 && isCover(slot.id) ? <span className="cover-badge" title="サムネイル">★</span> : undefined}
-            title={`${slot.card.name}（クリックで1枚減らす・右クリックで拡大）`}
+            title={`${slot.card.name}（クリックで1枚減らす・右クリックで詳細）`}
           />
         ) : (
           <button className="missing-card" onClick={() => remove(slot.id)} title="未登録のカード（クリックで外す）">
@@ -258,12 +253,12 @@ export function DeckBuilderScreen() {
             <button className={source === 'official' ? 'on' : ''} onClick={() => setSource('official')} data-testid="source-official">公式から探す</button>
           </div>
           {source === 'official' ? (
-            <OfficialPicker onPick={add} count={count} max={max} onDetail={(id) => registry[id] && setZoom(registry[id])} onHover={(id) => setHover(id ? registry[id] ?? null : null)} />
+            <OfficialPicker onPick={add} count={count} max={max} onDetail={(id) => registry[id] && setZoom(registry[id])} />
           ) : (
             <>
               <CardFilter q={q} onChange={setQ} cards={cards} full />
               <div className="result-count muted small">
-                {groups.length}種類　<span>クリックで追加・右クリックで拡大・デッキへドラッグでも追加</span>
+                {groups.length}種類　<span>クリックで追加・右クリックで詳細・デッキへドラッグでも追加</span>
               </div>
               {cards.length === 0 && (
                 <p className="muted small">
@@ -281,16 +276,11 @@ export function DeckBuilderScreen() {
                       <CardView
                         card={c}
                         size="sm"
-                        selected={selected?.id === c.id}
-                        onClick={() => {
-                          setSelected(c);
-                          add(c.id);
-                        }}
+                        onClick={() => add(c.id)}
                         onContextMenu={(e) => {
                           e.preventDefault();
                           setZoom(c);
                         }}
-                        onHover={(on) => setHover(on ? c : null)}
                         draggable={!full}
                         onDragStart={dragAdd(c.id)}
                         testId={`pool-${c.id}`}
@@ -306,7 +296,7 @@ export function DeckBuilderScreen() {
 
         <section className={'builder-deck panel' + (dropOver === 'deck' ? ' drop-on' : '')} {...dropZone('deck', DND_ADD, add)}>
           <div className="panel-title">
-            DECK<span>メイン {total}枚・クリックで1枚減らす・右クリックで拡大</span>
+            DECK<span>メイン {total}枚・クリックで1枚減らす・右クリックで詳細</span>
           </div>
           <div className="deck-area" ref={layout.ref}>
             <div className="deck-grid-auto" data-testid="deck-grid" style={{ gridTemplateColumns: `repeat(${layout.cols}, ${layout.w}px)`, gap: GAP }}>
@@ -374,21 +364,6 @@ export function DeckBuilderScreen() {
             </ul>
           )}
         </section>
-
-        <CardInfoPanel
-          card={info}
-          hint={<p>カードにマウスを乗せると詳細が出ます。<br />検索結果をクリックで追加、デッキのカードをクリックで1枚減らします。</p>}
-          actions={
-            info && (
-              <>
-                <button className="primary" onClick={() => add(info.id)} disabled={count(info.id) >= max(info.id)}>＋ デッキに追加</button>
-                <button onClick={() => remove(info.id)} disabled={!deck.cards[info.id]}>－ 1枚減らす</button>
-                {coverButton(info.id)}
-                <span className="muted small">{count(info.id)}/{maxLabel(info.id)}枚</span>
-              </>
-            )
-          }
-        />
       </div>
       {sleeveOpen && (
         <Modal onClose={() => setSleeveOpen(false)}>
@@ -426,9 +401,10 @@ export function DeckBuilderScreen() {
           onClose={() => setZoom(null)}
           actions={
             <>
-              <button className="primary" onClick={() => add(zoom.id)}>デッキに追加</button>
-              <button onClick={() => remove(zoom.id)}>1枚減らす</button>
+              <button className="primary" onClick={() => add(zoom.id)} disabled={count(zoom.id) >= max(zoom.id)}>デッキに追加</button>
+              <button onClick={() => remove(zoom.id)} disabled={!deck.cards[zoom.id]}>1枚減らす</button>
               {coverButton(zoom.id)}
+              <span className="muted small">{count(zoom.id)}/{maxLabel(zoom.id)}枚</span>
             </>
           }
         />

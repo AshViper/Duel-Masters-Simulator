@@ -157,7 +157,7 @@ export function CardDetail({ card, onClose, actions }: { card: CardDefinition; o
   );
 }
 
-/** 画面の右に常に置くカード詳細のパネル（デッキ構築・図鑑） */
+/** 画面の右に常に置くカード詳細のパネル（図鑑） */
 export function CardInfoPanel({ card, actions, hint }: { card: CardDefinition | null; actions?: ReactNode; hint?: ReactNode }) {
   return (
     <aside className="info-panel panel" data-testid="card-info">
