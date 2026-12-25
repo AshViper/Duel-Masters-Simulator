@@ -7377,8 +7377,9 @@ export class Ctx {
           }
           out = r.selected?.[0] && creatures.includes(r.selected[0]) ? r.selected[0] : creatures[0];
         }
-        for (const x of hits) if (x !== out) this.moveCard(x, 'hand');
-        const tasks = out ? this.effectTasks(controller, source, [{ type: 'move' as const, target: { owner: 'self' as const, zone: 'deck' as const, count: 'all' as const, iids: [out] }, to: 'battle' as const }]) : [];
+        const toBattle = e.to === 'battle' ? hits : out ? [out] : [];
+        for (const x of hits) if (!toBattle.includes(x)) this.moveCard(x, 'hand');
+        const tasks = toBattle.length ? this.effectTasks(controller, source, [{ type: 'move' as const, target: { owner: 'self' as const, zone: 'deck' as const, count: 'all' as const, iids: toBattle }, to: 'battle' as const }]) : [];
         if (others.length) tasks.push(...this.effectTasks(controller, source, [{ type: 'buryOrdered' as const, iids: others, deckToo: true }]));
         tasks.push(...this.effectTasks(controller, source, allThen));
         this.insertFront(...tasks);
@@ -10387,7 +10388,7 @@ export class Ctx {
       this.log(`${this.name(iid)} は${ZONE_LABEL[to]}に置けない`, inst.owner);
       return;
     }
-    if (to === 'shield' && from !== 'shield' && activeStatics(s, this.reg).some((a) => a.static.type === 'noShieldEntry')) return;
+    if (to === 'shield' && from !== 'shield' && activeStatics(s, this.reg).some((a) => a.static.type === 'noShieldEntry' && (!a.static.who || a.controller !== s.cards[iid].owner))) return;
     if (to === 'shield' && from === 'battle' && isCreatureType(def(s, this.reg, iid).type) && activeStatics(s, this.reg).some((a) => a.static.type === 'noCreatureToShield')) return;
     if (from === 'shield' && to !== 'shield' && this.shieldStays(iid)) return;
     if (from === 'mana' && to === 'graveyard' && this.acting !== undefined && this.acting !== inst.owner && activeStatics(s, this.reg).some((a) => a.static.type === 'manaStays' && a.controller === inst.owner)) return;
