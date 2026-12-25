@@ -85,7 +85,7 @@ export const REST_R01: LineDefs = {
   'このターン、バトルゾーンにある自分の闇または自然のクリーチャー１体のパワーは+2000され、「W・ブレイカー」を得る。': cast(pickOwn({ anyOf: [{ civilization: 'darkness' }, { civilization: 'nature' }] }), power(2000), give({ breaker: 2 })),
   'このクリーチャーをバトルゾーンに出した時、相手は自身の手札から２枚カードを選び、すべてのプレイヤーに見せる。そのうちの１枚を選び、相手に捨てさせる。': enter(
     { type: 'choose', target: { owner: 'opponent', zone: 'hand', count: 2, chooser: 'opponent' }, reveal: true },
-    mv({ owner: 'opponent', zone: 'hand', count: 1, ref: 'chosen' }, 'graveyard'),
+    mv({ owner: 'opponent', zone: 'hand', count: 1, ref: 'chosen', refPick: true }, 'graveyard'),
   ),
   'バトルゾーンに相手の「ブロッカー」を持つクリーチャーがあれば、このクリーチャーを召喚するコストは最大３少なくなる。ただしコストは１より少なくならない)': statics({
     type: 'costMod',

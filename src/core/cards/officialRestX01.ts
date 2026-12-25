@@ -22,10 +22,10 @@ export const REST_X01: LineDefs = {
   'このクリーチャーが攻撃する時、相手のマナゾーンからカードを最大２枚選んでもよい。相手はそれを自身の墓地に置く。': on({ when: 'onAttack', effects: [mv({ owner: 'opponent', zone: 'mana', count: 2, upTo: true }, 'graveyard')] }),
   'バトルゾーンにある相手のクリーチャーを２体選ぶ。相手はその中から１体選んで自身の手札に加え、もう１体を破壊する。その後、自分は相手のマナゾーンからカードを２枚選ぶ。相手はその中から１枚選んで自身の手札に戻し、もう１枚を墓地に置く。': cast(
     { type: 'choose', target: foe(2, creature) },
-    { type: 'move', target: chosen('battle', 1, { chooser: 'opponent' }), to: 'hand', keepChosen: true },
+    { type: 'move', target: chosen('battle', 1, { chooser: 'opponent', refPick: true }), to: 'hand', keepChosen: true },
     { type: 'destroy', target: chosen('battle'), keepChosen: true },
     { type: 'choose', target: { owner: 'opponent', zone: 'mana', count: 2 } },
-    { type: 'move', target: chosen('mana', 1, { chooser: 'opponent' }), to: 'hand', keepChosen: true },
+    { type: 'move', target: chosen('mana', 1, { chooser: 'opponent', refPick: true }), to: 'hand', keepChosen: true },
     mv(chosen('mana'), 'graveyard'),
   ),
   '{l} このクリーチャーがバトルゾーンを離れる時、バトルゾーンから離れるかわりにとどまる。': { replacements: [{ event: 'leaveBattle', subject: 'self', instead: 'stay', condition: { type: 'shieldForce' } }] },

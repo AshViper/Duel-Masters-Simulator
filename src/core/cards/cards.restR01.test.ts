@@ -24,6 +24,8 @@ const T = {
   charge: c('ちゃーじ', ['スペース・チャージ：水（自分のマナゾーンに水のカードが置かれた時、このクリーチャーの q 能力を使ってもよい）', 'q カードを１枚引く。'], { civ: '水' }),
   stay: c('とどまる', 'このクリーチャーがバトルに負けて破壊される時、墓地に置くかわりにバトルゾーンにとどまる。', { power: '1000' }),
   hand: c('てふだ', '自分のクリーチャーがバトルに勝った時、このクリーチャーを自分の手札からバトルゾーンに出してもよい。'),
+  alex: c('あれく', '相手のクリーチャーが攻撃する時、自分の山札の上から１枚目を墓地に置く。それが火のカードであれば、パワー4000以下の相手のクリーチャーを１体破壊する。水のカードであれば、カードを１枚引いてもよい。'),
+  split: spell('わける', 'バトルゾーンにある相手のクリーチャーを２体選ぶ。相手はその中から１体選んで自身の手札に加え、もう１体を破壊する。その後、自分は相手のマナゾーンからカードを２枚選ぶ。相手はその中から１枚選んで自身の手札に戻し、もう１枚を墓地に置く。'),
   kill: spell('はかい', '自分のクリーチャーを１体選び、破壊する。'),
 };
 const reg = buildRegistry([...SAMPLE_CARDS, ...Object.values(T)]);
@@ -80,7 +82,7 @@ describe('DMR の手動だった文', () => {
     for (const [card, drawn] of [[T.water, 1], [T.fire, 0]] as const) {
       const s0 = newGame();
       put(s0, 0, T.charge.id, 'battle');
-      s0.phase = 'mana';
+      s0.phase = 'charge';
       const x = put(s0, 0, card.id, 'hand');
       const s = settle(act(s0, { type: 'CHARGE_MANA', player: 0, iid: x }));
       expect(s.players[0].zones.hand.length).toBe(drawn);
@@ -103,5 +105,24 @@ describe('DMR の手動だった文', () => {
     const foe = put(s0, 1, T.body.id, 'battle');
     s0.cards[foe].tapped = true;
     expect(attack(s0, a, foe).cards[inHand].zone).toBe('battle');
+  });
+  it('山札の上を墓地に置き、そのカードの文明で効果が決まる', () => {
+    const s0 = newGame();
+    s0.activePlayer = 1;
+    put(s0, 0, T.alex.id, 'battle');
+    const top = put(s0, 0, T.fire.id, 'deck');
+    const foe = put(s0, 1, T.body.id, 'battle');
+    const s = settle(act(s0, { type: 'ATTACK', player: 1, attacker: foe, target: { kind: 'player' } }));
+    expect(s.cards[top].zone).toBe('graveyard');
+    expect(s.cards[foe].zone).toBe('graveyard');
+  });
+  it('選んだ2つを、手札と破壊／手札と墓地に分ける', () => {
+    const s0 = newGame();
+    for (let i = 0; i < 3; i++) s0.cards[put(s0, 0, T.mana.id, 'mana')].tapped = false;
+    const foes = [put(s0, 1, T.body.id, 'battle'), put(s0, 1, T.big.id, 'battle')];
+    const manas = [put(s0, 1, T.water.id, 'mana'), put(s0, 1, T.fire.id, 'mana')];
+    const s = settle(act(s0, { type: 'PLAY_CARD', player: 0, iid: put(s0, 0, T.split.id, 'hand') }));
+    expect(foes.map((x) => s.cards[x].zone).sort()).toEqual(['graveyard', 'hand']);
+    expect(manas.map((x) => s.cards[x].zone).sort()).toEqual(['graveyard', 'hand']);
   });
 });
