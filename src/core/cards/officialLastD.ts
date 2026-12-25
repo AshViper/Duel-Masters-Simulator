@@ -58,11 +58,6 @@ const RAW: Record<string, LineDef | (() => LineDef)> = {
     { type: 'choose', target: mine('battle', 1, creature) },
     { type: 'downByChosenCards', amount: 2000 },
   ),
-  '他のクリーチャーをすべて破壊する。自分のシールドを1枚選び、その後、このクリーチャーは自分の残りのシールドをすべてブレイクする。相手のシールドを1枚選び、その後、このクリーチャーは相手の残りのシールドをすべてブレイクする。': enter(
-    { type: 'destroy', target: { owner: 'any', zone: 'battle', count: 'all', filter: { ...creature, excludeSelf: true } } },
-    { type: 'breakAllButOne', side: 'self' },
-    { type: 'breakAllButOne', side: 'opponent' },
-  ),
   'カードを3枚引く。その後、相手は自身のシールドを3枚まで選び、持ち主の手札に加えてもよい。こうして相手が手札に加えたシールド1枚につき、自分の手札を1枚、山札の一番下に置く。': cast(
     { type: 'draw', count: 3 },
     { type: 'opponentMay', noAsk: true, effects: [{ type: 'move', target: { owner: 'self', zone: 'shield', count: 3, upTo: true }, to: 'hand' }] },
