@@ -63,7 +63,6 @@ export const REST_X01: LineDefs = {
     condition: { type: 'not', condition: { type: 'entry', self: true, summoned: true } },
     effects: [{ type: 'selfAction', action: 'deckBottom' }, { type: 'shuffleDeck' }],
   }),
-  'G(ギャラクシー)・ブレイカー': { keywords: { gBreaker: true } },
   'このクリーチャーがバトルゾーンを離れる時、かわりに光のクリーチャーを１体、自分の手札から捨ててもよい。': { replacements: [{ event: 'leaveBattle', subject: 'self', instead: 'payCards', pay: { from: 'hand', count: 1, filter: { ...creature, civilization: 'light' }, to: 'graveyard' } }] },
   '相手の呪文の効果または相手のクリーチャーの能力によって、このクリーチャーが自分の手札から捨てられる時、墓地に置くかわりにバトルゾーンに置いてもよい。': { keywords: { discardToBattle: 'may', discardToBattleCause: 'opponentEffect' } },
   '自分のターンの終わりに、そのターン、このクリーチャーがシールドをブレイクしていた場合、このクリーチャーを手札に戻す。': on({ when: 'onTurnEnd', who: 'self', condition: { type: 'brokeShieldThisTurn' }, effects: [{ type: 'selfAction', action: 'toHand' }] }),
