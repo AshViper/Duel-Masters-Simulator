@@ -3574,6 +3574,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
   let drive = false;
   let oldDrive: { amounts: (readonly [string, number])[]; key: string } | null = null;
   let pendingDrive: { amount: number; civs: Civilization[]; key: string } | null = null;
+  let creatureDrive: { amount: number; civs: Civilization[] } | null = null;
   // 「（このクリーチャー／これをクロスしたクリーチャー）で攻撃するかわりに、タップして次の能力を使ってもよい」：次の行がその能力
   let chargeCivs: string | null = null;
   let pendingTap: { viaEquip: boolean; key: string; lendTo?: CardFilter; mana?: number } | null = null;
@@ -3756,6 +3757,17 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       pendingTap = { viaEquip: false, key: rawLine, lendTo: { civilization: CIV[lendM[1] === '自' ? '自然' : lendM[1]] } };
       continue;
     }
+    // クリーチャーの同じ見出し：次の行が出た時の能力だけなら、召喚で追加の支払いをした時に限る
+    if (creatureDrive) {
+      const d: { amount: number; civs: Civilization[] } = creatureDrive;
+      creatureDrive = null;
+      const body = parseAbilityText(rawLine, kind);
+      if (body.abilities.length && !body.manualLines.length && !body.statics.length && body.abilities.every((a) => a.when === 'onSummon' && !a.condition)) {
+        result.abilities.push(...body.abilities.map((a) => ({ ...a, condition: { type: 'entry' as const, self: true, summoned: true }, effects: [{ type: 'optional' as const, effects: [{ type: 'payMana' as const, amount: d.amount, civs: d.civs, then: a.effects }] }] })));
+        result.parsedLines.push(rawLine);
+        continue;
+      }
+    }
     // 呪文の O・ドライブ「O・ドライブ - 闇x1 と火x1:(…)」：次の行は、追加で支払った時だけ
     const spellDrive = kind === 'spell' && nfkc.match(/^O・ドライブ\s*-\s*((?:[光水闇火]|自然)x\d+(?:\s*と\s*(?:[光水闇火]|自然)x\d+)*)\s*:/);
     if (spellDrive) {
@@ -3802,6 +3814,8 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
     // shortcut: 支払いは召喚時でなく誘発した時に行う（バズレンダと同じ）。支払いの画面を分けるなら召喚の操作に足す
     if (kind === 'creature' && /^O・ドライブ/.test(nfkc)) {
       drive = true;
+      const head = [...(nfkc.match(/^O・ドライブ\s*-\s*((?:[光水闇火]|自然)x\d+(?:\s*と\s*(?:[光水闇火]|自然)x\d+)*)\s*:/)?.[1] ?? '').matchAll(/([光水闇火]|自然)x(\d+)/g)];
+      if (head.length) creatureDrive = { amount: head.reduce((a, m) => a + Number(m[2]), 0), civs: head.map((m) => CIV[m[1]]) };
       result.parsedLines.push(rawLine);
       continue;
     }

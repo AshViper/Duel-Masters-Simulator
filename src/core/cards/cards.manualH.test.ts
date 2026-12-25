@@ -88,6 +88,11 @@ describe('H担当：公式の文の自動処理', () => {
     for (const card of ALL) expect([card.name, manualLines(card)]).toEqual([card.name, []]);
   });
 
+  it('エシャロット：O・ドライブの追加支払いをした時だけ', () => {
+    const card = c('剛勇霊騎エシャロット', ['O・ドライブ - 光x１ と自然x１:(このクリーチャーを召喚する時、自分のマナゾーンでさらに光１枚と自然１枚をタップしてもよい。そうした場合、次の能力を得る)', 'このターン、自分のカードを手札またはバトルゾーンから墓地に置く時、墓地に置くかわりにマナゾーンに置いてもよい。']);
+    expect(card.abilities?.[0]).toMatchObject({ condition: { type: 'entry', summoned: true }, effects: [{ type: 'optional', effects: [{ type: 'payMana', amount: 2, civs: ['light', 'nature'] }] }] });
+  });
+
   const ward = (s: GameState) => s.turnStatics.push({ controller: 0, source: put(s, 0, grunt.id, 'battle'), static: { type: 'graveToMana', optional: true }, turn: s.turn } as never);
   it('エシャロット：選べばマナゾーン、断れば墓地', () => {
     for (const yes of [true, false]) {
