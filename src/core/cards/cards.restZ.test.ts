@@ -18,6 +18,8 @@ const { T, put, cast, setup, attack } = harness({
   reactor: c('りあく', [L('上から２枚目に置く')]),
   storm: spell('すとーむ', L('表向きのまま山札の上に')),
   wed: c('うぇでぃんぐ', [L('合計４枚選び')]),
+  knight: spell('ざんじばる', ['k相手のクリーチャーを１体選ぶ。このターン、そのクリーチャーのパワーを－2000する。', 'ナイト・マジック（バトルゾーンに自分のナイトがあれば、この呪文の k能力をもう一度使ってもよい）']),
+  mu: c('むー', ['W・ブレイカーoS このクリーチャーがバトルゾーンに出た時、相手のクリーチャーを１体選び、手札に戻す。', 'サバイバー（自分のサバイバーはすべて、上のoS 能力を持つ）'], { race: 'サバイバー' }),
   zen: c('ぜにす', [], { race: 'ゼニス', cost: '11' }),
 });
 
@@ -75,5 +77,13 @@ describe('officialRestZ', () => {
     for (let i = 0; i < 4; i++) put(s, 1, T.small.id, 'battle');
     const r = cast(s, T.wed.id);
     expect(r.players[1].zones.shield.length).toBe(4);
+  });
+  it('行頭のkを読み飛ばす・行の途中のoSで行を分ける', () => {
+    const s = setup();
+    const a = put(s, 1, T.small.id, 'battle');
+    expect(cast(s, T.knight.id).cards[a].zone).toBe('battle');
+    const t = setup();
+    const b = put(t, 1, T.big.id, 'battle');
+    expect(cast(t, T.mu.id).cards[b].zone).toBe('hand');
   });
 });

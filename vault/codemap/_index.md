@@ -112,7 +112,7 @@ generated: 2026-12-25
 | `src/core/cards/cards.restY7.test.ts` | 42 | DMR-12・DMR-11 |  |
 | `src/core/cards/cards.restY8.test.ts` | 64 | DMX-15・DMR-10 |  |
 | `src/core/cards/cards.restY9.test.ts` | 55 | DMR-09・DMX-14 |  |
-| `src/core/cards/cards.restZ.test.ts` | 56 | officialRestZ |  |
+| `src/core/cards/cards.restZ.test.ts` | 90 | officialRestZ |  |
 | `src/core/cards/cards.ruling.test.ts` | 15 | 各ターンに一度（公式Q&A 44212：使わなければ次の機会に使える） |  |
 | `src/core/cards/cards.sample10.test.ts` | 308 | 例文10の読み取り / 例文10の動作 | [[codemap/src-core-cards-cards.sample10.test\|地図]] |
 | `src/core/cards/cards.sample11.test.ts` | 303 | 例文11の読み取り / 例文11の動作 | [[codemap/src-core-cards-cards.sample11.test\|地図]] |
@@ -206,10 +206,10 @@ generated: 2026-12-25
 | `src/core/cards/officialRestX.ts` | 775 | DMX・DMR（2011〜2017年の商品）で手動が残っていた公式カードの文。 | [[codemap/src-core-cards-officialRestX\|地図]] |
 | `src/core/cards/officialRestX01.ts` | 107 | DMX-01〜10（2011〜2013年の商品）で手動が残っていた公式カードの文。BUILT_IN_LINE_DEFS に混ぜる。 |  |
 | `src/core/cards/officialRestY.ts` | 1024 | 公式カードの1文ごとの定義（DMX-22・DMR-19 より古い商品）。共通の部品は officialRestX.ts | [[codemap/src-core-cards-officialRestY\|地図]] |
-| `src/core/cards/officialRestZ.ts` | 49 | 古い商品に残った手動の文（今ある部品で書けるもの） |  |
+| `src/core/cards/officialRestZ.ts` | 116 | 古い商品に残った手動の文（今ある部品で書けるもの） |  |
 | `src/core/cards/officialRestate.ts` | 102 | 公式の文のうち、言い回しだけが違うものを、すでに読める文に言い換える表（1行まるごと。textParser の parseAbilityText が、読めない行だけに使う） |  |
 | `src/core/cards/registry.ts` | 93 | カードIDからカード定義を引く辞書。エンジン・UI 共通で使う。 |  |
-| `src/core/cards/textParser.ts` | 5912 | 公式カードの能力テキスト（日本語）を、エンジンが処理できる効果定義に変換する。 | [[codemap/src-core-cards-textParser\|地図]] |
+| `src/core/cards/textParser.ts` | 5920 | 公式カードの能力テキスト（日本語）を、エンジンが処理できる効果定義に変換する。 | [[codemap/src-core-cards-textParser\|地図]] |
 | `src/core/cards/types.ts` | 2930 | カードの基本情報（カードデータ）の型定義。 | [[codemap/src-core-cards-types\|地図]] |
 | `src/core/deck/deckShare.test.ts` | 35 | デッキの URL 共有 |  |
 | `src/core/deck/deckShare.ts` | 75 | デッキ構成を URL で共有する。deckToText のテキストを URL のハッシュ（#deck=…）に入れる。 |  |

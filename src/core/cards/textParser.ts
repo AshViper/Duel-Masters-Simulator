@@ -3337,7 +3337,7 @@ function parseZoneGate(t: string): ZoneGate | null {
  */
 function parseGrantFrame(line: string): { condition: Condition; label: string } | null {
   const raw = line.normalize('NFKC').replace(/[\s　]+/g, '');
-  const m = raw.match(/^([^()。、:]{2,20})\((.+?)、?(?:(?:このクリーチャー|この呪文)(?:は次の.?能力を得る|に次の.?能力を与える)|以下の能力が与えられる)\)$/);
+  const m = raw.match(/^([^()。、:]{2,20})\((.+?)、?(?:(?:このクリーチャー|この呪文)(?:は次の.?能力を得る|に次の(?:\{[a-zA-Z]+\}|.)?能力を与える)|以下の能力が与えられる)\)$/);
   const fort = raw.match(/^フォートE:([^()]+?)(?:\(このクリーチャー(?:をバトルゾーンに出した|が出た)時、.*)?$/);
   if (fort) return { condition: { type: 'paidWithRace', race: fort[1] }, label: 'フォートE' };
   if (!m) return null;
@@ -3508,6 +3508,9 @@ export function parseAbilityText(text: string, kind: 'creature' | 'spell' | 'oth
   // ただし行まるごとの定義があれば分けない
   text = text.split('\n').map((l) => (!/能力を(?:得る|与える)）[^\n]/.test(l) || findLineDef(l, [], kind) ? l : l.replace(/(次の *\{?([a-zA-Z]+)\}? *能力を(?:得る|与える)）)([^\n]+)/g, (_all, head: string, icon: string, tail: string) => head + tail.replace(new RegExp(`[ 　]*(?=\\{?(?:${icon}|l)\\}?[ 　]*[^\\x00-\\x7F])`, 'g'), '\n')))).join('\n');
   text = text.replace(/[ 　]+(?=サバイバー（このクリーチャーが)/g, '\n');
+  // アイコン文字が行の区切りを兼ねる（「W・ブレイカーoS このクリーチャー〜」）。ナイト・マジックの呪文の行頭の「k」は読み飛ばす
+  text = text.replace(/(?<=[。ー)）])[ 　]*(?=oS[ 　]*[^\x00-\x7F])/g, '\n');
+  if (/ナイト・マジック/.test(text)) text = text.replace(/^k[ 　]*(?=[^\x00-\x7F])/gm, '');
   // 「「サイバー」と種族にあるクリーチャー」＝種族にサイバーとあるクリーチャー
   text = text.replace(/「サイバー」と種族にあるクリーチャー/g, 'サイバー');
   // ◇能力：「このクリーチャーの◇能力を使う」の所に、◇の行の本文を入れて読む
@@ -4061,7 +4064,12 @@ function parseOverloadBody(body: string, options: string[]): EffectDef[] | null 
   if (lineDef?.abilities) tmp.abilities = lineDef.abilities;
   else if (!parseLine(line, options, 'creature', tmp) || JSON.stringify(tmp.abilities).includes('"type":"manual"')) {
     const g = readByGrammar(line, options, 'creature');
-    if (!g) return null;
+    if (!g) {
+      // 文が複数ある本文は、呪文の文章として読んで効果をつなげる
+      const p = parseAbilityText(body, 'spell');
+      const plain = !p.manualLines.length && !p.statics.length && !p.replacements.length && !Object.keys(p.keywords).length && p.abilities.length && p.abilities.every((a) => a.when === 'onCast' && !a.condition && !a.optional);
+      return plain && !JSON.stringify(p.abilities).includes('"type":"manual"') ? p.abilities.flatMap((a) => a.effects) : null;
+    }
     tmp = { keywords: {}, abilities: [], statics: [], replacements: [], manualLines: [], parsedLines: [] };
     mergeGrammar(tmp, g);
   }

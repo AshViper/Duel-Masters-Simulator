@@ -1,8 +1,9 @@
-import { statics, on, cast, may, when, one, that, count, creature, foe, mine, mv } from './officialRestX';
+import { statics, on, enter, cast, may, when, one, that, count, creature, foe, mine, mv } from './officialRestX';
 import type { LineDefs } from './lineDefs';
 import type { CardFilter, EffectDef, TriggeredAbility } from './types';
 
 /** 古い商品に残った手動の文（今ある部品で書けるもの） */
+const birdOrDragon: CardFilter = { ...creature, races: ['ファイアー・バード', 'ドラゴン'] };
 const zenith: CardFilter = { ...creature, race: 'ゼニス' };
 /** 「シャッフルして上の1枚を表向き。hit なら召喚してもよい。それ以外なら other へ」 */
 const shuffleReveal = (hit: CardFilter, other: EffectDef): EffectDef[] => [
@@ -90,6 +91,25 @@ export const REST_Z: LineDefs = {
         ['呪文を唱える', [{ type: 'choose', target: mine('deck', 1, { cardType: 'spell', maxCost: 4 }, { upTo: true }) }, { type: 'shuffleDeck' }, { type: 'playFree', target: { owner: 'self', zone: 'deck', count: 'all', ref: 'chosen', anyZone: true } }]],
         ['クロスギアを出す', [mv(mine('deck', 1, { typeLabelIncludes: 'クロスギア', maxCost: 4 }, { upTo: true }), 'battle'), { type: 'shuffleDeck' }]],
       ),
+    ],
+  }),
+  // スペース・チャージの本文（q）は「このクリーチャーが出た時、」を付けた形で引かれる
+  'このクリーチャーが出た時、このターン、バトルゾーンにある自分のクリーチャー１体のパワーは+5000され、シールドをさらにもう１枚ブレイクする。このターン、そのクリーチャーが攻撃する時、自分の山札の上から１枚目をマナゾーンに置く。': enter(
+    { type: 'choose', target: mine('battle', 1, creature) },
+    { type: 'powerMod', target: that('battle'), amount: 5000 },
+    { type: 'grantKeyword', target: that('battle'), keywords: { extraBreak: 1 } },
+    { type: 'turnStatic', static: { type: 'turnGrant', appliesTo: { owner: 'self' }, chosenOnly: true, abilities: [{ when: 'onAttack', effects: [{ type: 'deckTopTo', count: 1, to: 'mana' }] }] } },
+  ),
+  'このクリーチャーが出た時、相手のシールドをひとつ選んで見る。相手の山札の上から１枚目を裏向きのまま、そのシールドの下に置かせてもよい。そうした場合、相手は、選んで見たカードを自身の山札の一番下に置く。': enter(
+    { type: 'choose', target: { owner: 'opponent', zone: 'shield', count: 1 }, reveal: true },
+    // shortcut: 下に重ねる代わりに、見たシールドを山札の下に置いてから新しいシールドを足す（枚数と中身の結果は同じ）
+    may(mv(that('shield'), 'deckBottom'), { type: 'deckTopTo', count: 1, to: 'shield', who: 'opponent' }),
+  ),
+  't 自分のファイアー・バード・クリーチャーまたはドラゴン・クリーチャーを１体破壊する。そのクリーチャーよりコストが最大１大きい、ファイアー・バード・クリーチャーまたはドラゴン・クリーチャーを１体、自分の手札から出してもよい。': on({
+    when: 'onTapAbility',
+    effects: [
+      { type: 'destroy', target: mine('battle', 1, birdOrDragon) },
+      mv({ ...mine('hand', 1, birdOrDragon), upTo: true, maxCostOfChosen: true, chosenCostPlus: 1 }, 'battle'),
     ],
   }),
 };
