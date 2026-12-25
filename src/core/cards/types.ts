@@ -40,7 +40,7 @@ export const SUPPORT_LABEL: Record<SupportLevel, string> = {
 
 /** 実物（未開封パック・本・体の動き・会場）がないと解決できない文。手動には数えない */
 export const isRealWorldText = (text: string): boolean =>
-  /未開封|sealed Duel Masters|叫びながら|」と叫んで|頭の上|この会場にいる|DUEL MASTERS CARD CHRONICLE/.test(text);
+  /未開封|sealed Duel Masters|叫びながら|」と叫んで|頭の上|この会場にいる|DUEL MASTERS CARD CHRONICLE|自分の孫/.test(text);
 
 /** 手動の印が要るカードか（実物だけが残るカードは手動ではない） */
 export const needsManual = (c: { support: SupportLevel }): boolean => c.support === 'partial' || c.support === 'manual';
