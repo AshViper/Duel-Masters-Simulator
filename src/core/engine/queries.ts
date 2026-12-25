@@ -666,6 +666,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   }
   if (f.victoryIcon && d.rarity !== 'VIC' && d.rarity !== 'WVC') return false;
   if (f.multicolor && civs.length < 2) return false;
+  if (f.multicolor === false && civs.length > 1) return false;
   // NEO進化・G-NEO進化で重ねたクリーチャーも進化クリーチャー
   if (f.evolution && d.type !== 'evolution' && !(inst.zone === 'battle' && inst.under.length > 0)) return false;
   if (f.nameIncludes && ![d.name, ...(d.extraNames ?? [])].some((x) => x.replace(/\s/g, '').includes(f.nameIncludes!.replace(/\s/g, '')))) return false;
@@ -762,6 +763,7 @@ export function matchFace(face: PlayFace, d: CardDefinition, f: CardFilter | und
   if (f.hyperForm && !d.hyperForm) return false;
   if (f.twinpact && !d.twin) return false;
   if (f.multicolor && face.civilizations.length < 2) return false;
+  if (f.multicolor === false && face.civilizations.length > 1) return false;
   if (f.nameIncludes && !face.name.replace(/\s/g, '').includes(f.nameIncludes.replace(/\s/g, ''))) return false;
   if (f.nameEquals !== undefined && face.name.replace(/\s/g, '') !== f.nameEquals.replace(/\s/g, '')) return false;
   if (f.typeLabelIncludes && (face.side === 'twin' || !(d.typeLabel ?? '').includes(f.typeLabelIncludes))) return false;
@@ -1070,6 +1072,7 @@ export function isUntargetable(state: GameState, reg: CardRegistry, iid: string,
   if (creatureCost !== undefined && kw.untargetableByCreatureCost !== undefined && creatureCost <= kw.untargetableByCreatureCost) return true;
   // 「各ターン、はじめて相手が使ったカードの効果で選べない」。shortcut: 同じカードが離れて使わずに出直しても同じカード扱い
   if (kw.untargetableByFirstUsed && bySource && state.usedThisTurn?.includes(`first:${other(inst.owner)}:${bySource}`)) return true;
+  if (kw.untargetableBySource && bySource && matchFilter(state, reg, bySource, kw.untargetableBySource, iid)) return true;
   if (inst.equippedTo && keywords(state, reg, inst.equippedTo).gearsUntargetable) return true;
   return !!kw.untargetable || (!!kw.justDiver && justDiving(state, inst));
 }
@@ -2046,6 +2049,8 @@ function slotsMatch(state: GameState, reg: CardRegistry, sources: string[], slot
   return sources.some((x) => matchFilter(state, reg, x, slots[0], self, true) && slotsMatch(state, reg, sources.filter((y) => y !== x), slots.slice(1), self));
 }
 
+const coversCivs = (state: GameState, reg: CardRegistry, sources: string[], civs: CardDefinition['civilizations']) => civs.every((c) => sources.some((x) => def(state, reg, x).civilizations.includes(c)));
+
 /** 選んだ進化元が、進化の指定に合っているか */
 export function validEvolveSources(state: GameState, reg: CardRegistry, player: PlayerId, iid: string, sources: string[]): boolean {
   const spec = multiEvolveSpec(def(state, reg, iid));
@@ -2055,6 +2060,7 @@ export function validEvolveSources(state: GameState, reg: CardRegistry, player: 
   if (spec.slots) return sources.length === spec.slots.length && slotsMatch(state, reg, sources, spec.slots, iid);
   if (spec.eachZone) return sources.length === spec.zones.length && spec.zones.every((z) => sources.filter((x) => state.cards[x].zone === z).length === 1);
   if (spec.minCostTotal && sources.reduce((a, x) => a + def(state, reg, x).cost, 0) < spec.minCostTotal) return false;
+  if (spec.allCivs && !coversCivs(state, reg, sources, spec.allCivs)) return false;
   return spec.atLeast ? sources.length >= spec.count : sources.length === spec.count;
 }
 
@@ -2080,6 +2086,8 @@ export function defaultEvolveSources(state: GameState, reg: CardRegistry, player
     }
     return total >= spec.minCostTotal && pick.length >= spec.count ? pick : null;
   }
+  // shortcut: 揃うなら候補をすべて重ねる（選ぶ時は自由に減らせる）。CPU を賢くする時は最小の組を探す
+  if (spec.allCivs) return coversCivs(state, reg, cands, spec.allCivs) ? cands : null;
   if (spec.slots) {
     for (const a of sorted) for (const b of sorted) if (a !== b && slotsMatch(state, reg, [a, b], spec.slots, iid)) return [a, b];
     return null;
