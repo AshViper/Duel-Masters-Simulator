@@ -2891,6 +2891,8 @@ export interface CardDefinition {
 /** サイキック・クリーチャーの裏面 */
 export interface PsychicSide {
   back: ForbiddenSide['creature'] & { attackSwap?: AttackSwap };
+  /** 3面のドラグハート（ウエポン→フォートレス→クリーチャー）の3面目 */
+  third?: ForbiddenSide['creature'] & { attackSwap?: AttackSwap };
   /** 覚醒リンク：バトルゾーンに自分のこれらの名前のクリーチャーがあれば、このクリーチャーと裏返してリンクする */
   link?: { names: string[]; timing: 'turnStart' | 'always' };
 }

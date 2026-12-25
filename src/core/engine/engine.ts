@@ -3860,7 +3860,9 @@ export class Ctx {
             s.cards[u].zone = 'graveyard';
             s.players[s.cards[u].owner].zones.graveyard.push(u);
           }
-          inst.flipped = false;
+          // 3面目の龍回避は、1つ前の面（フォートレス側）に戻る
+          if (inst.third) delete inst.third;
+          else inst.flipped = false;
           return false;
         }
         case 'shedTop': {
@@ -5357,6 +5359,7 @@ export class Ctx {
         const host = r.selected?.[0];
         if (host) {
           inst.flipped = false;
+          delete inst.third;
           inst.equippedTo = host;
           this.log(`${this.name(source)} を ${this.name(host)} に装備した`, controller);
         }
@@ -6728,11 +6731,15 @@ export class Ctx {
         // 両面のあるカード（サイキック・クリーチャー、ドラグハート）だけ。リンク中は裏返さない
         if (!inst || inst.zone !== 'battle' || !d0?.psychic || inst.links?.length) return false;
         const want = e.to === 'toggle' ? !inst.flipped : e.to === 'back';
-        if (!!inst.flipped === want) return false;
+        // 3面のドラグハートは、裏面からもう一度裏返すと3面目になる
+        const toThird = e.to === 'back' && !!inst.flipped && !inst.third && !!d0.psychic.third;
+        if (!!inst.flipped === want && !toThird) return false;
         // 相手のドラグハートは龍解できない
         if (want && d0.typeLabel?.includes('ドラグハート') && activeStatics(s, this.reg).some((a) => a.static.type === 'cannotDragonSolve' && a.controller !== inst.owner)) return false;
         const before = this.name(source);
         inst.flipped = want;
+        if (toThird) inst.third = true;
+        else if (!want) delete inst.third;
         if (e.untap) inst.tapped = false;
         this.log(`${before} を裏返した：${this.name(source)}`, controller);
         // 龍解したウエポンは、装備から外れてクリーチャーになる
@@ -9439,6 +9446,7 @@ export class Ctx {
     const bz = s.players[inst.owner].zones.battle;
     delete inst.links;
     delete inst.flipped;
+    delete inst.third;
     let at = bz.indexOf(top) + 1;
     for (const c of cells) {
       const ci = s.cards[c];
@@ -10610,6 +10618,7 @@ export class Ctx {
       for (const c of Object.values(s.cards)) if (c.heldBy === iid) delete c.heldBy;
       delete inst.seals;
       delete inst.flipped;
+      delete inst.third;
       delete inst.cornerSeals;
       delete inst.forbiddenCores;
       delete inst.copyOf;

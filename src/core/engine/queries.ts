@@ -173,7 +173,7 @@ function baseDefImpl(state: GameState, reg: CardRegistry, iid: string): CardDefi
   if (inst.king && d.kingForm) return kingDef(d);
   if (inst.zone === 'battle' && d.keywords?.shieldCopy) return shieldCopyDef(d, inst.copyOf ? reg[inst.copyOf] : undefined);
   if (inst.zone === 'battle' && inst.becomes && reg[inst.becomes.cardId]) return reg[inst.becomes.cardId];
-  let base = inst.flipped && d.psychic ? psychicBackDef(d) : inst.hyper && d.hyperForm ? hyperDef(d) : d;
+  let base = inst.flipped && d.psychic ? psychicBackDef(d, inst.third) : inst.hyper && d.hyperForm ? hyperDef(d) : d;
   // タマシード/クリーチャー：条件を満たさなければ、バトルゾーンではタマシードとして扱う
   if (inst.zone === 'battle' && base.creatureIf && !creatureIfMet(state, reg, inst.owner, base.creatureIf)) base = asTamaseed(base);
   if (inst.zone === 'battle' && base.type === 'tamaseed' && state.players[inst.owner].tamaseedCreatureTurn === state.turn) base = { ...base, type: 'creature', power: 8000, keywords: { ...base.keywords, breaker: 2 } };
@@ -249,14 +249,15 @@ export function kingDef(d: CardDefinition): CardDefinition {
   return f;
 }
 
-const psychicCache = new WeakMap<CardDefinition, CardDefinition>();
+const psychicCache = new WeakMap<NonNullable<CardDefinition['psychic']>['back'], CardDefinition>();
 /** サイキック・クリーチャーの裏面（覚醒・覚醒リンクした後）のカード定義 */
-export function psychicBackDef(d: CardDefinition): CardDefinition {
-  let f = psychicCache.get(d);
+export function psychicBackDef(d: CardDefinition, third?: boolean): CardDefinition {
+  const c = (third && d.psychic!.third) || d.psychic!.back;
+  let f = psychicCache.get(c);
   if (!f) {
-    const c = d.psychic!.back;
-    f = { id: d.id, imageUrl: d.imageUrl, imageRef: d.imageRef ? `${d.imageRef}:b` : undefined, set: d.set, rarity: d.rarity, ...c, power: c.power ?? 0, type: /クロスギア|フィールド/.test(c.typeLabel ?? '') ? 'field' : 'creature', support: d.support, psychic: d.psychic };
-    psychicCache.set(d, f);
+    // shortcut: 3面目の画像は保存していないので2面目と同じ絵になる。imageRef ':c' を保存する時に分ける
+    f = { id: d.id, imageUrl: d.imageUrl, imageRef: d.imageRef ? `${d.imageRef}:b` : undefined, set: d.set, rarity: d.rarity, ...c, power: c.power ?? 0, type: /クロスギア|フィールド|フォートレス/.test(c.typeLabel ?? '') ? 'field' : 'creature', support: d.support, psychic: d.psychic };
+    psychicCache.set(c, f);
   }
   return f;
 }

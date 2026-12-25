@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-25
 ---
-# src/core/cards/officialConvert.ts（505行）
+# src/core/cards/officialConvert.ts（509行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -22,17 +22,17 @@ generated: 2026-12-25
 - L81 fn `manualEffectCount`
 - L97 **export** const `MISSING_TWIN_SPELLS`
 - L105 **export** fn `convertOfficialCard`
-- L192 **export** fn `splitTwinName`
-- L197 fn `isForbiddenLabel`
-- L202 fn `forbiddenSealCount`
-- L225 fn `finalForbidden`
-- L248 **export** fn `mainFaceText`
-- L257 **export** fn `isCastle`
-- L261 **export** fn `faceKind`
-- L275 **export** fn `applyParsedEffects`
-- L458 **export** fn `unifySameName`
-- L480 type `AbilitySet`
-- L481 fn `hasAny`
-- L485 fn `compact`
-- L495 fn `twinKeywords`
+- L190 **export** fn `splitTwinName`
+- L195 fn `isForbiddenLabel`
+- L200 fn `forbiddenSealCount`
+- L223 fn `finalForbidden`
+- L246 **export** fn `mainFaceText`
+- L255 **export** fn `isCastle`
+- L259 **export** fn `faceKind`
+- L273 **export** fn `applyParsedEffects`
+- L462 **export** fn `unifySameName`
+- L484 type `AbilitySet`
+- L485 fn `hasAny`
+- L489 fn `compact`
+- L499 fn `twinKeywords`
 

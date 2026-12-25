@@ -2,8 +2,7 @@ import { statics, on, cast, count, creature, dragon, foe, mine, mv, may, when } 
 import type { LineDefs } from './lineDefs';
 import type { CardFilter, TriggeredAbility } from './types';
 
-/** 手動の文のうち、今ある部品（小さな条件の追加まで）で書けるもの。
- *  3面ドラグハートの龍解と3面目の文は、3面目を持てない（読まれない）ので定義しない */
+/** 手動の文のうち、今ある部品（小さな条件の追加まで）で書けるもの。 */
 const summonedFromHand = (more: CardFilter): TriggeredAbility => ({ when: 'onOtherSummon', who: 'self', filter: creature, condition: { type: 'entry', summoned: true, from: ['hand'] }, optional: true, effects: [mv(mine('mana', 1, more), 'battle')] });
 const nature: CardFilter = { ...creature, civilization: 'nature' };
 const dragonOrHumanoid: CardFilter = { ...creature, nonEvolution: true, anyOf: [dragon, { race: 'ヒューマノイド' }] };
@@ -39,4 +38,9 @@ export const REST_HC: LineDefs = {
     when(count({ zone: 'battle', filter: { ...creature, race: 'サイバーロード' } }, '>=', 1), [may({ type: 'draw', count: 1 }, mv(mine('hand', 1), 'deckBottom'))]),
   ),
   '相手のターン中、相手はシールドゾーンにカードを置けない。': statics({ type: 'noShieldEntry', who: 'opponent', condition: { type: 'opponentTurn' } }),
+  // 3面ドラグハート（《邪帝斧 ボアロアックス》《爆熱剣 バトライ刃》《百獣槍 ジャベレオン》）の2・3面目
+  '龍解：自分のターンのはじめに、自分のクリーチャーのコストの合計が30以上なら、このドラグハートをクリーチャー側に裏返してもよい。': on({ when: 'onTurnStart', who: 'self', optional: true, condition: count({ zone: 'battle', filter: creature, sumCost: true }, '>=', 30), effects: [{ type: 'flipSelf', to: 'back' }] }),
+  '龍解：自分のターン中、ドラゴンをバトルゾーンに出した時、それがそのターンに出た最初のドラゴンでなければ、このドラグハートをクリーチャー側に裏返し、アンタップしてもよい。': on({ when: 'onOtherSummon', who: 'self', filter: { ...creature, ...dragon }, duringTurn: 'self', optional: true, condition: count({ zone: 'battle', thisTurnLog: 'entered', filter: dragon }, '>=', 2), effects: [{ type: 'flipSelf', to: 'back', untap: true }] }),
+  'クリーチャーが自分の手札から召喚によって出た時、またはこのクリーチャーが攻撃する時、自然のクリーチャーを１体、自分のマナゾーンから出してもよい。': on(summonedFromHand(nature), { when: 'onAttack', optional: true, effects: [mv(mine('mana', 1, nature), 'battle')] }),
+  '自分の光のクリーチャーがバトルゾーンを離れる時、かわりに自分のシールドを１つ、手札に加えてもよい。ただし、その「S・トリガー」は使えない。': { replacements: [{ event: 'leaveBattle', subject: 'anyOwn', filter: { ...creature, civilization: 'light' }, instead: 'escape', count: 1, optional: true }] },
 };

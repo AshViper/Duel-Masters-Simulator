@@ -111,6 +111,8 @@ export interface CardInstance {
   seals?: string[];
   /** 禁断の鼓動がクリーチャー側に裏返った（禁断解放した）／サイキック・クリーチャーが裏返った（覚醒リンク） */
   flipped?: boolean;
+  /** 3面のドラグハートが3面目になっている（flipped も true） */
+  third?: boolean;
   /** 禁断解放した（クリーチャーになった）禁断のカードがバトルゾーンを離れた（「バトルゾーン以外にあれば負ける」はこの時だけ。鼓動のまま離れても負けない） */
   forbiddenLeft?: boolean;
   /** 最終禁断フィールドの四隅の封印（隅ごと。外れた隅は null） */
