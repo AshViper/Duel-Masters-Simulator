@@ -10,7 +10,7 @@ import {
   type AltPlay,
   type Applies,
   type EvolveSpec,
-  type CardDefinition,
+  type CardDefinition, type ForbiddenSide,
   type CardFilter,
   type Civilization,
   type Condition,
@@ -177,7 +177,8 @@ function baseDefImpl(state: GameState, reg: CardRegistry, iid: string): CardDefi
   if (inst.king && d.kingForm) return kingDef(d);
   if (inst.zone === 'battle' && d.keywords?.shieldCopy) return shieldCopyDef(d, inst.copyOf ? reg[inst.copyOf] : undefined);
   if (inst.zone === 'battle' && inst.becomes && reg[inst.becomes.cardId]) return reg[inst.becomes.cardId];
-  let base = inst.flipped && d.psychic ? psychicBackDef(d, inst.third) : inst.hyper && d.hyperForm ? hyperDef(d) : d;
+  const front = inst.zone === 'battle' && inst.front ? d.psychic?.fronts?.[inst.front - 1] : undefined;
+  let base = inst.flipped && d.psychic ? psychicBackDef(d, inst.third) : front ? psychicFaceDef(d, front) : inst.hyper && d.hyperForm ? hyperDef(d) : d;
   // タマシード/クリーチャー：条件を満たさなければ、バトルゾーンではタマシードとして扱う
   if (inst.zone === 'battle' && base.creatureIf && !creatureIfMet(state, reg, inst.owner, base.creatureIf)) base = asTamaseed(base);
   if (inst.zone === 'battle' && base.type === 'tamaseed' && state.players[inst.owner].tamaseedCreatureTurn === state.turn) base = { ...base, type: 'creature', power: 8000, keywords: { ...base.keywords, breaker: 2 } };
@@ -256,7 +257,9 @@ export function kingDef(d: CardDefinition): CardDefinition {
 const psychicCache = new WeakMap<NonNullable<CardDefinition['psychic']>['back'], CardDefinition>();
 /** サイキック・クリーチャーの裏面（覚醒・覚醒リンクした後）のカード定義 */
 export function psychicBackDef(d: CardDefinition, third?: boolean): CardDefinition {
-  const c = (third && d.psychic!.third) || d.psychic!.back;
+  return psychicFaceDef(d, (third && d.psychic!.third) || d.psychic!.back);
+}
+function psychicFaceDef(d: CardDefinition, c: ForbiddenSide['creature']): CardDefinition {
   let f = psychicCache.get(c);
   if (!f) {
     f = { id: d.id, imageUrl: d.imageUrl, imageRef: d.imageRef ? `${d.imageRef}:${c === d.psychic!.third ? 'c' : 'b'}` : undefined, set: d.set, rarity: d.rarity, ...c, power: c.power ?? 0, type: /クロスギア|フィールド|フォートレス/.test(c.typeLabel ?? '') ? 'field' : 'creature', support: d.support, psychic: d.psychic };
@@ -527,6 +530,7 @@ function matchFilterImpl(state: GameState, reg: CardRegistry, iid: string, f: Ca
   if (f.altPlayName && !d.altPlays?.some((a) => a.name.includes(f.altPlayName!))) return false;
   if (f.nameInBattle && !state.players.some((p) => p.zones.battle.some((b) => b !== iid && reg[state.cards[b].cardId]?.name === d.name))) return false;
   if (f.untappedAtStart && !state.untappedAtStart?.includes(iid)) return false;
+  if (f.soul && !/・ソウル】|同じソウルを(?:ひとつ|1つ)でも持つ/.test(d.text ?? '')) return false;
   if (f.enteredByAlt && state.cards[iid]?.enteredByAlt !== f.enteredByAlt) return false;
   if (f.untappedThisTurn && !state.untappedThisTurn?.includes(iid)) return false;
   const inst = state.cards[iid];
@@ -2075,7 +2079,7 @@ export function evalCondition(state: GameState, reg: CardRegistry, controller: P
 /** 進化元として選べるクリーチャー */
 /** バトルゾーンのクリーチャー1体だけを進化元にする指定か（ふつうの進化と同じ流れで処理できる） */
 function simpleSpec(spec: EvolveSpec | undefined): boolean {
-  return !!spec && !spec.gear && !spec.deckTop && !spec.eachZone && !spec.atLeast && spec.count === 1 && spec.zones.length === 1 && spec.zones[0] === 'battle';
+  return !!spec && !spec.gear && !spec.deckTop && !spec.eachZone && !spec.atLeast && !spec.filter?.soul && spec.count === 1 && spec.zones.length === 1 && spec.zones[0] === 'battle';
 }
 
 /** 進化元を何枚も・バトルゾーン以外から選ぶ進化の指定（なければ undefined） */

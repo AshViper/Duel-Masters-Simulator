@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-25
 ---
-# src/core/cards/types.ts（3099行）
+# src/core/cards/types.ts（3103行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -23,32 +23,32 @@ generated: 2026-12-25
 - L48 **export** type `ZoneName`
 - L50 **export** const `ZONE_LABEL`
 - L64 **export** interface `CardFilter`
-- L317 **export** interface `TargetSpec`
-- L396 **export** interface `Quantity`
-- L446 **export** type `Condition`
-- L644 **export** type `EndOfTurnLeave`
-- L649 **export** type `MoveDest`
-- L652 type `PlayerIndex`
-- L653 **export** type `EffectDef`
-- L1443 **export** const `TRIGGER_EVENTS`
-- L1636 **export** type `TriggerEvent`
-- L1638 **export** interface `TriggeredAbility`
-- L1737 **export** interface `Applies`
-- L1748 **export** type `StaticAbility`
-- L2132 **export** interface `ReplacementAbility`
-- L2221 **export** interface `Keywords`
-- L2761 **export** interface `ForbiddenSide`
-- L2776 **export** interface `TwinSide`
-- L2792 **export** interface `AttackSwap`
-- L2805 **export** interface `AltPlay`
-- L2884 **export** interface `ZoneGate`
-- L2896 **export** interface `HandTrigger`
-- L2942 **export** interface `EvolveSpec`
-- L2970 **export** interface `CardDefinition`
-- L3061 **export** interface `PsychicSide`
-- L3069 **export** fn `isCreatureType`
-- L3074 **export** fn `isNonCreaturePermanent`
-- L3079 **export** fn `manaCivilizations`
-- L3084 **export** interface `PlayFace`
-- L3093 **export** fn `playFace`
+- L319 **export** interface `TargetSpec`
+- L398 **export** interface `Quantity`
+- L448 **export** type `Condition`
+- L646 **export** type `EndOfTurnLeave`
+- L651 **export** type `MoveDest`
+- L654 type `PlayerIndex`
+- L655 **export** type `EffectDef`
+- L1445 **export** const `TRIGGER_EVENTS`
+- L1638 **export** type `TriggerEvent`
+- L1640 **export** interface `TriggeredAbility`
+- L1739 **export** interface `Applies`
+- L1750 **export** type `StaticAbility`
+- L2134 **export** interface `ReplacementAbility`
+- L2223 **export** interface `Keywords`
+- L2763 **export** interface `ForbiddenSide`
+- L2778 **export** interface `TwinSide`
+- L2794 **export** interface `AttackSwap`
+- L2807 **export** interface `AltPlay`
+- L2886 **export** interface `ZoneGate`
+- L2898 **export** interface `HandTrigger`
+- L2944 **export** interface `EvolveSpec`
+- L2972 **export** interface `CardDefinition`
+- L3063 **export** interface `PsychicSide`
+- L3073 **export** fn `isCreatureType`
+- L3078 **export** fn `isNonCreaturePermanent`
+- L3083 **export** fn `manaCivilizations`
+- L3088 **export** interface `PlayFace`
+- L3097 **export** fn `playFace`
 

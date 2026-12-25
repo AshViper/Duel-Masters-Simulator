@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { chooseAction } from '../ai/cpu';
 import { DEFAULT_FORMAT, validateDeck } from '../deck/rules';
 import { applyAction, Ctx } from '../engine/engine';
+import { c as restCard, face as restFace, harness as restHarness, two as restTwo } from '../testing/cardHarness';
 import { battleCards, canAttackWith, def, effectiveCost, evalCondition, isIgnored, isUntargetable, keywords, power, targetCandidates } from '../engine/queries';
 import { nextRandom } from '../engine/rng';
 import { createGame } from '../engine/setup';
@@ -1739,4 +1740,64 @@ it('ディアス Z：自分のターンの終わりに、相手のクリーチ�
   expect(s.cards[dz].flipped).toBe(true);
   expect(def(s, reg, dz).replacements).toEqual([{ event: 'leaveBattle', subject: 'self', instead: 'unflip' }]);
 });
+});
+
+describe('手動だった5枚（曲通風・ドッペル・リュウセイ）', () => {
+  const doppelAtk = 'このクリーチャーが攻撃する時、このクリーチャーと同じソウルをひとつでも持つクリーチャーを２体、自分の手札から捨ててもよい。そうした場合、このクリーチャーをアンタップする。';
+  const h = restHarness({
+    fin: restCard('ファイナル・ドッペル', ['進化-このクリーチャーと同じソウルをひとつでも持つ自分のクリーチャー１体の上に置く。', doppelAtk], { type: '進化クリーチャー', power: '8000' }),
+    sea: restCard('シンカイドッペル', 'このクリーチャーをバトルゾーンに出した時、自分の山札の上から３枚をすべてのプレイヤーに見せてもよい。その中から、このクリーチャーと同じソウルをひとつでも持つクリーチャーをすべて自分の手札に加え、残りを墓地に置く。'),
+    soul: restCard('ソウル持ち', '【M・ソウル】'),
+    splash: restTwo(
+      restFace('スプラッシュ', [], { type: 'サイキック・クリーチャー', cost: '7', power: '5000' }),
+      restFace('ボルケーノ', 'このクリーチャーがバトルゾーンに出た時、相手は自身の山札の上から３枚を表向きにする。そのうちの１枚のコスト以下のコストを持つ相手のクリーチャーを１体破壊する。その後、相手は表向きにした３枚を好きな順序で山札の一番下に置く。', { type: 'サイキック・クリーチャー', cost: '7', power: '5000' }),
+      restFace('ファイナル', 'パラレル解除（このクリーチャーがバトルゾーンを離れる時、かわりにこのクリーチャーを裏返し、その３体のうちの１体にする）', { type: 'サイキック・クリーチャー', cost: '21', power: '11000' }),
+    ),
+  });
+
+  it('すべて自動になる', () => {
+    for (const civ of ['水と自然', '水と火']) expect(restCard('覚', `覚醒 ：自分のターンのはじめに、バトルゾーンに自分の${civ}のサイキック・クリーチャーがそれぞれ１体以上あれば、このクリーチャーをコストの大きいほうに裏返す。`).support).toBe('full');
+    for (const x of [h.T.fin, h.T.sea, h.T.splash]) expect(x.support, x.name).toBe('full');
+  });
+
+  it('シンカイドッペル：ソウル持ちは手札、残りは墓地', () => {
+    const s = h.setup();
+    const hit = h.put(s, 0, h.T.soul.id, 'deck');
+    const miss = h.put(s, 0, h.T.body.id, 'deck');
+    for (const x of [hit, miss]) s.players[0].zones.deck.push(...s.players[0].zones.deck.splice(s.players[0].zones.deck.indexOf(x), 1));
+    const after = h.cast(s, h.T.sea.id);
+    expect(h.zone(after, hit, miss)).toEqual(['hand', 'graveyard']);
+  });
+
+  it('ファイナル・ドッペル：ソウル持ちに重ね、手札の2体を捨ててアンタップ', () => {
+    const s = h.setup();
+    h.put(s, 0, h.T.soul.id, 'battle');
+    const cost = h.some(s, 0, h.T.soul.id, 'hand', 2);
+    const fin = h.put(s, 0, h.T.fin.id, 'hand');
+    let after = h.settle(h.act(s, { type: 'PLAY_CARD', player: 0, iid: fin }));
+    after = h.attack(after, fin);
+    expect(h.zone(after, ...cost)).toEqual(['graveyard', 'graveyard']);
+    expect(after.cards[fin].tapped).toBe(false);
+  });
+
+  it('パラレル解除：離れるかわりに選んだ表面に戻る', () => {
+    const s = h.setup();
+    const x = h.put(s, 0, h.T.splash.id, 'battle');
+    s.cards[x].flipped = true;
+    const after = h.cast(s, h.T.ownKill.id, (p) => (p.kind === 'chooseMode' ? ['1'] : p.candidates?.includes(x) ? [x] : undefined));
+    expect(after.cards[x]).toMatchObject({ zone: 'battle', front: 1 });
+    expect(after.cards[x].flipped).toBeFalsy();
+  });
+
+  it('超次元からボルケーノで出すと、コスト以下の相手を破壊する', () => {
+    const s = h.setup();
+    const foe = h.put(s, 1, h.T.body.id, 'battle');
+    const x = h.put(s, 0, h.T.splash.id, 'hyperspatial');
+    const ctx = new Ctx(s, h.reg) as unknown as { insertFront(t: object): void; run(): void };
+    ctx.insertFront({ kind: 'enterBattle', player: 0, iid: x });
+    ctx.run();
+    const after = h.settle(s, (p) => (p.kind === 'chooseMode' ? ['1'] : undefined));
+    expect(after.cards[x].front).toBe(1);
+    expect(h.zone(after, foe)).toEqual(['graveyard']);
+  });
 });

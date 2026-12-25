@@ -2906,7 +2906,7 @@ const LINES: LineRule[] = [
   [/^このクリーチャーが出た時、相手の手札を1枚見ないで選び、持ち主の超次元ゾーンに置く。その後、次のうちいずれか1つを選ぶ.*それが超次元ゾーンを離れるまで、このクリーチャーはそのクリーチャーになる$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'echoFoeHand' }] }] })],
   [/^自分は、?その中でコストが一番大きいクリーチャー以上のコストを持つクリーチャーを1体、自分の手札からコストを支払わずに召喚してもよい$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'move', target: { owner: 'self', zone: 'hand', count: 1, upTo: true, filter: { cardType: 'creature', geMaxCostOfChosen: true } }, to: 'battle' }] }] })],
   [/^相手のクリーチャーが攻撃する時、自分の山札の上から2枚を超次元ゾーンに置いてもよい。その中にそのクリーチャーと同じコストのカードがあれば、その攻撃を中止する$/, () => ({ abilities: [{ when: 'onOtherAttack', who: 'opponent', optional: true, effects: [{ type: 'deckTopTo', count: 2, to: 'hyperspatial' }, { type: 'conditional', condition: { type: 'chosenMatches', filter: { costOfAttacker: true }, any: true }, then: [{ type: 'cancelAttack' }] }] }] })],
-  [/^このクリーチャーが出た時、相手は自身の山札の上から3枚を表向きにする。こうして表向きにしたカード1枚につき、自分はそのカードと同じコストの相手のクリーチャーを1体選んでもよい。相手は表向きにしたカードと選ばれたクリーチャーを、好きな順序で山札の下に置く$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'popcorn' }] }] })],
+  [/^このクリーチャーが(?:バトルゾーンに)?出た時、相手は自身の山札の上から3枚を表向きにする。こうして表向きにしたカード1枚につき、自分はそのカードと同じコストの相手のクリーチャーを1体選んでもよい。相手は表向きにしたカードと選ばれたクリーチャーを、好きな順序で山札の下に置く$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'popcorn' }] }] })],
   [/^この呪文を自分の手札から唱えた後、墓地(?:に置く|の)かわりに、?表向きのまま自分のシールド1つの上に置く。?$/, () => ({ keywords: { spellToShieldTop: true } })],
   [/^このクリーチャーが出た時、自分の山札の上から6枚を見る。その中から2枚を手札に加え、残りを好きな順序で山札の下に置く。その後、自分の手札を1枚、(?:表向きにして|相手に見せて)もよい。そうしたら、その(?:表向きにした|見せた)カードと同じコストの相手のクリーチャーを1体選び、持ち主の手札に戻す$/, () => ({ abilities: [{ when: 'onSummon', effects: [
     { type: 'lookAtTop', count: 6, pickCount: 2, pickTo: 'hand', mustPick: true, restTo: 'deckBottom' },
@@ -3751,6 +3751,14 @@ const LINES: LineRule[] = [
       { type: 'linkGods', zone: 'graveyard', max: 40, toChosen: true },
     ] }] }),
   ],
+  [/^パラレル解除(?:\(.*\))?$/, () => ({ replacements: [{ event: 'leaveBattle', subject: 'self', instead: 'unflip' }] })],
+  // shortcut: 3枚を下に置く順番は相手に聞かない（表向きにした順）。順番が勝敗に関わる場面が出たら選ばせる
+  [/^このクリーチャーが(?:バトルゾーンに)?出た時、相手は自身の山札の上から3枚を表向きにする。そのうちの1枚のコスト以下のコストを持つ相手のクリーチャーを1体破壊する。その後、相手は表向きにした3枚を好きな順序で山札の一番下に置く$/, () => ({ abilities: [{ when: 'onSummon', effects: [{ type: 'lookAtTop', deckOf: 'opponent', count: 3, pickCount: 3, pickAll: true, pickTo: 'deckBottom', restTo: 'deckBottom' }, { type: 'destroy', target: { owner: 'opponent', zone: 'battle', count: 1, maxCostOfChosen: true, filter: { cardType: 'creature' } } }] }] })],
+  [/^覚醒 ?[:：]自分のターンのはじめに、(?:バトルゾーンに)?自分の(水)と(火|自然)のサイキック・クリーチャーがそれぞれ1体以上あれば、このクリーチャーをコストの大きいほうに裏返す$/, (m) => ({ abilities: [{ when: 'onTurnStart', who: 'self', condition: { type: 'and', conditions: [m[1], m[2]].map((c): Condition => ({ type: 'compare', left: { who: 'self', zone: 'battle', filter: { cardType: 'creature', typeLabelIncludes: 'サイキック', civilization: c === '水' ? 'water' : c === '火' ? 'fire' : 'nature' } }, op: '>=', right: 1 })) }, effects: [{ type: 'flipSelf', to: 'toggle' }] }] })],
+  [/^相手が自身の山札を1枚以上見る時または表向きにする時、かわりに相手の山札の上から1枚目?を表向きにする$/, () => statics({ type: 'deckLookReplace' })],
+  [/^進化-このクリーチャーと同じソウルを(?:ひとつ|1つ)でも持つ自分のクリーチャー1体の上に置く$/, () => ({ evolveSpec: { zones: ['battle'], filter: { cardType: 'creature', soul: true }, count: 1 } })],
+  [/^このクリーチャーが攻撃する時、このクリーチャーと同じソウルを(?:ひとつ|1つ)でも持つクリーチャーを2体、自分の手札から捨ててもよい。そうした場合、このクリーチャーをアンタップする$/, () => ({ abilities: [{ when: 'onAttack', optional: true, condition: { type: 'compare', left: { who: 'self', zone: 'hand', filter: { cardType: 'creature', soul: true } }, op: '>=', right: 2 }, effects: [{ type: 'move', target: { owner: 'self', zone: 'hand', count: 2, filter: { cardType: 'creature', soul: true } }, to: 'graveyard' }, { type: 'ifChosen', then: [{ type: 'selfAction', action: 'untap' }] }] }] })],
+  [/^このクリーチャー(?:をバトルゾーンに出した|が出た)時、自分の山札の上から3枚をすべてのプレイヤーに見せてもよい。その中から、このクリーチャーと同じソウルを(?:ひとつ|1つ)でも持つクリーチャーをすべて自分の手札に加え、残りを墓地に置く$/, () => ({ abilities: [{ when: 'onSummon', optional: true, effects: [{ type: 'lookAtTop', count: 3, pickCount: 3, pickAll: true, pickFilter: { cardType: 'creature', soul: true }, pickTo: 'hand', restTo: 'graveyard' }] }] })],
   [/^相手が自身の山札を1枚以上見る時または表向きにする時、相手はかわりに自身の山札の上から1枚を表向きにする$/, () => statics({ type: 'deckLookReplace' })],
   [
     /^自分の山札の上から(\d+)枚を墓地に置く。その中から、(?:バトルゾーンにある)?自分のゴッドとリンクできるゴッドを、好きな数リンクして出してもよい$/,

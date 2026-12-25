@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-25
 ---
-# src/core/engine/queries.ts（2504行）
+# src/core/engine/queries.ts（2508行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -19,147 +19,148 @@ generated: 2026-12-25
 - L158 fn `turnGrants`
 - L168 fn `baseDef`
 - L172 fn `baseDefImpl`
-- L199 fn `creatureIfMet`
-- L211 fn `asTamaseed`
-- L219 fn `withGodLinks`
-- L240 **export** fn `godLinkKinds`
-- L247 **export** fn `kingDef`
-- L258 **export** fn `psychicBackDef`
-- L269 fn `asSoul`
-- L277 fn `withSouls`
-- L297 fn `withSurvivors`
-- L313 **export** fn `forbiddenDef`
-- L334 **export** fn `backFace`
-- L342 **export** fn `facesNamed`
-- L347 **export** fn `facesOf`
-- L355 **export** fn `isIgnored`
-- L365 **export** fn `battleCards`
-- L371 **export** fn `battleAndFields`
-- L376 **export** fn `castleShields`
-- L383 **export** fn `isFortified`
-- L387 **export** fn `isCastleDef`
-- L392 **export** fn `canSummonFromZone`
-- L402 **export** fn `canChargeCard`
-- L410 **export** fn `graveManaLocked`
-- L416 **export** fn `zoneSummonSource`
-- L436 fn `shieldCopyDef`
-- L444 fn `hyperDef`
-- L461 **export** fn `hyperizeCandidates`
-- L479 **export** fn `manaHasAllCivs`
-- L492 fn `payCivs`
-- L503 fn `hasRace`
-- L507 **export** fn `matchFilter`
-- L517 **export** fn `matchTwinSpellSide`
-- L526 fn `matchFilterImpl`
-- L737 **export** fn `canTapAbility`
-- L748 **export** fn `tapAbilitySources`
-- L759 **export** fn `gearsOn`
-- L764 **export** fn `matchFace`
-- L791 **export** interface `ActiveStatic`
-- L798 **export** fn `activeStatics`
-- L802 fn `activeStaticsImpl`
-- L825 **export** fn `abilitiesIgnored`
-- L835 fn `faceUpShieldsIgnored`
-- L839 fn `turnIgnored`
-- L853 fn `permanentIgnores`
-- L864 **export** fn `spellEffectsIgnored`
-- L871 fn `namedIgnored`
-- L880 **export** fn `cardLabel`
-- L897 **export** fn `shieldTriggerIgnored`
-- L914 **export** fn `shieldTriggerLocked`
-- L922 fn `ownerMatches`
-- L926 fn `appliesToCreature`
-- L936 fn `mergeKeywords`
-- L956 **export** fn `keywords`
-- L960 fn `keywordsImpl`
-- L988 **export** fn `withoutAttackLocks`
-- L994 **export** fn `ignoresAttackLocks`
-- L998 **export** fn `power`
-- L1004 fn `staticPower`
-- L1014 fn `powerImpl`
-- L1047 **export** fn `foeCutCandidates`
-- L1051 **export** fn `breakerCount`
-- L1072 fn `justDiving`
-- L1079 **export** fn `isUntargetable`
-- L1097 **export** fn `cannotBeAttacked`
-- L1103 **export** fn `oncePerTurnCostMods`
-- L1124 **export** fn `effectiveCost`
-- L1132 fn `effectiveCostImpl`
-- L1234 fn `civFloor`
-- L1239 **export** fn `evolveCount`
-- L1244 fn `bestEvolveTotal`
-- L1251 **export** fn `tapDiscount`
-- L1257 **export** fn `usesHyperEnergy`
-- L1269 **export** fn `sasageruCandidates`
-- L1282 **export** fn `minimalSacrifice`
-- L1297 **export** fn `playLimitReached`
-- L1312 **export** fn `isAura`
-- L1317 **export** fn `gearEvolutionBases`
-- L1321 **export** fn `isCrossGear`
-- L1326 **export** fn `isGrCard`
-- L1331 **export** fn `canCross`
-- L1341 **export** fn `openDeckTop`
-- L1346 **export** fn `cannotLeaveNow`
-- L1357 **export** fn `cuteness`
-- L1363 **export** fn `cannotLose`
-- L1373 **export** fn `handProtected`
-- L1378 **export** fn `forcedAttackers`
-- L1384 **export** const `sharesGraveSpellCiv`
-- L1392 **export** fn `entryBlocked`
-- L1412 **export** fn `useBlocked`
-- L1432 **export** fn `freeCross`
-- L1437 **export** fn `crossCost`
-- L1450 **export** fn `crossPayment`
-- L1460 **export** fn `playRestriction`
-- L1513 **export** fn `freeCastLocked`
-- L1525 **export** fn `isSummoningSick`
-- L1534 **export** fn `canAttackWith`
-- L1538 fn `canAttackWithImpl`
-- L1561 **export** fn `attackTargets`
-- L1573 fn `attackTargetsImpl`
-- L1639 **export** fn `blockersFor`
-- L1673 fn `wantsPermanent`
-- L1677 **export** fn `targetCandidates`
-- L1709 **export** fn `faceUpShieldCards`
-- L1713 **export** fn `countQuantity`
-- L1756 **export** fn `evalCondition`
-- L2077 fn `simpleSpec`
-- L2082 **export** fn `multiEvolveSpec`
-- L2087 **export** fn `evolveSourceCandidates`
-- L2105 fn `slotsMatch`
-- L2113 **export** fn `validEvolveSources`
-- L2127 **export** fn `defaultEvolveSources`
-- L2157 **export** fn `evolutionBases`
-- L2179 fn `matchesEvolvesFrom`
-- L2188 **export** fn `canBeEvolutionSource`
-- L2202 **export** fn `choosePayment`
-- L2210 **export** fn `untappedPaySources`
-- L2218 fn `crystalSoulOf`
-- L2226 **export** fn `manaNumber`
-- L2232 **export** fn `payMana`
-- L2290 fn `assignCivs`
-- L2308 **export** fn `altCost`
-- L2319 fn `altCostBase`
-- L2346 **export** fn `altPayment`
-- L2353 fn `spellUnpayable`
-- L2357 **export** fn `altPlaysOf`
-- L2374 **export** fn `altUsable`
-- L2390 **export** fn `canPlayAlt`
-- L2398 **export** fn `fushigiCandidates`
-- L2402 **export** fn `canPlay`
-- L2406 fn `canPlayImpl`
-- L2427 **export** fn `untappedManaCount`
-- L2432 **export** fn `resolvingSpells`
-- L2439 **export** fn `handCards`
-- L2446 **export** fn `zoneList`
-- L2450 **export** fn `isIdle`
-- L2454 **export** fn `instancesIn`
-- L2459 **export** fn `swapOf`
-- L2468 **export** fn `attackSwapCandidates`
-- L2500 **export** fn `sClassCards`
+- L200 fn `creatureIfMet`
+- L212 fn `asTamaseed`
+- L220 fn `withGodLinks`
+- L241 **export** fn `godLinkKinds`
+- L248 **export** fn `kingDef`
+- L259 **export** fn `psychicBackDef`
+- L262 fn `psychicFaceDef`
+- L272 fn `asSoul`
+- L280 fn `withSouls`
+- L300 fn `withSurvivors`
+- L316 **export** fn `forbiddenDef`
+- L337 **export** fn `backFace`
+- L345 **export** fn `facesNamed`
+- L350 **export** fn `facesOf`
+- L358 **export** fn `isIgnored`
+- L368 **export** fn `battleCards`
+- L374 **export** fn `battleAndFields`
+- L379 **export** fn `castleShields`
+- L386 **export** fn `isFortified`
+- L390 **export** fn `isCastleDef`
+- L395 **export** fn `canSummonFromZone`
+- L405 **export** fn `canChargeCard`
+- L413 **export** fn `graveManaLocked`
+- L419 **export** fn `zoneSummonSource`
+- L439 fn `shieldCopyDef`
+- L447 fn `hyperDef`
+- L464 **export** fn `hyperizeCandidates`
+- L482 **export** fn `manaHasAllCivs`
+- L495 fn `payCivs`
+- L506 fn `hasRace`
+- L510 **export** fn `matchFilter`
+- L520 **export** fn `matchTwinSpellSide`
+- L529 fn `matchFilterImpl`
+- L741 **export** fn `canTapAbility`
+- L752 **export** fn `tapAbilitySources`
+- L763 **export** fn `gearsOn`
+- L768 **export** fn `matchFace`
+- L795 **export** interface `ActiveStatic`
+- L802 **export** fn `activeStatics`
+- L806 fn `activeStaticsImpl`
+- L829 **export** fn `abilitiesIgnored`
+- L839 fn `faceUpShieldsIgnored`
+- L843 fn `turnIgnored`
+- L857 fn `permanentIgnores`
+- L868 **export** fn `spellEffectsIgnored`
+- L875 fn `namedIgnored`
+- L884 **export** fn `cardLabel`
+- L901 **export** fn `shieldTriggerIgnored`
+- L918 **export** fn `shieldTriggerLocked`
+- L926 fn `ownerMatches`
+- L930 fn `appliesToCreature`
+- L940 fn `mergeKeywords`
+- L960 **export** fn `keywords`
+- L964 fn `keywordsImpl`
+- L992 **export** fn `withoutAttackLocks`
+- L998 **export** fn `ignoresAttackLocks`
+- L1002 **export** fn `power`
+- L1008 fn `staticPower`
+- L1018 fn `powerImpl`
+- L1051 **export** fn `foeCutCandidates`
+- L1055 **export** fn `breakerCount`
+- L1076 fn `justDiving`
+- L1083 **export** fn `isUntargetable`
+- L1101 **export** fn `cannotBeAttacked`
+- L1107 **export** fn `oncePerTurnCostMods`
+- L1128 **export** fn `effectiveCost`
+- L1136 fn `effectiveCostImpl`
+- L1238 fn `civFloor`
+- L1243 **export** fn `evolveCount`
+- L1248 fn `bestEvolveTotal`
+- L1255 **export** fn `tapDiscount`
+- L1261 **export** fn `usesHyperEnergy`
+- L1273 **export** fn `sasageruCandidates`
+- L1286 **export** fn `minimalSacrifice`
+- L1301 **export** fn `playLimitReached`
+- L1316 **export** fn `isAura`
+- L1321 **export** fn `gearEvolutionBases`
+- L1325 **export** fn `isCrossGear`
+- L1330 **export** fn `isGrCard`
+- L1335 **export** fn `canCross`
+- L1345 **export** fn `openDeckTop`
+- L1350 **export** fn `cannotLeaveNow`
+- L1361 **export** fn `cuteness`
+- L1367 **export** fn `cannotLose`
+- L1377 **export** fn `handProtected`
+- L1382 **export** fn `forcedAttackers`
+- L1388 **export** const `sharesGraveSpellCiv`
+- L1396 **export** fn `entryBlocked`
+- L1416 **export** fn `useBlocked`
+- L1436 **export** fn `freeCross`
+- L1441 **export** fn `crossCost`
+- L1454 **export** fn `crossPayment`
+- L1464 **export** fn `playRestriction`
+- L1517 **export** fn `freeCastLocked`
+- L1529 **export** fn `isSummoningSick`
+- L1538 **export** fn `canAttackWith`
+- L1542 fn `canAttackWithImpl`
+- L1565 **export** fn `attackTargets`
+- L1577 fn `attackTargetsImpl`
+- L1643 **export** fn `blockersFor`
+- L1677 fn `wantsPermanent`
+- L1681 **export** fn `targetCandidates`
+- L1713 **export** fn `faceUpShieldCards`
+- L1717 **export** fn `countQuantity`
+- L1760 **export** fn `evalCondition`
+- L2081 fn `simpleSpec`
+- L2086 **export** fn `multiEvolveSpec`
+- L2091 **export** fn `evolveSourceCandidates`
+- L2109 fn `slotsMatch`
+- L2117 **export** fn `validEvolveSources`
+- L2131 **export** fn `defaultEvolveSources`
+- L2161 **export** fn `evolutionBases`
+- L2183 fn `matchesEvolvesFrom`
+- L2192 **export** fn `canBeEvolutionSource`
+- L2206 **export** fn `choosePayment`
+- L2214 **export** fn `untappedPaySources`
+- L2222 fn `crystalSoulOf`
+- L2230 **export** fn `manaNumber`
+- L2236 **export** fn `payMana`
+- L2294 fn `assignCivs`
+- L2312 **export** fn `altCost`
+- L2323 fn `altCostBase`
+- L2350 **export** fn `altPayment`
+- L2357 fn `spellUnpayable`
+- L2361 **export** fn `altPlaysOf`
+- L2378 **export** fn `altUsable`
+- L2394 **export** fn `canPlayAlt`
+- L2402 **export** fn `fushigiCandidates`
+- L2406 **export** fn `canPlay`
+- L2410 fn `canPlayImpl`
+- L2431 **export** fn `untappedManaCount`
+- L2436 **export** fn `resolvingSpells`
+- L2443 **export** fn `handCards`
+- L2450 **export** fn `zoneList`
+- L2454 **export** fn `isIdle`
+- L2458 **export** fn `instancesIn`
+- L2463 **export** fn `swapOf`
+- L2472 **export** fn `attackSwapCandidates`
+- L2504 **export** fn `sClassCards`
 
 ## switch の case（`ラベル:行`）
 
 ### evalCondition
-not:1758 · and:1760 · or:1762 · compare:1764 · enteredRaceThisTurn:1772 · enteredRaceCountThisTurn:1774 · deckTopAll:1776 · attackedThisTurn:1780 · linkedWith:1782 · extraTurnNow:1788 · selfIsEvolution:1790 · summonedThisTurn:1796 · otherBrokeThisTurn:1798 · castThisTurn:1800 · turnTally:1802 · chosenDistinctNames:1820 · didNot:1824 · leftBattleThisTurn:1826 · shieldLeftThisTurn:1828 · shieldBuriedThisTurn:1830 · gravePutThisTurn:1832 · enteredFreeThisTurn:1834 · nthAttackThisTurn:1836 · enteredNamedThisTurn:1838 · firstAttackThisTurn:1840 · crossed:1842 · entry:1846 · castByName:1855 · godLinked:1857 · shieldForce:1859 · selfPower:1863 · paidWithRace:1868 · hadUnderCost:1870 · selfNotBrokeThisTurn:1872 · leftAsEvolution:1874 · deckTopFaceUp:1876 · summonedCivThisTurn:1880 · suzakuZones:1882 · godLinkCount:1887 · selfMatches:1889 · attackingPlayer:1891 · shieldAddedThisTurn:1893 · discardedThisTurn:1895 · attackCount:1897 · battleWinCount:1908 · destroyedThisTurn:1910 · attackingCreature:1913 · abareAttack:1915 · firstOwnDestroyed:1919 · selfAttacking:1921 · moreCivsThanFoe:1923 · civsInBattle:1927 · hostAlsoGear:1943 · otherEquipped:1947 · firstOfName:1949 · gearAttached:1951 · ownPowerLargest:1955 · underHas:1959 · chosenLostBattle:1961 · leftTapped:1963 · manaMoreThanFoe:1965 · soulKinds:1967 · chosenTotalCost:1969 · otherAwokeThisTurn:1971 · goingSecond:1973 · enteredLastOwnTurn:1975 · leftByFoeEffect:1977 · ownFirstTurn:1979 · sameNameCount:1981 · battleWinsThisTurn:1985 · brokeThisAttack:1987 · brokeShieldThisTurn:1989 · manaLeftThisTurn:1991 · selfTapped:1993 · wonBattleThisTurn:1996 · selfEnteredThisTurn:1998 · attackedWithPower:2000 · subjectEnteredFree:2004 · enteredThisTurn:2009 · hasAura:2013 · olCrossed:2017 · underCount:2021 · opponentTurn:2023 · inExtraTurn:2025 · selfUnattackedThisTurn:2027 · firstAttackOnMe:2029 · shieldsBrokenThisTurn:2031 · playedFreeThisTurn:2033 · enteredByRevolution:2037 · usedThisTurn:2039 · chosenMatches:2041 · selfEnteredByAlt:2046 · selfHyper:2049 · selfHasWeapon:2051 · selfFirstTap:2053 · selfAttackCount:2054 · selfSealed:2059 · manaPutThisTurn:2061 · selfUntappedAtStart:2063 · firstTapThisTurn:2065
+not:1762 · and:1764 · or:1766 · compare:1768 · enteredRaceThisTurn:1776 · enteredRaceCountThisTurn:1778 · deckTopAll:1780 · attackedThisTurn:1784 · linkedWith:1786 · extraTurnNow:1792 · selfIsEvolution:1794 · summonedThisTurn:1800 · otherBrokeThisTurn:1802 · castThisTurn:1804 · turnTally:1806 · chosenDistinctNames:1824 · didNot:1828 · leftBattleThisTurn:1830 · shieldLeftThisTurn:1832 · shieldBuriedThisTurn:1834 · gravePutThisTurn:1836 · enteredFreeThisTurn:1838 · nthAttackThisTurn:1840 · enteredNamedThisTurn:1842 · firstAttackThisTurn:1844 · crossed:1846 · entry:1850 · castByName:1859 · godLinked:1861 · shieldForce:1863 · selfPower:1867 · paidWithRace:1872 · hadUnderCost:1874 · selfNotBrokeThisTurn:1876 · leftAsEvolution:1878 · deckTopFaceUp:1880 · summonedCivThisTurn:1884 · suzakuZones:1886 · godLinkCount:1891 · selfMatches:1893 · attackingPlayer:1895 · shieldAddedThisTurn:1897 · discardedThisTurn:1899 · attackCount:1901 · battleWinCount:1912 · destroyedThisTurn:1914 · attackingCreature:1917 · abareAttack:1919 · firstOwnDestroyed:1923 · selfAttacking:1925 · moreCivsThanFoe:1927 · civsInBattle:1931 · hostAlsoGear:1947 · otherEquipped:1951 · firstOfName:1953 · gearAttached:1955 · ownPowerLargest:1959 · underHas:1963 · chosenLostBattle:1965 · leftTapped:1967 · manaMoreThanFoe:1969 · soulKinds:1971 · chosenTotalCost:1973 · otherAwokeThisTurn:1975 · goingSecond:1977 · enteredLastOwnTurn:1979 · leftByFoeEffect:1981 · ownFirstTurn:1983 · sameNameCount:1985 · battleWinsThisTurn:1989 · brokeThisAttack:1991 · brokeShieldThisTurn:1993 · manaLeftThisTurn:1995 · selfTapped:1997 · wonBattleThisTurn:2000 · selfEnteredThisTurn:2002 · attackedWithPower:2004 · subjectEnteredFree:2008 · enteredThisTurn:2013 · hasAura:2017 · olCrossed:2021 · underCount:2025 · opponentTurn:2027 · inExtraTurn:2029 · selfUnattackedThisTurn:2031 · firstAttackOnMe:2033 · shieldsBrokenThisTurn:2035 · playedFreeThisTurn:2037 · enteredByRevolution:2041 · usedThisTurn:2043 · chosenMatches:2045 · selfEnteredByAlt:2050 · selfHyper:2053 · selfHasWeapon:2055 · selfFirstTap:2057 · selfAttackCount:2058 · selfSealed:2063 · manaPutThisTurn:2065 · selfUntappedAtStart:2067 · firstTapThisTurn:2069
 

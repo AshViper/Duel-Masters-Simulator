@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-25
 ---
-# src/core/cards/officialPatterns.ts（5152行）
+# src/core/cards/officialPatterns.ts（5160行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -21,5 +21,5 @@ generated: 2026-12-25
 - L1204 fn `sub`
 - L1209 fn `body`
 - L1217 type `LineRule`
-- L5142 **export** fn `officialLineDef`
+- L5150 **export** fn `officialLineDef`
 

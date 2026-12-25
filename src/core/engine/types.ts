@@ -115,6 +115,8 @@ export interface CardInstance {
   flipped?: boolean;
   /** 3面のドラグハートが3面目になっている（flipped も true） */
   third?: boolean;
+  /** psychic.fronts のうち何番目の表面か（1から。なければ1面目） */
+  front?: number;
   /** 禁断解放した（クリーチャーになった）禁断のカードがバトルゾーンを離れた（「バトルゾーン以外にあれば負ける」はこの時だけ。鼓動のまま離れても負けない） */
   forbiddenLeft?: boolean;
   /** 直前にバトルゾーンを離れた時、禁断クリーチャーの面だった */

@@ -73,6 +73,8 @@ export interface CardFilter {
   sameNameAsChosen?: boolean;
   /** 持ち主の墓地にあるクリーチャーと同じ名前 */
   nameInOwnerGrave?: boolean;
+  /** 【○・ソウル】を持つ（ドッペルは全ソウルを持つので「同じソウル」もこれで足りる） */
+  soul?: boolean;
   /** extremePower をタップしているクリーチャーの中で比べる */
   extremeAmongTapped?: boolean;
   /** 発生源（クロスギア）と同じクリーチャーにクロスされている（発生源自身も含む） */
@@ -3062,6 +3064,8 @@ export interface PsychicSide {
   back: ForbiddenSide['creature'] & { attackSwap?: AttackSwap };
   /** 3面のドラグハート（ウエポン→フォートレス→クリーチャー）の3面目 */
   third?: ForbiddenSide['creature'] & { attackSwap?: AttackSwap };
+  /** パラレル解除のある3面の表：1面目のほかに選べる表面 */
+  fronts?: ForbiddenSide['creature'][];
   /** 覚醒リンク：バトルゾーンに自分のこれらの名前のクリーチャーがあれば、このクリーチャーと裏返してリンクする */
   link?: { names: string[]; timing: 'turnStart' | 'always' };
 }

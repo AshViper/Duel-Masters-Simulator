@@ -1911,6 +1911,8 @@ export class Ctx {
             task.godLinkTo = r.selected?.[0] && heads.includes(r.selected[0]) ? r.selected[0] : '';
           }
         }
+        // パラレル解除のカード：超次元から出す時、どの表面で出すかを選ぶ
+        if (fromZone === 'hyperspatial' && !task.asBack && this.reg[inst.cardId]?.psychic?.fronts && !this.chooseFront(task.player, task.iid)) return true;
         // 進化クロスギア：上に置く自分のクロスギアを選ぶ
         const gearBase = this.reg[inst.cardId]?.keywords?.gearEvolve;
         if (gearBase && !task.evolveOn) {
@@ -3949,6 +3951,8 @@ export class Ctx {
             s.cards[u].zone = 'graveyard';
             s.players[s.cards[u].owner].zones.graveyard.push(u);
           }
+          // パラレル解除：戻る表面を3つから選ぶ
+          if (this.reg[inst.cardId]?.psychic?.fronts && !this.chooseFront(inst.owner, task.iid)) return true;
           // 3面目の龍回避は、1つ前の面（フォートレス側）に戻る
           if (inst.third) delete inst.third;
           else inst.flipped = false;
@@ -9890,6 +9894,18 @@ export class Ctx {
   }
 
   /** 「このクリーチャーの下にN枚目のカードが置かれた時」 */
+  /** 3面の表から1つを選んで inst.front に入れる。返事待ちなら false */
+  private chooseFront(player: PlayerId, iid: string): boolean {
+    const d = this.reg[this.s.cards[iid].cardId];
+    const r = this.takeResponse();
+    if (!r) {
+      this.s.pending = { kind: 'chooseMode', player, source: iid, prompt: 'どのクリーチャーにするか選んでください', options: [d.name, ...d.psychic!.fronts!.map((f) => f.name)] };
+      return false;
+    }
+    this.s.cards[iid].front = Number(r.selected?.[0]) || 0;
+    return true;
+  }
+
   /** 飛ベル津バサ「曲通風」：山札を見る・表向きにするかわりに、上から1枚を表向きにするだけになる */
   private deckLookReplaced(player: PlayerId): boolean {
     if (!activeStatics(this.s, this.reg).some((a) => a.static.type === 'deckLookReplace' && a.controller !== player)) return false;
@@ -11518,6 +11534,7 @@ export class Ctx {
       delete inst.seals;
       delete inst.flipped;
       delete inst.third;
+      delete inst.front;
       delete inst.cornerSeals;
       delete inst.forbiddenCores;
       delete inst.copyOf;

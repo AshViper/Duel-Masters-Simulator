@@ -167,7 +167,8 @@ export function convertOfficialCard(input: OfficialCardDetail): CardDefinition {
     typeLabel: f.type || 'サイキック・スーパー・クリーチャー',
   });
   const thirdFace = psychicFace && /ドラグハート/.test(typeLabel) ? d.faces[2] : undefined;
-  const psychic: PsychicSide | undefined = backFace ? { back: sideOf(backFace), ...(thirdFace ? { third: sideOf(thirdFace) } : {}) } : undefined;
+  const fronts = backFace?.abilities.some((a) => a.startsWith('パラレル解除')) ? d.faces.slice(1).filter((f) => f !== backFace).map(sideOf) : [];
+  const psychic: PsychicSide | undefined = backFace ? { back: sideOf(backFace), ...(thirdFace ? { third: sideOf(thirdFace) } : {}), ...(fronts.length ? { fronts } : {}) } : undefined;
   const spellFace = hyperFace || forbiddenFace || psychicFace ? undefined : d.faces[1];
   const twinName = spellFace ? (splitTwinName(spellFace.name)?.[1] ?? spellFace.name) : '';
   const twinMissing = !!spellFace && !spellFace.cost && !spellFace.abilities.length;
@@ -379,9 +380,11 @@ export function applyParsedEffects(card: CardDefinition): CardDefinition {
   };
   const back = card.psychic ? parseSide(card.psychic.back) : undefined;
   const third = card.psychic?.third ? parseSide(card.psychic.third) : undefined;
-  const pParsed = back && third ? { ...back.parsed, manualLines: [...back.parsed.manualLines, ...third.parsed.manualLines] } : back?.parsed;
+  const fronts = card.psychic?.fronts?.map(parseSide) ?? [];
+  const sides = [third, ...fronts].flatMap((x) => (x ? [x.parsed] : []));
+  const pParsed = back && sides.length ? { ...back.parsed, abilities: [...back.parsed.abilities, ...sides.flatMap((x) => x.abilities)], manualLines: [...back.parsed.manualLines, ...sides.flatMap((x) => x.manualLines)] } : back?.parsed;
   const psychic: PsychicSide | undefined = back
-    ? { back: back.side, ...(third ? { third: third.side } : {}), ...(main.awakenLink ? { link: main.awakenLink } : {}) }
+    ? { back: back.side, ...(third ? { third: third.side } : {}), ...(fronts.length ? { fronts: fronts.map((x) => x.side) } : {}), ...(main.awakenLink ? { link: main.awakenLink } : {}) }
     : undefined;
   // キング・セル：2面目は3枚が合体して出るキング・クリーチャー
   let kingParsed: ParsedAbilities | undefined;
