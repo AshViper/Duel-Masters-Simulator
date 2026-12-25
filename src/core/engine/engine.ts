@@ -6122,18 +6122,19 @@ export class Ctx {
         return false;
       }
       case 'eachPickManaFaceDown': {
-        const picks: string[] = [];
-        // shortcut: 相手のマナは、相手ではなく乱数で選ぶ（相手に選ばせる画面が要る時に直す）
-        const own = s.players[controller].zones.mana;
-        const theirs = s.players[other(controller)].zones.mana;
+        // 自分→相手の順に、それぞれ自身のマナを1枚選ぶ
+        const picks = [...(e.picks ?? [])];
+        const who = e.asked ? other(controller) : controller;
+        const mana = s.players[who].zones.mana;
         const r = this.takeResponse();
-        if (!r && own.length) {
-          s.pending = { kind: 'selectCards', player: controller, source, prompt: '自分のマナを1枚選んでください', candidates: [...own], min: 1, max: 1, harmful: false };
+        if (!r && mana.length > 1) {
+          s.pending = { kind: 'selectCards', player: who, source, prompt: '自分のマナを1枚選んでください', candidates: [...mana], min: 1, max: 1, harmful: false };
           return true;
         }
-        if (r?.selected?.[0]) picks.push(r.selected[0]);
-        if (theirs.length) picks.push(theirs[Math.floor(this.random() * theirs.length)]);
-        if (picks.length) this.insertFront({ kind: 'confirmOptional', controller, source, effects: [{ type: 'turnFaceDown', target: { owner: 'any', zone: 'mana', count: 'all', iids: picks } }] });
+        const pick = r?.selected?.[0] ?? mana[0];
+        if (pick) picks.push(pick);
+        if (!e.asked) this.insertFront(...this.effectTasks(controller, source, [{ ...e, asked: true, picks }]));
+        else if (picks.length) this.insertFront({ kind: 'confirmOptional', controller, source, effects: [{ type: 'turnFaceDown', target: { owner: 'any', zone: 'mana', count: 'all', iids: picks } }] });
         return false;
       }
       case 'lockNameIfMulti': {

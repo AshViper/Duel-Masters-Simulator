@@ -674,7 +674,7 @@ export type EffectDef =
   | { type: 'spellRevealDuel' }
   | { type: 'stripExLifeBattle' }
   | { type: 'returnLeftThisTurn' }
-  | { type: 'eachPickManaFaceDown' }
+  | { type: 'eachPickManaFaceDown'; /** エンジン内部用 */ asked?: boolean; picks?: string[] }
   | { type: 'lockNameIfMulti' }
   /** 直前に選んだカードの枚数だけ、手札を山札の下に置く */
   | { type: 'handBottomPerChosen' }
