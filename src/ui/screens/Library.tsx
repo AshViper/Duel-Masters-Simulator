@@ -9,7 +9,7 @@ import { deleteAllOfficialCards } from '../../store/officialCards';
 import { groupByName, parseCardJson, searchCards, type CardQuery } from '../../core/cards/registry';
 import type { CardDefinition } from '../../core/cards/types';
 import { useApp } from '../../store/appStore';
-import { CardDetail, CardInfoPanel } from '../components/CardDetail';
+import { CardDetail } from '../components/CardDetail';
 import { CardEditor } from '../components/CardEditor';
 import { CardFilter } from '../components/CardFilter';
 import { CardView } from '../components/CardView';
@@ -24,8 +24,6 @@ export function LibraryScreen() {
   }, [officialCount]);
   const [q, setQ] = useState<CardQuery>({});
   const [detail, setDetail] = useState<CardDefinition | null>(null);
-  const [selected, setSelected] = useState<CardDefinition | null>(null);
-  const [hover, setHover] = useState<CardDefinition | null>(null);
   const [msg, setMsg] = useState('');
   // 作成中・編集中のオリジナルカード（'new' は新規）
   const [editing, setEditing] = useState<CardDefinition | 'new' | null>(null);
@@ -62,8 +60,6 @@ export function LibraryScreen() {
             if (!confirm(`「${c.name}」を削除しますか？${used ? `（使っているデッキ${used}個では「未登録」になります）` : ''}`)) return;
             void deleteCard(c.id);
             setDetail(null);
-            setSelected(null);
-            setHover(null);
           }}
         >
           削除
@@ -173,20 +169,17 @@ export function LibraryScreen() {
           </div>
         </aside>
         <main className="panel library-main">
-          <div className="result-count muted small">{groups.length}種類（{results.length}枚）　クリックで詳細・右クリックで拡大</div>
+          <div className="result-count muted small">{groups.length}種類（{results.length}枚）　右クリックで詳細</div>
           <div className="pool-grid lib">
             {groups.map(([c, ...rest]) => (
               <div key={c.id} className="pool-cell">
                 <CardView
                   card={c}
                   size="sm"
-                  selected={selected?.id === c.id}
-                  onClick={() => setSelected(c)}
                   onContextMenu={(e) => {
                     e.preventDefault();
                     setDetail(c);
                   }}
-                  onHover={(on) => setHover(on ? c : null)}
                   testId={`lib-${c.id}`}
                 />
                 {rest.length > 0 && printsOf([c, ...rest]).length > 1 && (
@@ -202,18 +195,15 @@ export function LibraryScreen() {
             ))}
           </div>
         </main>
-        <CardInfoPanel card={hover ?? selected} actions={(hover ?? selected) && customActions((hover ?? selected)!)} />
       </div>
       {detail && <CardDetail card={detail} onClose={() => setDetail(null)} actions={customActions(detail)} />}
       {editing && (
         <CardEditor
           card={editing === 'new' ? undefined : editing}
           onClose={() => setEditing(null)}
-          onSaved={(c) => {
+          onSaved={() => {
             setEditing(null);
             setQ({});
-            setHover(null);
-            setSelected(c);
           }}
         />
       )}

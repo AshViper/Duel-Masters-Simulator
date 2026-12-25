@@ -235,7 +235,7 @@ generated: 2026-12-25
 | `src/ui/cardLooks.ts` | 137 | カードの見た目の好み（カード名ごと）：どのイラストで表示するか、キラ加工をかけるか。 |  |
 | `src/ui/components/AppShell.tsx` | 49 | アプリ全体の枠組み（design/app-ui.md）：左ナビ 64px ＋ 上部バー 48px ＋ メイン。対戦画面だけは枠なしの全画面。 |  |
 | `src/ui/components/BridgeImport.tsx` | 55 | ブックマークレット（またはユーザースクリプトの「DMシミュへ保存」）を押したページ（公式の検索結果・カード詳細）に出ていたカードを、自動で保存する。 |  |
-| `src/ui/components/CardDetail.tsx` | 295 | manualEffectTexts, manualDiags, manualLines, ManualLines, Modal, CardDetail | [[codemap/src-ui-components-CardDetail\|地図]] |
+| `src/ui/components/CardDetail.tsx` | 275 | manualEffectTexts, manualDiags, manualLines, ManualLines, Modal, CardDetail | [[codemap/src-ui-components-CardDetail\|地図]] |
 | `src/ui/components/CardEditor.tsx` | 332 | CardEditor | [[codemap/src-ui-components-CardEditor\|地図]] |
 | `src/ui/components/CardFilter.tsx` | 67 | カード検索フォーム（デッキ構築・図鑑で共用）。2列にまとめて縦に伸ばさない |  |
 | `src/ui/components/CardView.tsx` | 276 | CIV_COLOR, civGradient, CardSize, CardView | [[codemap/src-ui-components-CardView\|地図]] |
@@ -262,7 +262,7 @@ generated: 2026-12-25
 | `src/ui/screens/Coverage.tsx` | 117 | CoverageScreen |  |
 | `src/ui/screens/DeckBuilder.tsx` | 415 | DeckBuilderScreen | [[codemap/src-ui-screens-DeckBuilder\|地図]] |
 | `src/ui/screens/Home.tsx` | 253 | HomeScreen, DeckListScreen | [[codemap/src-ui-screens-Home\|地図]] |
-| `src/ui/screens/Library.tsx` | 223 | LibraryScreen |  |
+| `src/ui/screens/Library.tsx` | 213 | LibraryScreen |  |
 | `src/ui/screens/Menus.tsx` | 322 | SettingsScreen, HistoryScreen | [[codemap/src-ui-screens-Menus\|地図]] |
 | `src/ui/screens/OfficialSearch.tsx` | 124 | OfficialSearchScreen |  |
 | `src/ui/screens/Online.tsx` | 189 | OnlineScreen |  |

@@ -94,8 +94,8 @@ export function Modal({ children, onClose, wide }: { children: ReactNode; onClos
   );
 }
 
-/** カードの情報（画像・名前・数値・能力テキスト）。モーダルと常時表示のパネルで共用 */
-function CardInfoBody({ card: front, actions, panel }: { card: CardDefinition; actions?: ReactNode; panel?: boolean }) {
+/** カードの情報（画像・名前・数値・能力テキスト） */
+function CardInfoBody({ card: front, actions }: { card: CardDefinition; actions?: ReactNode }) {
   // 裏面のあるカードは、表と裏を切り替えて見られる（別のカードを開いたら表に戻す）
   const [flip, setFlip] = useState<{ id: string; back: boolean }>({ id: front.id, back: false });
   const back = useMemo(() => backFace(front), [front]);
@@ -103,7 +103,7 @@ function CardInfoBody({ card: front, actions, panel }: { card: CardDefinition; a
   const card = showBack ? back : front;
   const manual = manualLines(front);
   return (
-    <div className={panel ? 'card-info' : 'detail'}>
+    <div className="detail">
       <div className="detail-face">
         <CardView card={card} size="lg" />
         {back && (
@@ -115,7 +115,6 @@ function CardInfoBody({ card: front, actions, panel }: { card: CardDefinition; a
       </div>
       <div className="detail-info">
         <h2>{card.name}</h2>
-        {panel && actions && <div className="detail-actions">{actions}</div>}
         <table>
           <tbody>
             <tr><th>コスト</th><td>{card.cost}</td></tr>
@@ -143,7 +142,7 @@ function CardInfoBody({ card: front, actions, panel }: { card: CardDefinition; a
           </div>
         )}
         <CardLookEditor card={card} />
-        {!panel && actions && <div className="detail-actions">{actions}</div>}
+        {actions && <div className="detail-actions">{actions}</div>}
       </div>
     </div>
   );
@@ -154,25 +153,6 @@ export function CardDetail({ card, onClose, actions }: { card: CardDefinition; o
     <Modal onClose={onClose}>
       <CardInfoBody card={card} actions={actions} />
     </Modal>
-  );
-}
-
-/** 画面の右に常に置くカード詳細のパネル（図鑑） */
-export function CardInfoPanel({ card, actions, hint }: { card: CardDefinition | null; actions?: ReactNode; hint?: ReactNode }) {
-  return (
-    <aside className="info-panel panel" data-testid="card-info">
-      <div className="panel-title">
-        CARD INFO<span>カード詳細</span>
-      </div>
-      {card ? (
-        <CardInfoBody card={card} actions={actions} panel />
-      ) : (
-        <div className="info-empty">
-          <div className="info-empty-mark">◆</div>
-          {hint ?? <p>カードにマウスを乗せるか、クリックすると詳細がここに出ます。</p>}
-        </div>
-      )}
-    </aside>
   );
 }
 
