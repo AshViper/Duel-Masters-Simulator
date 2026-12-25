@@ -1046,6 +1046,8 @@ export type EffectDef =
   | { type: 'revealTopUseOr'; iid?: string }
   /** iid（出たクリーチャー・クロスギア・唱えた呪文）の持ち主が、自分のクリーチャーを1体選んで破壊する（《百発人形マグナム》） */
   | { type: 'ownerSacrifice'; iid?: string }
+  /** マナゾーンに置くのを選ばなかったカードを墓地へ（from は元のゾーン） */
+  | { type: 'graveFrom'; iid: string; from: ZoneName }
   /**
    * 効果の発生源（このクリーチャー）自身に対する処理。移動先（MoveDest）なら move と同じ移動をする。
    * 'toHand' / 'toMana' は旧形式（'hand' / 'mana' と同じ）。tapped: タップして置く
@@ -1937,7 +1939,8 @@ export type StaticAbility = (
   | { type: 'turnTrigger'; ability: TriggeredAbility & { when: 'onOtherSummon' | 'onOtherTap' | 'onOtherAttack' | 'onOwnBlocked' | 'onSpellCast' } }
   | { type: 'onPlayThisTurn'; filter: CardFilter; effects: EffectDef[] }
   /** 自分の墓地に置かれるカード（発生源以外）は、かわりにタップしてマナゾーンに置く */
-  | { type: 'graveToMana' }
+  /** optional：手札・バトルゾーンから墓地に置く時だけ、置くかわりにマナゾーンに置いてもよい（《剛勇霊騎エシャロット》） */
+  | { type: 'graveToMana'; optional?: boolean }
   /** 手札をマナゾーンに置けない */
   | { type: 'noHandToMana'; who: 'self' | 'opponent' }
   /** 相手のターン中、自分の手札を捨てる時、かわりにこのクリーチャーを破壊してもよい */

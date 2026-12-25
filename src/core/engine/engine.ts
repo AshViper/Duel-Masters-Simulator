@@ -7181,6 +7181,9 @@ export class Ctx {
         });
         return false;
       }
+      case 'graveFrom':
+        if (s.cards[e.iid]?.zone === 'abyss') this.moveCard(e.iid, 'graveyard', { fromAs: e.from });
+        return false;
       case 'turnStatic': {
         // 「その数字と同じコストの」：選んだ数字をこの時点で決める（後で別の数字を選んでも変わらないように）
         const num = s.chosenNumber ?? -1;
@@ -11306,7 +11309,7 @@ export class Ctx {
     }
   }
 
-  moveCard(iid: string, to: ZoneName, opts: { toTop?: boolean; deckPos?: number; sideways?: boolean; resolving?: boolean; faceUp?: boolean } = {}): void {
+  moveCard(iid: string, to: ZoneName, opts: { toTop?: boolean; deckPos?: number; sideways?: boolean; resolving?: boolean; faceUp?: boolean; fromAs?: ZoneName } = {}): void {
     const leaving = this.s.cards[iid];
     if (leaving?.zone === 'deck' && to !== 'hand' && to !== 'deck' && activeStatics(this.s, this.reg).some((a) => a.static.type === 'deckStays')) {
       this.log(`${this.name(iid)} は山札から置けないので、山札をシャッフルする`, leaving.owner);
@@ -11377,7 +11380,7 @@ export class Ctx {
       delete inst.noUntapWhile;
       for (const c of Object.values(s.cards)) if (c.noUntapWhile === iid) delete c.noUntapWhile;
     }
-    if (to === 'graveyard' && from !== 'graveyard' && activeStatics(s, this.reg).some((a) => a.static.type === 'graveToMana' && a.controller === inst.owner && a.source !== iid)) {
+    if (to === 'graveyard' && from !== 'graveyard' && activeStatics(s, this.reg).some((a) => a.static.type === 'graveToMana' && !a.static.optional && a.controller === inst.owner && a.source !== iid)) {
       this.log(`${this.name(iid)} は墓地に置かれるかわりにマナゾーンへ`, inst.owner);
       this.moveCard(iid, 'mana', opts);
       if (inst.zone === 'mana') inst.tapped = true;
@@ -11456,7 +11459,7 @@ export class Ctx {
     if (from === 'deck' || wasGrSideways) delete inst.sideways;
     // 山札からマナ・シールド・バトルゾーン・超次元ゾーンへ：「かわりに墓地に置く」
     if (from === 'deck' && (to === 'mana' || to === 'shield' || to === 'battle' || to === 'hyperspatial') && this.deckToGrave(inst.owner)) to = 'graveyard';
-    const underTo = to; // 下のカードは、上のサイキックやGRが戻る先ではなく本来の行き先へ
+    let underTo = to; // 下のカードは、上のサイキックやGRが戻る先ではなく本来の行き先へ
     // サイキック・クリーチャーはバトルゾーン以外に行く時、超次元ゾーンに戻る
     if (from === 'battle' && to !== 'battle' && this.reg[inst.cardId]?.psychic) {
       // 選ばずに離れた時のリンク解除：このカードだけが戻り、残りのセルはバトルゾーンに残る
@@ -11465,6 +11468,13 @@ export class Ctx {
     }
     // GRクリーチャーはバトルゾーン以外に行く時、超GRゾーンの下に戻る
     if (from === 'battle' && to !== 'battle' && isGrCard(this.reg[inst.cardId])) to = 'grZone';
+    // 「墓地に置くかわりにマナゾーンに置いてもよい」：選ぶ間はいったん深淵へ。下のカードは1枚ずつ選ぶ
+    if (to === 'graveyard' && (from === 'hand' || from === 'battle') && !opts.resolving && !opts.fromAs && activeStatics(s, this.reg).some((a) => a.static.type === 'graveToMana' && a.static.optional && a.controller === inst.owner)) {
+      to = 'abyss';
+      underTo = 'graveyard';
+      const effects: EffectDef[] = [{ type: 'move', target: { owner: 'self', zone: 'abyss', count: 'all', iids: [iid] }, to: 'mana' }];
+      this.insertFront(...this.effectTasks(inst.owner, iid, [{ type: 'optional', effects, otherwise: [{ type: 'graveFrom', iid, from }] }]));
+    }
     const owner = s.players[inst.owner];
     const fromList = owner.zones[from];
     const idx = fromList.indexOf(iid);
@@ -11592,7 +11602,7 @@ export class Ctx {
     else if (to === 'grZone' && from === 'battle') owner.zones.grZone.unshift(iid);
     else owner.zones[to].push(iid);
     inst.sTriggerLocked = wasFaceUp && to === 'hand' && activeStatics(s, this.reg).some((a) => a.static.type === 'foeFaceUpShieldNoTrigger' && a.controller !== inst.owner);
-    this.emit({ type: 'CARD_MOVED', iid, from, to, ...(wasFaceUp ? { wasFaceUp: true } : {}) });
+    this.emit({ type: 'CARD_MOVED', iid, from: opts.fromAs ?? from, to, ...(wasFaceUp ? { wasFaceUp: true } : {}) });
     if (to === 'deck' && opts.toTop === false && this.acting !== undefined && this.acting !== inst.owner)
       for (const b of [...s.players[inst.owner].zones.battle]) this.triggerFrom(b, 'onDeckBottomByFoe');
     if (from === 'mana' && to !== 'mana') {
