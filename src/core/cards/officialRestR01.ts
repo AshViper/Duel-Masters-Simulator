@@ -1,6 +1,6 @@
 // DMR-01・02・03・05（2013〜2014年の商品）で手動が残っていた公式カードの文。BUILT_IN_LINE_DEFS に混ぜる。
 // 「このクリーチャーが出た時、〜」のキーは、スペース・チャージの q 能力の本文にも使う。
-import { statics, on, enter, cast, creature, foe, mine, mv, may, when, shieldsAtMost, SELF, own } from './officialRestX';
+import { statics, on, enter, cast, creature, foe, mine, mv, may, when, shieldsAtMost, SELF, own, EVENT, psychic } from './officialRestX';
 import type { LineDefs } from './lineDefs';
 import type { CardFilter, Condition, EffectDef, Keywords, ReplacementAbility, TargetSpec } from './types';
 
@@ -103,4 +103,104 @@ export const REST_R01: LineDefs = {
     when: 'onAttack',
     effects: [mv(mine('mana', 1, { ...hunter, nonEvolution: true, maxCostCount: { who: 'self', zone: 'mana' } }, { upTo: true }), 'battle')],
   }),
+
+  // --- dmr02 ---
+  'このクリーチャーが出た時、相手はバトルゾーンにある自身のクリーチャーを１体選び、持ち主のマナゾーンに置く。': enter(mv({ ...foe(1, creature), chooser: 'opponent' }, 'mana')),
+  'このクリーチャーが出た時、自分のシールドを１枚、手札に加える。ただし、その「Ｓ・トリガー」は使えない。その後、自分の手札を１枚裏向きにして、新しいシールドとして自分のシールドゾーンに加える。': enter(mv(mine('shield', 1), 'hand'), mv(mine('hand', 1), 'shield')),
+  'このクリーチャーが出た時、このターン、バトルゾーンにある自分のクリーチャー１体はシールドをさらに１枚ブレイクする。': enter(pickOwn(), give({ extraBreak: 1 })),
+  '自分のハンターがバトルに負けて破壊される時、墓地に置くかわりにバトルゾーンにとどまる。': replace({ event: 'destroyed', inBattle: true, subject: 'anyOwn', filter: hunter, instead: 'stay' }),
+  'このクリーチャーがバトルに負けて破壊される時、墓地に置くかわりにバトルゾーンにとどまる。': replace({ event: 'destroyed', inBattle: true, subject: 'self', instead: 'stay' }),
+  '相手の呪文の効果または相手のクリーチャーの能力によって、このクリーチャーが自分の手札から捨てられる時、墓地に置くかわりにバトルゾーンに出してもよい。': { keywords: { discardToBattle: 'may', discardToBattleCause: 'opponentEffect' } },
+  'このクリーチャーをバトルゾーンに出した時、自分の山札の上から５枚を見る。その中から《アクア・アタック》《アクア・カスケード》いずれか、あるいは両方を１枚ずつ、バトルゾーンに出してもよい。その後、残りを好きな順序で自分の山札の一番下に置く。': enter({
+    type: 'lookAtTop',
+    count: 5,
+    pickCount: 1,
+    pickFilter: { nameEquals: 'アクア・アタック' },
+    pickTo: 'battle',
+    more: [{ pickCount: 1, pickFilter: { nameEquals: 'アクア・カスケード' }, pickTo: 'battle' }],
+    restTo: 'deckBottom',
+  }),
+  '自分のターンのはじめに、自分の山札の上から１枚目を墓地に置く。そのカードが進化ではないハンター・クリーチャーであれば、このクリーチャーを破壊して、そのハンターをバトルゾーンに出す。': on({
+    when: 'onTurnStart',
+    who: 'self',
+    effects: [
+      { type: 'deckTopTo', count: 1, to: 'graveyard' },
+      when({ type: 'chosenMatches', filter: { ...hunter, nonEvolution: true } }, [{ type: 'selfAction', action: 'destroy' }, mv({ owner: 'self', zone: 'graveyard', count: 'all', ref: 'chosen' }, 'battle')]),
+    ],
+  }),
+  'このクリーチャーが破壊される時、墓地に置くかわりに光のクリーチャーを１体、自分の手札から捨ててもよい。': replace({ event: 'destroyed', subject: 'self', instead: 'payCards', pay: { from: 'hand', count: 1, filter: { ...creature, civilization: 'light' }, to: 'graveyard' } }),
+  '相手のクリーチャーは、可能であればブロックする。': statics({ type: 'grantKeyword', keywords: { mustBlock: true }, appliesTo: { owner: 'opponent', filter: creature } }),
+  'バトルゾーンにある相手のクリーチャーを１体選ぶ。バトルゾーンに自分の水または火のクリーチャーがあれば、このターン、選んだクリーチャーのパワーは-4000される。なければ、そのパワーは-2000される。': cast(
+    { type: 'choose', target: foe(1, creature) },
+    when(ownHas({ anyOf: [{ civilization: 'water' }, { civilization: 'fire' }] }), [power(-4000)], [power(-2000)]),
+  ),
+  'このクリーチャーが攻撃する時、バトルゾーンにある自分のタップされているクリーチャー１体につき、相手のシールドをひとつ選ぶ。相手は選ばれたシールドを自身の手札に加える。': on({
+    when: 'onAttack',
+    effects: [{ type: 'repeat', per: { who: 'self', zone: 'battle', filter: { ...creature, tapped: true } }, unit: 1, effects: [mv({ owner: 'opponent', zone: 'shield', count: 1 }, 'hand')] }],
+  }),
+  'バトルゾーンにあるクリーチャーを１体選ぶ。このターン、そのクリーチャーのパワーは+5000され、相手プレイヤーを攻撃できない。': cast(
+    { type: 'choose', target: { owner: 'any', zone: 'battle', count: 1, filter: creature } },
+    power(5000),
+    give({ cannotAttackPlayers: true }),
+  ),
+  'バトルゾーンにある相手のクリーチャーを１体選ぶ。バトルゾーンに自分の光または闇のクリーチャーがあれば、選んだクリーチャーを持ち主の山札の一番上に置く。なければ、それを持ち主の手札に戻す。': cast(
+    { type: 'choose', target: foe(1, creature) },
+    when(ownHas({ anyOf: [{ civilization: 'light' }, { civilization: 'darkness' }] }), [mv(chosen, 'deckTop')], [mv(chosen, 'hand')]),
+  ),
+  '自分の、サイキック・クリーチャー以外のクリーチャーを１体破壊してもよい。そうした場合、コスト５以下の闇のサイキック・クリーチャーを１体、自分の超次元ゾーンからバトルゾーンに出す。': cast(
+    may(
+      { type: 'destroy', target: own(1, { ...creature, not: { typeLabelIncludes: 'サイキック' } }) },
+      { type: 'ifChosen', then: [mv(mine('hyperspatial', 1, { ...creature, civilization: 'darkness', maxCost: 5, typeLabelIncludes: 'サイキック' }), 'battle')] },
+    ),
+  ),
+  'バトルゾーンに自分の闇または自然のクリーチャーがあれば、相手のパワー7000以下のクリーチャーを１体破壊する。なければ、相手のパワー4000以下のクリーチャーを1体破壊する。': cast(
+    when(
+      ownHas({ anyOf: [{ civilization: 'darkness' }, { civilization: 'nature' }] }),
+      [{ type: 'destroy', target: foe(1, { ...creature, maxPower: 7000 }) }],
+      [{ type: 'destroy', target: foe(1, { ...creature, maxPower: 4000 }) }],
+    ),
+  ),
+  'バトルゾーンに自分の光または火のクリーチャーがあれば、バトルゾーンにある相手のクリーチャーを１体選び、持ち主のマナゾーンに置く。なければ、バトルゾーンにある相手のタップされているクリーチャーを1体選び、持ち主のマナゾーンに置く。': cast(
+    when(
+      ownHas({ anyOf: [{ civilization: 'light' }, { civilization: 'fire' }] }),
+      [mv(foe(1, creature), 'mana')],
+      [mv(foe(1, { ...creature, tapped: true }), 'mana')],
+    ),
+  ),
+  'このクリーチャーが攻撃する時、バトルゾーンにある自分のタップされているクリーチャーの数よりコストが小さい相手のクリーチャーを１体、バトルゾーンから選ぶ。選んだクリーチャーを相手のマナゾーンに置く。': on({
+    when: 'onAttack',
+    effects: [mv(foe(1, { ...creature, maxCostCount: { who: 'self', zone: 'battle', filter: { ...creature, tapped: true } }, maxCostStrict: true }), 'mana')],
+  }),
+  // --- dmr03 ---
+  '自分の《GF隊中佐 爆音のジャック》がバトルに勝った時、このクリーチャーを自分の手札からバトルゾーンに出してもよい。': { handTriggers: [{ when: 'ownBattleWin', filter: { nameEquals: 'GF隊中佐 爆音のジャック' } }] },
+  '自分の《GF隊少尉 飛剣のエース》がバトルに勝った時、このクリーチャーを自分の手札からバトルゾーンに出してもよい。': { handTriggers: [{ when: 'ownBattleWin', filter: { nameEquals: 'GF隊少尉 飛剣のエース' } }] },
+  '自分のクリーチャーがバトルに勝った時、このクリーチャーを自分の手札からバトルゾーンに出してもよい。': { handTriggers: [{ when: 'ownBattleWin', filter: creature }] },
+  'このクリーチャーまたは自分の他のクリーチャーをバトルゾーンに出した時、バトルゾーンにある別のクリーチャーを１体選んでもよい。そうした場合、その２体はバトルする。': on(
+    { when: 'onSummon', effects: [{ type: 'fight', target: { owner: 'any', zone: 'battle', count: 1, upTo: true, filter: { ...creature, excludeSelf: true } } }] },
+    { when: 'onOtherSummon', who: 'self', filter: creature, effects: [{ type: 'fight', fighter: 'event', target: { owner: 'any', zone: 'battle', count: 1, upTo: true, filter: creature, exceptEvent: true } }] },
+  ),
+  '自分の、サイキックではないクリーチャーが破壊された時、コスト７以下の光、闇、火いずれかのエイリアン・サイキック・クリーチャーを１体、自分の超次元ゾーンからバトルゾーンに出してもよい。': on(
+    ...(['onDestroyed', 'onOtherDestroyed'] as const).map((w) => ({
+      when: w,
+      who: 'self' as const,
+      filter: { ...creature, not: { typeLabelIncludes: 'サイキック' } },
+      effects: [mv(mine('hyperspatial', 1, { ...creature, race: 'エイリアン', maxCost: 7, typeLabelIncludes: 'サイキック', anyOf: [{ civilization: 'light' as const }, { civilization: 'darkness' as const }, { civilization: 'fire' as const }] }, { upTo: true }), 'battle')],
+    })),
+  ),
+  'このクリーチャーが出た時、ターンの終わりに、バトルゾーンにあるクリーチャーを１体アンタップする。': enter({ type: 'atTurnEnd', effects: [{ type: 'untap', target: { owner: 'any', zone: 'battle', count: 1, filter: creature } }] }),
+  'このクリーチャーが出た時、このターン、自分のクリーチャーをバトルゾーンに出した時、そのクリーチャーは「スピードアタッカー」と「パワーアタッカー+2000」を得る。': enter({
+    type: 'turnStatic',
+    static: { type: 'turnTrigger', ability: { when: 'onOtherSummon', who: 'self', filter: creature, effects: [give({ speedAttacker: true, powerAttacker: 2000 }, EVENT)] } },
+  }),
+  'このクリーチャーが出た時、このターン、バトルゾーンにある自分のクリーチャー１体は「パワーアタッカー+4000」を得、シールドをさらに１枚ブレイクする。': enter(pickOwn(), give({ powerAttacker: 4000, extraBreak: 1 })),
+  'このクリーチャーが出た時、自分の山札の上から２枚を見る。その中からクリーチャーを１体見せ、手札に加えてもよい。その後、残りを好きな順序で山札の一番下に置く。': enter({ type: 'lookAtTop', count: 2, pickCount: 1, pickFilter: creature, pickTo: 'hand', restTo: 'deckBottom' }),
+  'このクリーチャーが出た時、このターン中、次に召喚するクリーチャーのコストを最大２少なくする。ただし、コストは１より少なくならない。': enter({ type: 'nextSummonDiscount', amount: 2, min: 1 }),
+  'バトルゾーンにある自分の、進化ではないクリーチャーを１体選んで裏向きにし、新しいシールドとして自分のシールドゾーンに加える。加えたカードが闇または火のクリーチャーであれば、カードを１枚引いてもよい。': cast(
+    mv(own(1, { ...creature, nonEvolution: true }), 'shield'),
+    when({ type: 'chosenMatches', filter: { ...creature, anyOf: [{ civilization: 'darkness' }, { civilization: 'fire' }] } }, [{ type: 'draw', count: 1, upTo: true }]),
+  ),
+  'このクリーチャーが破壊される時、かわりに光のカードを１枚、自分の手札から捨ててもよい。': replace({ event: 'destroyed', subject: 'self', instead: 'payCards', pay: { from: 'hand', count: 1, filter: { civilization: 'light' }, to: 'graveyard' } }),
+  'このクリーチャーが破壊される時、墓地に置くかわりに新しいシールドとして自分のシールドゾーンに加える。': replace({ event: 'destroyed', subject: 'self', instead: 'toShield' }),
+  'このターン、バトルゾーンにある自分のクリーチャーはすべて「パワーアタッカー+2000」を得、ブロックされない。': cast(give({ powerAttacker: 2000, unblockable: true }, own('all'))),
+  '相手のサイキック・クリーチャーは、プレイヤーに攻撃できない。': statics({ type: 'grantKeyword', keywords: { cannotAttackPlayers: true }, appliesTo: { owner: 'opponent', filter: psychic } }),
 };

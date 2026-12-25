@@ -1986,6 +1986,8 @@ export type StaticAbility = (
 
 /** 置換効果（「〜する時、かわりに…」） */
 export interface ReplacementAbility {
+  /** バトルに負けて破壊される時だけ */
+  inBattle?: boolean;
   /** 手札にある間に使う身代わり（instead: discardSelf） */
   fromHand?: boolean;
   /** 置き換えた後に行う効果 */
@@ -2699,7 +2701,7 @@ export interface HandTrigger {
    * opponentAttackOrBlock: 相手のクリーチャーが攻撃またはブロックした時（ニンジャ・ストライク）
    * anyAttack: クリーチャーが攻撃する時（鬼エンド）／ownAttack: 自分のクリーチャー（filter に合うもの）が攻撃する時（アタック・チャンスR）
    */
-  when: 'opponentAttack' | 'opponentTurnEnd' | 'ownTurnEnd' | 'anyTurnEnd' | 'ownDestroyed' | 'ownSummon' | 'ownTurnStart' | 'opponentAttackOrBlock' | 'anyAttack' | 'ownAttack' | 'attackedPlayer' | 'ownUnblocked' | 'ownBattle' | 'ownShieldToHand' | 'ownFaceUpShield' | 'ownShieldAdded' | 'ownSpellCast' /** カードの効果のジャンケンにチョキで勝った時 */ | 'jankenScissors' /** 自分のクリーチャー（filter）がブロックした時・攻撃された時 */ | 'ownBlockOrAttacked';
+  when: 'opponentAttack' | 'opponentTurnEnd' | 'ownTurnEnd' | 'anyTurnEnd' | 'ownDestroyed' | 'ownSummon' | 'ownTurnStart' | 'opponentAttackOrBlock' | 'anyAttack' | 'ownAttack' | 'attackedPlayer' | 'ownUnblocked' | 'ownBattle' | 'ownShieldToHand' | 'ownFaceUpShield' | 'ownShieldAdded' | 'ownSpellCast' /** カードの効果のジャンケンにチョキで勝った時 */ | 'jankenScissors' /** 自分のクリーチャー（filter）がブロックした時・攻撃された時 */ | 'ownBlockOrAttacked' /** 自分のクリーチャー（filter）がバトルに勝った時 */ | 'ownBattleWin';
   /** ownSpellCast：このターン、はじめて filter に合うカードを使った時だけ */
   firstThisTurn?: boolean;
   condition?: Condition;
