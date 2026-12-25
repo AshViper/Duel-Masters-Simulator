@@ -3486,6 +3486,11 @@ const unread = (r: ParsedAbilities) => r.manualLines.length + (JSON.stringify([r
 export function parseAbilityText(text: string, kind: 'creature' | 'spell' | 'other'): ParsedAbilities {
   // 古い公式データ：シールド・フォースの能力が改行で分かれ、「・」が無いものは1行にまとめる
   text = text.replace(/(シールド・フォース（[^）]*?能力を得る）)\s*\n\s*(このクリーチャーは「ブロッカー」を得る。)\s*\n\s*(このクリーチャーがバトルゾーンを離れる時、バトルゾーンから離れるかわりにとどまる。)/, (_m, a: string, b: string, c: string) => `${a.replace(/次の +能力/, '次の能力')}  ・${b}  ・${c}`);
+  // 公式の誤記：「次の i 能力」の行は「l」
+  text = text.replace(/次の *i *能力を(?=(?:得る|与える)）\s*l )/g, '次の l 能力を');
+  // 古い公式データ：能力語の後ろに、アイコン（a・l・w…）の付いた能力が同じ行に続くものは行に分ける
+  text = text.replace(/(次の *\{?([a-zA-Z]+)\}? *能力を(?:得る|与える)）)([^\n]+)/g, (_all, head: string, icon: string, tail: string) => head + tail.replace(new RegExp(`[ 　]*(?=\\{?(?:${icon}|l)\\}?[ 　]*[^\\x00-\\x7F])`, 'g'), '\n'));
+  text = text.replace(/[ 　]+(?=サバイバー（このクリーチャーが)/g, '\n');
   // 「「サイバー」と種族にあるクリーチャー」＝種族にサイバーとあるクリーチャー
   text = text.replace(/「サイバー」と種族にあるクリーチャー/g, 'サイバー');
   // ◇能力：「このクリーチャーの◇能力を使う」の所に、◇の行の本文を入れて読む
@@ -3793,7 +3798,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
     // （アイコンが文字になって「xB次の自分のターンの〜」のように本文の頭に付いていることもある）
     const iconM = rawLine.normalize('NFKC').trim().match(/^(?:\{(S|x\+|xB)\}|(x\+|xB)(?=\s*[^\x00-\x7F])|o(S)(?=\s|[^\x00-\x7F]))\s*([\s\S]*)$/)
       // 「oB」はスーパー・S・トリガーのアイコン。キズナのあるカードでは「oB」「oP」はキズナの能力の印
-      ?? (/キズナ/.test(text) ? null : rawLine.normalize('NFKC').trim().match(/^()()()o(B)(?=\s|[^\x00-\x7F])\s*([\s\S]*)$/));
+      ?? (/キズナ/.test(text) ? null : rawLine.normalize('NFKC').trim().match(/^()()()o([BS])(?=\s|[^\x00-\x7F])\s*([\s\S]*)$/));
     const icon = iconM ? [iconM[0], iconM.length > 5 ? 'xB' : iconM[1] ?? iconM[2] ?? iconM[3], iconM[iconM.length - 1]] : null;
     const line = icon ? modernWording(icon[2]) : rawLine;
     const t = stripIcons(normalizeText(line));
@@ -3806,7 +3811,7 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
       const frame: Frame = pendingFrame;
       pendingFrame = null;
       const tmp = empty();
-      const bodyLine = rawLine.normalize('NFKC').trim().replace(/^(?:\{[a-zA-Z]\}|[a-zA-Z](?![a-zA-Z・]))\s*/, '');
+      const bodyLine = rawLine.normalize('NFKC').trim().replace(/^(?:\{[a-zA-Z]+\}|[a-zA-Z](?![a-zA-Z・]))\s*/, '');
       // 公式の文字データが「、」の前で改行している行（堅防の使徒アースラ）
       let body = bodyLine;
       const rest: string[] = [];
@@ -3834,7 +3839,8 @@ function parseAbilityLines(text: string, kind: 'creature' | 'spell' | 'other'): 
         for (const rep of tmp.replacements) result.replacements.push({ ...rep, condition: and(rep.condition) });
         result.parsedLines.push(...(result.parsedLines.includes(frame.line) ? [] : [frame.line]), key);
       } else result.manualLines.push(...(result.manualLines.includes(frame.line) ? [] : [frame.line]), key);
-      if (frame.sticky) pendingFrame = frame;
+      // 同じアイコンの行が続く間は、同じ条件
+      if (frame.sticky || /^\s*(?:\{[a-zA-Z]+\}|[a-z](?![a-zA-Z]))/.test(lines[li + 1]?.line ?? '')) pendingFrame = frame;
       continue;
     }
     const frame = kind !== 'other' ? parseGrantFrame(rawLine) : null;
