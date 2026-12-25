@@ -2,7 +2,7 @@
 tags: [codemap, generated]
 generated: 2026-12-25
 ---
-# src/core/cards/textParser.ts（5910行）
+# src/core/cards/textParser.ts（5912行）
 
 > 自動生成（`npm run codemap`）。手で編集しない。行番号は生成時点のもの。ずれていたら再生成するか grep で確かめる。
 
@@ -61,33 +61,33 @@ generated: 2026-12-25
 - L3308 fn `parseZoneGate`
 - L3338 fn `parseGrantFrame`
 - L3354 **export** fn `splitAbilityLines`
-- L3440 fn `fixRaces`
-- L3468 fn `dropMisread`
-- L3479 fn `markFromGrave`
-- L3500 **export** fn `parseAbilityText`
-- L3552 fn `waveBodies`
-- L3560 fn `parseAbilityLines`
-- L4055 fn `parseOverloadBody`
-- L4075 fn `readByGrammar`
-- L4097 **export** type `ManualDiagnosis`
-- L4116 **export** fn `diagnoseManualLine`
-- L4147 fn `cardInfoOf`
-- L4152 fn `auditGrammar`
-- L4183 fn `mergeGrammar`
-- L4194 type `Snapshot`
-- L4195 fn `snapshot`
-- L4199 fn `restore`
-- L4212 fn `parseAwakenLink`
-- L4225 fn `splitCondition`
-- L4545 fn `parseLine`
-- L5426 fn `isUnsafe`
-- L5431 fn `selfKeywordStatic`
-- L5445 **export** fn `parseMark`
-- L5538 fn `parseAltPlay`
-- L5613 fn `evolveFilter`
-- L5642 fn `parseEvolveSpec`
-- L5696 fn `sClassZones`
-- L5712 fn `parseSwapCondition`
-- L5759 fn `parseReplacement`
-- L5893 **export** fn `explainManual`
+- L3442 fn `fixRaces`
+- L3470 fn `dropMisread`
+- L3481 fn `markFromGrave`
+- L3502 **export** fn `parseAbilityText`
+- L3554 fn `waveBodies`
+- L3562 fn `parseAbilityLines`
+- L4057 fn `parseOverloadBody`
+- L4077 fn `readByGrammar`
+- L4099 **export** type `ManualDiagnosis`
+- L4118 **export** fn `diagnoseManualLine`
+- L4149 fn `cardInfoOf`
+- L4154 fn `auditGrammar`
+- L4185 fn `mergeGrammar`
+- L4196 type `Snapshot`
+- L4197 fn `snapshot`
+- L4201 fn `restore`
+- L4214 fn `parseAwakenLink`
+- L4227 fn `splitCondition`
+- L4547 fn `parseLine`
+- L5428 fn `isUnsafe`
+- L5433 fn `selfKeywordStatic`
+- L5447 **export** fn `parseMark`
+- L5540 fn `parseAltPlay`
+- L5615 fn `evolveFilter`
+- L5644 fn `parseEvolveSpec`
+- L5698 fn `sClassZones`
+- L5714 fn `parseSwapCondition`
+- L5761 fn `parseReplacement`
+- L5895 **export** fn `explainManual`
 
